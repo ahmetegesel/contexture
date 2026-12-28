@@ -6,7 +6,7 @@
 //! both sides at once, and compares every step: the exit code, the stdout bytes, and the
 //! stderr shape. posix is the reference, so no answer is kept here; each step carries only its
 //! intent (hold or refuse), and a reference that contradicts one proves nothing. The fixed set
-//! holds 91 unconditional steps, three kept-apart writers w01 to w03 among them, plus eight
+//! holds 96 unconditional steps, three kept-apart writers w01 to w03 among them, plus eight
 //! conditional write steps for a candidate whose capability card declares `store.cond`; a
 //! candidate without it omits those eight, and the verdict line names the skip.
 //!
@@ -853,6 +853,46 @@ const STEPS: &[Step] = &[
         "list the deep namespace, empty",
         "store.list deep",
     ),
+    s(
+        "y01",
+        H,
+        F,
+        "none",
+        "list hides the reserved declaration and trace areas",
+        "store.list flat",
+    ),
+    s(
+        "y02",
+        H,
+        F,
+        "none",
+        "scan hides the reserved declaration and trace areas",
+        "store.scan flat",
+    ),
+    s(
+        "y03",
+        H,
+        F,
+        "none",
+        "list of a namespace holding only reserved files is empty",
+        "store.list reserved",
+    ),
+    s(
+        "y04",
+        H,
+        F,
+        "none",
+        "scan of a namespace holding only reserved files is empty",
+        "store.scan reserved",
+    ),
+    s(
+        "y05",
+        H,
+        F,
+        "y05",
+        "search over a namespace holding only reserved files finds nothing",
+        "store.search reserved exact",
+    ),
 ];
 
 const SFX: &[u8] = b".sfx0123456789abcdefghijklmnopqrstuvwxyzABCDEFGH";
@@ -1201,6 +1241,7 @@ impl Bh {
                     &l.d512,
                 ]),
             ),
+            ("y05", b"query=reserved\n".to_vec()),
         ];
         files
             .into_iter()
@@ -1219,10 +1260,18 @@ impl Bh {
             b"/.contexture/modules",
             b"/.contexture/modules/flat",
             b"/.contexture/modules/deep",
+            b"/.contexture/modules/reserved",
+            b"/flat/_decl",
+            b"/flat/_trace/flat",
+            b"/deep/_decl",
+            b"/deep/_trace/deep",
+            b"/reserved/_decl",
+            b"/reserved/_trace/reserved",
         ] {
-            if std::fs::create_dir(path_of(&d(p))).is_err() {
-                return false;
+            if crate::sys::mkdir_p(&d(p)) {
+                continue;
             }
+            return false;
         }
         if !cp_r(&self.storage, &d(b"/.contexture/storage")) {
             return false;
@@ -1246,8 +1295,40 @@ impl Bh {
                 q(&[b"key: <p...>\nsuffix: ", SFX, b"\n"]),
             )
             .is_err()
+            || std::fs::write(
+                path_of(&d(b"/.contexture/modules/reserved/data")),
+                b"key: <id>\n",
+            )
+            .is_err()
         {
             return false;
+        }
+        // The reserved files are planted under the workspace root, and under the candidate's
+        // place when one is given (the fixture driver's `.contexture/<name>`).
+        let bases: Vec<Vec<u8>> = if candidate {
+            vec![root.to_vec(), q(&[root, b"/.contexture/", &self.name])]
+        } else {
+            vec![root.to_vec()]
+        };
+        for base in &bases {
+            for (ns, rel) in [
+                ("flat", "_decl/flat"),
+                ("flat", "_trace/flat/1"),
+                ("deep", "_decl/deep"),
+                ("deep", "_trace/deep/1"),
+                ("reserved", "_decl/reserved"),
+                ("reserved", "_trace/reserved/1"),
+            ] {
+                let p = q(&[base, b"/", ns.as_bytes(), b"/", rel.as_bytes()]);
+                let dir = match p.iter().rposition(|&c| c == b'/') {
+                    Some(i) => &p[..i],
+                    None => p.as_slice(),
+                };
+                if !crate::sys::mkdir_p(dir) || std::fs::write(path_of(&p), b"reserved\n").is_err()
+                {
+                    return false;
+                }
+            }
         }
         let config = if candidate {
             q(&[b"record.format: 1\nstorage.driver: ", &self.name, b"\n"])
@@ -1746,7 +1827,7 @@ mod tests {
     use super::{bh_card_has, bh_shape, bh_writers_answer, Long, STEPS};
 
     #[test]
-    fn the_step_set_holds_91_unconditional_and_8_conditional_steps_with_unique_ids() {
+    fn the_step_set_holds_96_unconditional_and_8_conditional_steps_with_unique_ids() {
         let ids: Vec<&str> = STEPS.iter().map(|s| s.id).collect();
         let uncond: Vec<&str> = ids
             .iter()
@@ -1754,8 +1835,8 @@ mod tests {
             .filter(|i| !i.starts_with('d'))
             .collect();
         let cond: Vec<&str> = ids.iter().copied().filter(|i| i.starts_with('d')).collect();
-        assert_eq!(ids.len(), 99);
-        assert_eq!(uncond.len(), 91);
+        assert_eq!(ids.len(), 104);
+        assert_eq!(uncond.len(), 96);
         assert_eq!(
             cond,
             ["d01", "d02", "d03", "d04", "d05", "d06", "d07", "d08"]
@@ -1763,7 +1844,7 @@ mod tests {
         let mut u = ids.clone();
         u.sort();
         u.dedup();
-        assert_eq!(u.len(), 99);
+        assert_eq!(u.len(), 104);
         assert!(!ids.iter().any(|i| i.starts_with('@')));
         for gone in [
             "h01", "h02", "h03", "h04", "s01", "s02", "s03", "s04", "s05", "s06", "r01", "r02",
@@ -1771,7 +1852,8 @@ mod tests {
             assert!(!ids.contains(&gone), "retired step {gone} is absent");
         }
         for kept in [
-            "k01", "l01", "c00", "g00", "w01", "w02", "w03", "r03", "r04", "r05",
+            "k01", "l01", "c00", "g00", "w01", "w02", "w03", "r03", "r04", "r05", "y01", "y02",
+            "y03", "y04", "y05",
         ] {
             assert!(ids.contains(&kept), "step {kept} is present");
         }
@@ -1803,11 +1885,11 @@ mod tests {
 
     #[test]
     fn reads_the_card_optional_list() {
-        let full = br#"{"driver":"posix","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"d"}],"optional":["store","store.promote","store.cond"]}"#;
+        let full = br#"{"driver":"posix","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"d"}],"optional":["store","store.promote","store.cond"]}"#;
         assert!(bh_card_has(full, b"store.cond"));
         assert!(bh_card_has(full, b"store.promote"));
         assert!(!bh_card_has(full, b"store.other"));
-        let without = br#"{"driver":"w","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"d"}],"optional":["store"]}"#;
+        let without = br#"{"driver":"w","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"d"}],"optional":["store"]}"#;
         assert!(!bh_card_has(without, b"store.cond"));
         let unrelated = br#"{"optional":["store.condx"]}"#;
         assert!(!bh_card_has(unrelated, b"store.cond"));

@@ -131,6 +131,56 @@ impl Required {
     }
 }
 
+/// The module manifest's `# data-format:` number, when it declares one.
+pub fn module_data_format(module: &Path) -> Option<u64> {
+    let text = fs::read_to_string(module.join("module")).ok()?;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("# data-format:") {
+            return rest.trim().parse::<u64>().ok();
+        }
+    }
+    None
+}
+
+/// The install record's recorded data-format for an installed module, found by scanning the
+/// extension install records for the module line.
+pub fn install_recorded_format(root: &Path, module_name: &str) -> Option<u64> {
+    let state = root.join(".contexture/extensions/.state");
+    let entries = fs::read_dir(&state).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("files") {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut format: Option<u64> = None;
+        for line in text.lines() {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if fields.len() == 3 && fields[0] == "data-format" && fields[1] == module_name {
+                format = fields[2].parse::<u64>().ok();
+            }
+        }
+        if let Some(format) = format {
+            return Some(format);
+        }
+    }
+    None
+}
+
+/// Whether migration is owed for the installed module: its install record's data format is
+/// behind its manifest's.
+pub fn migrate_owed(root: &Path, module: &Path, module_name: &str) -> bool {
+    let Some(declared) = module_data_format(module) else {
+        return false;
+    };
+    let Some(recorded) = install_recorded_format(root, module_name) else {
+        return false;
+    };
+    recorded < declared
+}
+
 /// The three require checks, in the shell's order.
 ///
 /// # Errors
@@ -176,6 +226,17 @@ pub fn require(name: &str) -> Result<Required, i32> {
             "ctx did not start this program for a module (need: CTX_MODULE and CTX_MODULE_DIR) (ERR_INVALID_ARGUMENT)",
         ));
     };
+    let module_name = module
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "docs".to_string());
+    if migrate_owed(&root, &module, &module_name) {
+        return Err(refuse_line(
+            &verb_name,
+            1,
+            "the docs corpus is not migrated yet; run ctx migrate to convert it (ERR_INVALID_TRANSITION)",
+        ));
+    }
     Ok(Required {
         verb_name,
         ctx,

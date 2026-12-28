@@ -1,0 +1,5 @@
+# the rhythm module's store declaration: one record for each copy of a rhythm
+# workspace copy key <name>, extension copy key <extension>/<name>
+root: .contexture/rhythms
+suffix: .md
+key: <name...>

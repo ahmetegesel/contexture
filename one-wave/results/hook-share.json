@@ -1,0 +1,190 @@
+{
+  "ctx_binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
+  "runs": 5,
+  "variants": {
+    "page1_active": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "1"
+      ],
+      "runs_ms": [
+        195.691,
+        192.515,
+        195.138,
+        190.427,
+        188.604
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        126,
+        126,
+        126,
+        126,
+        126
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "saved_output": "step-six-load-page1-active.txt",
+      "saved_output_sha256": "e3c9be0c0c9e5ec992a7b8fa147aa1d1709571d1431a2b8fadba5572f195cef7"
+    },
+    "page1_off": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/hook-off-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "1"
+      ],
+      "runs_ms": [
+        270.383,
+        192.825,
+        192.895,
+        192.283,
+        193.143
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        126,
+        126,
+        126,
+        126,
+        126
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "saved_output": "step-six-load-page1-off.txt",
+      "saved_output_sha256": "e3c9be0c0c9e5ec992a7b8fa147aa1d1709571d1431a2b8fadba5572f195cef7"
+    },
+    "last_active": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "11"
+      ],
+      "runs_ms": [
+        865.596,
+        673.078,
+        675.367,
+        672.963,
+        687.625
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        41,
+        41,
+        41,
+        41,
+        41
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "saved_output": "step-six-load-last-active.txt",
+      "saved_output_sha256": "fd76cfa4d311dcf322402ac6fcc4850311dc67c297bde1608dd1c95d42b5fd73"
+    },
+    "last_off": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/hook-off-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "11"
+      ],
+      "runs_ms": [
+        476.018,
+        352.73,
+        360.749,
+        366.774,
+        372.355
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "saved_output": "step-six-load-last-off.txt",
+      "saved_output_sha256": "23880a9ceca20bdd5a6b1dd1606e3cf2af86b5e02e01479920e5017b117357dc"
+    }
+  }
+}

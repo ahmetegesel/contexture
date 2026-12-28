@@ -1,0 +1,5 @@
+#!/bin/sh
+# summary: check a unit's records against their declarations
+# usage: ctx unit check <unit> [<container>]
+# help: checks each record of the unit against its declared container (fields, moves, and the rules the declaration states); the optional container is one declared container of the unit module: unit, scope, note, wait, finding, entry, lane, or journal; a clean unit answers checked unit <unit> against the declarations: <N> records, every one as declared
+# help: a unit naming nothing refuses rc 1 naming it; a container not declared refuses rc 1 naming it; a record breaking its declaration refuses rc 1 naming the address and the rule

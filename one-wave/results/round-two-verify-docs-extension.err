@@ -1,0 +1,20 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/main.rs (extensions/docs-discipline/rust/target/debug/deps/docs-160ca8f562a26ed9)
+ctx docs query: --file needs a value
+     Running tests/require_lines.rs (extensions/docs-discipline/rust/target/debug/deps/require_lines-fabea429a9c97137)
+     Running tests/verb_args.rs (extensions/docs-discipline/rust/target/debug/deps/verb_args-0603634a690a92ee)
+     Running unittests src/lib.rs (extensions/docs-discipline/rust/target/debug/deps/docs_core-01497cda37605258)
+     Running tests/address_cases.rs (extensions/docs-discipline/rust/target/debug/deps/address_cases-5a9fa153a3c461de)
+     Running tests/assembly_cases.rs (extensions/docs-discipline/rust/target/debug/deps/assembly_cases-862732897ddf7060)
+     Running tests/audit_cases.rs (extensions/docs-discipline/rust/target/debug/deps/audit_cases-9a234ac7e96e931f)
+     Running tests/check_cases.rs (extensions/docs-discipline/rust/target/debug/deps/check_cases-e80daa1810639052)
+     Running tests/convert_cases.rs (extensions/docs-discipline/rust/target/debug/deps/convert_cases-304987a534e2040f)
+     Running tests/declaration_cases.rs (extensions/docs-discipline/rust/target/debug/deps/declaration_cases-4019f18aff1d3713)
+     Running tests/edit_cases.rs (extensions/docs-discipline/rust/target/debug/deps/edit_cases-889402e891751afb)
+     Running tests/failover_cases.rs (extensions/docs-discipline/rust/target/debug/deps/failover_cases-704f955148ff00cf)
+     Running tests/json_cases.rs (extensions/docs-discipline/rust/target/debug/deps/json_cases-e845e7bc8b62dade)
+     Running tests/old_address_cases.rs (extensions/docs-discipline/rust/target/debug/deps/old_address_cases-49f9d9e2d1cf1962)
+     Running tests/read_cases.rs (extensions/docs-discipline/rust/target/debug/deps/read_cases-1910669d19ab9e80)
+     Running tests/record_shape_cases.rs (extensions/docs-discipline/rust/target/debug/deps/record_shape_cases-cd8759792c0fde7f)
+     Running tests/records_cases.rs (extensions/docs-discipline/rust/target/debug/deps/records_cases-22a6a0ff8a179dd3)
+   Doc-tests docs_core

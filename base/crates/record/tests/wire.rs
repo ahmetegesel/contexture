@@ -687,75 +687,14 @@ fn the_close_and_reopen_doors_answer_todays_bytes() {
 }
 
 #[test]
-fn search_query_takes_a_number_a_listed_entity_and_a_lowercase_mode() {
-    let sb = seed("search");
-    let q = [("query", "entry")];
-    support::refused(
-        &sb,
-        "search.query",
-        U,
-        &["--limit=x"],
-        &q,
-        "ERR_INVALID_ARGUMENT",
-        "--limit takes a number, 0 for every result: 'x'",
-    );
-    support::refused(
-        &sb,
-        "search.query",
-        U,
-        &["--entity=bogus"],
-        &q,
-        "ERR_INVALID_ARGUMENT",
-        "unknown entity type 'bogus' (session, task, entry, finding, lane, lane_entry, all)",
-    );
-    support::refused(
-        &sb,
-        "search.query",
-        U,
-        &["--mode=Fuzzy"],
-        &q,
-        "ERR_INVALID_ARGUMENT",
-        "malformed mode 'Fuzzy'",
-    );
-    support::refused(
-        &sb,
-        "search.query",
-        U,
-        &["--bogus"],
-        &q,
-        "ERR_INVALID_ARGUMENT",
-        "unknown option '--bogus'",
-    );
-    let full = support::ok(&sb, "search.query", U, &[], &q);
+fn the_data_program_refuses_the_retired_search_query_function() {
+    let sb = seed("search-query-retired");
+    let refused = support::call(&sb, "search.query", U, &[], &[], b"")
+        .expect_err("search.query is retired and must refuse");
+    assert_eq!(refused.rc, 2);
     assert_eq!(
-        full,
-        "{\"unit\":\"wr\",\"query\":\"entry\",\"mode\":\"exact\",\"total_matches\":2,\"results\":[{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-1\",\"section\":\"journal\",\"snippet\":\"@entry 2026-09-27-event-1\",\"score\":0},{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-2\",\"section\":\"journal\",\"snippet\":\"@entry 2026-09-27-event-2\",\"score\":0}]}\n"
-    );
-    let limited = support::ok(&sb, "search.query", U, &["--limit=1"], &q);
-    assert_eq!(
-        limited,
-        "{\"unit\":\"wr\",\"query\":\"entry\",\"mode\":\"exact\",\"total_matches\":2,\"results\":[{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-1\",\"section\":\"journal\",\"snippet\":\"@entry 2026-09-27-event-1\",\"score\":0}]}\n"
-    );
-    assert_eq!(
-        support::ok(&sb, "search.query", U, &["--limit=0"], &q),
-        full,
-        "limit zero reads every result back as the unfiltered query does"
-    );
-    let second = support::ok(
-        &sb,
-        "search.query",
-        U,
-        &["--entity=entry"],
-        &[("query", "second")],
-    );
-    assert_eq!(
-        second,
-        "{\"unit\":\"wr\",\"query\":\"second\",\"mode\":\"exact\",\"total_matches\":1,\"results\":[{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-2\",\"section\":\"journal\",\"snippet\":\"a second entry\",\"score\":0}]}\n"
-    );
-    let matched = support::ok(&sb, "entry.get", U, &["2026-09-27-event-2"], &[]);
-    assert!(
-        matched.contains("\"what\":\"a second entry\""),
-        "the search hit's entry reads back through entry.get: {matched}"
+        String::from_utf8_lossy(&refused.stderr),
+        "search.query: error: unknown function 'search.query' (ERR_CAPABILITY_UNSUPPORTED)\n"
     );
 }
 
@@ -899,20 +838,6 @@ fn the_shells_own_lines_stay_for_the_arguments_around_a_target_a_ref_and_a_reflo
         &[],
         "ERR_INVALID_ARGUMENT",
         "missing the repo",
-    );
-}
-
-#[test]
-fn an_empty_search_mode_is_no_mode_at_all() {
-    let sb = seed("mode");
-    support::refused(
-        &sb,
-        "search.query",
-        U,
-        &["--mode="],
-        &[("query", "entry")],
-        "ERR_CAPABILITY_UNSUPPORTED",
-        "mode '' is not supported; answerable modes: exact",
     );
 }
 

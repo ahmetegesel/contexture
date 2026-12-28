@@ -28,7 +28,7 @@ describe.concurrent('extension-uninstall: the removal and the changed-file prese
     const sb = sandbox();
     const pu = newPkg(sb, 'pkgu');
     addModule(pu, 'u');
-    addFile(pu, 'rhythms/u.md', 'the u rhythm');
+    addFile(pu, 'rhythms/u.md', '@rhythm u\n  use when: the u fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, pu)).code).toBe(0);
     writeFileSync(extPath(sb, 'rhythms/u.md'), 'edited after install\n');
     expect((await exec('sh', ['-c', FORGE], { cwd: sb })).code).toBe(0);

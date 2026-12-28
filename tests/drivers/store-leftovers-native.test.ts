@@ -31,7 +31,7 @@ async function leftovers(sb: string, namespace: string): Promise<{ driver: strin
   return answer(r, 'storage.leftovers');
 }
 
-// contract 5: argument and declaration validation sit at the resolver front door (Q3), and the
+// contract 6: argument and declaration validation sit at the resolver front door, and the
 // driver itself lists raw stored keys; the door filters list, scan and search keys through the
 // pure key rule and the module pattern
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
@@ -58,12 +58,12 @@ describe('the leftovers probe on posix', { concurrent: true }, () => {
   });
 
 
-  it('[the-engine-r-lf7vr] splits the keys into documents and keys outside the document rules: the state (an unsearched document) and the lane artifacts are documents, lane scratch and a stray note under a unit folder are keys outside them', async () => {
+  it('[the-engine-r-lf7vr] a unit declaration with no document or unsearched rules counts every admitted key a document while stray files still stand outside the records', async () => {
     const sb = await keyed('leftovers-split');
     plant(sb, join(RECORD_ROOT, 'u1/lanes/l1/scratch/notes.md'), 'four');
     plant(sb, join(RECORD_ROOT, 'u1/notes.md'), 'ab');
     plant(sb, join(RECORD_ROOT, 'u1/lanes/l1/extra.md'), 'xyz');
-    expect((await leftovers(sb, 'unit')).root).toEqual({ state: 'walked', entries: 10, keys: 6, documents: 3, kinds: kinds({ outside_keys: [3, 9] }) });
+    expect((await leftovers(sb, 'unit')).root).toEqual({ state: 'walked', entries: 10, keys: 6, documents: 6, kinds: kinds() });
   });
 
   it('[the-engine-r-lf7vr] a namespace declaring no document rule and no unsearched line counts every key a document', async () => {

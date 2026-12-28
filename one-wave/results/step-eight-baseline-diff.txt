@@ -1,0 +1,27 @@
+step-eight-dryrun-stdout.txt identical to migrate-dry-master.txt
+step-eight-dryrun-stderr.txt identical to step-six-dryrun-stderr.txt
+step-eight-migrate-stdout.txt DIFFERS from step-six-migrate-stdout.txt: 4 changed lines
+151c151
+< ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/master-copy/.contexture/backups/migrate-20261227-022956-17120
+---
+> ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy/.contexture/backups/migrate-20261226-225905-3673
+154c154
+<   extension-data-format: docs data format 1 -> 2; its upgrade hook runs after the backup under /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/master-copy/.contexture/backups/migrate-20261227-022956-17120/extensions/docs
+---
+>   extension-data-format: docs data format 1 -> 2; its upgrade hook runs after the backup under /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy/.contexture/backups/migrate-20261226-225905-3673/extensions/docs
+step-eight-migrate-stderr.txt identical to step-six-migrate-stderr.txt
+step-eight-record-counts.txt identical to step-six-record-counts.txt
+step-eight-docs-read-the-record-stdout.txt identical to step-six-docs-read-the-record.txt
+step-eight-load-last-active.txt DIFFERS from step-six-load-last-active.txt: 2 changed lines
+1c1
+< LOAD COMPLETE: pages 11/11
+---
+> LOAD COMPLETE: pages 11/11; stamp the new period: ctx unit stamp portable-runtime
+step-eight-load-last-off.txt DIFFERS from step-six-load-last-off.txt: 2 changed lines
+1c1
+< LOAD COMPLETE: pages 11/11
+---
+> LOAD COMPLETE: pages 11/11; stamp the new period: ctx unit stamp portable-runtime
+step-eight-load-page1-active.txt identical to step-six-load-page1-active.txt
+step-eight-backup-inventory.txt vs step-six-backup-inventory.txt differs only backup_dir, scratch paths in config, and copy path in extension line: 2 changed lines
+timings and hook-share differ from step six due to fresh run and rebuilt baseline at tag v0.95.1; counts, line counts, nudge counts, and page1 output sha are unchanged

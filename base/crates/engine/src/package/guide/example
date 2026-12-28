@@ -4,7 +4,7 @@ This example adds a bookmarks extension with two commands and a shared container
 
 1. Start from the skeleton.
   ctx extension new bookmarks --lang=go
-  The skeleton writes the manifest, the module, the data file, the law, the help, and main.go. It passes ctx extension check before any edit.
+  The skeleton writes the manifest, the module, the data file, the declaration file under declarations/, the law, the help, and main.go. It passes ctx extension check before any edit.
 
 2. Declare the container.
   containers/bookmarks:
@@ -47,4 +47,4 @@ This example adds a bookmarks extension with two commands and a shared container
   ctx extension install ./bookmarks
   The preview prints the commands, the container, and the needs before any write. The human sees it, says go, and the extension lands. Then run ctx bookmarks add and ctx bookmarks list in the workspace.
 
-The example uses a container because the bookmarks are shared with agents. If the bookmarks were private state, the program would use ctx _data and no container; if the work were a review process, it would be a rhythm and no code.
+The example uses a container because the bookmarks are shared with agents. If the bookmarks were private state, the program would use ctx _data with its module's declaration and no store container; if the work were a review process, it would be a rhythm and no code.

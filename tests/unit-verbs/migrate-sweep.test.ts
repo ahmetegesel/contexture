@@ -7,7 +7,7 @@ import { exec, launch } from '../support/exec';
 import { takeLock } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, lane, must, run, seedUnit, unit, waitFor } from '../support/unit';
+import { createLane, lane, must, plantLegacyUnitData, run, seedUnit, unit, waitFor } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
@@ -140,6 +140,7 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
   let snap: string;
   beforeAll(async () => {
     snap = await seed(async (sb) => {
+      plantLegacyUnitData(sb);
       await seedUnit(sb, 'g-a', 'the first unit');
       await must(unit(sb, 'record', 'g-a', '--what=an entry'));
       await seedUnit(sb, 'g-b', 'the second unit, with a lane');

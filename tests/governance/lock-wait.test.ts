@@ -334,9 +334,11 @@ function scanBounds(root: string): { scanned: string[]; defs: Line[]; hits: Boun
     if (con !== null) {
       const name = con[1]!;
       const durationConst = /\b(?:const|static)\s+\w+\s*:\s*(?:std::time::)?Duration\b/.test(c);
+      const textConstant = /:\s*[^=]*\b(?:u8|str)\b/.test(c);
       if (
         name !== 'LOCK_WAIT' &&
         !ADJACENT.has(name) &&
+        !textConstant &&
         (durationConst || /(?:^|_)WAIT(?:_|$)/.test(name) || /POLLS/.test(name))
       ) {
         hits.push({ kind: 'second-constant', file: l.file, at: l.at, text: l.text });
@@ -357,6 +359,7 @@ type SwitchHit = { kind: 'env' | 'flag' | 'config'; file: string; at: number; te
 
 const ENV_CALL = /\b(?:env_bytes|env::var|env::var_os|std::env::var|std::env::var_os)\s*\(/;
 const FLAG_CALL = /\bflags::(?:value|word|flag|short)\s*\(/;
+const CONF_CALL = /\b(?:conf|config)::|\bget_file\s*\(/;
 const KEY_SHAPE = /^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/i;
 const BARE_WAIT_KEY = /^(?:wait|lock_wait|lock-wait|lock\.wait|wait-seconds)$/i;
 
@@ -379,6 +382,7 @@ function scanSwitches(root: string): { scanned: string[]; hits: SwitchHit[]; rem
       if (
         names &&
         !FLAG_CALL.test(l.code) &&
+        CONF_CALL.test(l.code) &&
         ((lit.includes('.') && KEY_SHAPE.test(lit)) || BARE_WAIT_KEY.test(lit))
       ) {
         add('config');
@@ -508,6 +512,35 @@ describe('the lock wait census: one constant, every caller handed it, no second 
       expect.objectContaining({ kind, file: rel, at: 1, literal }),
     ]);
     expect(scanSwitches(ROOT).hits).toEqual([]);
+  });
+
+  it('a WAIT-named text constant reads green while a numeric wait constant reads red', () => {
+    const rel = TURN;
+    const green = planted([...withLib, rel], {
+      [rel]: [
+        'pub const ACT_WAIT_ON: &[u8] = b"wait on";',
+        'const WAIT_PARTS: [&[u8]; 2] = [b"on", b"for"];',
+      ],
+    });
+    expect(scanBounds(green).remainder).toEqual([]);
+    const redRoot = planted([...withLib, rel], {
+      [rel]: ['const TURN_WAIT_MS: u64 = 60_000;'],
+    });
+    expect(scanBounds(redRoot).remainder.some((x) => x.startsWith(`${rel}:1: second-constant:`))).toBe(true);
+  });
+
+  it('a wait word in an ordinary string adds no config switch, while a config lookup does', () => {
+    const rel = TURN;
+    const green = planted([...withLib, rel], {
+      [rel]: ['fn plant() -> &\'static [u8] { b"wait.on" }', 'fn plant2() { let _ = b"wait"; }'],
+    });
+    expect(scanSwitches(green).hits).toEqual([]);
+    const redRoot = planted([...withLib, rel], {
+      [rel]: ['fn plant() { let _ = ctx_storage::conf::get_file(b"x", b"wait.seconds"); }'],
+    });
+    expect(scanSwitches(redRoot).hits).toEqual([
+      expect.objectContaining({ kind: 'config', file: rel, at: 1, literal: 'wait.seconds' }),
+    ]);
   });
 
   it('a comment or a message string naming the bound adds no definition or literal', () => {

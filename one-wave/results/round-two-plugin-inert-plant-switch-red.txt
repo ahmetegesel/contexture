@@ -1,0 +1,190 @@
+$ bun test ../harness-plugins
+bun test v1.3.13 (bf2e2cec)
+
+../harness-plugins/opencode/test/inert.test.ts:
+196 | 
+197 |   test("the switch is the record format once: format 2 goes inert without one ctx call", async () => {
+198 |     const two = workspace("switch-two", "record.format: 2\n")
+199 |     const rec = recorder()
+200 |     const answer = await recordSwitch(two, fakeRun(rec, 1))
+201 |     expect(answer).toEqual({ inert: true, format: 2, reason: "new-record" })
+                         ^
+error: expect(received).toEqual(expected)
+
+@@ -2,3 +2,3 @@
+    "format": 2,
+-   "inert": true,
++   "inert": false,
+    "reason": "new-record",
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:201:20)
+(fail) the record format reading > the switch is the record format once: format 2 goes inert without one ctx call [2.15ms]
+161 |   await hook?.(event)
+162 |   expect(rec.sent).toHaveLength(expectSeen + 1)
+163 | }
+164 | 
+165 | const expectNothingRegistered = (rec: Recorder): void => {
+166 |   expect(rec.tools).toEqual([])
+                          ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   {
++     "description": "Load the session's unit record whole in one call: every page, joined. Use it for any re-read once the session has its unit, after a reopen, a handoff, or a restart, and do not run ctx unit load page by page yourself; the one exception is the first boot of a new session, which runs ctx unit load once so the takeover can map the session.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {},
++       "type": "object",
++     },
++     "name": "unit_load",
++   },
++   {
++     "description": "Reopen the session's closed unit when the human's next message continues its work: infer that from the message or ask the human, then call this before writing to the unit, and do not run ctx unit reopen yourself. After it, load the record with unit_load, do the handoff law's period-end writes for what happened while the unit was closed, and then continue. Do not call it when the message is unrelated to the unit.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {},
++       "type": "object",
++     },
++     "name": "unit_reopen",
++   },
++   {
++     "description": "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos; do not run ctx unit bootstrap or ctx unit load yourself. Use it when the human's message starts a new unit in a session that has none. When the session already has a unit and the message clearly starts a new one (the old one is closed and handed off), pass switch true: the mapping moves to the new unit, the loop starts over, and the old unit stays closed; otherwise a new unit means a new session.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {
++         "objective": {
++           "description": "the unit's one-line objective",
++           "type": "string",
++         },
++         "repos": {
++           "description": "optional comma-separated repository names",
++           "type": "string",
++         },
++         "switch": {
++           "description": "true only when the message starts a new unit and the current one is closed and handed off",
++           "type": "boolean",
++         },
++         "unit": {
++           "description": "the unit slug",
++           "type": "string",
++         },
++       },
++       "required": [
++         "unit",
++         "objective",
++       ],
++       "type": "object",
++     },
++     "name": "unit_bootstrap",
++   },
++   {
++     "description": "Finish the handoff: call once when the handoff's writes are done; do not write a summary, the plugin compacts with its own. The plugin then compacts; a crossing continues you with no user message, and a handoff started with /handoff waits for the human's next message.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {},
++       "type": "object",
++     },
++     "name": "handoff",
++   },
++ ]
+
+- Expected  - 1
++ Received  + 63
+
+      at expectNothingRegistered (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:166:21)
+      at <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:235:5)
+(fail) the plugin on the new record > the default export is wired to the inert setup on a format 2 workspace [1.92ms]
+161 |   await hook?.(event)
+162 |   expect(rec.sent).toHaveLength(expectSeen + 1)
+163 | }
+164 | 
+165 | const expectNothingRegistered = (rec: Recorder): void => {
+166 |   expect(rec.tools).toEqual([])
+                          ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   {
++     "description": "Load the session's unit record whole in one call: every page, joined. Use it for any re-read once the session has its unit, after a reopen, a handoff, or a restart, and do not run ctx unit load page by page yourself; the one exception is the first boot of a new session, which runs ctx unit load once so the takeover can map the session.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {},
++       "type": "object",
++     },
++     "name": "unit_load",
++   },
++   {
++     "description": "Reopen the session's closed unit when the human's next message continues its work: infer that from the message or ask the human, then call this before writing to the unit, and do not run ctx unit reopen yourself. After it, load the record with unit_load, do the handoff law's period-end writes for what happened while the unit was closed, and then continue. Do not call it when the message is unrelated to the unit.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {},
++       "type": "object",
++     },
++     "name": "unit_reopen",
++   },
++   {
++     "description": "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos; do not run ctx unit bootstrap or ctx unit load yourself. Use it when the human's message starts a new unit in a session that has none. When the session already has a unit and the message clearly starts a new one (the old one is closed and handed off), pass switch true: the mapping moves to the new unit, the loop starts over, and the old unit stays closed; otherwise a new unit means a new session.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {
++         "objective": {
++           "description": "the unit's one-line objective",
++           "type": "string",
++         },
++         "repos": {
++           "description": "optional comma-separated repository names",
++           "type": "string",
++         },
++         "switch": {
++           "description": "true only when the message starts a new unit and the current one is closed and handed off",
++           "type": "boolean",
++         },
++         "unit": {
++           "description": "the unit slug",
++           "type": "string",
++         },
++       },
++       "required": [
++         "unit",
++         "objective",
++       ],
++       "type": "object",
++     },
++     "name": "unit_bootstrap",
++   },
++   {
++     "description": "Finish the handoff: call once when the handoff's writes are done; do not write a summary, the plugin compacts with its own. The plugin then compacts; a crossing continues you with no user message, and a handoff started with /handoff waits for the human's next message.",
++     "execute": [Function: AsyncFunction],
++     "input": {
++       "additionalProperties": false,
++       "properties": {},
++       "type": "object",
++     },
++     "name": "handoff",
++   },
++ ]
+
+- Expected  - 1
++ Received  + 63
+
+      at expectNothingRegistered (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:166:21)
+      at <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:246:5)
+(fail) the plugin on the new record > format 2 registers nothing that takes over and says the one inert line once per session [0.33ms]
+
+ 251 pass
+ 3 fail
+ 1503 expect() calls
+Ran 254 tests across 29 files. [193.00ms]
+error: script "test:harness-plugins" exited with code 1

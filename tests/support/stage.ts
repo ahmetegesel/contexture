@@ -53,7 +53,9 @@ function shipped(src: string): boolean {
   return !UNSHIPPED.some((u) => rel === u || rel.startsWith(u + sep));
 }
 
-export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): string {
+export type RecordFormat = 1 | 2;
+
+function stageWithFormat(format: RecordFormat, driver: Driver = 'posix', label = 'stage', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): string {
   const sb = sandbox(`${label}-${driver}`);
   cpSync(BASE, sb, { recursive: true, filter: shipped });
   // the seven placed tools are hard links to the one built binary (copies where the host refuses
@@ -70,12 +72,23 @@ export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode
   // ctx migrate instead holds one absolute anchor and the seven as links relative to it; the
   // migrate cases that read that shape build it through ctx init, and a copy runtime is left
   // alone by migrate.
-  const config = driver === 'fixture' ? 'record.format: 1\nstorage.driver: fixture\n' : 'record.format: 1\n';
+  const config = driver === 'fixture' ? `record.format: ${format}\nstorage.driver: fixture\n` : `record.format: ${format}\n`;
   writeFileSync(join(sb, '.contexture', 'config'), config);
   if (driver === 'fixture') {
     cpSync(FIXTURE_DRIVER, join(sb, '.contexture/extensions/storage/drivers/fixture'), { recursive: true });
   }
   return sb;
+}
+
+// stage: a stage at the current record format, 2, for fresh fixtures and the record path
+export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): string {
+  return stageWithFormat(2, driver, label, mode, source);
+}
+
+// stageFormatOne: an explicit format 1 stage for old-document migration and storage-move cases,
+// which need the format 1 workspace those paths work over
+export function stageFormatOne(driver: Driver = 'posix', label = 'stage', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): string {
+  return stageWithFormat(1, driver, label, mode, source);
 }
 
 // stageCopy: a copy-mode stage for a test that removes, renames, replaces, or retimes a placed

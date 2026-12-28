@@ -21,6 +21,23 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             sink,
         );
     };
+    if super::records_wire::record_world(inputs) {
+        let mut mapped = vec![if target.contains(&b'#') {
+            target.clone()
+        } else if wire::slug_ok(target) {
+            wire::cat(&[b"unit#", target])
+        } else {
+            return wire::usage(
+                &[
+                    b"Usage: ctx unit refs-to <unit>|<full address> [--all] [--json]",
+                    b"help: ctx unit help refs-to",
+                ],
+                sink,
+            );
+        }];
+        mapped.extend(args[1..].iter().cloned());
+        return super::refers::run(inputs, &mapped, sink);
+    }
     let mut json = false;
     let mut all = false;
     for a in &args[1..] {

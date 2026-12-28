@@ -18,11 +18,9 @@
   - from: "alpha"
     to: "beta"
     evidence: "flowSym"
-    detail ::
-      The flow detail.
+    detail: "The flow detail."
 
 @dependency_rules
   - rule: "Alpha never calls beta directly"
     evidence: "depSym"
-    detail ::
-      The rule detail.
+    detail: "The rule detail."

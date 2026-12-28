@@ -57,6 +57,10 @@ pub const DRAWER: &[(&[u8], &[u8])] = &[
         include_bytes!("../../../../.contexture/modules/rhythm/module"),
     ),
     (
+        b"modules/rhythm/data",
+        include_bytes!("../../../../.contexture/modules/rhythm/data"),
+    ),
+    (
         b"modules/rhythm/README.md",
         include_bytes!("../../../../.contexture/modules/rhythm/README.md"),
     ),

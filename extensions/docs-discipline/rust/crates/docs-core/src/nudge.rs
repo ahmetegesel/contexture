@@ -1,21 +1,36 @@
-//! The task nudge: the active task's words scored against the corpus headers, the owning
-//! operational doc's setup targets forced on a setup-shaped task, and up to three pitfalls from
-//! the top three matched docs. The shell's `docs-nudge.awk` is the rule; the wrapper supplies
-//! the task block and the docs, and this engine prints one block.
+//! The task nudge: the unit's scopes in hand read as JSON data and scored against the corpus
+//! headers, the owning operational doc's setup targets forced on a setup-shaped scope, and up to
+//! three pitfalls from the top three matched docs. The docs binary supplies the structured scope
+//! fields and the selected docs, and this engine prints one block per scope with no printed-text
+//! parse.
 
 use std::collections::HashMap;
 
 use crate::corpus::Item;
 use crate::model::{fields, Doc};
 
-/// One nudge run: the task block's bytes (the unit's task artifact or a backlog file) and the
-/// selected corpus docs. `force` is the unit form's named-task switch (`DOCS_NUDGE_TASK`).
+/// One scope's structured fields read as JSON data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    /// The scope slug.
+    pub slug: Vec<u8>,
+    /// The objective text.
+    pub objective: Vec<u8>,
+    /// The refs joined for keyword matching.
+    pub refs: Vec<u8>,
+    /// The description, criteria, details and body text.
+    pub body: Vec<u8>,
+    /// The scope's status (in_hand or IN_PROGRESS when in hand).
+    pub status: Vec<u8>,
+}
+
+/// One nudge run: the scopes in hand as structured data and the selected corpus docs.
 pub struct Spec<'a> {
-    /// The task block, `@task <slug>` open.
-    pub task: &'a [u8],
+    /// The scopes, each nudged in order.
+    pub scopes: &'a [Scope],
     /// The selected docs, in the store's order.
     pub docs: &'a [Item],
-    /// Whether a named task nudges whatever its status.
+    /// Whether a named scope nudges whatever its status.
     pub force: bool,
 }
 
@@ -49,12 +64,34 @@ struct Pitfall {
     summary: Vec<u8>,
 }
 
-/// Run the nudge engine; an absent active task prints nothing.
+/// Run the nudge engine over the scopes; a scope not in hand prints nothing unless forced.
 #[must_use]
 pub fn run(spec: &Spec<'_>) -> Vec<u8> {
-    let Some(task) = active_task(spec.task, spec.force) else {
-        return Vec::new();
-    };
+    let mut out = Vec::new();
+    for scope in spec.scopes {
+        let in_hand = matches!(
+            scope.status.as_slice(),
+            b"IN_PROGRESS" | b"in_hand" | b"progress"
+        );
+        if !in_hand && !spec.force {
+            continue;
+        }
+        if scope.slug.is_empty() {
+            continue;
+        }
+        let task = Task {
+            slug: scope.slug.clone(),
+            objective: scope.objective.clone(),
+            refs: scope.refs.clone(),
+            body: scope.body.clone(),
+            status: scope.status.clone(),
+        };
+        out.extend_from_slice(&run_one(&task, spec.docs));
+    }
+    out
+}
+
+fn run_one(task: &Task, docs: &[Item]) -> Vec<u8> {
     let mut keywords: Vec<Vec<u8>> = Vec::new();
     for text in [&task.slug, &task.objective, &task.refs, &task.body] {
         add_keywords(text, &mut keywords);
@@ -75,7 +112,7 @@ pub fn run(spec: &Spec<'_>) -> Vec<u8> {
     // the shell reads its matched_docs array after the bubble sort, so the setup blocks follow
     // the sorted match order; the map lets the output run that order while the scan collects
     let mut setup: HashMap<Vec<u8>, Forced> = HashMap::new();
-    for item in spec.docs {
+    for item in docs {
         let doc = Doc::open(&item.bytes);
         let Some(header) = doc.header() else {
             continue;
@@ -160,6 +197,15 @@ pub fn run(spec: &Spec<'_>) -> Vec<u8> {
                     } else if contains_any_ci(line, &[b"engines", b"packagemanager", b"nvmrc"]) {
                         let indent = leading_spaces(line);
                         let mut text = trim_start(line).to_vec();
+                        if let Some(rest) = text.strip_prefix(b"detail: ") {
+                            text = rest.to_vec();
+                            if text.first() == Some(&b'"')
+                                && text.last() == Some(&b'"')
+                                && text.len() >= 2
+                            {
+                                text = text[1..text.len() - 1].to_vec();
+                            }
+                        }
                         collapse_spaces(&mut text);
                         trim_end(&mut text);
                         if !text.is_empty() && (toolchain.is_empty() || indent > toolchain_indent) {
@@ -311,8 +357,60 @@ fn join_into(out: &mut Vec<u8>, parts: &[Vec<u8>], sep: &[u8]) {
     }
 }
 
-/// The first IN_PROGRESS task, or under the force the last task (`docs-nudge.awk`'s active
-/// selection through the task block).
+/// Parse a backlog markdown block's tasks into scopes, for the backlog-file form and tests.
+#[must_use]
+pub fn scopes_from_backlog(bytes: &[u8], force: bool) -> Vec<Scope> {
+    let mut out = Vec::new();
+    let mut current: Option<Task> = None;
+    let push = |task: Task, out: &mut Vec<Scope>| {
+        if !task.slug.is_empty() && (force || task.status == b"IN_PROGRESS") {
+            out.push(Scope {
+                slug: task.slug,
+                objective: task.objective,
+                refs: task.refs,
+                body: task.body,
+                status: task.status,
+            });
+        }
+    };
+    for line in Doc::open(bytes).lines {
+        let words = fields(&line);
+        let first = words.first().copied().unwrap_or_default();
+        if first == b"@task" {
+            if let Some(prev) = current.take() {
+                push(prev, &mut out);
+            }
+            current = Some(Task {
+                slug: words.get(1).map_or_else(Vec::new, |w| w.to_vec()),
+                ..Task::default()
+            });
+            continue;
+        }
+        let Some(task) = current.as_mut() else {
+            continue;
+        };
+        if first == b"STATUS:" {
+            task.status = words.get(1).map_or_else(Vec::new, |w| w.to_vec());
+            continue;
+        }
+        if first == b"OBJECTIVE:" {
+            task.objective = objective_value(&line);
+            continue;
+        }
+        if first == b"REFS:" {
+            task.refs = bracket_value(&line, b"REFS:");
+            continue;
+        }
+        task.body.push(b' ');
+        task.body.extend_from_slice(&line);
+    }
+    if let Some(last) = current {
+        push(last, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
 fn active_task(bytes: &[u8], force: bool) -> Option<Task> {
     let mut active: Option<Task> = None;
     let mut current = Task::default();
@@ -639,9 +737,12 @@ mod tests {
             "demo/operational",
             "@doc operational operational\n  repo: demo\n  description: \"Run it\"\n@run\n  - step: \"Install it\"\n@test\n  - step: \"Run the suite\"\n",
         )];
+        let scopes = scopes_from_backlog(
+            b"@task setup\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Install and run the demo\"\n",
+            false,
+        );
         let out = run(&Spec {
-            task:
-                b"@task setup\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Install and run the demo\"\n",
+            scopes: &scopes,
             docs: &docs,
             force: false,
         });
@@ -666,9 +767,12 @@ mod tests {
                 "@doc operational alpha\n  repo: demo-b\n  description: \"B\"\n  keywords: [install]\n@run\n  - step: \"B step\"\n",
             ),
         ];
+        let scopes = scopes_from_backlog(
+            b"@task two\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Install and run alpha on demo-a and demo-b\"\n",
+            false,
+        );
         let out = run(&Spec {
-            task:
-                b"@task two\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Install and run alpha on demo-a and demo-b\"\n",
+            scopes: &scopes,
             docs: &docs,
             force: false,
         });
@@ -684,8 +788,12 @@ mod tests {
             "demo/order-flow",
             "@doc capability order-flow\n  repo: demo\n  description: \"Orders\"\n  keywords: [orders]\n",
         )];
+        let scopes = scopes_from_backlog(
+            b"@task tidy\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Tidy the meeting notes\"\n",
+            true,
+        );
         let out = run(&Spec {
-            task: b"@task tidy\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Tidy the meeting notes\"\n",
+            scopes: &scopes,
             docs: &docs,
             force: true,
         });

@@ -1,13 +1,13 @@
 #!/bin/sh
-# summary: journal entry operations (show, list, closure)
+# summary: quiet old alias of ctx unit get and ctx unit load: old entry operations (show, list, closure)
 # usage: ctx unit entry <subcommand> <unit> [args...]
-# subcommand: show print one entry's canonical block
+# help: entry is the stored word for a unit's old entries; every subcommand is a quiet alias: show and closure read the entry through ctx unit get, list lists old entries through ctx unit load
+# subcommand: show print one old entry's canonical block (quiet alias of ctx unit get)
 # usage: ctx unit entry show <unit> <slug> [--json]
-# help: prints the entry's canonical block, the last occurrence of a repeated legacy slug
-# subcommand: list list the journal's entries
+# help: prints the old entry as ctx unit get unit#<unit>/entry/<slug> prints it; --json passes through as today
+# subcommand: list list the old entries (quiet alias of ctx unit load)
 # usage: ctx unit entry list <unit> [--anchor=A<N>] [--group=...] [--json]
-# help: prints one line per entry occurrence, filtered by anchor or group
-# subcommand: closure tell whether an entry is closed
+# help: reads the load's old entries block; --anchor keeps old entries whose carried period field is that anchor, --group keeps old entries whose carried group matches, and --json prints the matching old entries as JSON
+# subcommand: closure tell whether an old entry is closed (quiet alias of ctx unit get)
 # usage: ctx unit entry closure <unit> <slug> [--json]
-# help: prints whether the entry is closed and every later closer naming it (positional: a closer closes the occurrences before it)
-
+# help: prints the old entry's status and what it names, as ctx unit get prints it; --json passes through

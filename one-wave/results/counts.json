@@ -1,0 +1,118 @@
+{
+  "root": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/one-wave/step-one/workspace",
+  "record_format": 1,
+  "units": {
+    "total": 110,
+    "active": 14,
+    "closed": 96,
+    "states_missing": 0
+  },
+  "tasks": {
+    "total": 1217,
+    "by_status": {
+      "DONE": 1111,
+      "IN_PROGRESS": 10,
+      "TODO": 96
+    }
+  },
+  "findings": {
+    "total": 1156,
+    "supersedes_links": 44
+  },
+  "entries": {
+    "total": 9610,
+    "live": 3805,
+    "closed": 5805
+  },
+  "period_markers": {
+    "unit_journal": 483,
+    "lane_journal": 85,
+    "total": 568
+  },
+  "lanes": {
+    "total": 2664,
+    "recipe_files": 2664,
+    "journal_files": 2662,
+    "report_files": 2645,
+    "empty_lane_dirs": 0,
+    "entries": {
+      "total": 17641,
+      "live": 17607,
+      "closed": 34
+    },
+    "anchors": 85
+  },
+  "odd_items": {
+    "total": 0,
+    "by_artifact": {
+      "backlog": 0,
+      "knowledge": 0
+    }
+  },
+  "docs": {
+    "docs": 12,
+    "repos": 1,
+    "blocks_by_kind": {
+      "build": 1,
+      "components": 1,
+      "contract": 9,
+      "dependencies": 8,
+      "dependency_rules": 1,
+      "doc": 12,
+      "edges": 1,
+      "pitfalls": 7,
+      "responsibilities": 9,
+      "rule": 40,
+      "run": 1,
+      "see_also": 9,
+      "test": 1
+    },
+    "block_entries_by_kind": {
+      "build": 1,
+      "components": 16,
+      "contract": 239,
+      "dependencies": 25,
+      "dependency_rules": 2,
+      "doc": 0,
+      "edges": 1,
+      "pitfalls": 26,
+      "responsibilities": 25,
+      "rule": 0,
+      "run": 6,
+      "see_also": 30,
+      "test": 4
+    }
+  },
+  "store": {
+    "declarations": 3,
+    "declaration_names": [
+      "detail",
+      "ideas",
+      "ideas-rehearsal"
+    ],
+    "records_total": 402,
+    "records_by_container": {
+      "detail": 402
+    }
+  },
+  "details": 402,
+  "ideas": {
+    "total": 80,
+    "by_status": {
+      "DROPPED": 15,
+      "OPEN": 30,
+      "PICKED": 35
+    }
+  },
+  "rhythm_files": {
+    "total": 6,
+    "files": [
+      "extensions/rhythms/debug.md",
+      "extensions/rhythms/docs-authoring.md",
+      "extensions/rhythms/docs-drift.md",
+      "extensions/rhythms/work.md",
+      "rhythms/release-train.md",
+      "rhythms/work.md"
+    ]
+  }
+}

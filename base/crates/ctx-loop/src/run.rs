@@ -29,11 +29,11 @@ enum Addresses {
 }
 
 /// Whether a run tells the plan's hooks after the landing. The command line does; a module's own
-/// data door never did, so it keeps telling none.
+/// data door and the private record door never did, so they keep telling none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Telling {
     Hooks,
-    None,
+    NoHooks,
 }
 
 /// The rules a caller hands the loop when it is made, a value and never a case of the job: the
@@ -57,7 +57,15 @@ impl Policy {
     pub const fn door() -> Policy {
         Policy {
             addresses: Addresses::Given,
-            telling: Telling::None,
+            telling: Telling::NoHooks,
+        }
+    }
+    /// The private record door's policy: references are walked in the core's decision, no hook
+    /// told.
+    pub const fn record_door() -> Policy {
+        Policy {
+            addresses: Addresses::Checked,
+            telling: Telling::NoHooks,
         }
     }
 }
@@ -127,6 +135,18 @@ impl Loop {
             bin: Vec::new(),
             wait,
             policy: Policy::door(),
+        }
+    }
+
+    /// The loop the private record door runs: every reference walked through the drawer's ctx,
+    /// and no hook told.
+    pub fn record_door(store: Store, who: u32, bin: Vec<u8>, wait: Duration) -> Loop {
+        Loop {
+            store,
+            who,
+            bin,
+            wait,
+            policy: Policy::record_door(),
         }
     }
 

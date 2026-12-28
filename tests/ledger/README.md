@@ -540,7 +540,7 @@ The second own rule, that no hook is told at the data program's door, has no out
 adds none: no family adds a fourth outside door-wide case. The rule is held on every platform by
 a portable in-process test, `base/crates/record/tests/door_policy.rs::a_door_run_tells_no_hook`
 (a `Loop::door` run answers with an empty `tells` list after its write landed) and
-`base/crates/record/tests/door_policy.rs::an_installed_task_landing_hook_writes_no_marker_on_a_door_write`
+`base/crates/record/tests/door_policy.rs::an_installed_scope_in_hand_hook_writes_no_marker_on_a_door_write`
 (an installed task-landing hook module writes no marker when a data-door write lands, and the
 same hook writes its marker when told through the real `_hooks` runner). The policy is code in
 `base/crates/ctx-loop/src/run.rs` (`Policy::door`, `Telling::None`); the unix-only

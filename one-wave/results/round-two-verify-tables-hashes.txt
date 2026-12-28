@@ -1,0 +1,30 @@
+--- tables wc
+     865  144272 one-wave/tables/unit-containers.md
+    1832  309815 one-wave/tables/commands.md
+     548  118279 one-wave/tables/door-and-record-form.md
+     627   74867 one-wave/tables/hooks.md
+    1839  146463 one-wave/tables/docs-containers.md
+     675   60142 one-wave/tables/README.md
+    6386  853838 total
+--- tables sha256
+ed08e1fb9316d0cf820bd495602826eff4b5f6155fb216c438ba05ddf0005ed1  one-wave/tables/unit-containers.md
+c5660d6e46259cd32a02f57337afb1e7ad4ab5e9b580fc2b5c14181b2c59e16f  one-wave/tables/commands.md
+1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69  one-wave/tables/door-and-record-form.md
+fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0  one-wave/tables/hooks.md
+e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020  one-wave/tables/docs-containers.md
+b7b803da604f63a37a25abd26fb82cb0a01788adb2874db82f59084b415200eb  one-wave/tables/README.md
+--- README section 8 and totals lines
+step four's core harden edit to `door-and-record-form.md` (commit `609385de`: `RESERVED` empty,
+edit to `unit-containers.md` (declaration examples brought to the landed grammar), step five's
+final touch-up edits to `commands.md` and `door-and-record-form.md` (hardened printed lines,
+`review-step-six-behavior-tables` applied at branch head `539b1014` to `unit-containers.md`,
+`door-and-record-form.md`, and `docs-containers.md`, and again on 2026-12-27 for the round two
+help and table sync (task G, head `dbd2c5a8`): the two wrong lines of `commands.md` (the rhythm
+`door-and-record-form.md`, and the round two behavior rows (store removal reason and removed
+in `commands.md` and `unit-containers.md`.
+| `unit-containers.md` | 865 | 144,272 | `ed08e1fb9316d0cf820bd495602826eff4b5f6155fb216c438ba05ddf0005ed1` |
+| `commands.md` | 1,832 | 309,815 | `c5660d6e46259cd32a02f57337afb1e7ad4ab5e9b580fc2b5c14181b2c59e16f` |
+| `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
+| `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
+| `docs-containers.md` | 1,839 | 146,463 | `e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020` |
+| **Total (five tables)** | **5,711** | **793,696** | |

@@ -21,7 +21,7 @@ function memosPkg(sb: string, name: string): string {
   put(join(dir, 'module'), `# summary: the memos module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A memo fixture module.\n`);
   put(join(dir, 'laws'), `@append @laws\n  ${name}-law: a memo fixture law\n`);
   put(join(dir, 'data'), 'key: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\nm=${0%/scripts/*}\nns=${m##*/}\n{ printf "action=put\\nkey=%s\\nvalue_b64=" "$1"; base64 | tr -d "\\n"; printf "\\n"; } | (cd "${CTX_ROOT:?}" && ./.contexture/storage/scripts/driver-resolver store.batch "$ns") >/dev/null || exit $?\nprintf "%s\\n" "$ns"\n', 0o755);
   writeManifest(p);
   return p;
 }
@@ -35,7 +35,7 @@ function rootedPkg(sb: string, name: string, module: string): string {
   const dir = join(p, '.contexture/extensions/modules', module);
   put(join(dir, 'module'), `# summary: the ${module} module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A rooted fixture module.\n`);
   put(join(dir, 'data'), 'root: shared\nkey: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\nm=${0%/scripts/*}\nns=${m##*/}\n{ printf "action=put\\nkey=%s\\nvalue_b64=" "$1"; base64 | tr -d "\\n"; printf "\\n"; } | (cd "${CTX_ROOT:?}" && ./.contexture/storage/scripts/driver-resolver store.batch "$ns") >/dev/null || exit $?\nprintf "%s\\n" "$ns"\n', 0o755);
   writeManifest(p);
   return p;
 }

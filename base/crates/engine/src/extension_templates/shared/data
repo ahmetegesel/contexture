@@ -1,2 +1,2 @@
-# the @@NAME@@ module's data declaration: one key per topic, no fields
+# the @@NAME@@ module's data declaration: one key per topic; declarations/greeting declares the record's fields
 key: <topic>

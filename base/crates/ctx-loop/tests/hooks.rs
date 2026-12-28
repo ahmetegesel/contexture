@@ -41,12 +41,8 @@ fn tell_point(root: &[u8], bin: &[u8]) -> Vec<HookOutcome> {
         bin,
         root,
         &[HookTell {
-            point: HookPoint::TaskLanding,
-            pairs: vec![
-                (b"CTX_UNIT", b"u".to_vec()),
-                (b"CTX_ACT", b"add".to_vec()),
-                (b"CTX_SLUGS", b"t1".to_vec()),
-            ],
+            point: HookPoint::ScopeInHand,
+            pairs: vec![(b"CTX_UNIT", b"u".to_vec()), (b"CTX_SCOPE", b"s1".to_vec())],
         }],
     )
 }
@@ -59,7 +55,7 @@ fn a_hooks_success_is_told_and_its_failure_is_untold() {
     assert_eq!(
         tell_point(&root, &bin),
         vec![HookOutcome {
-            point: HookPoint::TaskLanding,
+            point: HookPoint::ScopeInHand,
             told: true,
         }]
     );
@@ -67,7 +63,7 @@ fn a_hooks_success_is_told_and_its_failure_is_untold() {
     assert_eq!(
         tell_point(&root, &bin),
         vec![HookOutcome {
-            point: HookPoint::TaskLanding,
+            point: HookPoint::ScopeInHand,
             told: false,
         }]
     );
@@ -95,7 +91,7 @@ fn the_child_takes_todays_point_the_pairs_the_folder_and_a_null_stdin() {
     assert_eq!(
         first,
         Some(format!(
-            "_hooks|task-landing|CTX_UNIT|u|{}",
+            "_hooks|scope-in-hand|CTX_UNIT|u|{}",
             std::fs::canonicalize(path_of(&root))
                 .expect("the physical root")
                 .to_string_lossy()

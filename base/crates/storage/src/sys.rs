@@ -1021,6 +1021,60 @@ fn open_up(p: &[u8]) {
 #[cfg(not(unix))]
 fn open_up(_p: &[u8]) {}
 
+/// The UTC civil date of a day count from 1970-01-01, the usual proleptic Gregorian count.
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// One duration since the unix epoch as the universal reading: the RFC 3339 UTC stamp with six
+/// fractional digits, the universal seconds, and the nanoseconds since the epoch, all from it.
+fn universal_parts(d: std::time::Duration) -> (Vec<u8>, Vec<u8>, u64) {
+    let secs = d.as_secs();
+    let micros = d.subsec_micros();
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let (y, m, day) = civil_from_days(days);
+    let hh = rem / 3_600;
+    let mm = (rem % 3_600) / 60;
+    let ss = rem % 60;
+    let stamp = format!("{y:04}-{m:02}-{day:02}T{hh:02}:{mm:02}:{ss:02}.{micros:06}Z").into_bytes();
+    let epoch = secs.to_string().into_bytes();
+    (stamp, epoch, d.as_nanos() as u64)
+}
+
+/// The universal reading of one duration since the unix epoch, RFC 3339 UTC with six fractional
+/// digits (`YYYY-MM-DDTHH:MM:SS.ffffffZ`).
+pub fn universal_at(d: std::time::Duration) -> Vec<u8> {
+    universal_parts(d).0
+}
+
+/// The universal reading of the clock now, one `SystemTime` read: RFC 3339 UTC with six
+/// fractional digits.
+pub fn universal_now() -> Vec<u8> {
+    universal_parts(now_duration()).0
+}
+
+/// The one universal reading the edge hands in: the RFC 3339 stamp, the universal seconds, and
+/// the nanoseconds since the epoch, all from one `SystemTime` read.
+pub fn universal_clock() -> (Vec<u8>, Vec<u8>, u64) {
+    universal_parts(now_duration())
+}
+
+fn now_duration() -> std::time::Duration {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
 /// `date +<format>` in local time.
 #[cfg(unix)]
 pub fn local_time(format: &str) -> Vec<u8> {
@@ -1090,27 +1144,14 @@ pub fn local_time(format: &str) -> Vec<u8> {
             &pad(t.wDay),
         ]),
         "%s" => {
-            let days = days_from_civil(t.wYear as i64, t.wMonth as i64, t.wDay as i64);
-            let secs = days * 86_400
-                + (t.wHour as i64) * 3_600
-                + (t.wMinute as i64) * 60
-                + t.wSecond as i64;
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             secs.to_string().into_bytes()
         }
         _ => Vec::new(),
     }
-}
-
-/// The days from 1970-01-01 to the given civil date, the usual proleptic Gregorian count.
-#[cfg(windows)]
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }
 
 /// `date +<format>` on a host with no local clock the runtime can read: empty.
@@ -2227,6 +2268,28 @@ mod tests {
         assert_eq!(dirname(b"a"), b".");
         assert_eq!(dirname(b"a//b"), b"a");
         assert_eq!(dirname(b""), b".");
+    }
+
+    #[test]
+    fn the_universal_reading_is_rfc3339_utc_with_six_fractional_digits() {
+        use std::time::Duration;
+        assert_eq!(
+            super::universal_at(Duration::from_secs(0)),
+            b"1970-01-01T00:00:00.000000Z".to_vec()
+        );
+        assert_eq!(
+            super::universal_at(Duration::from_micros(1_700_000_000_123_456)),
+            b"2023-11-14T22:13:20.123456Z".to_vec()
+        );
+        assert_eq!(
+            super::universal_at(Duration::from_micros(951_782_400_000_001)),
+            b"2000-02-29T00:00:00.000001Z".to_vec()
+        );
+        let (stamp, epoch, seed) =
+            super::universal_parts(Duration::from_micros(1_700_000_000_123_456));
+        assert_eq!(stamp, b"2023-11-14T22:13:20.123456Z".to_vec());
+        assert_eq!(epoch, b"1700000000".to_vec());
+        assert_eq!(seed, 1_700_000_000_123_456_000);
     }
 
     #[test]

@@ -16,7 +16,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ctx_storage::sys;
 
@@ -33,13 +33,14 @@ fn workspace(name: &str) -> PathBuf {
 }
 
 /// The seven placed storage and data tools of one machine drawer, plus the unit and m
-/// declarations. The drawer holds a configuration with record.format 1, so the lookup finds it;
-/// it carries no engine entry, so the drawer reads format 1.
+/// declarations. The drawer holds a configuration with the current record.format 2, so the
+/// lookup finds it and the format 1 gate never refuses the daily verbs under test; it carries
+/// no engine entry, so the drawer reads format 2.
 fn place(ws: &Path) {
     let bin = env!("CARGO_BIN_EXE_ctx");
     let ctx = ws.join(".contexture");
     fs::create_dir_all(&ctx).unwrap();
-    fs::write(ctx.join("config"), "record.format: 1\n").unwrap();
+    fs::write(ctx.join("config"), "record.format: 2\n").unwrap();
     for rel in [
         "storage/scripts/driver-resolver.exe",
         "storage/scripts/store-data.exe",
@@ -257,6 +258,8 @@ fn migrate_refuses_a_runtime_anchor_past_the_child_start_limit() {
     let name_len = 245 - b.len() - 1;
     let root = base.join("f".repeat(name_len));
     fs::create_dir_all(root.join(".contexture")).unwrap();
+    // record.format 1: the case tests ctx migrate --dry-run, so it keeps the old format it
+    // migrates from.
     fs::write(root.join(".contexture/config"), "record.format: 1\n").unwrap();
     let o = Command::new(env!("CARGO_BIN_EXE_ctx"))
         .args(["migrate", "--dry-run"])
@@ -292,7 +295,16 @@ fn local_time_reads_a_dated_stamp() {
         .unwrap()
         .parse::<u64>()
         .unwrap();
-    assert!(epoch > 1_700_000_000, "{epoch}");
+    // The universal epoch, not the local clock's fields rendered as seconds: a local offset
+    // answer is hours away from now and reads red here.
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert!(
+        epoch.abs_diff(now) <= 5,
+        "local_time(\"%s\") gave {epoch}, universal now is {now}"
+    );
 }
 
 #[test]
@@ -479,7 +491,7 @@ fn a_live_configuration_lock_is_waited_on_and_taken_over_at_its_holders_end() {
     );
     assert_eq!(
         fs::read_to_string(w.join(".contexture/config")).unwrap(),
-        "record.format: 1\nsearch.timeout: 11\n"
+        "record.format: 2\nsearch.timeout: 11\n"
     );
 }
 
@@ -505,7 +517,7 @@ fn a_configuration_lock_naming_a_process_created_within_the_slack_is_waited_on()
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(
         fs::read_to_string(w.join(".contexture/config")).unwrap(),
-        "record.format: 1\n",
+        "record.format: 2\n",
         "a live holder inside the slack is not taken over"
     );
     let t = Instant::now();
@@ -524,7 +536,7 @@ fn a_configuration_lock_naming_a_process_created_within_the_slack_is_waited_on()
     );
     assert_eq!(
         fs::read_to_string(w.join(".contexture/config")).unwrap(),
-        "record.format: 1\nsearch.timeout: 11\n"
+        "record.format: 2\nsearch.timeout: 11\n"
     );
 }
 
@@ -560,7 +572,7 @@ fn a_configuration_lock_naming_a_process_created_after_its_file_is_taken_at_once
     );
     assert_eq!(
         fs::read_to_string(w.join(".contexture/config")).unwrap(),
-        "record.format: 1\nsearch.timeout: 11\n"
+        "record.format: 2\nsearch.timeout: 11\n"
     );
     end(live);
 }
@@ -927,21 +939,21 @@ fn run_ctx(ws: &Path, args: &[&str], bound: Duration) -> Output {
     finish(c.spawn().unwrap(), bound).expect("the ctx case ended within its deadline")
 }
 
-/// The driver extension fixture: one copied driver part under its placed name, and the named
-/// stale file on request. The installer checks the placed name, so the fixture writes
-/// `driver.exe`, the name `sys::placed("driver")` answers on Windows.
-fn driver_extension(dir: &Path, version: &str, stale: bool) {
+/// The walk extension fixture: one feature extension holding a module part with a copied
+/// program, and the named stale file on request. The install and uninstall prune walks work on
+/// it at the current record format; no driver extension is involved.
+fn walk_extension(dir: &Path, version: &str, stale: bool) {
     let _ = fs::remove_dir_all(dir);
-    let part = dir.join(".contexture/extensions/storage/drivers/walk");
+    let part = dir.join(".contexture/extensions/modules/walk");
     fs::create_dir_all(&part).unwrap();
     fs::write(
         dir.join("manifest"),
         format!(
-            "# summary: the walk driver fixture\n# version: {version}\n# kind: driver\n# driver: walk\n# format: 1\n# part: driver storage/drivers/walk\n"
+            "# summary: the walk extension fixture\n# version: {version}\n# kind: feature\n# part: module modules/walk\n"
         ),
     )
     .unwrap();
-    fs::copy(env!("CARGO_BIN_EXE_ctx"), part.join("driver.exe")).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_ctx"), part.join("walk.exe")).unwrap();
     if stale {
         fs::create_dir_all(part.join("sub")).unwrap();
         fs::write(part.join("sub/old.txt"), "stale\n").unwrap();
@@ -1187,7 +1199,7 @@ fn the_install_prune_walk_ends_at_a_drive_root() {
     let ws = d.root();
     plant_walk_without_the_root_stop(&ws);
     let fixture = walk_scratch("install-pkg").join("walkdrv");
-    driver_extension(&fixture, "1.0.0", true);
+    walk_extension(&fixture, "1.0.0", true);
     let o = run_ctx(
         &ws,
         &["extension", "install", fixture.to_str().unwrap()],
@@ -1199,9 +1211,9 @@ fn the_install_prune_walk_ends_at_a_drive_root() {
         "{}",
         String::from_utf8_lossy(&o.stderr)
     );
-    let sub = ws.join(".contexture/extensions/storage/drivers/walk/sub");
+    let sub = ws.join(".contexture/extensions/modules/walk/sub");
     assert!(sub.exists(), "the first install carries the stale folder");
-    driver_extension(&fixture, "1.1.0", false);
+    walk_extension(&fixture, "1.1.0", false);
     let o = run_ctx(
         &ws,
         &["extension", "install", fixture.to_str().unwrap()],
@@ -1218,9 +1230,9 @@ fn the_install_prune_walk_ends_at_a_drive_root() {
         "the install prune removed the emptied stale folder"
     );
     assert!(
-        ws.join(".contexture/extensions/storage/drivers/walk/driver.exe")
+        ws.join(".contexture/extensions/modules/walk/walk.exe")
             .exists(),
-        "the driver part stays"
+        "the extension part stays"
     );
     assert!(
         ws.join(".contexture/extensions").is_dir(),
@@ -1267,7 +1279,7 @@ fn the_uninstall_prune_walk_ends_at_a_drive_root() {
     let ws = d.root();
     plant_walk_without_the_root_stop(&ws);
     let fixture = walk_scratch("uninstall-pkg").join("walkdrv");
-    driver_extension(&fixture, "1.0.0", false);
+    walk_extension(&fixture, "1.0.0", false);
     let o = run_ctx(
         &ws,
         &["extension", "install", fixture.to_str().unwrap()],
@@ -1279,8 +1291,11 @@ fn the_uninstall_prune_walk_ends_at_a_drive_root() {
         "{}",
         String::from_utf8_lossy(&o.stderr)
     );
-    let walk = ws.join(".contexture/extensions/storage/drivers/walk");
-    assert!(walk.exists(), "the driver part stands before the uninstall");
+    let walk = ws.join(".contexture/extensions/modules/walk");
+    assert!(
+        walk.exists(),
+        "the extension part stands before the uninstall"
+    );
     let o = run_ctx(
         &ws,
         &["extension", "uninstall", "walkdrv", "--keep-data"],
@@ -1294,7 +1309,7 @@ fn the_uninstall_prune_walk_ends_at_a_drive_root() {
     );
     assert!(
         !walk.exists(),
-        "the uninstall prune removed the emptied driver folders"
+        "the uninstall prune removed the emptied extension folders"
     );
     assert!(
         ws.join(".contexture/extensions").is_dir(),

@@ -1,0 +1,4 @@
+#!/bin/sh
+# summary: the traces of one thing in place, in order of time
+# usage: ctx unit history <address>
+# help: reads the traces of the thing in place (no trace for a write leaving the bytes equal); each line names the time, the part or change, the changed or wrong reason, and the before text; an address naming nothing refuses rc 1 with refused: history: <address> names nothing; check the address

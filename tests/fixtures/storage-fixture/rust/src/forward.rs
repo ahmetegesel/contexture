@@ -583,7 +583,7 @@ mod tests {
         assert_eq!(card.status.code(), Some(0));
         assert_eq!(
             after_harness(&card.stdout),
-            b"{\"driver\":\"custom\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n"
+            b"{\"driver\":\"custom\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n"
         );
         let _ = std::fs::remove_dir_all(&ws);
     }
@@ -878,7 +878,7 @@ mod tests {
         );
         assert_eq!(
             after_harness(&out.stdout),
-            b"{\"driver\":\"twin\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n"
+            b"{\"driver\":\"twin\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n"
         );
         std::fs::write(ws.join(".contexture/config"), [0xff, b'\n'])
             .expect("the unreadable configuration");

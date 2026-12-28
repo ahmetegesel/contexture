@@ -139,7 +139,7 @@ for (const driver of ['posix'] as const) {
 
 describe('the storage move carries stored reserved keys', { concurrent: true }, () => {
   const engine = (sb: string) => join(sb, '.contexture/storage/scripts/store-move');
-  const configure = (sb: string, driver?: string): void => writeFileSync(join(sb, '.contexture/config'), driver ? `storage.driver: ${driver}\n` : '');
+  const configure = (sb: string, driver?: string): void => writeFileSync(join(sb, '.contexture/config'), `record.format: 1\n${driver ? `storage.driver: ${driver}\n` : ''}`);
 
   // move: one engine command under the freeze the installer holds, carrying the holder's token
   async function move(sb: string, args: readonly string[], target: string, source: string): Promise<Run> {

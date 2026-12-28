@@ -15,6 +15,10 @@ end:
 - `.contexture/extensions/modules/notes/data`: the module's data declaration for
   its own store (the key pattern; the namespace is the folder name and the root,
   suffix, and fields take the core defaults);
+- `.contexture/extensions/modules/notes/declarations/note`: the module's shipped
+  container declaration, which the installer writes as the reserved `_decl/note`
+  record of the notes namespace and the verbs' `ctx _data record-write` calls check
+  against;
 - `.contexture/extensions/modules/notes/install`: the install program the
   lifecycle line names, which seeds one welcome note through the module's own
   verb and never overwrites a present one;

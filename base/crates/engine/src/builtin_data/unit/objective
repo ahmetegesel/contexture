@@ -1,10 +1,7 @@
 #!/bin/sh
-# summary: reword an ACTIVE unit's objective; a receipt keeps the old and new wording
+# summary: quiet old alias of ctx unit update on part objective
 # usage: ctx unit objective <slug> "<objective>"
-# help: the unit module rewrites the objective and appends its receipt, objective reworded from "<old>" to "<new>", in one atomic write (session.objective); prints objective: "<new>"
-# help: a rewording also closes every earlier live objective receipt, oldest first, in one CLOSES line, so only the latest stays live
-# help: the stored line is two leading spaces then CLOSES: <slug> ... (superseded: reworded again); entry closure walks the chain back from the latest
-# help: the objective is one line (an embedded double or single quote is text), checked as bootstrap checks it; an objective equal to the stored one refuses
-# help: exit codes: 0 objective reworded and printed; 1 a missing or CLOSED unit, an unchanged objective, missing arguments, or malformed input; 2 a malformed stored anchor
+# help: answers as ctx unit update <unit> --part=objective --set="<objective>": rewrites the objective in place with one trace and prints the update answer; the old verb took no changed or wrong reason, so it is recorded as not said
+# help: the objective is one line; an objective equal to the stored one answers unchanged with nothing written; a missing or closed unit refuses, and a closed unit accepts only wrong, never changed
+# help: exit codes: 0 objective updated and printed, or unchanged; 1 a missing or closed unit, missing arguments, or malformed input; 2 a storage failure
 # help: example: ctx unit objective my-unit "Ship feature X behind a flag"
-

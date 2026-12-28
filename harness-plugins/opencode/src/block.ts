@@ -66,7 +66,28 @@ interface BuiltBlock {
 }
 
 const ORDER_HEADINGS = ["@handoff", "@close", "@refresh"] as const
-const UNIT_USAGE_VERBS = ["bootstrap", "stamp", "board", "audit", "load", "list", "record", "task", "finding", "close"]
+const UNIT_USAGE_VERBS = [
+  "begin",
+  "close",
+  "reopen",
+  "update",
+  "scope",
+  "plan",
+  "note",
+  "wait",
+  "finding",
+  "lane",
+  "load",
+  "get",
+  "history",
+  "refers",
+  "events",
+  "search",
+  "check",
+  "list",
+  "diagnose",
+  "migrate",
+]
 const UNIT_USAGE_ARGV = ["ctx", "unit", "help", "--usage", ...UNIT_USAGE_VERBS]
 
 export interface BlockDeps {

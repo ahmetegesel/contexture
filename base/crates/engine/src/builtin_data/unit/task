@@ -1,25 +1,23 @@
 #!/bin/sh
-# summary: task operations (add, update, start, complete, reopen, drop, list, show)
+# summary: quiet old alias of the scope and plan commands: task operations (add, update, start, complete, reopen, drop, list, show)
 # usage: ctx unit task <subcommand> <unit> [args...]
-# help: --refs takes the references blank or comma separated (brackets optional), each a full address <owner>#<path> (unit#<unit>/task/<slug> and the other record addresses, file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), without control characters or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); an update with --refs replaces the list, --refs="" clears it
-# help: the unit module holds the record rules: a CLOSED unit refuses every write; start moves only a TODO task, complete a TODO or IN_PROGRESS task, reopen an IN_PROGRESS or DONE task; drop refuses an IN_PROGRESS task (reopen it first); complete and drop write their receipt entry (backlog/<slug>: DONE (<evidence>), DROPPED (<reason>)) in the same write
-# help: add, start, complete, reopen, and drop fire the task-landing hooks (CTX_ACT add, start, complete, reopen, or drop; CTX_SLUGS the task)
-# help: a malformed slug (letters, digits, underscore, dash; starts alphanumeric) refuses rc 1 before any driver call
-# subcommand: add declare a task in the backlog
-# usage: ctx unit task add <unit> <slug> --objective="..." [--desc="..."] [--criteria="..."] [--details="..."] [--refs="a,b"]
-# subcommand: update rewrite a task's fields
-# usage: ctx unit task update <unit> <slug> [--objective="..."] [--desc="..."] [--criteria="..."] [--details="..."] [--refs="a,b"]
-# help: update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field
-# subcommand: start move a TODO task to IN_PROGRESS
-# usage: ctx unit task start <unit> <slug>
-# subcommand: complete move a task to DONE with its receipt entry
-# usage: ctx unit task complete <unit> <slug> --evidence="..."
-# subcommand: reopen move an IN_PROGRESS or DONE task back to TODO
-# usage: ctx unit task reopen <unit> <slug>
-# subcommand: drop remove a task with its receipt entry
-# usage: ctx unit task drop <unit> <slug> [--reason="..."]
-# subcommand: list list the backlog's tasks
+# help: task is the old word for a scope; every subcommand is a quiet old alias of the scope and plan commands: add and update write a scope (update changing parts in place), start turns a waiting scope in hand, complete concludes a scope with its outcome, reopen parks or reopens a scope, drop drops a scope, list and show read scopes through the load or ctx unit get; --refs takes the references blank or comma separated (brackets optional), each a full address <owner>#<path>, its target checked through its owner's get before any write; a CLOSED unit refuses every write
+# help: the old verb took no changed or wrong reason, so the change is recorded as not said; several parts given together land as one command of acts joined by +, all or nothing; write aliases keep today's --json object shapes
+# subcommand: add declare a task (quiet alias of ctx unit scope begin, with description and details as scope updates)
+# usage: ctx unit task add <unit> <slug> --objective="..." [--desc="..."] [--criteria="..."] [--details="..."] [--refs="a,b"] [--json]
+# subcommand: update rewrite a scope's parts (quiet alias of ctx unit scope update)
+# usage: ctx unit task update <unit> <slug> [--objective="..."] [--desc="..."] [--criteria="..."] [--details="..."] [--refs="a,b"] [--json]
+# subcommand: start turn a waiting scope in hand (quiet alias of ctx unit scope turn-to)
+# usage: ctx unit task start <unit> <slug> [--json]
+# subcommand: complete conclude a scope with its outcome (quiet alias of ctx unit scope conclude)
+# usage: ctx unit task complete <unit> <slug> --evidence="..." [--json]
+# subcommand: reopen park a scope in hand or reopen a concluded scope (quiet alias of ctx unit scope park and ctx unit scope reopen)
+# usage: ctx unit task reopen <unit> <slug> [--json]
+# subcommand: drop drop a scope with its why (quiet alias of ctx unit scope drop)
+# usage: ctx unit task drop <unit> <slug> [--reason="..."] [--json]
+# subcommand: list list the scopes by status (quiet alias of ctx unit load)
 # usage: ctx unit task list <unit> [--status=todo|progress|done|all] [--json]
-# subcommand: show print one task
+# subcommand: show print one scope (quiet alias of ctx unit get)
 # usage: ctx unit task show <unit> <slug> [--json]
-
+# help: a malformed slug (letters, digits, underscore, dash; starts alphanumeric) refuses rc 1 before any write
+# help: example: ctx unit task add signup-city find-the-drop --objective='Find where the city is lost between the form and the welcome mail'

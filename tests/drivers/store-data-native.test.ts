@@ -357,12 +357,10 @@ describe.concurrent('store-data, the data file reader', () => {
     await refusal(sb, 'unitlike', 1, 'line 2: an unsearched line takes one key pattern');
   });
 
-  it('[modules-r10, the-engine-r-cj0ey, the-record-r-swp02] the unit module declares its document set as seven unsearched lines and no search schema', async () => {
+  it('[modules-r10, the-engine-r-cj0ey, the-record-r-swp02] the unit module declares no old document or unsearched rules and no search schema', async () => {
     const lines = (await exec(STORE_DATA, ['unit', '--with-unsearched'], { cwd: join(ROOT, 'base'), env: { CTX_STORE_WORKSPACE: join(ROOT, 'base') } })).stdout.split('\n');
     expect(lines.slice(5, 6)).toEqual(['']);
-    expect(lines.filter((l) => l.startsWith('@unsearched\t'))).toEqual(
-      ['state', 'backlog', 'knowledge', 'journal', 'lanes/<lane>/recipe', 'lanes/<lane>/journal', 'lanes/<lane>/report'].map((p) => `@unsearched\t<unit>/${p}`),
-    );
+    expect(lines.filter((l) => l.startsWith('@unsearched\t'))).toEqual([]);
     expect(lines.filter((l) => l.startsWith('<unit>/') && l.includes('\t'))).toEqual([]);
   });
 
@@ -375,10 +373,10 @@ describe.concurrent('store-data, the data file reader', () => {
     }
   });
 
-  const RESERVED = 'json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-';
+  const RESERVED = 'any name starting with add-, any name starting with remove-';
   // the field grammar table lives in storage::datafile's tests; the door keeps two families
   it.each([
-    ['a reserved name', 'field: json: optional line\n', `line 2: field 'json': the name is reserved (${RESERVED})`],
+    ['a reserved prefix', 'field: add-tag: optional line\n', `line 2: field 'add-tag': the name is reserved (${RESERVED})`],
     ['a declaration without a colon', 'field: status optional line\n', 'line 2: a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]'],
   ])('[modules-r10, the-engine-r-cj0ey] %s refuses rc 1 naming the data file line', async (_, fieldText, reason) => {
     const sb = workspace();

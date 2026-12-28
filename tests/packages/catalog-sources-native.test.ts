@@ -30,7 +30,7 @@ const from = (sb: string, source: string, env: Record<string, string> = {}): Pro
   run(sb, ['extension', 'install', source], env);
 const bare = (sb: string, env: Record<string, string> = {}): Promise<Run> => run(sb, ['extension', 'install'], env);
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');
-const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8').replace(/^record\.format: 1\n/, '') : '');
+const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8').replace(/^record\.format: 2\n/, '') : '');
 const cache = (sb: string): string => join(sb, '.contexture', 'tmp', 'cache');
 const cacheKey = (url: string): string => createHash('sha256').update(url).digest('hex');
 const moduleDir = (sb: string, module: string): string => join(sb, '.contexture', 'extensions', 'modules', module);

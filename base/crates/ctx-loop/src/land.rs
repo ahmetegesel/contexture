@@ -23,8 +23,9 @@ pub enum Stopped {
 }
 
 /// One batch's bytes in today's commit grammar: `action=put`, the escaped key, the value in base
-/// 64; a delete carries no value. A conditional write and a promotion are the store contract's
-/// other calls, not this lane's.
+/// 64; a delete carries no value. A conditional put or delete carries its `if-match=` line
+/// (`absent` or the fingerprint it must stand at). A promotion and the doorway's whole-call
+/// writes are the store contract's other calls, not this lane's.
 ///
 /// # Errors
 ///
@@ -41,6 +42,17 @@ pub fn encode(writes: &[&Write]) -> Result<Vec<u8>, Unsupported> {
             Write::Delete { key } => {
                 batch.extend_from_slice(b"action=delete\n");
                 batch.extend_from_slice(&q_join(&[b"key=", &escape(key.as_bytes()), b"\n"]));
+            }
+            Write::PutIf { key, value, expect } => {
+                batch.extend_from_slice(b"action=put\n");
+                batch.extend_from_slice(&q_join(&[b"key=", &escape(key.as_bytes()), b"\n"]));
+                batch.extend_from_slice(&q_join(&[b"value_b64=", &b64(value), b"\n"]));
+                batch.extend_from_slice(&q_join(&[b"if-match=", expect.as_bytes(), b"\n"]));
+            }
+            Write::DeleteIf { key, expect } => {
+                batch.extend_from_slice(b"action=delete\n");
+                batch.extend_from_slice(&q_join(&[b"key=", &escape(key.as_bytes()), b"\n"]));
+                batch.extend_from_slice(&q_join(&[b"if-match=", expect.as_bytes(), b"\n"]));
             }
             Write::Cond { .. }
             | Write::Promote { .. }
@@ -65,10 +77,11 @@ fn refusal(f: Function, fail: &Fail) -> Refusal {
     )
 }
 
-/// The guard: a unit set's every write must lie under a unit whose turn the job named; a
-/// namespace set's writes all lie in the store handle's one namespace, so the guard checks the
-/// handle answers for the namespace the job named. A plan cannot widen either set. The loop
-/// refuses the whole plan before anything lands.
+/// The guard: a unit set's every write must lie under a unit whose turn the job named, or be a
+/// well-formed reserved trace key `_trace/<record-name>/<version|removed>` whose record name
+/// starts with that unit; a namespace set's writes all lie in the store handle's one namespace,
+/// so the guard checks the handle answers for the namespace the job named. A plan cannot widen
+/// either set. The loop refuses the whole plan before anything lands.
 /// The plan's writes outside the set its job named: the loop's refusal before anything lands.
 fn out_of_turn(function: Function, key: Vec<u8>) -> Refusal {
     Refusal::new(
@@ -78,21 +91,68 @@ fn out_of_turn(function: Function, key: Vec<u8>) -> Refusal {
     )
 }
 
+/// The unit a reserved trace key belongs to: for `_trace/<record-name>/<version|removed>`, the
+/// first segment of the record name after `_trace`. A declaration trace (`_trace/_decl/...`) is
+/// module-scoped and belongs to no unit, and any key outside the trace shape names none.
+fn trace_owner(key: &[u8]) -> Option<&[u8]> {
+    let rest = key.strip_prefix(b"_trace/")?;
+    let slash = rest.iter().position(|&c| c == b'/')?;
+    let owner = &rest[..slash];
+    let remainder = &rest[slash + 1..];
+    if owner.is_empty()
+        || owner == b"_decl"
+        || owner == b"_trace"
+        || remainder.is_empty()
+        || remainder.ends_with(b"/")
+    {
+        return None;
+    }
+    let leaf = remainder.rsplit(|&c| c == b'/').next().unwrap_or(remainder);
+    let leaf_ok =
+        leaf == b"removed" || (!leaf.is_empty() && leaf.iter().all(|c| c.is_ascii_digit()));
+    leaf_ok.then_some(owner)
+}
+
+/// The unit whose turn a key needs under a unit set, or `None` when no unit turn admits it:
+/// declarations are module-scoped, so a unit turn refuses every `_decl/` key and its trace.
+fn unit_owner(key: &[u8]) -> Option<&[u8]> {
+    if key == b"_decl" || key.starts_with(b"_decl/") {
+        return None;
+    }
+    if key == b"_trace" {
+        return None;
+    }
+    if key.starts_with(b"_trace/") {
+        return trace_owner(key);
+    }
+    let first = key
+        .iter()
+        .position(|&c| c == b'/')
+        .map_or(key, |i| &key[..i]);
+    Some(first)
+}
+
 fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Option<Refusal> {
     match set {
         TurnSet::Units(units) => {
             for w in &plan.writes {
                 let key = match w {
-                    Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => key,
+                    Write::Put { key, .. }
+                    | Write::Delete { key }
+                    | Write::PutIf { key, .. }
+                    | Write::DeleteIf { key, .. }
+                    | Write::Cond { key, .. } => key,
                     Write::Promote { prefix } => prefix,
                     // a workspace file is not a unit's, and the wire's keys are the driver's to
                     // read: no unit set can guard either
                     Write::File { path, .. } => return Some(out_of_turn(function, path.clone())),
                     Write::Batch { .. } => return Some(out_of_turn(function, Vec::new())),
                 };
-                let unit = key.first_segment();
-                if !units.iter().any(|u| u.as_bytes() == unit) {
-                    return Some(out_of_turn(function, key.as_bytes().to_vec()));
+                let bytes = key.as_bytes();
+                let admitted = unit_owner(bytes)
+                    .is_some_and(|unit| units.iter().any(|u| u.as_bytes() == unit));
+                if !admitted {
+                    return Some(out_of_turn(function, bytes.to_vec()));
                 }
             }
             None
@@ -119,9 +179,11 @@ fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Optio
                 let stray = match w {
                     Write::File { path: p, .. } if p == path => None,
                     Write::File { path: p, .. } => Some(p.clone()),
-                    Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => {
-                        Some(key.as_bytes().to_vec())
-                    }
+                    Write::Put { key, .. }
+                    | Write::Delete { key }
+                    | Write::PutIf { key, .. }
+                    | Write::DeleteIf { key, .. }
+                    | Write::Cond { key, .. } => Some(key.as_bytes().to_vec()),
                     Write::Promote { prefix } => Some(prefix.as_bytes().to_vec()),
                     Write::Batch { .. } => Some(Vec::new()),
                 };
@@ -161,9 +223,19 @@ pub fn land(
             Err(f) => Err(Stopped::Failed(f)),
         };
     }
+    // the shared logic's conditional record path: a plan carrying conditional puts or deletes
+    // lands as the record path's one batch, so storage's reserved areas are admitted for it
+    let conditional = plan
+        .writes
+        .iter()
+        .any(|w| matches!(w, Write::PutIf { .. } | Write::DeleteIf { .. }));
     // the doorway's two whole-call writes: the driver's own batch wire, and one conditional write
     // as the single call the doorway promises, each landed as itself and nothing else beside it
     let result = match writes.as_slice() {
+        _ if conditional => {
+            let batch = encode(&writes).map_err(Stopped::Unsupported)?;
+            store.record_batch(&batch)
+        }
         [Write::Batch { wire }] => store.batch(wire),
         [Write::Cond {
             key,

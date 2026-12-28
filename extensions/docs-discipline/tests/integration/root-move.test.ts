@@ -1,20 +1,20 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { copyExtensionTree, placeHostBinary } from '@support/extension-copy';
 import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
-import { CORPUS, docs, placeDist, PLUGIN } from '../support/corpus';
+import { CORPUS, docs, placeDist, PLUGIN, SAMPLE } from '../support/corpus';
 import { git, gitCommit, gitInit } from '../support/git';
 import { CTX } from '@support/ctx';
 
 // the docs namespace rooted in the drawer: an adopter's own docs folder is never the corpus,
-// and the one time move of a corpus written at the old root docs, guarded by the install hook
-// until the move is done
+// the install hook's old-place guard, and the data-format acceptance gate over an unconverted
+// corpus with the upgrade hook handing its record writes back for ctx migrate to land
 
-const ctx = (sb: string, args: readonly string[]): Promise<Run> =>
-  exec(CTX, args, { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
+const ctx = (sb: string, args: readonly string[], env: Record<string, string> = {}, input = ''): Promise<Run> =>
+  exec(CTX, args, { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb), ...env }, input });
 
 const install = (sb: string, pkg: string = PLUGIN): Promise<Run> => ctx(sb, ['extension', 'install', pkg]);
 
@@ -24,12 +24,16 @@ async function must(r: Promise<Run>, what: string): Promise<Run> {
   return run;
 }
 
-// the extension as an earlier release shipped it: the same module, its corpus at root docs
+const OLD_DOC = '@doc capability demo\n  repo: workspace\n  description: "demo"\n  sources: [src/demo.sh]\n  keywords: [demo]\n';
+
+// the extension as the format-1 release shipped it: its corpus is plain markdown under the
+// same drawer folder, and its install record holds data-format 1
 function oldPackage(): string {
-  const pkg = join(sandbox('docs-old-root'), 'docs-discipline');
+  const pkg = join(sandbox('docs-old-format'), 'docs-discipline');
   copyExtensionTree(PLUGIN, pkg, (src) => src !== join(PLUGIN, 'tests'));
   placeHostBinary(PLUGIN, pkg);
-  writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), 'root: docs\nsuffix: .md\nkey: <repo>/<slug>\n');
+  const manifest = join(pkg, '.contexture/extensions/modules/docs/module');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/^# data-format: 2$/m, '# data-format: 1'));
   return pkg;
 }
 
@@ -44,24 +48,25 @@ function files(dir: string, base = dir): Record<string, string> {
   return out;
 }
 
-async function views(sb: string): Promise<Record<string, string>> {
-  const index = await must(docs(sb, ['query', '--index']), 'index');
-  const out: Record<string, string> = { index: index.stdout };
-  for (const line of index.stdout.split('\n').filter((l) => !l.startsWith('index complete') && l.trim())) {
-    const [repo, slug] = line.split(/\s+/);
-    out[`${repo}/${slug}`] = (await must(docs(sb, ['query', repo, slug]), `${repo}/${slug}`)).stdout;
-  }
-  return out;
+function hookEnv(sb: string): Record<string, string> {
+  return {
+    CTX_ROOT: sb,
+    CTX_MODULE: 'docs',
+    CTX_MODULE_DIR: join(sb, '.contexture/extensions/modules/docs'),
+    CTX_BIN: CTX,
+    LC_ALL: 'C',
+  };
 }
 
-const MOVE = 'test ! -e .contexture/docs/workspace && mkdir -p .contexture/docs && mv docs/workspace .contexture/docs/';
-const HOOK_REFUSAL = /^docs install: the corpus still sits at its old place \(docs\/<repo>\/ for (.+)\) while the corpus this module serves holds no doc; move each of those folders once, as docs\/adoption\.md \(Updating\) shows, then install again$/m;
+const HOOK_REFUSAL = /^docs install: the corpus still sits at its old place \(docs\/<repo>\/ for (.+)\) while the corpus this module serves holds no doc; move each of those folders once, as docs\/adoption.md \(Updating\) shows, then install again$/m;
+const MIGRATE_OWED = 'docs install: the docs corpus is at its old data format; ctx migrate is owed to convert it\n';
+const MIGRATE_REFUSAL = 'the docs corpus is not migrated yet; run ctx migrate to convert it (ERR_INVALID_TRANSITION)';
 
 beforeAll(() => {
   placeDist();
 });
 
-describe('the docs namespace rooted in the drawer, beside an adopter\'s own docs folder', () => {
+describe("the docs namespace rooted in the drawer, beside an adopter's own docs folder", () => {
   it('[docs-module-r2, docs-module-r5] a tracked guide and an adopter\'s nested pages are never corpus docs, keys, or strays', async () => {
     const sb = await seed(async (s) => {
       await must(install(s), 'install');
@@ -100,67 +105,77 @@ describe('the docs namespace rooted in the drawer, beside an adopter\'s own docs
   });
 });
 
-describe('the one time root move and the install hook guard', { concurrent: true }, () => {
-  let before: string;
+describe('the install hook old-place guard and data-format acceptance gate', { concurrent: true }, () => {
+  let legacy: string;
   beforeAll(async () => {
-    before = await seed(async (sb) => {
+    legacy = await seed(async (sb) => {
       await must(install(sb, oldPackage()), 'the old package');
-      mkdirSync(join(sb, 'src'));
-      writeFileSync(join(sb, 'src/demo.sh'), '#!/bin/sh\necho demo\n');
-      await must(docs(sb, ['new', 'workspace', 'demo', '--kind=capability', '--description=The demo unit.', '--sources=src/demo.sh', '--keywords=demo']), 'demo');
-      expect(existsSync(join(sb, 'docs/workspace/demo.md'))).toBe(true);
-    }, 'posix', 'root-before');
+      mkdirSync(join(sb, '.contexture/docs/workspace'), { recursive: true });
+      writeFileSync(join(sb, '.contexture/docs/workspace/demo.md'), OLD_DOC);
+      const updated = await install(sb);
+      if (updated.code !== 0 || !updated.stderr.includes(MIGRATE_OWED)) {
+        throw new Error(`update over format 1: rc ${updated.code}: ${updated.stdout}${updated.stderr}`);
+      }
+    }, 'posix', 'root-legacy');
   });
 
-  it('[plugins-r2, modules-r13] an update before the move refuses in the hook and leaves the corpus at its old place', async () => {
-    const sb = fresh(before);
-    const old = files(join(sb, 'docs'));
-    const r = await install(sb);
-    expect(r.code, r.stdout + r.stderr).toBe(2);
-    expect(r.stderr).toMatch(HOOK_REFUSAL);
-    expect(HOOK_REFUSAL.exec(r.stderr)?.[1]).toBe('workspace');
-    expect(r.stderr).toContain("extension-install: the 'docs' module's install hook failed (rc 1); the overlay and its record are in place");
-    expect(readFileSync(join(sb, '.contexture/extensions/modules/docs/data'), 'utf8')).toMatch(/^root: \.contexture\/docs$/m);
-    expect(files(join(sb, 'docs'))).toEqual(old);
-    expect(existsSync(join(sb, CORPUS))).toBe(false);
-    const empty = await docs(sb, ['query', '--index']);
-    expect([empty.code, empty.stderr]).toEqual([1, 'ctx docs query: the corpus is empty\n']);
-  });
-
-  it('[plugins-r2] the move after a refused update, then the same install, passes the guard and serves the corpus as before', async () => {
-    const sb = fresh(before);
-    const saved = await views(sb);
-    expect((await install(sb)).code).toBe(2);
-    await must(exec('sh', ['-c', MOVE], { cwd: sb }), 'the move');
+  it('[plugins-r2, modules-r13] install over a format-1 install record accepts, prints ctx migrate is owed, and docs verbs refuse rc 1 until migration', async () => {
+    const sb = fresh(legacy);
+    const before = files(join(sb, '.contexture/docs/workspace'));
+    expect(before).toEqual({ 'demo.md': OLD_DOC });
     const r = await install(sb);
     expect(r.code, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout + r.stderr).not.toContain('docs install');
-    expect(await views(sb)).toEqual(saved);
-    expect(existsSync(join(sb, 'docs/workspace'))).toBe(false);
-    expect((await docs(sb, ['audit'])).code).toBe(0);
+    expect(r.stderr).toContain(MIGRATE_OWED);
+    expect(r.stderr).not.toContain('cannot read the corpus index');
+    expect(files(join(sb, '.contexture/docs/workspace'))).toEqual(before);
+    for (const args of [['query', '--index'], ['read', 'workspace', 'demo'], ['audit']]) {
+      const refused = await docs(sb, args);
+      expect(refused.code, args.join(' ')).toBe(1);
+      expect(refused.stderr).toContain(MIGRATE_REFUSAL);
+    }
   });
 
-  it('[plugins-r2, modules-r13] the move first, then the update, keeps the index, every projection, and every doc byte', async () => {
-    const sb = fresh(before);
-    const saved = await views(sb);
-    const bytes = files(join(sb, 'docs/workspace'));
-    await must(exec('sh', ['-c', MOVE], { cwd: sb }), 'the move');
-    const r = await install(sb);
-    expect(r.code, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout + r.stderr).not.toContain('docs install');
-    expect(await views(sb)).toEqual(saved);
-    expect(files(join(sb, CORPUS, 'workspace'))).toEqual(bytes);
-    const list = await ctx(sb, ['extension', 'list']);
-    expect(list.stdout).toContain('extension list: 1 declared, 1 installed, 0 drift');
+  it('[plugins-r2, modules-r13] the upgrade hook converts the old markdown over _data reads, emits records, and writes nothing', async () => {
+    const sb = fresh(legacy);
+    const hook = await exec(join(sb, '.contexture/extensions/modules/docs/bin/docs'), ['lifecycle', 'upgrade'], { cwd: sb, env: hookEnv(sb) });
+    expect(hook.code, hook.stderr).toBe(0);
+    expect(hook.stderr).toContain('docs upgrade: conversion counts:');
+    expect(hook.stderr).toContain('doc: 1');
+    expect(hook.stderr).toContain('blank lines (including structural separators)');
+    expect(hook.stdout).toContain('item=record');
+    expect(hook.stdout).toContain('container=doc');
+    expect(hook.stdout).toContain('address=workspace/demo');
+    expect(hook.stdout).toContain('container=repo_version');
+    expect(hook.stdout).not.toContain('\n_born:');
+    expect(hook.stdout).not.toContain('\n_changed:');
+    expect(hook.stdout).not.toContain('\n_change:');
+    expect(hook.stdout).not.toContain('\n_version:');
+    expect(hook.stdout).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z/);
+    expect(readFileSync(join(sb, '.contexture/docs/workspace/demo.md'), 'utf8')).toBe(OLD_DOC);
+    expect(existsSync(join(sb, '.contexture/docs/workspace/demo'))).toBe(false);
+    rmSync(join(sb, '.contexture/docs/workspace/demo.md'));
+    const landed = await ctx(sb, ['_data', 'record-write'], hookEnv(sb), hook.stdout);
+    expect(landed.code, landed.stderr).toBe(0);
+    expect(landed.stdout).toContain('"state":"created"');
+    const state = join(sb, '.contexture/extensions/.state/docs-discipline.files');
+    writeFileSync(state, readFileSync(state, 'utf8').replace(/^data-format docs 1$/m, 'data-format docs 2'));
+    const read = await docs(sb, ['read', 'workspace', 'demo']);
+    expect(read.code, read.stderr).toBe(0);
+    expect(read.stdout).toBe(OLD_DOC);
   });
 
-  it('[plugins-r2] the move onto an existing target refuses before it moves anything', async () => {
-    const sb = fresh(before);
-    mkdirSync(join(sb, '.contexture/docs/workspace'), { recursive: true });
-    const r = await exec('sh', ['-c', MOVE], { cwd: sb });
-    expect(r.code).not.toBe(0);
-    expect(existsSync(join(sb, 'docs/workspace/demo.md'))).toBe(true);
-    expect(readdirSync(join(sb, '.contexture/docs/workspace'))).toEqual([]);
+  it('[plugins-r2] the upgrade hook passes over a malformed old doc, naming the piece, what is off, and the fix command', async () => {
+    const sb = fresh(legacy);
+    writeFileSync(
+      join(sb, '.contexture/docs/workspace/demo.md'),
+      `${OLD_DOC}\n@see_also\n  - ref: one\n\n@see_also\n  - ref: two\n`,
+    );
+    const hook = await exec(join(sb, '.contexture/extensions/modules/docs/bin/docs'), ['lifecycle', 'upgrade'], { cwd: sb, env: hookEnv(sb) });
+    expect(hook.code).toBe(0);
+    expect(hook.stderr).toContain("docs upgrade: docs#workspace/demo: duplicate block name '@see_also' merged");
+    expect(hook.stderr).toContain('fix: ctx docs remove workspace demo --reason="fix duplicate block @see_also" && ctx docs write workspace demo < <doc>');
+    expect(hook.stderr).not.toContain('edit the old doc');
+    expect(hook.stdout).toContain('item=record');
   });
 
   it('[plugins-r2, modules-r13] a fresh install beside adopter pages that are no corpus docs passes the guard and seeds nothing', async () => {
@@ -179,7 +194,7 @@ describe('the one time root move and the install hook guard', { concurrent: true
     const r = await install(sb);
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout + r.stderr).not.toContain('docs install');
-    expect(existsSync(join(sb, CORPUS))).toBe(false);
+    expect(existsSync(join(sb, CORPUS, 'workspace'))).toBe(false);
     expect((await docs(sb, ['query', '--index'])).stderr).toBe('ctx docs query: the corpus is empty\n');
   });
 
@@ -193,7 +208,7 @@ describe('the one time root move and the install hook guard', { concurrent: true
     const r = await install(sb);
     expect(r.code, r.stdout + r.stderr).toBe(2);
     expect(HOOK_REFUSAL.exec(r.stderr)?.[1]).toBe('api, legacy');
-    expect(existsSync(join(sb, CORPUS))).toBe(false);
+    expect(existsSync(join(sb, CORPUS, 'api'))).toBe(false);
     expect((await docs(sb, ['query', '--index'])).stderr).toBe('ctx docs query: the corpus is empty\n');
   });
 });

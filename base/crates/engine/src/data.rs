@@ -14,13 +14,13 @@ use ctx_storage::sys::{env_bytes, os_bytes, path_of, q};
 use crate::listing::Drawer;
 use crate::stream::Output;
 
-mod cond;
 mod ops;
 mod record;
+mod record_write;
 
 pub const LABEL: &[u8] = b"ctx _data";
 
-pub const USAGE: &[u8] = b"usage: ctx _data get <key>... [--fingerprint | --raw] | put <key> [--if-match=<fingerprint>|absent] | list [<prefix>] | delete <key> [--if-match=<fingerprint>] | batch | scan | search <text> | root | fields | record-get <key> [--json] | record-put <key> [write forms] | record-set <key> [--if-match=<fingerprint>] [write forms] | record-check <key> [write forms]";
+pub const USAGE: &[u8] = b"usage: ctx _data get <key>... [--fingerprint | --raw] | list [<prefix>] | scan | search <text> | root | record-get <key> [--json] | record-write";
 
 /// The refusal a call ends with, its exit code and the one line already worded.
 pub use crate::fail::Fail;
@@ -39,11 +39,6 @@ pub fn fail(rc: i32, message: &[u8], sink: &mut Output) -> i32 {
 pub fn usage(sink: &mut Output) -> i32 {
     sink.err(&q(&[USAGE, b"\n"]));
     1
-}
-
-/// The refusal printed as the driver worded it, its exit code the command's.
-fn printed(f: Fail, sink: &mut Output) -> i32 {
-    f.print(sink)
 }
 
 /// The caller's module, what the door's edge read once, and the declaration beside its manifest.
@@ -146,18 +141,12 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
     };
     match op.as_slice() {
         b"get" => ops::get(&c, rest, sink),
-        b"put" => ops::put(&c, rest, sink),
         b"list" => ops::list(&c, rest, sink),
-        b"delete" => ops::delete(&c, rest, sink),
-        b"batch" => ops::batch(&c, rest, sink),
         b"scan" => ops::scan(&c, rest, sink),
         b"search" => ops::search(&c, rest, sink),
         b"root" => ops::root(&c, rest, sink),
-        b"fields" => ops::fields(&c, rest, sink),
         b"record-get" => record::get(&c, rest, sink),
-        b"record-put" => record::put(&c, rest, sink),
-        b"record-set" => record::set(&c, rest, sink),
-        b"record-check" => record::check(&c, rest, sink),
+        b"record-write" => record_write::write(&c, &d.dir, rest, sink),
         b"--help" | b"-h" => {
             out(&q(&[USAGE, b"\n"]), sink);
             0

@@ -6,8 +6,11 @@
 
 use std::sync::{Mutex, Once};
 
-use ctx_core::contract::{Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_STORAGE_READ};
+use ctx_core::contract::{
+    Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_ENTITY_NOT_FOUND, ERR_STORAGE_READ,
+};
 use ctx_core::job::{Caller, Job, SweepCall, SweepGuard, SweepPlan};
+use ctx_core::sweep::{record_leftover_keys, record_segments};
 use ctx_storage::flags;
 use ctx_storage::sys::{env_bytes, is_file, path_of, placed};
 
@@ -203,6 +206,109 @@ fn swept_before(r: &Refusal) -> i64 {
         .collect();
     let s: String = digits.iter().rev().map(|&c| c as char).collect();
     s.parse().unwrap_or(0)
+}
+
+/// The one synthetic sweep answer of a record-shaped dry run: the keys beyond the declared
+/// records counted under the outside-keys kind, no folder emptied, no unreadable folder left.
+fn record_sweep_flat(count: usize, bytes: usize) -> Vec<u8> {
+    format!(
+        "{{\"mode\":\"move\",\"dry_run\":true,\"stamp\":null,\"root\":{{\"state\":\"walked\",\"kinds\":{{\"outside_keys\":{{\"count\":{count},\"bytes\":{bytes}}}}},\"emptied\":0,\"left\":0}},\"fallback\":{{\"state\":\"none\"}}}}"
+    )
+    .into_bytes()
+}
+
+/// A record-shaped dry run: every key of the unit namespace the declared records and the
+/// reserved areas leave beyond them is named in the sweep line form, and nothing is written.
+fn record_dry_run(root: &[u8], all: bool, units: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let store = ctx_loop::store::Store::open(root, b"unit");
+    let keys = match store.list_checked(b"") {
+        Ok(k) => k,
+        Err(f) => {
+            sink.err(&f.stderr);
+            return f.rc;
+        }
+    };
+    let segments = if all {
+        record_segments(&keys)
+    } else {
+        let mut segs = Vec::new();
+        for unit in units {
+            if !keys.iter().any(|k| k.as_slice() == unit.as_slice()) {
+                let r = Refusal::new(
+                    Function::UnitSweep,
+                    ERR_ENTITY_NOT_FOUND,
+                    RefusalKind::UnitNotFound { unit: unit.clone() },
+                );
+                return wire::refused(&r, sink);
+            }
+            segs.push(SweepSegment::Unit(unit.clone()));
+        }
+        segs
+    };
+    if segments.is_empty() {
+        wire::out(b"swept: no unit to sweep\n", sink);
+        return 0;
+    }
+    let leftovers = record_leftover_keys(&keys, None);
+    let mut out = Vec::new();
+    let mut flats: Vec<Vec<u8>> = Vec::new();
+    for segment in &segments {
+        let (name, top): (&[u8], bool) = match segment {
+            SweepSegment::Unit(n) | SweepSegment::Prefix(n) => (n.as_slice(), false),
+            SweepSegment::Top => (&[][..], true),
+        };
+        let bucket: Vec<&Vec<u8>> = leftovers
+            .iter()
+            .filter(|k| {
+                if top {
+                    !k.contains(&b'/')
+                } else {
+                    k.as_slice() == name
+                        || (k.starts_with(name) && k.get(name.len()) == Some(&b'/'))
+                }
+            })
+            .collect();
+        let bytes: usize = if bucket.is_empty() {
+            0
+        } else {
+            let keys_ref: Vec<&[u8]> = bucket.iter().map(|k| k.as_slice()).collect();
+            match store.record_get_many(&keys_ref) {
+                Ok(values) => values.iter().map(|v| v.as_ref().map_or(0, Vec::len)).sum(),
+                Err(_) => 0,
+            }
+        };
+        let raw = record_sweep_flat(bucket.len(), bytes);
+        let flat = match ctx_storage::json::flatten(&raw) {
+            Ok(v) => v,
+            Err(_) => raw,
+        };
+        let summary = views::sweep_summary(&flat);
+        let text = summary.strip_suffix(b"\n").unwrap_or(&summary).to_vec();
+        out.extend_from_slice(&label(segment, &text));
+        flats.push(flat);
+    }
+    let refs: Vec<&[u8]> = flats.iter().map(Vec::as_slice).collect();
+    out.extend_from_slice(&views::sweep_close(&refs));
+    wire::out(&out, sink);
+    0
+}
+
+/// Whether the unit namespace on disk is at the record shape: the declared record root holds the
+/// unit declaration record, checked without a storage call so an old document drawer's
+/// undeclared refusal still reads nothing.
+fn record_sweep_world(root: &[u8]) -> bool {
+    let data_file = cat(&[root, b"/.contexture/modules/unit/data"]);
+    let Ok(text) = std::fs::read(path_of(&data_file)) else {
+        return false;
+    };
+    let Some(rel) = text.split(|&c| c == b'\n').find_map(|line| {
+        let line = line.strip_suffix(b"\r").unwrap_or(line).trim_ascii();
+        line.strip_prefix(b"root:").map(|v| v.trim_ascii().to_vec())
+    }) else {
+        return false;
+    };
+    let decl = cat(&[root, b"/", &rel, b"/_decl/unit.md"]);
+    is_file(&decl)
 }
 
 /// The declaration guard: the state is declared unsearched, as the data reader marked it.
@@ -502,6 +608,17 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             return undeclared_read(sink);
         }
     };
+    if record_sweep_world(root) && !declared {
+        if !dry {
+            settle(root, dry);
+            line(
+                b"migrate: error: sweeping a record-shaped workspace runs as a dry run only for now; the record sweep run follows later (ERR_INVALID_ARGUMENT)",
+                sink,
+            );
+            return 1;
+        }
+        return record_dry_run(root, all, &units, sink);
+    }
     let plan = Job::SweepPlan(SweepPlan {
         caller: Caller::default(),
         units,

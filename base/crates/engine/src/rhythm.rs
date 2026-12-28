@@ -54,9 +54,9 @@ pub fn current_line(unit: &[u8], current: &RhythmCurrent) -> Vec<u8> {
             stamp,
             b" (entry ",
             entry,
-            b") matches no step of the effective rhythm; read it: ctx rhythm show ",
+            b") matches no step of the effective rhythm; write it again if no copy is in effect (ctx rhythm write ",
             first,
-            b"\n",
+            b")\n",
         ]),
     }
 }

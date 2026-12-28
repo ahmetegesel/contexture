@@ -1225,6 +1225,15 @@ impl Renderer<'_> {
         cat!(b"next: ", &s)
     }
 
+    /// A record-shaped unit's next move as the list prints it: its chain, or the no-work words.
+    fn record_next(&self, p: &[u8]) -> Vec<u8> {
+        if self.f.nul(&kid(p, b"next_move")) {
+            b"no open scope".to_vec()
+        } else {
+            self.f.sv(&kid(p, b"next_move"))
+        }
+    }
+
     fn v_active(&mut self) {
         let n = self.f.nn(b"units");
         if n == 0 && self.f.sv(b"store") == b"absent" {
@@ -1234,6 +1243,10 @@ impl Renderer<'_> {
         if let Err(f) = self.list_miss() {
             self.err = f.stderr;
             self.rc = f.rc;
+            return;
+        }
+        if self.f.bv(b"record") {
+            self.v_active_record(n);
             return;
         }
         let mut nact = 0;
@@ -1279,6 +1292,42 @@ impl Renderer<'_> {
         self.line(count.as_bytes());
     }
 
+    fn v_active_record(&mut self, n: usize) {
+        let mut nact = 0;
+        let mut ntot = 0;
+        for k in 1..=n {
+            let p = idx(b"units", k);
+            if !self.list_keeps(&p) {
+                continue;
+            }
+            ntot += 1;
+            let status = self.f.sv(&kid(&p, b"status"));
+            let slug = self.f.sv(&kid(&p, b"unit"));
+            if status == b"active" {
+                if nact > 0 {
+                    self.line(b"");
+                }
+                nact += 1;
+                self.line(&slug);
+                self.line(&cat!(b"  status: ", &status));
+                self.line(&cat!(b"  next: ", &self.record_next(&p)));
+                self.line(&cat!(b"  objective: ", &self.f.sv(&kid(&p, b"objective"))));
+            } else if status != b"closed" {
+                self.warn(&cat!(
+                    b"WARNING: unrecognized status [",
+                    &status,
+                    b"] in record: unit ",
+                    &slug
+                ));
+            }
+        }
+        if nact == 0 {
+            self.line(b"no active units");
+        }
+        let count = format!("closed: {}", ntot - nact);
+        self.line(count.as_bytes());
+    }
+
     fn v_list_all(&mut self) {
         let n = self.f.nn(b"units");
         if n == 0 && self.f.sv(b"store") == b"absent" {
@@ -1288,6 +1337,23 @@ impl Renderer<'_> {
         if let Err(f) = self.list_miss() {
             self.err = f.stderr;
             self.rc = f.rc;
+            return;
+        }
+        if self.f.bv(b"record") {
+            for i in 1..=n {
+                let p = idx(b"units", i);
+                if !self.list_keeps(&p) {
+                    continue;
+                }
+                let l = cat!(
+                    &self.f.sv(&kid(&p, b"unit")),
+                    b" [",
+                    &self.f.sv(&kid(&p, b"status")),
+                    b"] ",
+                    &self.record_next(&p)
+                );
+                self.line(&l);
+            }
             return;
         }
         for i in 1..=n {

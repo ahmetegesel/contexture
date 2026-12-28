@@ -98,10 +98,7 @@ fn stamp_moves_the_anchor_and_appends_its_dated_line() {
         journal.items[last].adate.as_deref(),
         Some(&b"1999-12-31"[..])
     );
-    assert_eq!(plan.hooks.len(), 1);
-    assert_eq!(plan.hooks[0].point, HookPoint::Stamp);
-    assert_eq!(plan.hooks[0].pairs[0], (&b"CTX_UNIT"[..], b"u".to_vec()));
-    assert_eq!(plan.hooks[0].pairs[1], (&b"CTX_ANCHOR"[..], b"A3".to_vec()));
+    assert!(plan.hooks.is_empty());
     // a stamp rewrites the state canonical, keeping sed metacharacters and erasing next_action
     let tricky_state = b"status: ACTIVE\ncurrent_anchor: A2\nnext_action: \"drop me\"\nobjective: \"rewrite / & \\1 unit\"\nrepos: []\n".to_vec();
     let tricky = Data::with(vec![Ask::Group {
@@ -134,7 +131,7 @@ fn stamp_bumps_a_bare_anchor_to_a_one_as_today() {
         None,
     ));
     assert_eq!(state.anchor, b"A1".to_vec());
-    assert_eq!(plan.hooks[0].pairs[1], (&b"CTX_ANCHOR"[..], b"A1".to_vec()));
+    assert!(plan.hooks.is_empty());
     let answer = job
         .answer(&data, &plan, &Landing::all())
         .expect("the answer");

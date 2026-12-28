@@ -43,13 +43,13 @@ const NEW: Verb = Verb {
 const WRITE: Verb = Verb {
     name: "write",
     op: "write",
-    flags: "--replace --dry-run",
-    controls: &["replace", "dry-run"],
+    flags: "--replace --reason= --dry-run",
+    controls: &["replace", "reason", "dry-run"],
     fields: false,
     aliases: &[],
     min: 2,
     max: 2,
-    usage: "Usage: ctx docs write <repo> <slug> [--replace] [--dry-run] < doc",
+    usage: "Usage: ctx docs write <repo> <slug> [--replace [--reason=<text>]] [--dry-run] < doc",
 };
 
 const HEADER: Verb = Verb {
@@ -71,49 +71,49 @@ const HEADER: Verb = Verb {
 const RULE: Verb = Verb {
     name: "rule",
     op: "rule",
-    flags: "--<field>= --add-enforced-at= --remove-enforced-at= --unset= --stdin= --after= --first --remove --dry-run",
-    controls: &["after", "first", "remove", "stdin", "dry-run"],
+    flags: "--<field>= --add-enforced-at= --remove-enforced-at= --unset= --stdin= --remove --reason= --dry-run",
+    controls: &["remove", "reason", "stdin", "dry-run"],
     fields: true,
     aliases: &[],
     min: 3,
     max: 3,
-    usage: "Usage: ctx docs rule <repo> <slug> <category>/<rule-slug> [--<field>=<value>]... [--after=<category>/<rule-slug> | --first] [--remove]",
+    usage: "Usage: ctx docs rule <repo> <slug> <category>/<rule-slug> [--<field>=<value>]... [--remove --reason=<text>]",
 };
 
 const PITFALL: Verb = Verb {
     name: "pitfall",
     op: "entry",
-    flags: "--summary= --class= --severity= --trigger= --consequence= --evidence= --unset= --stdin= --id= --after= --first --remove --dry-run",
-    controls: &["after", "first", "remove", "id", "stdin", "dry-run"],
+    flags: "--summary= --class= --severity= --trigger= --consequence= --evidence= --unset= --stdin= --id= --remove --reason= --dry-run",
+    controls: &["remove", "reason", "id", "stdin", "dry-run"],
     fields: true,
     aliases: &[],
     min: 2,
     max: 3,
-    usage: "Usage: ctx docs pitfall <repo> <slug> [<id>] [--<field>=<value>]... [--after=<id> | --first] [--remove]",
+    usage: "Usage: ctx docs pitfall <repo> <slug> [<id>] [--<field>=<value>]... [--remove --reason=<text>]",
 };
 
 const ENTRY: Verb = Verb {
     name: "entry",
     op: "entry",
-    flags: "--<field>= --add-<field>= --remove-<field>= --unset= --stdin= --id= --after= --first --remove --dry-run",
-    controls: &["after", "first", "remove", "id", "stdin", "dry-run"],
+    flags: "--<field>= --add-<field>= --remove-<field>= --unset= --stdin= --id= --remove --reason= --dry-run",
+    controls: &["remove", "reason", "id", "stdin", "dry-run"],
     fields: true,
     aliases: &[],
     min: 3,
     max: 4,
-    usage: "Usage: ctx docs entry <repo> <slug> <block> [<key>] [--<field>=<value>]... [--after=<key> | --first] [--remove]",
+    usage: "Usage: ctx docs entry <repo> <slug> <block> [<key>] [--<field>=<value>]... [--remove --reason=<text>]",
 };
 
 const SECTION: Verb = Verb {
     name: "section",
     op: "section",
-    flags: "--after= --first --remove --dry-run",
-    controls: &["after", "first", "remove", "dry-run"],
+    flags: "--remove --reason= --dry-run",
+    controls: &["remove", "reason", "dry-run"],
     fields: false,
     aliases: &[],
     min: 3,
     max: 3,
-    usage: "Usage: ctx docs section <repo> <slug> <block> [--after=<block> | --first] [--remove] < block",
+    usage: "Usage: ctx docs section <repo> <slug> <block> [--remove --reason=<text>] < block",
 };
 
 const REPLACE: Verb = Verb {
@@ -143,13 +143,13 @@ const IDS: Verb = Verb {
 const REMOVE: Verb = Verb {
     name: "remove",
     op: "remove",
-    flags: "--dry-run",
-    controls: &["dry-run"],
+    flags: "--reason= --dry-run",
+    controls: &["reason", "dry-run"],
     fields: false,
     aliases: &[],
     min: 2,
     max: 2,
-    usage: "Usage: ctx docs remove <repo> <slug> [--dry-run]",
+    usage: "Usage: ctx docs remove <repo> <slug> --reason=<text> [--dry-run]",
 };
 
 /// Dispatch one write verb.
@@ -249,6 +249,13 @@ fn rule(args: &[String]) -> i32 {
     if !keys_ok(&RULE, &request) {
         return 1;
     }
+    if parsed.controls.remove && parsed.controls.reason.trim().is_empty() {
+        return env::refuse_line(
+            &env::verb("rule"),
+            1,
+            "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+        );
+    }
     let opened = match open(&RULE) {
         Ok(opened) => opened,
         Err(rc) => return rc,
@@ -271,6 +278,13 @@ fn pitfall(args: &[String]) -> i32 {
     };
     if !keys_ok(&PITFALL, &request) {
         return 1;
+    }
+    if parsed.controls.remove && parsed.controls.reason.trim().is_empty() {
+        return env::refuse_line(
+            &env::verb("pitfall"),
+            1,
+            "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+        );
     }
     let opened = match open(&PITFALL) {
         Ok(opened) => opened,
@@ -295,6 +309,13 @@ fn entry(args: &[String]) -> i32 {
     if !keys_ok(&ENTRY, &request) {
         return 1;
     }
+    if parsed.controls.remove && parsed.controls.reason.trim().is_empty() {
+        return env::refuse_line(
+            &env::verb("entry"),
+            1,
+            "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+        );
+    }
     let opened = match open(&ENTRY) {
         Ok(opened) => opened,
         Err(rc) => return rc,
@@ -317,6 +338,13 @@ fn section(args: &[String]) -> i32 {
     };
     if !keys_ok(&SECTION, &request) {
         return 1;
+    }
+    if parsed.controls.remove && parsed.controls.reason.trim().is_empty() {
+        return env::refuse_line(
+            &env::verb("section"),
+            1,
+            "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+        );
     }
     let opened = match open(&SECTION) {
         Ok(opened) => opened,
@@ -449,21 +477,45 @@ fn remove(args: &[String]) -> i32 {
             &format!("malformed slug: {slug} (ERR_INVALID_ARGUMENT)"),
         );
     }
+    if parsed.controls.reason.trim().is_empty() {
+        return env::refuse_line(
+            &verb_name,
+            1,
+            "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+        );
+    }
     let (verb_name, _label, state) = match open_env(&REMOVE) {
         Ok(opened) => opened,
+        Err(rc) => return rc,
+    };
+    let grammar = match env::grammar(&verb_name, &state.module) {
+        Ok(grammar) => grammar,
         Err(rc) => return rc,
     };
     let removal = Removal {
         repo: &repo,
         slug: &slug,
+        reason: &parsed.controls.reason,
         dry: parsed.controls.dry,
     };
-    let result = multi::run_remove(&state.doorway, &state.scratch, &verb_name, &removal);
+    let result = multi::run_remove(&grammar, &state.doorway, &verb_name, &removal);
     finish_result(&verb_name, result)
 }
 
 fn parse_args(verb: &'static Verb, args: &[String]) -> Result<Parsed, i32> {
     let verb_name = env::verb(verb.name);
+    for arg in args {
+        if arg == "--first" || arg == "--after" || arg.starts_with("--after=") {
+            return Err(env::refuse_line(
+                &verb_name,
+                1,
+                &format!(
+                    "unknown option: {arg} (flags: {}) (ERR_INVALID_ARGUMENT)",
+                    verb.flags
+                ),
+            ));
+        }
+    }
     let parsed = match editargs::parse(args, &spec(verb)) {
         Ok(parsed) => parsed,
         Err(message) => {
@@ -507,6 +559,7 @@ fn prepare(verb: &'static Verb, args: &[String]) -> Result<(Parsed, Request), i3
         stdin_action: None,
         no_eol: false,
         seed: None,
+        reason: controls.reason.clone(),
     };
     Ok((parsed, request))
 }

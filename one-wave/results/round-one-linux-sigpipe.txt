@@ -1,0 +1,52 @@
+round one task 5: the hosted Linux red case [the-engine-r22] held-groups install with stdout reader gone
+
+HEAD_AND_ENVIRONMENT ::
+  worktree: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands
+  branch: unit/one-wave-records-and-commands at e8d26e91 plus this lane's test change
+  mac ctx binary: target/release/ctx sha256 19078339c7490d438390b10cd3690a050f7cd94b6cd888d9b0bd2fa6af785eb4
+  linux branch ctx binary: aarch64-unknown-linux-musl release build from the worktree base at e8d26e91, sha256 3fd8dd1027e1b1f496b9290ff236fb449e505480a18f3af3b7d2519dccee4a61
+  linux main ctx binary: aarch64-unknown-linux-musl release build from root main at 8dc45b2c, sha256 2243241fb264a47402a775979ca0aace391ad726b0533e36922dc14d0787de52
+  linux host: Docker 29.8.2 linux/aarch64 on this Mac, image node:24-slim id sha256:234deedb4512c28a423279fb96167f8d1c8ba3da6cb4ef1cb2299cb7249c1174, Node v24.21.0
+  scratch: .contexture/tmp/r1-linux-install-sigpipe/ (linux/bin/ctx, linux/bin-main/ctx, linux/repro.cjs, linux/det.cjs, logs/)
+
+CAUSE ::
+  The case is a race in the test, not a write before the preview. No product code short of the preview writes anything on install. In base/crates/engine/src/package/verbs.rs install path, resolve() and decls::read() read only; the preview is printed at line 5253 through preview() at line 4742 to out() at line 33, which calls sink.put(To::Out, b); Output::put in base/crates/engine/src/stream.rs line 128 calls out_quiet(), which passes over a refused write (lines 85 to 97). The install then runs in process at verbs.rs line 5273, entering install::main at package/install.rs line 165; the wave's new writes are all after the preview: land() runs feature_overlay or driver_overlay at line 3041 or 3043, writes the overlay record, calls write_records at line 3077 (rhythm and declaration records, written by write_records at line 1019) and declare_containers at line 3078, and prints its installed answer at line 3192 through package::mod::answer at package/mod.rs line 113. That answer calls out_checked and, on BrokenPipe with ctx_storage::entry::pipe_kills() true (recorded entry state: caller did not ignore or block SIGPIPE, entry.rs line 138), calls cleanup() then sink.die_broken_pipe() (stream.rs line 137) which calls ctx_storage::sys::die_by(13), so the process ends by SIGPIPE rc 141 after the record landed.
+  The old test at tests/packages/held-groups.test.ts line 82 spawned ctx and immediately called run.child.stdout?.destroy(). The parent's destroy closes the read end asynchronously. On Linux the child sometimes reaches the preview write while the pipe buffer still accepts it: the preview write succeeds, the install starts and writes the overlay and its record, the reader is gone by the final answer, and the answer's BrokenPipe ends the run at 141 with the record standing, which is what the hosted Linux row read. If the read end is already closed before the preview write, the default SIGPIPE action kills the process at the preview, rc 141 and no write, as the case expects. Main carries the same mechanism (same verbs.rs, stream.rs, install answer, entry signal state) and read red in the same container when its binary raced the same way.
+  Reproduced red on purpose on Linux for both binaries and on this Mac with a 5 ms destroy delay: raw logs under logs/linux-race-branch-20.log, logs/linux-race-main-20.log, logs/mac-race-delay5-3.log.
+    linux-race-branch-20.log line 1: {"i":1,"code":null,"signal":"SIGPIPE","rc":141,"record":true,"stages":0,"stderr":"compose: composed AGENTS.generated.md","green":false}
+    linux-race-branch-20.log line 21: summary: runs=20 green=19 red=1 delay=0
+    linux-race-main-20.log line 1: {"i":1,"code":null,"signal":"SIGPIPE","rc":141,"record":true,"stages":0,"stderr":"compose: composed AGENTS.generated.md","green":false}
+    linux-race-main-20.log line 21: summary: runs=20 green=19 red=1 delay=0
+    mac-race-delay5-3.log lines 1 to 3: all three {"rc":141,"record":true,"stderr":"compose: composed AGENTS.generated.md","green":false}; line 4: summary: runs=3 green=0 red=3 delay=5
+  The red line's stderr compose note and record true show the install started and landed; the wave added no write before preview.
+
+FIX ::
+  Corrected tests/packages/held-groups.test.ts [the-engine-r22] (lines 74 to 89) with the reason the case was wrong: the reader must be gone before ctx starts and before the preview write, not destroyed in a race with it. The case now runs ctx through a perl wrapper that sets $SIG{PIPE} = "DEFAULT", makes a pipe, closes its read end, dup2s the write end onto stdout, closes the spare write end, and execs ctx extension install (same broken-pipe shape as tests/engine/search.test.ts line 55). Asserts: [r.code, r.stderr] equals [141, ""]; recordPath(sb, 'pkg-pipe') absent; .contexture/extensions absent; no pkg-install scratch folder under .contexture/tmp. The rule the case cites holds in the product: the preview is printed before any write, and every new wave write (rhythm records, declaration records, migrated declarations, containers) lands inside install::land() after the preview. The product is unchanged.
+
+PLANTED_BREAK ::
+  Plant: inserted ctx_storage::sys::ignore_sigpipe(); at the top of the verb == b"install" preview block in base/crates/engine/src/package/verbs.rs (line 5250), simulating a product that swallows the preview's broken pipe and installs anyway (the product change that would violate no write before preview is read). Built and ran the corrected case: red.
+    command: cd .worktrees/one-wave-records-and-commands/tests && bunx vitest run --project packages packages/held-groups.test.ts -t "an install whose stdout reader is gone"
+    exit code: 1
+    failure: AssertionError: expected [ 141, …(1) ] to deeply equal [ 141, '' ]; Received "compose: composed AGENTS.generated.md\n" (the install ran and reached compose)
+    log: logs/vitest-plant-red.log
+  Reverted the plant, rebuilt, reran the same command: green.
+    exit code: 0
+    Test Files 1 passed (1); Tests 1 passed | 2 skipped (3)
+    log: logs/vitest-green-after-revert.log
+
+LINUX_20_RUNS ::
+  After the fix, 20 deterministic broken-pipe runs in a row in the Linux container on this Mac, each a fresh staged sandbox with the branch ctx binary and the same perl closed-read-end wrapper, asserting rc 141, empty stderr, no install record, no .contexture/extensions, no pkg-install scratch:
+    command: docker run --rm -v "$PWD/.contexture/tmp/r1-linux-install-sigpipe/linux:/scratch" -v "$PWD/.worktrees/one-wave-records-and-commands:/work:ro" node:24-slim node /scratch/det.cjs 20
+    result: summary: deterministic-broken-pipe runs=20 green=20 red=0
+    log: logs/linux-det-20.log (20 JSON lines, line 1 and line 20 both {"signal":"SIGPIPE","rc":141,"stderr":"","record":false,"extdir":false,"stages":0,"green":true})
+
+CHECKS ::
+  cargo fmt --all --check: rc 0 (logs/fmt.log)
+  cargo test --locked --workspace: rc 0, 122 test result ok lines, 1738 passed, 0 failed (logs/cargo-test.log)
+  cargo clippy --locked --workspace --all-targets -- -D warnings: rc 0 (logs/clippy-host.log)
+  cargo check --locked --all-targets --target x86_64-pc-windows-msvc: rc 0 (logs/windows-check.log)
+  cargo clippy --locked --all-targets --target x86_64-pc-windows-msvc -- -D warnings: rc 0 (logs/windows-clippy.log)
+  bunx vitest run --project packages packages/held-groups.test.ts: rc 0, Test Files 1 passed, Tests 2 passed | 1 skipped (3) (logs/vitest-held-groups.log)
+  bun run typecheck: rc 0 (logs/typecheck.log)
+  bun support/closed-list.ts: rc 0, closed list: ok (1671 starting cases, 87 hook starts, 165 cargo starts, 21 projects, 2401 rows) (logs/closed-list.log)
+  no closed-list row changed; the case title is unchanged.

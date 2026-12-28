@@ -14,7 +14,7 @@ beforeAll(async () => {
     await declare(sb, 'items', 'given', FIELDS);
     await store(sb, ['put', 'items/held', '--what=held']);
     await store(sb, ['put', 'items/gone', '--what=gone']);
-    await store(sb, ['delete', 'items/gone']);
+    await store(sb, ['delete', 'items/gone', '--why=gone']);
   });
 });
 describe.concurrent('the store write refusals: rc 1, one line, nothing written', () => {

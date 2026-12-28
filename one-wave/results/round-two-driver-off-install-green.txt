@@ -1,0 +1,21 @@
+$ ./node_modules/.bin/vitest run --project engine engine/driver-extensions-off.test.ts -t "a driver extension install refuses up front at record format 2 before any file lands"
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests
+
+ ✓ |engine| engine/driver-extensions-off.test.ts (5 tests | 4 skipped) 143ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  20:58:05
+   Duration  601ms (tests 88%, setup 4%, transform 4%, import 3%, worker 1%)
+
+
+timing: 1 tests in 1 projects, 0.1 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.1 s (0.0 s to 0.1 s) 1 files 1 tests
+timing: slowest tests:
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 2 before any file lands
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/last.json
+rc=0

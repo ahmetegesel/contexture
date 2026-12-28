@@ -1,5 +1,5 @@
 # summary: the starter work and debug rhythms
-# version: 1.1.2
+# version: 1.1.4
 # kind: feature
 # part: rhythms rhythms
 # category: workflow
@@ -7,4 +7,4 @@
 # when: your team has no custom workflow rhythms yet and wants a proven starting pair
 # tags: rhythms workflow work debug
 # description:
-# Two ready-to-use workflow rhythms (work as an auto-triggered multi-gate build loop and debug as a proposed root-cause loop) to adopt as-is or copy into .contexture/rhythms/ to customize.
+# Two ready-to-use workflow rhythms (work as an auto-triggered multi-gate build loop and debug as a proposed root-cause loop) to adopt as-is or write your team's own copy with ctx rhythm write to customize.

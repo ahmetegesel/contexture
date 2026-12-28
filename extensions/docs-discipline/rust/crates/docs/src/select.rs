@@ -15,7 +15,8 @@ use crate::env::{self, Env};
 ///
 /// The refusal's exit code, its line already printed.
 pub fn select(verb_name: &str, state: &Env, bare: bool, argv: &[String]) -> Result<Vec<Item>, i32> {
-    let items = match corpus::scan(&state.doorway) {
+    let grammar = env::grammar(verb_name, &state.module)?;
+    let items = match corpus::scan(&state.doorway, &grammar) {
         Ok(items) => items,
         Err(e) => return Err(env::load_error(verb_name, &e)),
     };

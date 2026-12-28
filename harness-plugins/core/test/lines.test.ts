@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test"
 import {
   CONTINUATION_LINE,
   HANDOFF_WORD,
+  INERT_LINE,
   bootLoadLine,
   bootSetupLine,
   bootStampLine,
   continuation,
+  inertLine,
   order,
   orderRetry,
   summary,
@@ -17,8 +19,18 @@ describe("the plugin's lines", () => {
     expect(bootSetupLine()).toContain("the workspace wins")
     expect(bootLoadLine(false)).toContain("ctx unit load <unit> once")
     expect(bootLoadLine(false)).toContain("pages 2 to the last")
+    expect(bootLoadLine(false)).toContain("the rhythm in force, and the tree's status")
+    expect(bootLoadLine(false)).not.toContain("stamp")
     expect(bootLoadLine(true)).toContain("the record below is the agent's own load")
-    expect(bootStampLine()).toContain("do not stamp it again")
+    for (const line of [bootLoadLine(false), bootLoadLine(true)]) {
+      expect(line).toContain("its scopes in hand and waiting, its notes, waits, findings, old entries")
+      expect(line).toContain("the reference units (ref_units) read-only, and the rhythm line")
+    }
+    expect(bootStampLine()).toContain("no period is stamped")
+    expect(bootStampLine()).toContain('--rhythm="<name> <N> <GATE>"')
+    expect(bootStampLine()).toContain("rhythm_stamp")
+    expect(bootStampLine()).toContain("print the next gate")
+    expect(bootStampLine()).not.toContain("ctx unit stamp")
     for (const line of [bootSetupLine(), bootLoadLine(false), bootLoadLine(true), bootStampLine()]) {
       expect(line).not.toContain("ctx rhythm list")
       expect(line).not.toContain("design loop")
@@ -65,5 +77,13 @@ describe("the plugin's lines", () => {
     expect(CONTINUATION_LINE).not.toContain("round")
     expect(CONTINUATION_LINE).not.toContain("anchor")
     expect(CONTINUATION_LINE).not.toContain("sandbox-ballast")
+  })
+
+  test("the inert line is one plain line naming the new record and the rework", () => {
+    expect(inertLine()).toBe(INERT_LINE)
+    expect(INERT_LINE).not.toContain("\n")
+    expect(INERT_LINE).toContain("inert on the new record until it is reworked")
+    expect(INERT_LINE).toContain("takes over nothing")
+    expect(INERT_LINE).toContain("OpenCode's own compaction runs as without the plugin")
   })
 })

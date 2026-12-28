@@ -20,7 +20,7 @@ const from = (sb: string, source: string, env: Record<string, string> = {}): Pro
   run(sb, ['extension', 'install', source], env);
 const confText = (sb: string): string => {
   const p = join(sb, '.contexture', 'config');
-  return existsSync(p) ? readFileSync(p, 'utf8').replace(/^record\.format: 1\n/, '') : '';
+  return existsSync(p) ? readFileSync(p, 'utf8').replace(/^record\.format: 2\n/, '') : '';
 };
 
 function addLine(pkg: string, module: string, line: string): void {

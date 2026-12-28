@@ -1,0 +1,7 @@
+#!/bin/sh
+# summary: create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp
+# usage: ctx unit begin <unit> --objective="..." [--note="..."] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm="<name> <N> <GATE>"]
+# help: creates the unit record at status active with its objective; the optional --note rides in the same write as a note about no scope; --part-of names a scope of another unit and writes the unit's part_of and a handback wait in the other unit in the same write; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate
+# help: begin takes no --repos; repos is set by ctx unit update on part repos only
+# help: exit codes: 0 unit begun; 1 missing objective, a unit already existing, a part-of naming nothing, or a bad stamp
+# help: example: ctx unit begin signup-city --objective='The welcome mail greets a reader with the city typed on the signup form'

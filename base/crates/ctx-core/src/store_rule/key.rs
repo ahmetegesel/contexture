@@ -183,6 +183,110 @@ pub fn key_admits(facts: &KeyFacts, key: &[u8]) -> Result<(), KeyPatternRefusal>
     Ok(())
 }
 
+/// Storage's own declaration area at the top of every module namespace.
+pub const RESERVED_DECL: &[u8] = b"_decl";
+/// Storage's own trace area at the top of every module namespace.
+pub const RESERVED_TRACE: &[u8] = b"_trace";
+
+/// Storage's reserved areas, known to the front door and the driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReservedArea {
+    Decl,
+    Trace,
+}
+
+/// The reserved area a key belongs to when its first segment is `_decl` or `_trace`: the bare
+/// area words classify as their area too, and admission still requires a path under it through
+/// [`reserved_key_ok`]; `None` for every module key.
+pub fn reserved_area(key: &[u8]) -> Option<ReservedArea> {
+    if key == RESERVED_DECL || key.starts_with(b"_decl/") {
+        return Some(ReservedArea::Decl);
+    }
+    if key == RESERVED_TRACE || key.starts_with(b"_trace/") {
+        return Some(ReservedArea::Trace);
+    }
+    None
+}
+
+/// A decimal version segment: digits only, at least one, and at least 1.
+fn version_segment(s: &[u8]) -> bool {
+    !s.is_empty()
+        && s.iter().all(u8::is_ascii_digit)
+        && std::str::from_utf8(s)
+            .ok()
+            .and_then(|t| t.parse::<u64>().ok())
+            .is_some_and(|n| n >= 1)
+}
+
+/// The shape of a declaration trace key `_trace/_decl/<declaration path segments>/<version or
+/// removed>`: the trace area, then `_decl`, one or more declaration path segments that pass
+/// [`seg_ok`], and a closing version or fixed `removed` segment.
+fn declaration_trace_shape(p: &[&[u8]]) -> bool {
+    p.len() >= 4
+        && p[0] == RESERVED_TRACE
+        && p[1] == RESERVED_DECL
+        && p[2..p.len() - 1].iter().all(|s| seg_ok(s))
+        && (p[p.len() - 1] == b"removed" || version_segment(p[p.len() - 1]))
+}
+
+/// The segments of a reserved key when its first segment is `_decl` or `_trace`, it has at least
+/// two segments, the key fits the 512-byte cap, and every later segment passes [`seg_ok`]; a
+/// declaration trace under `_trace/_decl/` must match [`declaration_trace_shape`], so `_decl`
+/// appears only as the reserved trace's own second segment and never as an arbitrary segment.
+fn reserved_segments(key: &[u8]) -> Option<Vec<&[u8]>> {
+    if key.is_empty() || key.len() > 512 {
+        return None;
+    }
+    let p: Vec<&[u8]> = key.split(|&c| c == b'/').collect();
+    if p.len() < 2 || (p[0] != RESERVED_DECL && p[0] != RESERVED_TRACE) {
+        return None;
+    }
+    if p[0] == RESERVED_TRACE && p[1] == RESERVED_DECL {
+        return declaration_trace_shape(&p).then_some(p);
+    }
+    p[1..].iter().all(|s| seg_ok(s)).then_some(p)
+}
+
+/// Whether a reserved key is well formed: its first segment is `_decl` or `_trace`, it has at
+/// least two segments, the key fits the 512-byte cap, and every later segment passes [`seg_ok`].
+/// The reserved areas are admitted ahead of the module's pattern, and nothing else.
+pub fn reserved_key_ok(key: &[u8]) -> bool {
+    reserved_segments(key).is_some()
+}
+
+/// One key against the key rule for a caller that says whether its path admits the reserved
+/// areas: the shared logic's record path passes `reserved = true` and may reach a valid key under
+/// `_decl/` or `_trace/`, ahead of `seg_ok` and the namespace's pattern while keeping the 512-byte
+/// cap and non-empty segments; every other caller passes `reserved = false` and keeps the strict
+/// key rule and pattern unchanged, so no module can mint a leading underscore segment.
+///
+/// # Errors
+///
+/// As [`key_admits`]; a reserved key breaking its cap or holding an empty segment answers
+/// `Malformed`.
+pub fn key_admits_for(
+    facts: &KeyFacts,
+    key: &[u8],
+    reserved: bool,
+) -> Result<(), KeyPatternRefusal> {
+    if reserved && reserved_area(key).is_some() {
+        let multi = multi(&facts.pattern);
+        let ok = reserved_segments(key).is_some_and(|p| {
+            let n = p.len();
+            p[..n - 1]
+                .iter()
+                .skip(1)
+                .all(|seg| !(multi && ends_with_suffix(seg, &facts.suffix)))
+        });
+        return if ok {
+            Ok(())
+        } else {
+            Err(KeyPatternRefusal::Malformed)
+        };
+    }
+    key_admits(facts, key)
+}
+
 /// A key: one or more segments, at most 512 bytes; with multi no segment but the last ends
 /// with the suffix, so no key's folder is another key's file.
 pub fn key_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
@@ -207,6 +311,34 @@ pub fn list_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
         .iter()
         .all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
         && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
+}
+
+/// One listing prefix against the key rule for a caller that says whether its path admits the
+/// reserved areas: the shared logic's record path passes `reserved = true` and may list a valid
+/// prefix under `_decl/` or `_trace/` while keeping the 512-byte cap and segment shape; every
+/// other caller passes `reserved = false` and keeps the strict prefix rule unchanged, so no
+/// module can list a leading underscore area. A declaration trace prefix under `_trace/_decl/`
+/// is admitted with `_decl` only as that reserved second segment.
+pub fn list_prefix_ok_for(s: &[u8], sfx: &[u8], multi: bool, reserved: bool) -> bool {
+    if !reserved || reserved_area(s).is_none() {
+        return list_prefix_ok(s, sfx, multi);
+    }
+    if s.is_empty() || s.len() > 512 {
+        return false;
+    }
+    let p = segments(s);
+    let n = p.len();
+    if n < 2 || (p[0] != RESERVED_DECL && p[0] != RESERVED_TRACE) {
+        return false;
+    }
+    p[1..n - 1].iter().enumerate().all(|(i, seg)| {
+        let index = i + 1;
+        if index == 1 && p[0] == RESERVED_TRACE && *seg == RESERVED_DECL {
+            n >= 3
+        } else {
+            seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx))
+        }
+    }) && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
 }
 
 /// A whole segment prefix ending in a slash.

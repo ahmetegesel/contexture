@@ -60,16 +60,26 @@ pub fn run(argv: &[OsString]) -> i32 {
         Err(rc) => return rc,
     };
     let doc_key = format!("{repo}/{slug}");
-    let bytes = match corpus::get(&state.doorway, doc_key.as_bytes()) {
-        Ok(Some(bytes)) => bytes,
-        Ok(None) => {
+    let bytes = match corpus::get_answer(&state.doorway, &grammar, doc_key.as_bytes()) {
+        Ok(corpus::GetDoc::Doc(bytes)) => bytes,
+        Ok(corpus::GetDoc::Removed(removed)) => {
+            return env::refuse_line(
+                &verb_name,
+                1,
+                &format!(
+                    "no such doc: {repo}/{slug} (removed: {}) (ERR_ENTITY_NOT_FOUND)",
+                    removed.why
+                ),
+            )
+        }
+        Ok(corpus::GetDoc::Missing) => {
             return env::refuse_line(
                 &verb_name,
                 1,
                 &format!("no such doc: {repo}/{slug} (ERR_ENTITY_NOT_FOUND)"),
             )
         }
-        Err(refusal) => return env::refuse(&verb_name, &refusal),
+        Err(e) => return env::load_error(&verb_name, &e),
     };
     let entities = Entities::parse(&bytes, &grammar);
     let answer = entities.get(key.as_bytes());
@@ -77,11 +87,38 @@ pub fn run(argv: &[OsString]) -> i32 {
         Answer::Header(lines) => lines,
         Answer::Span(start, end) => (start..=end).collect(),
         Answer::None => {
+            let old_address = format!("docs#{repo}/{slug}/{key}");
+            if let Ok(Some(record_name)) =
+                corpus::resolve_old_record(&state.doorway, &grammar, &old_address)
+            {
+                if let Ok(corpus::GetDoc::Removed(removed)) =
+                    corpus::record_get(&state.doorway, &record_name)
+                {
+                    return env::refuse_line(
+                        &verb_name,
+                        1,
+                        &format!(
+                            "no entity '{key}' in {repo}/{slug} (removed: {}) (ERR_ENTITY_NOT_FOUND)",
+                            removed.why
+                        ),
+                    );
+                }
+            }
+            if let Ok(Some(removed)) = corpus::resolve_old_removed(&state.doorway, &old_address) {
+                return env::refuse_line(
+                    &verb_name,
+                    1,
+                    &format!(
+                        "no entity '{key}' in {repo}/{slug} (removed: {}) (ERR_ENTITY_NOT_FOUND)",
+                        removed.why
+                    ),
+                );
+            }
             return env::refuse_line(
                 &verb_name,
                 1,
                 &format!("no entity '{key}' in {repo}/{slug} (ERR_ENTITY_NOT_FOUND)"),
-            )
+            );
         }
     };
     let mut out = Vec::new();

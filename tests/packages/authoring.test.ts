@@ -18,7 +18,7 @@ const verb = (sb: string, cwd: string, args: string[]): Promise<Run> =>
   exec(CTX, ['extension', ...args], { cwd, timeout: 180_000 });
 
 const created = (lang: string): string =>
-  `extension new: created ./notes (${lang}), ${lang === 'none' ? 4 : 6} files\nextension new: next: ctx extension check ./notes\n`;
+  `extension new: created ./notes (${lang}), ${lang === 'none' ? 4 : 7} files\nextension new: next: ctx extension check ./notes\n`;
 
 const STATIC_PASS = [
   'pass manifest grammar',
@@ -88,8 +88,21 @@ const NOTES_LAW = [
   '',
 ].join('\n');
 const NOTES_DATA = [
-  "# the notes module's data declaration: one key per topic, no fields",
+  "# the notes module's data declaration: one key per topic; declarations/greeting declares the record's fields",
   'key: <topic>',
+  '',
+].join('\n');
+const NOTES_DECLARATION = [
+  'module: "notes"',
+  'parent: ""',
+  'name: "greeting"',
+  'description: "notes greetings, one record for each topic"',
+  'minting: "given"',
+  'fields: "text: required block"',
+  '_born: "2026-12-25T08:00:00.000000Z"',
+  '_changed: "2026-12-25T08:00:00.000000Z"',
+  '_change: "not_said"',
+  '_version: "1"',
   '',
 ].join('\n');
 const NOTES_HELP = [
@@ -122,15 +135,15 @@ def main():
     if not root:
         refuse("run this module through the engine (CTX_ROOT is not set)")
     ctx = os.environ.get("CTX_BIN") or os.path.join(root, ".contexture", "ctx")
-    greeting = "hello, " + topic + "\\n"
+    wire = "item=record\\ncontainer=greeting\\naddress=" + topic + "\\ntext ::\\n  hello, " + topic + "\\n"
     run = subprocess.run(
-        [ctx, "_data", "put", topic],
-        input=greeting.encode(),
+        [ctx, "_data", "record-write"],
+        input=wire.encode(),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
     if run.returncode != 0:
-        refuse("ctx _data put " + topic + " failed: " + run.stdout.decode(errors="replace").strip())
+        refuse("ctx _data record-write " + topic + " failed: " + run.stdout.decode(errors="replace").strip())
     print("hello, " + topic)
 
 
@@ -172,11 +185,12 @@ const GO_PROGRAM = [
   '\tif ctx == "" {',
   '\t\tctx = filepath.Join(root, ".contexture", "ctx")',
   '\t}',
-  '\tcmd := exec.Command(ctx, "_data", "put", topic)',
-  '\tcmd.Stdin = strings.NewReader("hello, " + topic + "\\n")',
+  '\twire := "item=record\\ncontainer=greeting\\naddress=" + topic + "\\ntext ::\\n  hello, " + topic + "\\n"',
+  '\tcmd := exec.Command(ctx, "_data", "record-write")',
+  '\tcmd.Stdin = strings.NewReader(wire)',
   '\tout, err := cmd.CombinedOutput()',
   '\tif err != nil {',
-  '\t\trefuse("ctx _data put " + topic + " failed: " + strings.TrimSpace(string(out)))',
+  '\t\trefuse("ctx _data record-write " + topic + " failed: " + strings.TrimSpace(string(out)))',
   '\t}',
   '\tfmt.Println("hello, " + topic)',
   '}',
@@ -199,6 +213,7 @@ function exact(file: string, expected: string): void {
 // file that differs by language.
 const SIX_FILES = (program: string): string[] => [
   '.contexture/extensions/modules/notes/data',
+  '.contexture/extensions/modules/notes/declarations/greeting',
   '.contexture/extensions/modules/notes/help/hello',
   '.contexture/extensions/modules/notes/laws',
   '.contexture/extensions/modules/notes/module',
@@ -277,6 +292,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     exact(join(dir, 'module'), lang === 'python' ? PY_MODULE : GO_MODULE);
     exact(join(dir, 'laws'), NOTES_LAW);
     exact(join(dir, 'data'), NOTES_DATA);
+    exact(join(dir, 'declarations/greeting'), NOTES_DECLARATION);
     exact(join(dir, 'help/hello'), NOTES_HELP);
     expect(existsSync(join(dir, lang === 'python' ? 'scripts/hello.py' : 'main.go'))).toBe(true);
   });
@@ -296,7 +312,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const sb = sandbox('code-shape');
     const sh = await make(sb);
     expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/module'), 'utf8')).toContain('# command: hello scripts/hello');
-    expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/data'), 'utf8')).toBe('# the notes module\'s data declaration: one key per topic, no fields\nkey: <topic>\n');
+    expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/data'), 'utf8')).toBe('# the notes module\'s data declaration: one key per topic; declarations/greeting declares the record\'s fields\nkey: <topic>\n');
     const help = readFileSync(join(sh, '.contexture/extensions/modules/notes/help/hello'), 'utf8');
     expect(help).toContain('usage: ctx notes hello [<topic>]');
     expect(help).toContain('installs as notes unless that name is taken');
@@ -391,6 +407,32 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     expect(readFileSync(join(sb, '.contexture/extensions/laws/logs'), 'utf8')).toContain('logs-one-home');
     const compose = await exec(CTX, ['compose', '--check'], { cwd: sb });
     expect([compose.code, compose.stderr]).toEqual([0, '']);
+    const rec = join(sb, '.contexture/rhythms/notes/notes-flow.md');
+    const logsRec = join(sb, '.contexture/rhythms/logs/logs-flow.md');
+    expect(readFileSync(rec, 'utf8')).toContain('name: "notes-flow"');
+    expect(readFileSync(rec, 'utf8')).not.toContain('origin:');
+    expect(readFileSync(rec, 'utf8')).not.toContain('extension:');
+    expect(readFileSync(rec, 'utf8')).toContain('status: "in_use"');
+    expect(existsSync(logsRec)).toBe(true);
+    expect(existsSync(join(sb, '.contexture/rhythms/_trace'))).toBe(false);
+    const first = readFileSync(rec, 'utf8');
+    const born = /_born: "([^"]+)"/.exec(first)?.[0] ?? '';
+    writeFileSync(join(work, 'notes', '.contexture/extensions/rhythms/notes-flow.md'), '@rhythm notes-flow\n  use when: the notes rhythm changed\n  activation: auto\n  1. GO: changed\n');
+    const up = await verb(sb, sb, ['install', './work/notes']);
+    expect(up.code).toBe(0);
+    const second = readFileSync(rec, 'utf8');
+    expect(second).toContain('use_when: "the notes rhythm changed"');
+    expect(second).toContain('_version: "2"');
+    expect(second).toContain(born);
+    expect(existsSync(join(sb, '.contexture/rhythms/_trace'))).toBe(false);
+    rmSync(join(work, 'notes', '.contexture/extensions/rhythms/notes-flow.md'));
+    const dropped = await verb(sb, sb, ['install', './work/notes']);
+    expect(dropped.code).toBe(0);
+    expect(existsSync(rec)).toBe(false);
+    expect(existsSync(logsRec)).toBe(true);
+    const un = await exec(CTX, ['extension', 'uninstall', 'logs', '--delete-data'], { cwd: sb });
+    expect(un.code).toBe(0);
+    expect(existsSync(logsRec)).toBe(false);
   });
 
   it('[the-engine-r22] the sh skeleton installs and its hello command reaches the module store through ctx _data', async () => {
@@ -403,7 +445,19 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const run = await exec(CTX, ['notes', 'hello', 'world'], { cwd: sb });
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toBe('hello, world\n');
-    expect(readFileSync(join(sb, 'notes/world'), 'utf8')).toBe('hello, world\n');
+    const stored = readFileSync(join(sb, 'notes/world'), 'utf8');
+    expect(stored).toMatch(/^text ::\n  hello, world\n_born: ".*"\n_changed: ".*"\n_change: "not_said"\n_version: "1"\n$/);
+    const decl = join(sb, 'notes/_decl/greeting');
+    const declBefore = readFileSync(decl, 'utf8');
+    const declBorn = /_born: "([^"]+)"/.exec(declBefore)?.[0] ?? '';
+    const src = join(work, 'notes', '.contexture/extensions/modules/notes/declarations/greeting');
+    writeFileSync(src, readFileSync(src, 'utf8').replace('notes greetings, one record for each topic', 'changed greetings'));
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    const declAfter = readFileSync(decl, 'utf8');
+    expect(declAfter).toContain('changed greetings');
+    expect(declAfter).toContain('_version: "2"');
+    expect(declAfter).toContain(declBorn);
+    expect(existsSync(join(sb, 'notes/_trace'))).toBe(false);
   });
 
   it.each(['python', 'go'])('[the-engine-r22] the %s skeleton\'s command source is the exact store write its run would prove', async (lang) => {
@@ -414,6 +468,148 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     exact(program, lang === 'python' ? PY_PROGRAM : GO_PROGRAM);
     // the command line names the program whose bytes are pinned, so the run's input is exact
     expect(readFileSync(join(module, 'module'), 'utf8')).toContain(lang === 'python' ? '# command: hello scripts/hello.py\n' : '# command: hello go run {module}/main.go\n');
+  });
+});
+
+describe.concurrent('the installer writes rhythm and declaration records', () => {
+  const RHYTHM = '@rhythm extra\n  use when: the extra fixture rhythm\n  activation: auto\n  1. GO: go\n';
+  const BAD_RHYTHM = '@rhythm extra\n  use when: the extra fixture rhythm\n  activation: propose\n  1. GO: \n';
+
+  async function withRhythm(lang: string, name = 'notes'): Promise<{ sb: string; dir: string }> {
+    const sb = sandbox(name === 'notes' ? `records-${lang}` : `records-${lang}-${name}`);
+    const dir = await make(sb, lang, name);
+    put(join(dir, '.contexture/extensions/rhythms/extra.md'), RHYTHM);
+    const manifest = join(dir, 'manifest');
+    put(manifest, readFileSync(manifest, 'utf8').replace(/# needs:/, '# part: rhythms rhythms\n# needs:'));
+    return { sb, dir };
+  }
+
+  it('[the-engine-r22] a malformed rhythm file refuses install before any write, naming the file, with no overlay and no rhythm record', async () => {
+    const sb = sandbox('records-bad-rhythm-install');
+    const dir = await make(sb, 'none');
+    put(join(dir, '.contexture/extensions/rhythms/notes-flow.md'), BAD_RHYTHM.replace('extra', 'notes-flow'));
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the rhythm file '.contexture/extensions/rhythms/notes-flow.md'");
+    expect(r.stderr).toContain('has no outcome after its gate');
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/notes-flow.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/notes-flow.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/.state/notes.files'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a rhythm file missing its activation refuses install by the one core grammar, naming the file', async () => {
+    const sb = sandbox('records-no-activation-rhythm-install');
+    const dir = await make(sb, 'none');
+    put(join(dir, '.contexture/extensions/rhythms/notes-flow.md'), '@rhythm notes-flow\n  use when: the extra fixture rhythm\n  1. GO: go\n');
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the rhythm file '.contexture/extensions/rhythms/notes-flow.md'");
+    expect(r.stderr).toContain('has no activation line (propose or auto)');
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/notes-flow.md'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a rhythm file with no @rhythm line is no rhythm: install lands no rhythm record for it', async () => {
+    const sb = sandbox('records-no-rhythm-file');
+    const dir = await make(sb, 'none');
+    put(join(dir, '.contexture/extensions/rhythms/notes-flow.md'), 'just prose, no rhythm header\n');
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(0);
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/notes-flow.md'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a malformed rhythm file refuses an update naming the file and keeps the installed overlay and rhythm record as they stood', async () => {
+    const { sb, dir } = await withRhythm('sh');
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    const installed = join(sb, '.contexture/extensions/rhythms/extra.md');
+    const rec = join(sb, '.contexture/rhythms/notes/extra.md');
+    const before = readFileSync(rec, 'utf8');
+    put(join(dir, '.contexture/extensions/rhythms/extra.md'), BAD_RHYTHM);
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the rhythm file '.contexture/extensions/rhythms/extra.md'");
+    expect(readFileSync(installed, 'utf8')).toBe(RHYTHM);
+    expect(readFileSync(rec, 'utf8')).toBe(before);
+  });
+
+  it('[the-engine-r22] a malformed declaration file refuses install before any write, naming the file, with no overlay, install record, or declaration record', async () => {
+    const sb = sandbox('records-bad-decl-install');
+    const dir = await make(sb, 'sh');
+    const file = join(dir, '.contexture/extensions/modules/notes/declarations/greeting');
+    put(file, readFileSync(file, 'utf8').replace('minting: "given"', 'minting: "sometimes"'));
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the declaration file '.contexture/extensions/modules/notes/declarations/greeting' is malformed");
+    expect(existsSync(join(sb, '.contexture/extensions/modules/notes'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/.state/notes.files'))).toBe(false);
+    expect(existsSync(join(sb, 'notes/_decl/greeting'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a malformed declaration file refuses an update naming the file and keeps the installed declaration record and overlay as they stood', async () => {
+    const { sb, dir } = await withRhythm('sh');
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    const decl = join(sb, 'notes/_decl/greeting');
+    const installed = join(sb, '.contexture/extensions/modules/notes/declarations/greeting');
+    const before = readFileSync(decl, 'utf8');
+    const installedBefore = readFileSync(installed, 'utf8');
+    put(join(dir, '.contexture/extensions/modules/notes/declarations/greeting'), installedBefore.replace('minting: "given"', 'minting: "sometimes"'));
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the declaration file '.contexture/extensions/modules/notes/declarations/greeting' is malformed");
+    expect(readFileSync(decl, 'utf8')).toBe(before);
+    expect(readFileSync(installed, 'utf8')).toBe(installedBefore);
+  });
+
+  it('[the-engine-r22] a declaration file whose namespace ships no module data file refuses install naming the file and namespace, landing no overlay, install record, or declaration record', async () => {
+    const sb = sandbox('records-decl-no-data');
+    const dir = join(sb, 'work/nodata2');
+    put(join(dir, 'manifest'), '# summary: a declaration without its module data file\n# version: 0.1.0\n# kind: feature\n# part: module modules/nodata2\n');
+    put(join(dir, '.contexture/extensions/modules/nodata2/module'), '# summary: nodata2 module\n# version: 0.1.0\n');
+    put(join(dir, '.contexture/extensions/modules/nodata2/declarations/note'), NOTES_DECLARATION.replace('module: "notes"', 'module: "nodata2"').replace('name: "greeting"', 'name: "note"'));
+    const r = await verb(sb, sb, ['install', './work/nodata2']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toBe("extension-install: the declaration file '.contexture/extensions/modules/nodata2/declarations/note' belongs to namespace 'nodata2', which ships no module data file (modules/nodata2/data)\n");
+    expect(existsSync(join(sb, '.contexture/extensions/modules/nodata2'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/.state/nodata2.files'))).toBe(false);
+    expect(existsSync(join(sb, 'nodata2/_decl/note'))).toBe(false);
+  });
+
+  it('[the-engine-r22] uninstall --keep-data removes the extension rhythm records while keeping the data and declaration records', async () => {
+    const { sb } = await withRhythm('sh');
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    expect((await exec(CTX, ['notes', 'hello', 'world'], { cwd: sb })).code).toBe(0);
+    const rec = join(sb, '.contexture/rhythms/notes/extra.md');
+    const data = join(sb, 'notes/world');
+    const decl = join(sb, 'notes/_decl/greeting');
+    expect(existsSync(rec)).toBe(true);
+    expect(existsSync(data)).toBe(true);
+    expect(existsSync(decl)).toBe(true);
+    const un = await verb(sb, sb, ['uninstall', 'notes', '--keep-data']);
+    expect(un.code).toBe(0);
+    expect(existsSync(rec)).toBe(false);
+    expect(existsSync(data)).toBe(true);
+    expect(existsSync(decl)).toBe(true);
+  });
+
+  it('[the-engine-r22] an update dropping a declaration file deletes its declaration record untraced while the kept declaration stays, and uninstall --delete-data removes the rest', async () => {
+    const { sb, dir } = await withRhythm('sh');
+    const extra = join(dir, '.contexture/extensions/modules/notes/declarations/extra');
+    put(extra, NOTES_DECLARATION.replace('name: "greeting"', 'name: "extra"').replace('notes greetings, one record for each topic', 'an extra declaration'));
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    expect((await exec(CTX, ['notes', 'hello', 'world'], { cwd: sb })).code).toBe(0);
+    const kept = join(sb, 'notes/_decl/greeting');
+    const dropped = join(sb, 'notes/_decl/extra');
+    expect(existsSync(kept)).toBe(true);
+    expect(existsSync(dropped)).toBe(true);
+    rmSync(extra);
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    expect(existsSync(dropped)).toBe(false);
+    expect(existsSync(kept)).toBe(true);
+    expect(existsSync(join(sb, 'notes/_trace'))).toBe(false);
+    const un = await verb(sb, sb, ['uninstall', 'notes', '--delete-data']);
+    expect(un.code).toBe(0);
+    expect(existsSync(kept)).toBe(false);
+    expect(existsSync(join(sb, 'notes/world'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/extra.md'))).toBe(false);
   });
 });
 
@@ -646,7 +842,7 @@ describe.concurrent('ctx extension check: a pass, the static failures, and the l
     put(join(dir, 'hooks/uninstall'), '#!/bin/sh\nrm -rf "$CTX_ROOT/notes"\nexit 0\n', 0o755);
     const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
     expect(r.code).toBe(1);
-    expect(r.stdout).toContain("fail kept data on reinstall: the kept data did not come back on reinstall: 'notes/world' is missing");
+    expect(r.stdout).toContain("fail kept data on reinstall: the kept data did not come back on reinstall: 'notes/_decl/greeting' differs");
     expect(r.stdout).toContain('extension check: ./notes: fail (1 of 12 checks)');
     expect(r.stdout).toContain('pass uninstall leaves no file');
   });

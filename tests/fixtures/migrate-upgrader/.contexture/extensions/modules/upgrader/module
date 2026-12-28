@@ -1,0 +1,4 @@
+# summary: the migrate upgrader module
+# command: upgrader-ping scripts/ping
+# data-format: 1
+# hook: upgrade sh {module}/scripts/upgrade

@@ -39,8 +39,11 @@ function writePackage(sb: string, version: string): string {
   const dir = join(p, '.contexture/extensions/modules', NS);
   put(join(dir, 'module'), `# summary: the ${NS} module of ${PKG}\n# version: ${version}\n# command: put scripts/put\n# description:\n# A memo fixture module.\n`);
   put(join(dir, 'data'), 'key: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\n', 0o755);
-  for (let i = 0; i < FILES; i++) addFile(p, `rhythms/r${String(i).padStart(2, '0')}.md`, `# r${i}\nuse when: never\nactivation: propose\n1. STEP: step ${version}`);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\nm=${0%/scripts/*}\nns=${m##*/}\n{ printf "action=put\\nkey=%s\\nvalue_b64=" "$1"; base64 | tr -d "\\n"; printf "\\n"; } | (cd "${CTX_ROOT:?}" && ./.contexture/storage/scripts/driver-resolver store.batch "$ns") >/dev/null || exit $?\n', 0o755);
+  for (let i = 0; i < FILES; i++) {
+    const stem = `r${String(i).padStart(2, '0')}`;
+    addFile(p, `rhythms/${stem}.md`, `@rhythm ${stem}\n  use when: never\n  activation: propose\n  1. STEP: step ${version}`);
+  }
   writeManifest(p, version);
   return p;
 }
@@ -50,7 +53,7 @@ function writePackage(sb: string, version: string): string {
 function upgradePackage(sb: string): string {
   const p = writePackage(sb, '2.0.0');
   rmSync(join(p, '.contexture/extensions/rhythms/r05.md'));
-  addFile(p, 'rhythms/r99.md', '# r99\nuse when: never\nactivation: propose\n1. STEP: step 2.0.0');
+  addFile(p, 'rhythms/r99.md', '@rhythm r99\n  use when: never\n  activation: propose\n  1. STEP: step 2.0.0');
   writeManifest(p, '2.0.0');
   return p;
 }

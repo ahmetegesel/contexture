@@ -1,12 +1,14 @@
 ! [HIGH/bug] order-flow-p1: A retried checkout can persist the same cart twice (order-flow.md)
   Trigger: The storefront retries POST /orders after a timeout while the first request is still in flight
+  Consequence: The same cart is stored as two orders and the customer sees a duplicate charge.
   Evidence: validateCart
 
 ! [MEDIUM/drift-risk] order-flow-p2: A price edited between validation and persistence is applied inconsistently (order-flow.md)
   Trigger: The price table changes while a checkout request is in flight
+  Consequence: The accepted order carries the older price while the receipt shows the newer one.
   Evidence: priceCart
 
 ! [MEDIUM/bug] cart-ui-p1: A stale cart snapshot is posted after a failed checkout (cart-ui.md)
   Trigger: Editing the cart while a checkout request is in flight
+  Consequence: The order API receives an outdated payload and prices it against the previous cart.
   Evidence: submitCheckout
-

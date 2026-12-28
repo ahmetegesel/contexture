@@ -1,6 +1,6 @@
-summary: remove a whole doc from the corpus
-usage: ctx docs remove <repo> <slug> [--dry-run]
-help: the only way to delete a doc under a driver answering no place (its files are not the corpus); a driver answering a folder removes the doc's file
-help: --dry-run prints the verb's line and the doc it would delete, whole, then writes nothing
-help: exit codes: 0 removed or the dry run printed; 1 no such doc, a malformed key, or an unknown flag; 2 a storage driver failure or a driver without a corpus
-help: example: ctx docs remove workspace retired-unit --dry-run
+summary: remove a whole doc from the corpus with its reason
+usage: ctx docs remove <repo> <slug> --reason=<text> [--dry-run]
+help: removes the doc record and its member_source, rule, and entry records as removal items, every one of them carrying the reason in its why and its trace; the removed address answers removed and why, and the doc's name is free again (ctx docs new may create it anew)
+help: --reason=<text> is required and non-empty; --dry-run prints the verb's line and the doc it would delete, whole, then writes nothing
+help: exit codes: 0 removed or the dry run printed; 1 no such doc, a malformed key, a missing removal reason, or an unknown flag; 2 a storage driver failure or a driver without a corpus
+help: example: ctx docs remove workspace retired-unit --reason="retired: replaced by the engine guide" --dry-run

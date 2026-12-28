@@ -1,4 +1,4 @@
-import { cpSync, existsSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -6,7 +6,7 @@ import { hookFile, scriptText, verb, writeModule } from '../support/modules';
 import { failingShells } from '../support/no-shell';
 import { addFile, addModule, declareHook, newPkg, writeManifest } from '../support/packages';
 import { ROOT } from '../support/root';
-import { stage, stageCopy } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
@@ -57,7 +57,7 @@ function driverPackage(sb: string): string {
 describe('the engine starts no sh or awk for its own work', { concurrent: true }, () => {
   it('every engine path answers under a PATH whose sh, bash, and awk fail, and none of the three runs', { timeout: RUN_MS }, async () => {
     const { env, ran } = failingShells();
-    const sb = stageCopy('posix', 'engine-no-shell');
+    const sb = stage('posix', 'engine-no-shell', 'copy');
     writeModule(sb, 'modules', 'probe', {
       manifest: '# summary: the no shell probe\n# version: 1.0.0\n',
       verbs: [
@@ -141,13 +141,17 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     expect(removed.code, removed.stderr).toBe(0);
     expect(removed.stdout).toContain('uninstall ran');
 
-    // a driver extension: the behavior test, the move into it and back, each a native tool
-    const driver = driverPackage(sb);
-    const moved = await c(['extension', 'install', driver]);
-    expect(moved.code, moved.stderr).toBe(0);
-    await has(['config', 'get', 'storage.driver'], 'natdrv\n');
-    const back = await c(['extension', 'uninstall', driver, '--delete-old']);
-    expect(back.code, back.stderr).toBe(0);
+    // a driver extension is off until the storage move is reworked: its install refuses up front
+    // at format 1 under the same failing shells, before any file lands and without starting sh
+    const one = stageFormatOne('posix', 'engine-no-shell-driver', 'copy');
+    const driver = driverPackage(one);
+    const moved = await exec(CTX, ['extension', 'install', driver], { cwd: one, env, timeout: RUN_MS });
+    expect(moved.code).toBe(1);
+    expect(moved.stderr).toBe('extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n');
+    expect(readFileSync(join(one, '.contexture/config'), 'utf8')).not.toContain('storage.driver');
+    const listedDriver = await exec(CTX, ['extension', 'list'], { cwd: one, env, timeout: RUN_MS });
+    expect(listedDriver.code, listedDriver.stderr).toBe(0);
+    expect(listedDriver.stdout).not.toContain('natdrv');
 
     expect(ran()).toEqual([]);
   });

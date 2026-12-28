@@ -6,16 +6,119 @@
 use std::process::{Command, Stdio};
 
 use ctx_core::contract::Answer;
-use ctx_core::job::{Caller, Job, Search};
+use ctx_core::job::{Caller, Job, RecordFlag, RecordJob, Search};
 use ctx_storage::flags;
 use ctx_storage::sys::{path_of, placed};
 
 use crate::stream::Output;
 use crate::views::Inputs;
 
+use super::records_wire;
 use super::wire::{self, line};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if records_wire::record_world(inputs) {
+        return record_search(inputs, args, sink);
+    }
+    legacy_run(inputs, args, sink)
+}
+
+/// On a record-shaped drawer `ctx unit search` asks the core's RecordSearch over the records,
+/// keeping today's spelling: the query first with --unit, --all, --type, --mode, --limit, --json.
+fn record_search(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let usage = |sink: &mut Output| -> i32 {
+        wire::usage(
+            &[
+                b"usage: ctx unit search \"<query>\" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]",
+                b"searches the record entities (scopes, notes, waits, findings, lanes) of the active units, one unit, or every unit",
+                b"options:",
+                b"  --unit=<unit>       one unit, closed ones included",
+                b"  --all               every unit, closed ones included",
+                b"  --type=<type>       one entity type (scope, note, wait, finding, entry, lane, journal, all)",
+                b"  --mode=<mode>       exact, the one mode (the default)",
+                b"  --limit=N           the rows shown, a positive whole number (default 20)",
+                b"  --json              the answer {query, mode, total, rows}",
+            ],
+            sink,
+        )
+    };
+    if args.is_empty() {
+        return usage(sink);
+    }
+    let problem = |m: &[u8], sink: &mut Output| -> i32 {
+        sink.err(&wire::cat(&[
+            b"refused: search: ",
+            m,
+            b"; read the shared search syntax in ctx unit help search\n",
+        ]));
+        1
+    };
+    const VALUE_FLAGS: &[&[u8]] = &[b"unit", b"type", b"mode", b"limit"];
+    let mut operands: Vec<Vec<u8>> = Vec::new();
+    let mut parsed_flags: Vec<RecordFlag> = Vec::new();
+    let mut json = false;
+    for raw in args {
+        match flags::classify(raw) {
+            flags::Kind::Word(w) => operands.push(w.to_vec()),
+            flags::Kind::Short(s) => {
+                if s == b"-l" {
+                    return problem(b"-l is retired: use --limit=N", sink);
+                }
+                let mut m = b"unknown flag ".to_vec();
+                m.extend_from_slice(s);
+                return problem(&m, sink);
+            }
+            flags::Kind::Flag { name, value } => {
+                if name == b"entity" {
+                    parsed_flags.push(RecordFlag {
+                        name: name.to_vec(),
+                        value: value.map(<[u8]>::to_vec),
+                    });
+                    continue;
+                }
+                if VALUE_FLAGS.contains(&name) {
+                    parsed_flags.push(RecordFlag {
+                        name: name.to_vec(),
+                        value: value.map(<[u8]>::to_vec),
+                    });
+                    continue;
+                }
+                if name == b"all" && value.is_none() {
+                    parsed_flags.push(RecordFlag {
+                        name: b"all".to_vec(),
+                        value: None,
+                    });
+                    continue;
+                }
+                if name == b"json" && value.is_none() {
+                    json = true;
+                    parsed_flags.push(RecordFlag {
+                        name: b"json".to_vec(),
+                        value: None,
+                    });
+                    continue;
+                }
+                let mut m = b"unknown flag --".to_vec();
+                m.extend_from_slice(name);
+                return problem(&m, sink);
+            }
+        }
+    }
+    let job = Job::RecordSearch(RecordJob {
+        caller: Caller::default(),
+        operands,
+        flags: parsed_flags,
+        stdin: Vec::new(),
+        now: inputs.now.clone(),
+        today: inputs.date.clone(),
+        lane: None,
+        json,
+    });
+    let run = records_wire::run(inputs, &job);
+    records_wire::finish(run, inputs, sink)
+}
+
+fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let usage = |rc: i32, sink: &mut Output| -> i32 {
         wire::usage(&[

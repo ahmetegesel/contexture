@@ -1,7 +1,6 @@
 #!/bin/sh
-# summary: mark the unit CLOSED; warns on open tasks and audit findings, never refuses for them
-# usage: ctx unit close <slug>
-# help: the unit module closes the unit and answers its audit and open tasks (session.close); base prints their warnings on stderr, then the close hooks fire; the unit lifecycle ends; closure and supersession by reference only
-# help: exit codes: 0 unit marked CLOSED; 1 unit not found, already CLOSED, or bad slug
-# help: example: ctx unit close my-unit
-
+# summary: close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp
+# usage: ctx unit close <unit> --outcome="..." [--rhythm="<name> <N> <GATE>"]
+# help: requires an active unit and a non-empty outcome; refuses a unit with open scopes or with open waits about no scope; a unit that is part of a scope elsewhere closes that unit's wait about the scope as arrived and names it in the answer; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate
+# help: exit codes: 0 unit closed; 1 missing outcome, a unit naming nothing, an already closed unit, open scopes or waits, or a bad stamp
+# help: example: ctx unit close orders-csv --outcome='export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a'

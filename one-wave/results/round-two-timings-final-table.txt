@@ -1,0 +1,45 @@
+ONE-DRAWER TIMINGS: old ctx 0.96.0 format 1 copy versus branch ctx migrated copy
+old root: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/old-copy
+new root: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy
+old binary: /Users/ahmetegesel/.local/bin/ctx
+new binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx
+runs per probe: 6; medians over runs 2..6; run 1 logged as warmup; raw log round-two-timings-final-raw.jsonl
+
+WALL TIME (ms)
+probe                          old median   new median    new/old   old warm   new warm
+page1-portable-runtime             43.511      190.097     4.369x     44.600    229.872
+page1-unified-ecosystem            48.502      207.934     4.287x     46.504    213.273
+search-record                    1004.427      824.297     0.821x   1068.103    870.060
+docs-query-the-record              22.522       53.708     2.385x     23.617     54.462
+version                             3.413        2.970     0.870x      3.959      4.015
+fullload-portable-runtime         419.358     2081.211     4.963x    578.406   2068.241
+fullload-unified-ecosystem       3533.882     5355.126     1.515x   3670.182   5241.826
+
+LOAD SIZE AND PAGES (bytes and lines from stdout; same for every run when all_bytes_equal is true)
+probe                         old bytes old pages  old lines new bytes  new pages  new lines
+page1-portable-runtime            41267        -        366      39863          -        136
+page1-unified-ecosystem           40288        -        120      40872          -         71
+search-record                     16667        -         22      15382          -         21
+docs-query-the-record             73229        -        173      73229          -        173
+version                              11        -          1         11          -          1
+fullload-portable-runtime        194985        5       1561     348078          9        612
+fullload-unified-ecosystem       590901       17       1752     336816          9        405
+
+RATIOS new/old
+page1-portable-runtime       ms   4.369x  bytes   0.966x  (old 43.511 ms -> new 190.097 ms; old 41267 B -> new 39863 B)
+page1-unified-ecosystem      ms   4.287x  bytes   1.014x  (old 48.502 ms -> new 207.934 ms; old 40288 B -> new 40872 B)
+search-record                ms   0.821x  bytes   0.923x  (old 1004.427 ms -> new 824.297 ms; old 16667 B -> new 15382 B)
+docs-query-the-record        ms   2.385x  bytes   1.000x  (old 22.522 ms -> new 53.708 ms; old 73229 B -> new 73229 B)
+version                      ms   0.870x  bytes   1.000x  (old 3.413 ms -> new 2.970 ms; old 11 B -> new 11 B)
+fullload-portable-runtime    ms   4.963x  bytes   1.785x  (old 419.358 ms -> new 2081.211 ms; old 194985 B -> new 348078 B)
+fullload-unified-ecosystem   ms   1.515x  bytes   0.570x  (old 3533.882 ms -> new 5355.126 ms; old 590901 B -> new 336816 B)
+
+FULL LOAD PAGE DETAIL (first run; page bytes and ms)
+old fullload-portable-runtime pages=5 bytes=194985 sha256=0b2c16f766484f1cc97c791c3784da461f25908f08c4bf3c11b5e2fe4b82a5b6
+  p1=41267B/42.9ms p2=40983B/44.3ms p3=40138B/46.6ms p4=41532B/46.0ms p5=31065B/398.8ms
+new fullload-portable-runtime pages=9 bytes=348078 sha256=7cbf8e3f7b0634736c8013fe5fc5e6b7bdb57ff74cff8f4854bbe02d7cb90f5f
+  p1=39863B/193.5ms p2=35420B/187.6ms p3=39930B/182.4ms p4=41445B/180.7ms p5=39959B/186.9ms p6=41032B/186.1ms p7=41410B/183.1ms p8=40440B/184.4ms p9=28579B/583.6ms
+old fullload-unified-ecosystem pages=17 bytes=590901 sha256=94c2493598c29e8c9b0ecb1eba665e320bbece9866ef3d7866a5f8412da807fc
+  p1=40288B/45.8ms p2=36588B/45.7ms p3=37905B/47.7ms p4=36824B/47.3ms p5=21439B/47.8ms p6=38083B/49.5ms p7=41154B/52.4ms p8=41418B/55.8ms p9=32034B/55.1ms p10=35199B/52.4ms p11=40227B/49.4ms p12=28890B/48.2ms p13=29435B/47.2ms p14=41215B/50.6ms p15=40021B/49.9ms p16=41457B/50.1ms p17=8724B/2875.2ms
+new fullload-unified-ecosystem pages=9 bytes=336816 sha256=2cb2cc643259b44ad02e91e7deaa410bde009fcbb6b4eb75a87e0771e645243d
+  p1=40872B/223.1ms p2=34885B/212.4ms p3=37991B/206.0ms p4=40048B/208.4ms p5=39494B/205.4ms p6=37690B/209.7ms p7=41468B/195.9ms p8=39877B/194.2ms p9=24491B/3586.7ms

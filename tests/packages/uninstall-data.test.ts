@@ -31,7 +31,7 @@ function memosPkg(sb: string, name = 'pkg-memos', module = 'memos', data = DATA,
   const dir = join(p, '.contexture/extensions/modules', module);
   put(join(dir, 'module'), `# summary: the ${module} module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# command: ls scripts/ls\n# description:\n# A memo fixture module.\n`);
   put(join(dir, 'data'), data);
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\nm=${0%/scripts/*}\nns=${m##*/}\n{ printf "action=put\\nkey=%s\\nvalue_b64=" "$1"; base64 | tr -d "\\n"; printf "\\n"; } | (cd "${CTX_ROOT:?}" && ./.contexture/storage/scripts/driver-resolver store.batch "$ns") >/dev/null || exit $?\nprintf "%s\\n" "$ns"\n', 0o755);
   put(join(dir, 'scripts/ls'), '#!/bin/sh\n"$CTX_BIN" _data list\n', 0o755);
   put(join(p, 'hooks/uninstall'), `#!/bin/sh\nif [ -e "$CTX_ROOT/.contexture/extensions/.state/retained" ]; then echo kept > "$CTX_ROOT/hook-saw"; else echo none > "$CTX_ROOT/hook-saw"; fi\n`, 0o755);
   writeManifest(p, version);
@@ -44,7 +44,7 @@ function twoPkg(sb: string): string {
   const dir = join(p, '.contexture/extensions/modules/beta');
   put(join(dir, 'module'), '# summary: the beta module of pkg-two\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A second memo fixture module.\n');
   put(join(dir, 'data'), DATA);
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\nm=${0%/scripts/*}\nns=${m##*/}\n{ printf "action=put\\nkey=%s\\nvalue_b64=" "$1"; base64 | tr -d "\\n"; printf "\\n"; } | (cd "${CTX_ROOT:?}" && ./.contexture/storage/scripts/driver-resolver store.batch "$ns") >/dev/null || exit $?\nprintf "%s\\n" "$ns"\n', 0o755);
   writeManifest(p);
   return p;
 }
@@ -244,7 +244,7 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     for (const flag of ['--keep-data', '--delete-data'] as const) {
       const sb = sandbox();
       const p = newPkg(sb, 'pkg-plain');
-      addFile(p, 'rhythms/plain.md', 'a plain rhythm');
+      addFile(p, 'rhythms/plain.md', '@rhythm plain\n  use when: the plain fixture\n  activation: propose\n  1. GO: go');
       writeManifest(p);
       expect((await install(sb, p)).code).toBe(0);
       const r = await uninstall(sb, 'pkg-plain', flag);
@@ -281,7 +281,7 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     expect([lone.code, lone.stderr]).toEqual([0, '']);
     expect(lone.stdout).toBe('kept data notebook: kept by pkg-memos, module memos (2 keys); install pkg-memos again to use it, or delete it with ctx extension uninstall pkg-memos --delete-data\nextension list: no extension is declared or installed\n');
     const p = newPkg(sb, 'pkg-plain');
-    addFile(p, 'rhythms/plain.md', 'a plain rhythm');
+    addFile(p, 'rhythms/plain.md', '@rhythm plain\n  use when: the plain fixture\n  activation: propose\n  1. GO: go');
     writeManifest(p);
     expect((await install(sb, p)).code).toBe(0);
     writeFileSync(join(keptDir(sb, 'notebook'), 'data'), 'key: <a>/<b>\nbogus: x\n');
@@ -326,7 +326,7 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     expect(moved.stdout).toContain('extension install: preview of pkg-memos');
     expect(moved.stderr).toBe(line);
     rmSync(join(p, '.contexture/extensions/modules/memos'), { recursive: true });
-    addFile(p, 'rhythms/plain.md', 'a plain rhythm');
+    addFile(p, 'rhythms/plain.md', '@rhythm plain\n  use when: the plain fixture\n  activation: propose\n  1. GO: go');
     writeManifest(p, '2.0.0');
     const dropped = await install(sb, p);
     expect(dropped.code).toBe(1);

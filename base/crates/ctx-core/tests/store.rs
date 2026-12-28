@@ -49,6 +49,7 @@ fn search(container: &[u8], etype: &[u8], mode: &[u8], fanout: bool) -> StoreSea
         etype: etype.to_vec(),
         mode: mode.to_vec(),
         fanout,
+        migrated_live: Vec::new(),
     }
 }
 

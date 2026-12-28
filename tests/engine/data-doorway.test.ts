@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect } from 'vitest';
+import { exec } from '../support/exec';
 import { addModule, installPkg, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
@@ -33,8 +34,8 @@ describe.concurrent('ctx _data: the coverage the drawer inherits', () => {
         "import { spawnSync } from 'node:child_process';",
         "import { writeFileSync } from 'node:fs';",
         "const bin = process.env.CTX_BIN;",
-        "const note = `hook body from ${process.env.CTX_MODULE}\\n`;",
-        "const r = spawnSync(bin, ['_data', 'put', 'hook-note'], { input: note, encoding: 'utf8' });",
+        "const wire = `item=record\\ncontainer=note\\naddress=hook-note\\ntext ::\\n  hook body from ${process.env.CTX_MODULE}\\n`;",
+        "const r = spawnSync(bin, ['_data', 'record-write'], { input: wire, encoding: 'utf8' });",
         "writeFileSync('hook.json', JSON.stringify({ module: process.env.CTX_MODULE, dir: process.env.CTX_MODULE_DIR, code: r.status, stderr: r.stderr, stdout: r.stdout }));",
         '',
       ].join('\n'),
@@ -43,15 +44,39 @@ describe.concurrent('ctx _data: the coverage the drawer inherits', () => {
     writeManifest(pkg, '1.0.0', ['node']);
     const installed = await installPkg(sb, pkg, '1.0.0', ['node']);
     expect(installed.code, installed.stderr).toBe(0);
+    const declaration = [
+      'module: "noded"',
+      'parent: ""',
+      'name: "note"',
+      'description: "a note in noded"',
+      'minting: "given"',
+      'fields: "text: required block"',
+      'remove: "never"',
+      '_born: "2026-12-25T09:00:00.000000Z"',
+      '_changed: "2026-12-25T09:00:00.000000Z"',
+      '_change: "not_said"',
+      '_version: "1"',
+      '',
+    ].join('\n');
+    const seeded = await exec(join(sb, '.contexture/storage/scripts/driver-resolver'), ['record.put', 'noded', '_decl/note'], {
+      cwd: sb,
+      input: declaration,
+      env: { CTX_ROOT: sb },
+    });
+    expect(seeded.code, seeded.stderr).toBe(0);
     expect((await unit(sb, 'bootstrap', 'demo', 'a unit to load')).code).toBe(0);
     const first = await unit(sb, 'load', 'demo');
     const last = 1 + Number(/\((\d+) pages? remain\)/.exec(first.stdout)?.[1] ?? 0);
     const load = await unit(sb, 'load', 'demo', String(last));
     expect([load.code, load.stdout.includes('LOAD COMPLETE')]).toEqual([0, true]);
     const noted = JSON.parse(readFileSync(join(sb, 'hook.json'), 'utf8'));
-    expect(noted).toMatchObject({ module: 'noded', dir: join(resolve(sb), '.contexture/extensions/modules/noded'), code: 0 });
-    expect(noted.stdout).toBe('{"namespace":"noded","key":"hook-note"}\n');
-    const back = await run(sb, ['_data', 'get', 'hook-note'], { env: { CTX_MODULE: 'noded', CTX_MODULE_DIR: join(sb, '.contexture/extensions/modules/noded') } });
-    expect([back.code, back.stdout]).toEqual([0, 'hook body from noded\n']);
+    expect(noted.code, JSON.stringify(noted)).toBe(0);
+    expect(noted).toMatchObject({ module: 'noded', dir: join(resolve(sb), '.contexture/extensions/modules/noded') });
+    const answered = JSON.parse(noted.stdout);
+    expect(answered).toMatchObject({ key: 'hook-note', version: 1, trace: '' });
+    expect(['created', 'unchanged']).toContain(answered.state);
+    const back = await run(sb, ['_data', 'record-get', 'hook-note'], { env: { CTX_MODULE: 'noded', CTX_MODULE_DIR: join(sb, '.contexture/extensions/modules/noded') } });
+    expect(back.code, back.stderr).toBe(0);
+    expect(back.stdout).toContain('text ::\n  hook body from noded\n');
   });
 });

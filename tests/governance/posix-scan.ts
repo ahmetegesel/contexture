@@ -23,7 +23,7 @@ export const KINDS = Object.keys(POSIX_REASONS) as PosixKind[];
 // driver under another name and place, not the retired sh shell: its cases need POSIX file
 // modes and signals, so the stage marker and the fixtureOnly helper both read as those two
 // kinds, never as sh.
-const FIXTURE = /\bstage\s*\(\s*['"]fixture['"]/;
+const FIXTURE = /\bstage(?:FormatOne)?\s*\(\s*['"]fixture['"]/;
 
 export const MARKERS: Record<PosixKind, readonly RegExp[]> = {
   // a test driver that spawns a POSIX shell, or sources one through the sh helpers; and a shell

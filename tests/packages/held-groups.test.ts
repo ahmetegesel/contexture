@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { addModule, declareHook, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { alive } from '../support/procs';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { seam, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -41,10 +41,16 @@ async function gone(pid: number, ms = 5_000): Promise<boolean> {
   return !alive(pid);
 }
 
+// OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off
+// until the storage move is reworked; the case below stays skipped and waits with that rework.
+// Its install refuses up front at either record format and a format 2 uninstall refuses before
+// the freeze; restore it( once the storage move's rework lands.
 describe.concurrent('held children in a process group of their own', () => {
-  it('[the-engine-r17] a run killed during a held step leaves that step\'s group running and noted in its run folder; the next driver extension run stops the group before it recovers the stopped move', SLOW, async () => {
-    const sb = stage('posix', 'held-orphan');
-    expect((await ctx(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
+  // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
+  it.skip('[the-engine-r17] a run killed during a held step leaves that step\'s group running and noted in its run folder; the next driver extension run stops the group before it recovers the stopped move', SLOW, async () => {
+    const sb = stageFormatOne('posix', 'held-orphan');
+    const seeded = await exec('./.contexture/storage/scripts/driver-resolver', ['store.put', 'unit', 'demo/state'], { cwd: sb, input: 'demo/state seeded\n', env: { CTX_ROOT: sb } });
+    expect(seeded.code, seeded.stderr).toBe(0);
     const p = twinPkg(sb);
     seam(sb, 'slow-batch');
     const run = launch(CTX, ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
@@ -69,13 +75,15 @@ describe.concurrent('held children in a process group of their own', () => {
     const p = newPkg(sb, 'pkg-pipe');
     addModule(p, 'pipe');
     writeManifest(p);
-    // the harness's tracked launch, never a raw spawn: the child joins the sweep, carries the
-    // execution bound, and leaves no group behind on a timeout; rc 141 is 128 + SIGPIPE
-    const run = launch(CTX, ['extension', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
-    run.child.stdout?.destroy();
-    const r = await run.result;
-    expect(r.code).toBe(141);
+    // the reader is gone before ctx starts: the wrapper closes the pipe's read end before exec,
+    // so the preview write meets a broken pipe that no destroy timing can race (destroy() closes
+    // the parent's read end asynchronously, so a fast child could otherwise fill the pipe buffer
+    // and install, ending 141 at its final answer with the record standing); rc 141 is 128 + SIGPIPE
+    const broken = '$SIG{PIPE} = "DEFAULT"; pipe(R, W) or die; close R; open(STDOUT, ">&", \\*W) or die; close W; exec @ARGV or die';
+    const r = await exec('perl', ['-e', broken, CTX, 'extension', 'install', p], { cwd: sb, timeout: 120_000 });
+    expect([r.code, r.stderr]).toEqual([141, '']);
     expect(existsSync(recordPath(sb, 'pkg-pipe'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions'))).toBe(false);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
   });
 

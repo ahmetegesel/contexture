@@ -76,6 +76,9 @@ pub struct Store {
     pub ns: Vec<u8>,
     pub root: Vec<u8>,
     resolver: Option<Vec<u8>>,
+    /// The migration's freeze token, passed to the resolver child alone for this store's calls
+    /// and never put in the process environment or handed to hooks and installers.
+    freeze: Option<Vec<u8>>,
     /// The warning the last store call relayed, extended when a read comes from the deprecated
     /// fallback root; a caller clears it before a read it judges.
     pub notice: std::cell::RefCell<Vec<u8>>,
@@ -112,6 +115,7 @@ impl Store {
                 ns,
                 root,
                 resolver: None,
+                freeze: None,
                 notice: std::cell::RefCell::new(Vec::new()),
             });
         }
@@ -119,6 +123,7 @@ impl Store {
             ns,
             root,
             resolver: r,
+            freeze: None,
             notice: std::cell::RefCell::new(Vec::new()),
         })
     }
@@ -130,6 +135,20 @@ impl Store {
             ns: ns.to_vec(),
             root: root.to_vec(),
             resolver: resolver(root),
+            freeze: None,
+            notice: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    /// A copy of this store carrying the migration's freeze token as a value: its resolver
+    /// child receives `CTX_STORAGE_MOVE` for this store's calls alone, the process environment
+    /// untouched and every hook and installer started elsewhere seeing no token.
+    pub fn with_freeze(&self, token: Option<Vec<u8>>) -> Store {
+        Store {
+            ns: self.ns.clone(),
+            root: self.root.clone(),
+            resolver: self.resolver.clone(),
+            freeze: token,
             notice: std::cell::RefCell::new(Vec::new()),
         }
     }
@@ -170,8 +189,16 @@ impl Store {
         }
         c.current_dir(path_of(&self.root))
             .env("CTX_ROOT", path_of(&self.root))
-            .env_remove("CTX_DIR")
-            .stdin(Stdio::piped())
+            .env_remove("CTX_DIR");
+        match &self.freeze {
+            Some(t) => {
+                c.env("CTX_STORAGE_MOVE", path_of(t));
+            }
+            None => {
+                c.env_remove("CTX_STORAGE_MOVE");
+            }
+        }
+        c.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         ctx_storage::entry::child(&mut c);
@@ -265,6 +292,45 @@ impl Store {
         Ok(out)
     }
 
+    /// Several keys' raw values on the shared logic's record path, in the asked order; `None`
+    /// when the store does not hold one. The keys travel batched under [`GET_ARGV_BUDGET`], the
+    /// same as [`Store::get_many`], and storage's reserved areas are admitted for every key.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when a read fails or the get answer is malformed.
+    pub fn record_get_many(&self, keys: &[&[u8]]) -> Result<Vec<Option<Vec<u8>>>, Fail> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut out: Vec<Option<Vec<u8>>> = Vec::with_capacity(keys.len());
+        let mut start = 0;
+        while start < keys.len() {
+            let mut end = start;
+            let mut used = 0usize;
+            while end < keys.len() {
+                let cost = keys[end].len().saturating_add(1);
+                if end > start && used.saturating_add(cost) > GET_ARGV_BUDGET {
+                    break;
+                }
+                used = used.saturating_add(cost);
+                end += 1;
+            }
+            if end == start {
+                end = start + 1;
+            }
+            let chunk = &keys[start..end];
+            if chunk.len() == 1 {
+                out.push(self.record_get(chunk[0])?);
+            } else {
+                let ans = self.call(b"record.get", chunk, b"")?;
+                out.extend(decode_get_many(&ans, chunk)?);
+            }
+            start = end;
+        }
+        Ok(out)
+    }
+
     /// The keys under a prefix, read from the driver's answer.
     ///
     /// # Errors
@@ -295,6 +361,18 @@ impl Store {
         Ok(parse_keys(&ans))
     }
 
+    /// The keys under a prefix on the shared logic's record path, where storage's reserved areas
+    /// are admitted, read from the driver's answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the listing call fails; an answer the flattener refuses reads as
+    /// no keys here, where [`Store::list_checked`] refuses it.
+    pub fn record_list(&self, prefix: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
+        let ans = self.call(b"record.list", &[prefix], b"")?;
+        Ok(parse_keys(&ans))
+    }
+
     /// One all or nothing batch, the driver's own input grammar.
     ///
     /// # Errors
@@ -302,6 +380,48 @@ impl Store {
     /// Returns [`Fail`] when the resolver is absent or the driver refuses the batch.
     pub fn batch(&self, input: &[u8]) -> Result<(), Fail> {
         self.call(b"store.batch", &[], input).map(|_| ())
+    }
+
+    /// One key's raw value on the shared logic's record path, where storage's reserved areas are
+    /// admitted; `None` when the store does not hold it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the read fails for any reason but absence.
+    pub fn record_get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, Fail> {
+        match self.call(b"record.get", &[key], b"") {
+            Ok(v) => Ok(Some(v)),
+            Err(f) if f.rc == 1 => Ok(None),
+            Err(f) => Err(f),
+        }
+    }
+
+    /// One value written raw under its key on the shared logic's record path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the write.
+    pub fn record_put(&self, key: &[u8], value: &[u8]) -> Result<(), Fail> {
+        self.call(b"record.put", &[key], value).map(|_| ())
+    }
+
+    /// One key deleted on the shared logic's record path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the delete.
+    pub fn record_delete(&self, key: &[u8]) -> Result<(), Fail> {
+        self.call(b"record.delete", &[key], b"").map(|_| ())
+    }
+
+    /// One all or nothing batch on the shared logic's record path, where storage's reserved areas
+    /// are admitted for the batch's keys.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the batch.
+    pub fn record_batch(&self, input: &[u8]) -> Result<(), Fail> {
+        self.call(b"record.batch", &[], input).map(|_| ())
     }
 
     /// One value written raw under its key.

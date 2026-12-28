@@ -18,7 +18,7 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 const START: &[u8] = b"\x1eNAME_PLACE_START\x1e\n";
 const END: &[u8] = b"\x1eNAME_PLACE_END\x1e\n";
-const POSIX_CARD: &str = r#"{"driver":"posix","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#;
+const POSIX_CARD: &str = r#"{"driver":"posix","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#;
 const ZERO_KINDS: &str = r#""kinds":{"stray_files":{"count":0,"bytes":0},"nonkey_folders":{"count":0,"bytes":0},"empty_folders":{"count":0,"bytes":0},"links":{"count":0,"bytes":0},"special_files":{"count":0,"bytes":0},"unreadable_folders":{"count":0,"bytes":0},"remnants":{"count":0,"bytes":0},"shadowed_keys":{"count":0,"bytes":0},"outside_keys":{"count":0,"bytes":0},"refused_keys":{"count":0,"bytes":0},"newline_names":{"count":0,"bytes":0}}"#;
 
 fn scratch(label: &str) -> PathBuf {
@@ -399,7 +399,7 @@ fn named_name_and_place_hand_the_values_to_the_driver() {
     let place = "custom/alt";
 
     let card = named(&sb, &["capability"], b"", name, place);
-    let expected_card = "{\"driver\":\"alt\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n";
+    let expected_card = "{\"driver\":\"alt\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n";
     assert_eq!(s(&card.1), expected_card);
     assert_eq!((card.0, card.2.as_slice()), (0, &b""[..]));
 

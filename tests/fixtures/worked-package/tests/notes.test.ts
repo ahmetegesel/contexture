@@ -55,7 +55,9 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
     const r = await install(sb, catalog(sb));
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('installed worked-package');
-    for (const f of ['module', 'laws', 'data', 'install']) expect(existsSync(extPath(sb, `modules/notes/${f}`))).toBe(true);
+    for (const f of ['module', 'laws', 'data', 'install', 'declarations/note']) expect(existsSync(extPath(sb, `modules/notes/${f}`))).toBe(true);
+    expect(readFileSync(join(sb, 'notes/_decl/note'), 'utf8')).toContain('module: "notes"');
+    expect(existsSync(join(sb, '.contexture/rhythms/worked-package'))).toBe(false);
     expect((await ctx(sb, 'help')).stdout).toContain('the worked example notes module');
     expect((await ctx(sb, 'notes', 'help', 'put')).stdout).toContain('save a note from stdin');
     expect(r.stdout).toContain('seeded the welcome note');
@@ -70,6 +72,7 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
     expect(r.stdout).toContain('seeded the welcome note');
     expect((await ctx(sb, 'memo', 'show', 'welcome/readme')).stdout).toContain('A note reaches the module store through the notes verbs');
     expect(JSON.parse((await ctx(sb, 'memo', 'keys')).stdout)).toEqual({ namespace: 'memo', keys: ['welcome/readme'] });
+    expect(readFileSync(join(sb, 'memo/_decl/note'), 'utf8')).toContain('module: "memo"');
   });
 
   it('[modules-r18] the verbs put, show, and list notes over the posix store and refuse a malformed key', async () => {
@@ -82,7 +85,7 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
     expect(keys).toContain('"demo/first"');
     expect(keys).toContain('"welcome/readme"');
     expect(existsSync(join(sb, 'notes/demo/first'))).toBe(true);
-    expect(readFileSync(join(sb, 'notes/demo/first'), 'utf8')).toBe('the first test note\n');
+    expect(readFileSync(join(sb, 'notes/demo/first'), 'utf8')).toMatch(/^text ::\n  the first test note\n_born: ".*"\n_changed: ".*"\n_change: "not_said"\n_version: "1"\n$/);
     const bad = await ctxIn(sb, 'x\n', 'notes', 'put', 'demo');
     expect(bad.code).toBe(1);
     expect(bad.stderr).toContain('ERR_INVALID_ARGUMENT');
@@ -108,9 +111,13 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
     expect(kept.stdout).toContain('kept the data of notes (2 keys); install worked-package again to use it');
     expect(existsSync(extPath(sb, 'modules/notes/module'))).toBe(false);
     expect(existsSync(recordPath(sb, 'worked-package'))).toBe(false);
-    expect(readFileSync(join(sb, 'notes/demo/first'), 'utf8')).toBe('the first test note\n');
+    expect(readFileSync(join(sb, 'notes/demo/first'), 'utf8')).toMatch(/^text ::\n  the first test note\n/);
+    expect(existsSync(join(sb, 'notes/_decl/note'))).toBe(true);
     expect((await ctx(sb, 'notes', 'show', 'demo/first')).code).toBe(1);
     expect((await install(sb, pkgIn(sb))).code).toBe(0);
     expect(out(await ctx(sb, 'notes', 'show', 'demo/first'))).toBe('the first test note');
+    expect((await uninstall(sb, pkgIn(sb), '--delete-data')).code).toBe(0);
+    expect(existsSync(join(sb, 'notes/_decl/note'))).toBe(false);
+    expect(existsSync(join(sb, 'notes/demo/first'))).toBe(false);
   });
 });

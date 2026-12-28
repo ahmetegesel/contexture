@@ -1,0 +1,1456 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests
+
+ ✓ |engine| engine/data-doorway-native.test.ts (9 tests) 2538ms
+   ✓ ctx _data: the private doorway (5)
+     ✓ refuses a module that declares no data file, naming the file it lacks, and answers a declared module its root while the retired write and fields operations refuse 722ms
+     ✓ gets one key raw, one or several with --fingerprint, the value a JSON string or base64, an absent key's fingerprint the word absent 597ms
+     ✓ lists, scans, and searches the drawer through the storage layer's one line answers, and record-write removes a declared record 538ms
+     ✓ applies every storage gate through the resolver: help mode, the move freeze, the key rule, and the driver resolution 489ms
+   ✓ ctx _data: the conditions (1)
+     ✓ checks and writes a version condition under one lock: of two writers reading one version, exactly one lands 2536ms
+   ✓ ctx _data: the typed records (2)
+     ✓ creates and updates through record-write, reads through record-get, refuses stale versions and missing fields, and answers a removed address 846ms
+     ✓ writes a free name again at the version after its last one, gives the removal record way in the same write, and keeps the first life traces 505ms
+   ✓ ctx _data: the coverage the drawer inherits (1)
+     ✓ lets a feature extension's uninstall count the drawer's keys, and deletes them on the delete answer 1055ms
+ ✓ |engine| engine/config-owner.test.ts (5 tests) 4758ms
+   ✓ the configuration owner: the lock, its waits, and its signals (5)
+     ✓ a SIGINT while the writer holds the lock and stages removes the lock and the stage, exit 130, the configuration untouched 3019ms
+     ✓ a SIGTERM while the writer holds the lock and stages removes the lock and the stage, exit 143, the configuration untouched 3018ms
+     ✓ a SIGHUP while the writer holds the lock and stages removes the lock and the stage, exit 129, the configuration untouched 2912ms
+     ✓ a signal whose cleanup removed the stage before the writer opened it leaves no stage, the writer never making it again 4756ms
+     ✓ a waiter stopped while a live holder holds the lock removes nothing, the holder keeping its lock 2912ms
+ ✓ |engine| engine/run-capture.test.ts (10 tests) 2290ms
+   ✓ ctx run capture (3)
+     ✓ CT-RD [the-engine-r14]: the capture carries stdin, keeps stderr out of stdout and visible, and keeps the exit code 470ms
+   ✓ a reader that stops early (2)
+     ✓ [the-engine-r14] a raw passthrough stops writing and the run keeps the command's exit code and stderr, as the shell runner's cat did 693ms
+     ✓ [the-engine-r14] null check: a filtered output into the closed pipe ends the run by SIGPIPE, as the shell runner's printf did 693ms
+   ✓ the runner signalled alone (3)
+     ✓ CT-RS [the-engine-r14]: SIGTERM to the ctx run pid alone exits 143 and leaves no wrapped child 410ms
+     ✓ CT-RS [the-engine-r14]: SIGTERM to the ctx run pid alone stops a hanging filter child too 400ms
+   ✓ a run holding the terminal (1)
+     ✓ CT-RT [the-engine-r14]: the wrapped command reads the terminal, as the shell run did (the BSD script pty case; the Linux pty form is unproven here) 1118ms
+ ✓ |engine| engine/ideas.test.ts (31 tests) 5608ms
+   ✓ the ideas workspace module (needs its tracked folder .contexture/modules/ideas) (31)
+     ✓ the binary sits at the manifest's installed name on every host, so an .exe-only placement resolves nothing 438ms
+     ✓ [modules-r3] the verb table is add, drop, get, list, pick, search, and set, no verb deletes, and the one program carries them all 521ms
+     ✓ never delete: an idea is out of the store verbs' reach, and every verb leaves the idea in place 941ms
+     ✓ [modules-r10] the data file declares the ideas container in field lines, and every read checks them 472ms
+     ✓ [modules-r10] the read default is the data file's: an idea with no status reads OPEN until the default leaves the field line 608ms
+     ✓ [the-engine-r-mrwga] add lands an idea OPEN with dumped today through the checked write, prints its id, and get prints it canonical 1010ms
+     ✓ add refuses each malformed or breaking write with one line, writing nothing 1304ms
+     ✓ a value holding a newline keeps its refusal on one line through the payload escape 582ms
+     ✓ a multi-block add creates and writes the second block under the create fingerprint, removing the created idea when that write refuses 740ms
+     ✓ a multi-block set writes the first block and restores the pre-set record when a later block refuses 681ms
+     ✓ add takes --dumped only as a real calendar date: the month 01 to 12, the day within its month, leap years counted; any other value refuses naming the field and the value 1686ms
+     ✓ a value of only blanks for what, why, or reason refuses exactly as the empty value of that field does, naming the field, writing nothing 1405ms
+     ✓ [the-engine-r-sx11j] add checks each ref for its shape and its target through the owner's get before the write, and keeps the refs after the declared fields 1809ms
+     ✓ pick sets PICKED with picked_by and drop sets DROPPED with reason, each in one write printing the id, and list moves the idea 1203ms
+     ✓ [ideas-r4] pick writes the table 3 4.4 trace bytes with part status, and drop records the same part 858ms
+     ✓ pick and drop refuse a missing pair, a missing idea, and an idea that is not OPEN, writing nothing 1810ms
+     ✓ a stored field that a move would leave beside the wrong status refuses with the module's own line; the move's own field is overwritten 639ms
+     ✓ [the-engine-r-mrwga] set changes what on an OPEN, a PICKED, and a DROPPED idea alike, prints the id, and get prints the new value 1204ms
+     ✓ set sets each declared field by its flag or by one stdin block, and unsets each optional field 1290ms
+     ✓ set refuses an empty or blank value of every field exactly as add and drop refuse the empty value, and the write path keeps what required, status one of its set, and dumped a date 1962ms
+     ✓ set refuses no flag, an unknown id, an unknown flag, a field given twice, two stdin flags, a newline, and invalid UTF-8, writing nothing; the id never changes and no rename flag exists 1351ms
+     ✓ set gates nothing: a status with no pair, a pair beside the wrong status, and any one line picked_by each land 2354ms
+     ✓ [the-engine-r-sx11j] set checks an added ref before the lock as add does, removes a held ref with no target check, and applies the ref actions in flag order 2171ms
+     ✓ [modules-r10] set writes the raw record: an idea stored with no status keeps no status line through a field change and through a ref change 667ms
+     ✓ [the-engine-r-uv5a3] set waits on the storage namespace lock and lands once it is released 2078ms
+     ✓ list is complete and uncapped in id order, --json answers every record whole, and a bad filter refuses naming it 785ms
+     ✓ list matches --status against each status as a whole: the pipe joined form the usage prints is no status and refuses naming it, never an empty answer 878ms
+     ✓ search answers the shared shape: rows of type idea reading ctx ideas get <id>, zero hits rc 0, and ctx search groups them under ideas 1545ms
+     ✓ the address ideas#<id> resolves: the unit's write time ref check passes through ctx ideas get and refuses a missing idea 719ms
+     ✓ [the-engine-r-uv5a3] the writers serialize through the storage layer: concurrent adds of one id leave one idea, and a pick waits on a held namespace lock 3317ms
+     ✓ [the-engine-r-mvf01] while storage is being moved, add and pick refuse rc 2 under their own names with the freeze's message and code, and every view reads unchanged 746ms
+ ✓ |engine| engine/search-native.test.ts (32 tests) 5924ms
+   ✓ the ctx search builtin (31)
+     ✓ [the-engine-r-ha7uc] runs every module carrying a search verb in discovery order, one group each, the rest not searched, rc 0 976ms
+     ✓ [the-engine-r-ha7uc] the text form prints each group, its rows with their reads, then the closing line 1065ms
+     ✓ [the-engine-r-ha7uc] each child gets the query, the shared flags in the --flag=value form, --json, the marker, and no stdin 662ms
+     ✓ [the-engine-r-ha7uc] a failing, a malformed, and a short answer each read failed with its reason, the other groups still print, rc 2 1368ms
+     ✓ [the-engine-r-ha7uc] a malformed answer's reason names the bad token and the unknown escape, as the storage core's json.awk named them 1152ms
+     ✓ [the-engine-r-ha7uc] a child's stderr on success prints after the results, prefixed with its module name 607ms
+     ✓ [the-engine-r-ha7uc] a module's declared search program runs with its fixed arguments, and an undeclared scripts/search is never spawned 776ms
+     ✓ [the-engine-r-ha7uc] a module past search.timeout is stopped with its grandchild, reads failed, and no process survives 5572ms
+     ✓ [the-engine-r-ha7uc] refuses an unknown flag rc 1 with one stderr line, nothing run 450ms
+     ✓ [the-engine-r-ha7uc] refuses a bare value form rc 1 with one stderr line, nothing run 416ms
+     ✓ [the-engine-r-ha7uc] refuses a second query rc 1 with one stderr line, nothing run 390ms
+     ✓ [the-engine-r-ha7uc] refuses no query rc 1 with one stderr line, nothing run 365ms
+     ✓ [the-engine-r-ha7uc] refuses a blank query rc 1 with one stderr line, nothing run 347ms
+     ✓ [the-engine-r-ha7uc] refuses a carriage return rc 1 with one stderr line, nothing run 331ms
+     ✓ [the-engine-r-ha7uc] refuses a zero limit rc 1 with one stderr line, nothing run 315ms
+     ✓ [the-engine-r-ha7uc] refuses a word limit rc 1 with one stderr line, nothing run 475ms
+     ✓ [the-engine-r-ha7uc] refuses an unregistered mode rc 1 with one stderr line, nothing run 314ms
+     ✓ [the-engine-r-ha7uc] the query word help reaches every module as its query, and the --json answer encodes every control character of the query 498ms
+     ✓ [the-engine-r-ha7uc] the discovery stays quiet: a module whose verb table warns prints nothing on stderr 551ms
+     ✓ [the-engine-r-ha7uc] ctx search config manages search.timeout (load, get, set, unset, schema, --help) and ctx search honors the updated bound 2627ms
+     ✓ [the-engine-r-ha7uc] searches literal config via flag-first form, documents it in --help, and covers search config sub-helps 562ms
+   ✓ the ctx search builtin over a store driver's registry (1)
+     ✓ [the-engine-r-ha7uc] the fixture driver's registry holds exact alone, so a ranked mode refuses before any module runs 330ms
+ ✓ |engine| engine/config-owner-native.test.ts (4 tests) 1607ms
+   ✓ the configuration owner: the lock, its waits, and its signals (3)
+     ✓ a second writer waits while a live holder holds the lock and lands once it is released 1605ms
+     ✓ breaks a dead-pid lock at once and a pidless lock after its grace 1508ms
+ ✓ |engine| engine/manifest-declarations.test.ts (2 tests) 1339ms
+   ✓ the manifest declaration lines outside the binary (2)
+     ✓ a migrated module answers its command, help, hook and filter; a header script beside it declares nothing 593ms
+     ✓ a declared install and uninstall hook runs at the extension lifecycle 745ms
+ ✓ |engine| engine/no-shell.test.ts (3 tests) 1453ms
+   ✓ the engine starts no sh or awk for its own work (3)
+     ✓ every engine path answers under a PATH whose sh, bash, and awk fail, and none of the three runs 1452ms
+     ✓ the instrument: a declared part runs its program directly, so no sh or awk starts from PATH, and an extension part hook still runs directly 422ms
+     ✓ out of the shims' sight: a verb of no executable format runs by /bin/sh, which the C library's execvp starts by its path, so the launch census holds that start 351ms
+ ✓ |engine| engine/format-gate.test.ts (5 tests) 1158ms
+   ✓ the format 1 admission gate (5)
+     ✓ admits migrate, extension install/update/list, catalog add/update/list, the version, a bare module word, and every help form 310ms
+     ✓ admits the private _data root under the install hook and the upgrade reads only with the freeze held 451ms
+     ✓ leaves format 2 ungated 310ms
+ ✓ |engine| engine/machine.test.ts (1 test) 935ms
+   ✓ a machine drawer: the runtime it starts is the running binary (1)
+     ✓ carries no engine entry, record.format 2, and still fires the point hooks, the ref owner get, and the docs index path 934ms
+ ✓ |engine| engine/help-native.test.ts (32 tests) 846ms
+   ✓ the engine-owned help (15)
+     ✓ N1 [the-engine-r7]: null check: the awk verb runs without the flag, and a help flag after the first argument reaches the verb 473ms
+   ✓ the subcommand grammar: # subcommand: sections in the leading header block (13)
+     ✓ [the-engine-r4]: ctx <module> help <verb> prints the verb table, then the subcommands table (the section text, else its first usage line, else the name) and the detail line, then the hook output 366ms
+     ✓ [the-engine-r4, the-engine-r7]: section one: ctx sx help go <sub>, ctx sx --help go <sub>, and a sole -h or --help after it print the section table, the hook run with CTX_HELP_SUB, rc 0 355ms
+     ✓ [the-engine-r4, the-engine-r7]: section three: ctx sx help go <sub>, ctx sx --help go <sub>, and a sole -h or --help after it print the section table, the hook run with CTX_HELP_SUB, rc 0 354ms
+     ✓ [the-engine-r5]: an unknown word in the subcommand slot, help among them, refuses rc 1 with one stderr line and the verb table on stderr, and the verb never runs 529ms
+   ✓ the help surface hides the hook runner (3)
+     ✓ HK-S9: null check: the fixture hook modules are staged with their manifest lines, so the hidden words exist on disk 759ms
+ ✓ |engine| engine/search.test.ts (2 tests) 689ms
+   ✓ the ctx search builtin (1)
+     ✓ [the-engine-r-ha7uc] a TERM to the engine mid search stops the running child with its grandchild and removes the run's scratch, rc 143 436ms
+ ✓ |engine| engine/aliases-native.test.ts (1 test) 751ms
+   ✓ an aliased module in the help and the search fan-out (1)
+     ✓ [the-engine-r-ha7uc] the search group of an aliased module carries the alias key, its text header names the origin, and --module takes the installed name or, when no module holds it, the one alias of an origin 750ms
+ ✓ |engine| engine/driver-extensions-off.test.ts (5 tests) 600ms
+ ✓ |engine| engine/data-doorway.test.ts (1 test) 644ms
+   ✓ ctx _data: the coverage the drawer inherits (1)
+     ✓ proves a non shell extension: a Node load-end hook fired by ctx unit load writes its own drawer with its own tag 642ms
+ ✓ |engine| engine/bounded-children.test.ts (6 tests) 484ms
+   ✓ bounded children: process groups, notes, and the guarded sweep (6)
+     ✓ [the-engine-r-ha7uc, the-engine-r20] a search killed outright leaves its child's group noted; the next dispatch stops the group with its grandchild and removes the folders 483ms
+     ✓ [the-engine-r20] a note with no start time and a live leader is left running too, said as an unreadable start; a note naming no live process is stopped quietly 326ms
+     ✓ [the-engine-r20] a noted group whose leader is gone while members live cannot be told from a reused id: the sweep leaves the members running, says so, and removes the folder 367ms
+     ✓ [the-engine-r20] the next dispatch sweeps the scratch a killed extension install or uninstall leaves, by the pid in its name, and keeps a live run's and a name without a pid 352ms
+ ✓ |engine| engine/config.test.ts (4 tests) 450ms
+   ✓ ctx extension and the configuration owner locked writer integration (1)
+     ✓ install/uninstall preserves comments and unrelated keys byte-exact 449ms
+ ✓ |engine| engine/discovery.test.ts (16 tests) 498ms
+ ✓ |engine| engine/builtin-table-native.test.ts (3 tests) 644ms
+   ✓ the builtin table the binary carries (3)
+     ✓ answers every module table byte equal to the v0.86.0 baseline 352ms
+ ✓ |engine| engine/lookup.test.ts (1 test) 312ms
+   ✓ the format gate (1)
+     ✓ serves a format 0 drawer to ctx migrate alone, its format 0 step planned 311ms
+ ✓ |engine| engine/dispatch.test.ts (12 tests) 324ms
+ ✓ |engine| engine/run-binary-native.test.ts (10 tests) 157ms
+ ✓ |engine| engine/run-selection.test.ts (16 tests) 574ms
+   ✓ ctx run filter merge (6)
+     ✓ CT-R2 [the-engine-r10, modules-r4]: the first module claiming a command wins and a later claim warns as a clash naming both and the setting 357ms
+     ✓ CT-R2 [the-engine-r10, modules-r4]: run.filter-prefer settles a command clash silently in its listed order 551ms
+     ✓ CT-R2 [the-engine-r10, modules-r4]: a malformed run.filter-prefer refuses rc 1 naming the setting 358ms
+     ✓ CT-R2 [the-engine-r10]: the run module builtin filter is named in a clash and in run.filter-prefer 369ms
+     ✓ CT-R2 [the-engine-r10, modules-r4]: the self declared priority over is retired: a rules file carrying it claims nothing 357ms
+     ✓ CT-R2 [the-engine-r10]: a declared default filter answers before the builtin log, reported in debug 358ms
+   ✓ ctx run signature bounds and root order (3)
+     ✓ N10 [the-engine-r10]: a signature on line 40 selects its filter 358ms
+     ✓ N10 [the-engine-r10]: a signature on line 41 is past the sample and never selects 357ms
+     ✓ N11 [the-engine-r10]: on a shared signature the workspace module wins over an extension module that sorts first by name 359ms
+ ✓ |engine| engine/anchor-compose.test.ts (10 tests) 474ms
+   ✓ ctx compose runtime anchor repair (10)
+     ✓ repairs all eight missing with their parent folders and then the record reads 453ms
+     ✓ repairs a missing anchor only 438ms
+     ✓ repairs a dangling anchor: a missing link target on unix, a zero-byte file on Windows 437ms
+     ✓ repairs one missing entry to all seven plus the anchor 406ms
+     ✓ leaves the tree unchanged under --check whether the layer is stale or current, writing no runtime 455ms
+     ✓ never repairs on help or usage refusals 472ms
+     ✓ leaves a ready drawer unchanged on a second compose, silent and rc 0 406ms
+     ✓ leaves a format 0 drawer refused and its tree unchanged 380ms
+     ✓ leaves a non-workspace folder refused and unchanged 342ms
+     ✓ normalizes seven plain copies with no anchor, and leaves a complete plain runtime with an anchor alone 455ms
+ ✓ |engine| engine/lookup-native.test.ts (10 tests) 484ms
+ ✓ |engine| engine/module-manifest.test.ts (2 tests) 193ms
+ ✓ |engine| engine/run-guards.test.ts (8 tests) 150ms
+ ✓ |engine| engine/crlf.test.ts (1 test) 194ms
+ ✓ |engine| engine/version.test.ts (3 tests) 139ms
+ ✓ |engine| engine/builtins.test.ts (7 tests) 125ms
+ ✓ |engine| engine/scratch-root.test.ts (2 tests) 67ms
+ ✓ |engine| engine/aliases.test.ts (1 test) 93ms
+ ✓ |engine| engine/module-config-native.test.ts (1 test) 136ms
+ ✓ |engine| engine/run-binary.test.ts (1 test) 44ms
+ ✓ |engine| engine/reserved.test.ts (25 tests) 56ms
+ ✓ |engine| engine/builtin-table.test.ts (1 test) 44ms
+ ✓ |governance| governance/lock-wait.test.ts (14 tests) 7756ms
+   ✓ the lock wait census: one constant, every caller handed it, no second bound (14)
+     ✓ reads one LOCK_WAIT definition at the storage crate root and no second constant or 60 s literal 903ms
+     ✓ every product caller of a lock or turn wait passes the constant or a named wait parameter 790ms
+     ✓ refuses an environment variable, CLI flag or configuration key for a lock or turn wait 862ms
+     ✓ a second wait constant planted in a caller reads red, and its restore stays green 753ms
+     ✓ a second LOCK_WAIT definition in another file reads red as a definition-count 694ms
+     ✓ a caller passing a literal short wait reads red 662ms
+     ✓ a caller omitting the wait argument reads red 720ms
+     ✓ a planted env switch reads red 851ms
+     ✓ a planted flag switch reads red 773ms
+     ✓ a planted config switch reads red 722ms
+ ✓ |governance| governance/native-census.test.ts (57 tests) 8592ms
+   ✓ the native write census: every write of the native code is classed (29)
+     ✓ [the-record-r10] every write primitive and every helper call in the crates' sources stands on one table row, the flagged count the rows' count, no row dead 1246ms
+     ✓ [the-record-r10] a helper row stands in a helper's own body, and every other row outside one 1246ms
+     ✓ [the-record-r10] a row no line holds reads dead, and a second row for a line held once reads dead 1246ms
+     ✓ [the-record-r10] an empty census flags nothing, so the floors of the census case read red 1246ms
+     ✓ [the-record-r10] an fs write planted in a source reads one remainder 1246ms
+     ✓ [the-record-r10] a file create planted in a source reads one remainder 1246ms
+     ✓ [the-record-r10] an open for writing planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] a rename planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] a tree removal planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] a mode change planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] a link planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] a helper call planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] a helper call without its path planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] a move helper's state write planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] an fs write called bare after a use import planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] an open file's mode change planted in a source reads one remainder 1245ms
+     ✓ [the-record-r10] an open file's truncation planted in a source reads one remainder 689ms
+     ✓ [the-record-r10] an exclusive create planted in a source reads one remainder 689ms
+     ✓ [the-record-r10] a declared C entry that writes planted in a source reads one remainder 689ms
+     ✓ [the-record-r10] a read adds no remainder 689ms
+     ✓ [the-record-r10] a comment naming a write adds no remainder 689ms
+     ✓ [the-record-r10] a method of another name adds no remainder 689ms
+     ✓ [the-record-r10] a writer's write adds no remainder 689ms
+     ✓ [the-record-r10] a formatted write adds no remainder 689ms
+     ✓ [the-record-r10] a stream copy adds no remainder 689ms
+   ✓ the native drawer literal census: the lock layout and the record roots live on owner lines (7)
+     ✓ [the-record-r10] every literal naming a lock folder, a lock, the storage moving marker, or a record root stands on an owner row 6607ms
+     ✓ [the-record-r10] a record root planted in a source reads one remainder 6607ms
+     ✓ [the-record-r10] the deprecated record root planted in a source reads one remainder 6607ms
+     ✓ [the-record-r10] a lock folder planted in a source reads one remainder 6607ms
+     ✓ [the-record-r10] a lock name planted in a source reads one remainder 6607ms
+     ✓ [the-record-r10] the marker planted in a source reads one remainder 6607ms
+     ✓ [the-record-r10] prose naming a lock adds no remainder 6607ms
+   ✓ the native process launch census: every program the native code starts is named (20)
+     ✓ every launch stands on a row naming what it starts, and only the driver script fallback and an extension part start a shell 6607ms
+     ✓ an awk planted in a source reads one remainder 6607ms
+     ✓ a shell planted in a source reads one remainder 6607ms
+     ✓ a spawn planted in a source reads one remainder 6607ms
+     ✓ a system extern planted in a source reads one remainder 6607ms
+     ✓ a fork extern planted in a source reads one remainder 6607ms
+     ✓ a spawn through the Command path planted in a source reads one remainder 6607ms
+     ✓ [the-engine-r6] every launch reaches entry::child: its function applies the start's child state or calls one that does, or, when it only builds the command or only starts one it was handed, every caller does 6607ms
+     ✓ [the-engine-r6] a launch in a function that applies no child state reads red 6607ms
+     ✓ [the-engine-r6] a builder whose caller starts it without the child state reads red 689ms
+     ✓ [the-engine-r6] a command's own spawn in a function that applies no child state reads red 689ms
+     ✓ [the-engine-r6] a launch beside a thread of std, whose spawn is no start of ours reads red 689ms
+     ✓ [the-engine-r6] a launch that starts its own command, called by a function that reaches the child state elsewhere reads red 689ms
+     ✓ [the-engine-r6] null check: a planted launch in a function that applies the child state reaches it 689ms
+     ✓ [the-engine-r6] every literal naming a shell or awk, by name or by path, stands on a listed launch or a listed non-launch use, so no other line can start one by a computed path 689ms
+     ✓ [the-engine-r6] a shell path held in a constant planted in a source reads one remainder 689ms
+ ✓ |engine| engine/help.test.ts (15 tests) 20620ms
+   ✓ the help hook: a verb declaring # help-from: code appends its help mode output below the header table (15)
+     ✓ [the-engine-r7, the-engine-r4]: a shell hook runs once with no argument, empty stdin, the workspace root, its own scratch, and the four variables; its stdout follows the table and one empty line byte for byte 448ms
+     ✓ [the-engine-r7, modules-r2]: an awk hook guards in BEGIN and END, gets no argument, and its output is appended 447ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: sh1 443ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: awk1 442ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: fail1 442ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: err1 442ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: empty1 591ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: badval 324ms
+     ✓ [the-engine-r7]: a failing hook keeps the table alone with one stderr warning, its partial output dropped, rc 0 661ms
+     ✓ [the-engine-r7]: a hook writing stderr and exiting 0 appends its stdout, its stderr discarded 389ms
+     ✓ [the-engine-r7]: a hook exiting 0 with empty stdout adds nothing and warns nothing 572ms
+     ✓ [the-engine-r7]: a hook past its 20 s wall clock bound is stopped with its process group well before its own 60 s sleep, the table stands with one warning, and no folder is left 20595ms
+     ✓ [the-engine-r7]: a TERM to the engine mid hook stops the hook with its descendants and removes its folders, rc 143 691ms
+     ✓ [the-engine-r-helpm]: a red plant hook writing through ctx store put is refused by the storage core in help mode, and nothing lands 732ms
+     ✓ [the-engine-r4]: the hook never runs for ctx help, ctx help --all, ctx <module>, or ctx <module> help; null check: ctx hk help mark runs it once 576ms
+ ✓ |governance| governance/ceiling.test.ts (20 tests) 5874ms
+   ✓ the live ceiling table validates and covers both sets (3)
+     ✓ the tracked ceiling.tsv parses clean, has 46 rows, and covers (all) and every project of fast and heavy in both metrics 3275ms
+     ✓ the sum of the project rows equals the (all) row for each set and metric 3275ms
+     ✓ the fixture ceiling validates clean 3275ms
+   ✓ plant 1: a case that adds starts reads red naming project, metric and the new closed-list case (5)
+     ✓ control at ceiling reads green and prints the ceiling line and wall time 3275ms
+     ✓ an added start reads red with one ABOVE ceiling line naming project and metric and the NEW closed-list case 3275ms
+     ✓ a storage-only over-ceiling log reads red naming storage_calls and no product_calls 3275ms
+     ✓ when only (all) is over, every project of the set is diffed for new closed-list cases 3275ms
+     ✓ the command line reads the control green and the added and storage-over logs red 3275ms
+   ✓ plant 2: a raise above lowest needs a reason; a ceiling below lowest is refused; --lower lowers and never raises (7)
+     ✓ a raise above lowest is refused without a sentence, for empty, dash and every placeholder 3275ms
+     ✓ the same row with a sentence validates green 3275ms
+     ✓ a ceiling below lowest is refused, and a floor-locked row must carry the dash reason 3275ms
+     ✓ the static schema refuses unknown set, project and metric, non-integers, duplicates, unsorted and missing rows 3275ms
+     ✓ --lower downward rewrites the raised row to lowest=ceiling=measured and clears its reason 3275ms
+     ✓ --lower refuses an upward measured count naming every row and writes nothing 3275ms
+     ✓ the --lower command line rewrites a scratch copy atomically, no-ops on an equal count and refuses an upward count 3275ms
+   ✓ the command line exit codes and null checks (5)
+     ✓ refuses usage and unreadable files with exit 2 3275ms
+     ✓ a missing log folder and an empty log with no call lines exit 2 2597ms
+     ✓ a malformed JSONL log, an unknown project file, and a missing ceiling row for the log project exit 1 2597ms
+     ✓ without git or a history snapshot the checker lists every current row of the over-ceiling project with its notice 2597ms
+     ✓ wall.txt missing, zero or huge leaves exit unchanged and prints time when present 2597ms
+ ✓ |governance| governance/payload-table.test.ts (45 tests) 8394ms
+   ✓ the Updating path (17)
+     ✓ step 8 deletes the catalog paths the range removed, or refreshes the catalog whole, since catalog meta moves no version 339ms
+     ✓ Payload classes and syncing step 3 lists the removed base/ paths with rename detection off and removes each folder the deletes empty 339ms
+     ✓ Updating step 6 lists the removed base/ paths with rename detection off and removes each folder the deletes empty 339ms
+     ✓ Updating step 8 lists the removed extensions/ paths with rename detection off and removes each folder the deletes empty 339ms
+     ✓ the step 6 removal loop ends rc 0, deleting every listed path, removing the folders it empties, and keeping a folder that still holds an entry 339ms
+     ✓ no guide lists removed paths with rename detection on, which reports a moved file as a rename and leaves it off the list 339ms
+     ✓ step 9 ensures the scratch drawer ignore line, after the whitelist in a deny-by-default workspace 339ms
+     ✓ the deny-by-default block re-ignores the scratch drawer after the drawer whitelist 339ms
+     ✓ the listing census flags a planted listing with rename detection on 339ms
+     ✓ the payload compare prints a leftover module folder and the retired templates folder, and drops only the workspace-owned top folders, the catalog, and files 339ms
+     ✓ the compare stays out of every scratch drawer on both sides and drops the store and backups folders, on the checkout operand and on a tag tree extracted under the scratch drawer, while every left only line and the workspace's own still print 339ms
+     ✓ the compare's reading names the module data folder class: a module's data folder at the drawer's top prints and reads as the workspace's own by the tags 339ms
+     ✓ the compare's reading names the -x requirement: a diff refusing the option prints nothing through the pipe, which reads like a clean compare 339ms
+     ✓ the compare seeds the tag tree with extensions/modules when the drawer holds the extension root, so an installed package reads workspace owned and a leftover lane still reads a missed delete 339ms
+     ✓ the seed makes the compare descend into the extension root: the unseeded diff hides the package overlay behind one line, the seeded one prints the package and the leftover lane 339ms
+     ✓ the compare's reading tells a missed delete from the workspace's own by the tags: shipped under base/, or a module folder an extension shipped before v0.60 339ms
+     ✓ the reading's tags commands name the leftovers and a pre v0.60 plugin home, and nothing for the workspace's own names 384ms
+   ✓ the adoption procedure's gitignore guidance (2)
+     ✓ a standalone repository ignores the scratch drawer 663ms
+     ✓ a deny-by-default workspace re-ignores the scratch drawer after the drawer whitelist 663ms
+   ✓ the LF line endings setting (5)
+     ✓ the repository keeps its text LF through the root .gitattributes line and the marked LF block 663ms
+     ✓ the deny-by-default ignore file whitelists .gitattributes by its rules alone, and the instrument reads a tracked planted file without the line as ignored 663ms
+     ✓ the adoption guide writes the marked LF block down once, every line text=auto, never a forced text 663ms
+     ✓ the guide's scoped renormalize, written alike in both paragraphs, stages the covered CRLF files alone under core.autocrlf, where an unscoped one restages the project's own 663ms
+     ✓ every parent workspace whitelist names .gitattributes: the adoption block, the onboarding list, and the git package law 663ms
+   ✓ the corpus root move's adoption steps against the docs install hook (2)
+     ✓ [plugins-r2] the docs-discipline update step quotes only what the guard prints: each quoted phrase is the hook's own text 663ms
+     ✓ [plugins-r2] the seed retirement paragraph says the hook it drops returns as the root move guard the plugin ships 663ms
+   ✓ the git package onboarding facts (3)
+     ✓ [plugins-r6, plugins-o2] the git extension is a stated choice, never a default: its README installs it on the human's go at the act and names its uninstall 663ms
+     ✓ [plugins-r6, plugins-o2] the docs dependency is a fact: the docs module's change-aware checks need git the tool, and the git package is independent of that module 663ms
+     ✓ [plugins-r6, plugins-o2] the onboarding guide asks the git choice with no default and states the docs dependency fact 663ms
+   ✓ the payload path tables (16)
+     ✓ against git ls-files base/ (needs git and the repository top at the root) (12)
+       ✓ git ignores the native build's output (cargo run inside base/ included) and each placed binary, and never a tracked Rust source 7387ms
+ ✓ |governance| governance/tool-plants.test.ts (71 tests) 9392ms
+   ✓ the compare tool's own plants (68)
+     ✓ rule: the store faults TERM window 2488ms
+ ✓ |governance| governance/extension-words.test.ts (5 tests) 1978ms
+   ✓ the extension vocabulary census: the installable unit is an extension (5)
+     ✓ forbids the retired command, the concrete key, a plugins path, the word plugin, and the retired hook variables 1976ms
+     ✓ passes the other meanings exactly, the old flag and the check name masked 1976ms
+     ✓ reads the guides, the overlays, the installer, the laws, every module text, and every extension README, above its floor 1976ms
+     ✓ every flagged line stands on the exact allow list, the allow list live and the remainder empty 1976ms
+     ✓ every other meaning the allow list names is present in the file that owns it 1976ms
+ ✓ |governance| governance/help-census.test.ts (8 tests) 3209ms
+   ✓ the verb help census: the engine owns a sole -h or --help after every verb and every declared subcommand, so no verb script carries a help arm (8)
+     ✓ [the-engine-r7] over the census roots, private engines included, above the file and verb floors, no script carries a help arm 829ms
+     ✓ [the-engine-r7, the-engine-r4] every declared subcommand's sole -h and --help print ctx <module> help <verb> <sub> byte for byte on stdout rc 0 with an empty stderr, its first line naming the subcommand 829ms
+     ✓ [the-engine-r4] a sectioned verb whose summary ends in a parenthesised list names its declared subcommands there in order, so the module table never drifts from the sections 950ms
+     ✓ [the-engine-r7] a help arm planted in an extension module reads red under its extensions/ path 827ms
+     ✓ [the-engine-r7] the census reads the seven planted help arms, blanks around a bar or before the paren included, and none of the five non help arms 826ms
+     ✓ [the-engine-r7] every listed verb's sole -h and --help print ctx <module> help <verb> byte for byte on stdout rc 0 with an empty stderr 1344ms
+     ✓ [the-engine-r7, modules-r2] every verb declaring the help hook, the planted one among them, run directly in help mode, exits 0 with an empty stderr, its stdout the tail ctx <module> help <verb> prints after the table; a plant without the line yields no tail 829ms
+     ✓ [the-engine-r7] a scratch workspace's git status and store listing are unchanged after every hook verb's -h 2229ms
+ ✓ |governance| governance/core-module-names.test.ts (25 tests) 1463ms
+   ✓ the core-module-names census: the core names no other module and no verb of one (25)
+     ✓ reads zero over the core's sources for the docs, git, and rhythm modules 673ms
+ ✓ |governance| governance/plugin-versions.test.ts (13 tests) 5349ms
+   ✓ the ship breath states in a sandbox repository (4)
+     ✓ [plugins-r11] each state reads its verdict from the index against the release that first shipped the version 4456ms
+     ✓ [plugins-r11] reads a version and a payload across the rename at an older tag, and reads red when the mapping is missing 801ms
+ ✓ |governance| governance/core-purity.test.ts (57 tests) 1325ms
+   ✓ the core purity census: the pure core decides and answers, and touches nothing (57)
+     ✓ reads zero over the core's sources: no edge read, no write, no exit, no start, no signal, no state, no foreign crate 422ms
+     ✓ reads zero over the core's tests: no program started, no file read or written 481ms
+ ✓ |governance| governance/surface-leaks.test.ts (1 test) 2552ms
+   ✓ the agent surface census: no shipped law, rhythm, or help names the record storage or a module implementation path (1)
+     ✓ a builtin the dispatch no longer answers while its usage line stays reads in the error list 1429ms
+ ✓ |governance| governance/base-docs-census.test.ts (2 tests) 1696ms
+   ✓ the no-base-to-docs census (2)
+     ✓ [the-engine-r19] the shipped base carries no docs module or docs parser reference 1694ms
+     ✓ [the-engine-r19] a planted base-to-docs reference reads red 1693ms
+ ✓ |governance| governance/surface-leaks-native.test.ts (9 tests) 1244ms
+   ✓ the agent surface census: no shipped law, rhythm, or help names the record storage or a module implementation path (9)
+     ✓ the instrument flags each part of the pattern once its quotes and backslashes are stripped, and passes the ctx forms 363ms
+     ✓ the file walk reads the loader, ONBOARDING, the core law source, every laws and module file, and every shipped rhythm, by directory, above its floor 362ms
+     ✓ a copy with the plugins root renamed away falls under the file floor 362ms
+     ✓ the help scan reads ctx help --all, every module table, every verb each table lists, each verb's own --help, each declared subcommand's --help and ctx <module> help <verb> <sub>, the engine builtins its usage block lists, and the --diagnose of a module listing diagnose and of a builtin whose usage names it, each printing, above its floor 362ms
+     ✓ every flagged line stands on the exact allow list, the flagged count equal to the list, so a dead entry reads red 362ms
+     ✓ a planted laws line leaves exactly one remainder 362ms
+     ✓ a planted rhythm step leaves exactly one remainder 362ms
+     ✓ a planted line in the builtin table reads exactly one remainder, since the binary carries the help a verb prints 362ms
+     ✓ a planted line in the guide sources reads exactly one remainder, since the guide ships agent facing text 362ms
+ ✓ |governance| governance/command-line-writes.test.ts (41 tests) 1125ms
+   ✓ the command-line write census: no engine function below the outermost entry writes the streams (41)
+     ✓ reads zero over the engine sources plus the outermost entry, with a floor of 104 engine files plus ctx main 574ms
+     ✓ the terminal read in config/answer.rs stays clean, and the real file keeps it 340ms
+ ✓ |governance| governance/awk-census.test.ts (7 tests) 1029ms
+   ✓ the awk replacement census: no sub or gsub replacement carries a backslash before another character (4)
+     ✓ [modules-r8] the shipped awk and sh files, the plugin module copies, and the suites read clean 1028ms
+     ✓ [modules-r8] the exclusions match paths inside the repository, so a repository under a .contexture/tmp folder still reads its files 1026ms
+     ✓ [modules-r8] an unportable replacement planted in an extension file reads red through the extensions/ walk 1028ms
+     ✓ [modules-r8] the census reads the three planted unportable forms and none of the four portable ones 1028ms
+   ✓ the awk split census: no split separator is a one character string other than a single space or a newline (3)
+     ✓ [modules-r8] the shipped awk and sh files, the plugin module copies, the ideas module, and the suites read clean 1027ms
+     ✓ [modules-r8] the scanned set holds the ideas module, so a widening that walks nothing reads red 1026ms
+     ✓ [modules-r8] the census reads the ten planted one character separators and none of the nine portable ones 1028ms
+ ✓ |governance| governance/workflows.test.ts (39 tests) 1253ms
+   ✓ the release workflow (23)
+     ✓ the staged base/Cargo.toml, base/Cargo.lock, loader, and core law source name one version, the one a tag must carry 595ms
+     ✓ null check: a bump staged without the lock the build rewrites, or without the headers, reads red, and only the staged files count 595ms
+     ✓ builds the four unix triples, the six extension triples, and the two Windows triples on their own runners, each line gated to its tag 595ms
+     ✓ null check: a dropped unix triple, a Linux arm64 leg on an x86_64 runner, a Windows triple in the archive job, and a build running on a -windows tag read red 595ms
+     ✓ makes the Windows archives on a -windows tag or a dispatch alone, with the strip, the base tag guard, and the upload behind its tests and smoke 595ms
+     ✓ null check: no windows job, a row on another runner, an upload before the smoke, a main tag running it, and a dropped strip, guard or fetch read red 595ms
+     ✓ makes the Windows assets their own Release, only on both green rows, with --latest=false and its own SHA256SUMS 595ms
+     ✓ null check: a Windows Release waiting on the build, off its tag, without both rows, latest, without sums or a tagged install line reads red 595ms
+     ✓ makes the main Release the unix one, never waiting on Windows, latest, its notes naming the paired Windows Release 595ms
+     ✓ null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, or missing the paired line reads red 595ms
+     ✓ builds, packs and attaches the three extension archives with their six triples, and the catalog at the tag points at them 595ms
+     ✓ null check: a dropped extensions job or triple, a missing crate, tar, part or sums, and a publish without the sums or the catalog check read red 595ms
+     ✓ runs on a v* tag, and dispatched builds only by default: the archives as run artifacts, no Release 595ms
+     ✓ null check: a dispatch without the build_only input, a publish gate ignoring it, and a build with no artifact read red 595ms
+     ✓ holds a read only token, raised to contents: write in the two publish jobs alone 595ms
+     ✓ null check: a publish job left read only, the Windows publish read only, and a build job raising its token read red 595ms
+   ✓ the hosted test workflow (4)
+     ✓ runs cargo test and every vitest project on macOS and Linux, and cargo test, the archive and its smoke on Windows, on pushes to main and unit/portable-runtime and on pull requests, with a read only token 651ms
+     ✓ null check: no pull request trigger, a Linux leg dropped, the Windows job or its smoke dropped, and the vitest step dropped read red 651ms
+     ✓ splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 30 on shard one, unit-record 20 and the rest of B 30 on shard two, their union the 14 exactly, the archive, bare asset, smoke and PowerShell installer on shard two alone, the job 45, the local selection unchanged 651ms
+     ✓ null check: a dropped or duplicated project, a lost local project, an extra group, a missing, duplicated or extra step, a changed shard, timeout, job bound, matrix row, tail or order read red 651ms
+   ✓ the toolchain pin (8)
+     ✓ the root rust-toolchain.toml pins 1.93 with rustfmt, clippy, and the x86_64-pc-windows-msvc target 651ms
+     ✓ the pin is a tracked, whitelisted root file, and a pin-only change selects the governance project that reads it 651ms
+     ✓ null check: a changed channel, a missing component, and a missing target read red 651ms
+     ✓ the release workflow installs and defaults to the 1.93 toolchain in every cargo job 651ms
+     ✓ the test workflow installs and defaults to the 1.93 toolchain in every cargo job 651ms
+     ✓ null check: a workflow left on stable, and a workflow that drops the 1.93 default, read red 651ms
+     ✓ the release workflow installs each matrix triple onto the 1.93 toolchain 651ms
+     ✓ null check: a release leg without its target on the toolchain reads red 651ms
+   ✓ every workflow (4)
+     ✓ .github/workflows/release.yml uses only pinned first party actions 651ms
+     ✓ .github/workflows/test.yml uses only pinned first party actions 651ms
+     ✓ null check: a third party action and an unpinned one read red, and a file that is not YAML refuses 651ms
+     ✓ the deny-by-default ignore file whitelists .github by its rules alone, and the instrument reads a planted file without the lines as ignored 651ms
+ ✓ |governance| governance/durable-writes.test.ts (85 tests) 947ms
+   ✓ the durable write census: every write outside the store lands in scratch or stands on the allow list (85)
+     ✓ [the-record-r10] each allow list line allows one line: a second entry for a text one line holds reads dead, and a copied listed line reads one remainder 518ms
+     ✓ [the-record-r10] the census flags a ln planted in the installer 385ms
+     ✓ [the-record-r10] the census flags a curl -o with its path attached planted in the installer 355ms
+ ✓ |governance| governance/posix-name.test.ts (26 tests) 709ms
+   ✓ the posix-name census: no answer is decided by the driver name posix at the private door (26)
+     ✓ reads exactly the six allowed hits over the real tree, every root above its floor, with no remainder or dead row 491ms
+ ✓ |governance| governance/rhythm-grammar.test.ts (15 tests) 1474ms
+   ✓ the rhythm grammar census over every shipped rhythm, by the one rule ctx rhythm write runs (15)
+     ✓ [modules-r-6l2ti] the scan walks the base and every plugin rhythm root by directory, the docs work copy beside them, above its floor 786ms
+     ✓ [modules-r-6l2ti] a scan with a walk root renamed away falls under the floor and reads red 786ms
+     ✓ [modules-r-6l2ti] extensions/docs-discipline/.contexture/extensions/rhythms/docs-authoring.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 1256ms
+     ✓ [modules-r-6l2ti] extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 1264ms
+     ✓ [modules-r-6l2ti] extensions/starter-rhythms/.contexture/extensions/rhythms/debug.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 1185ms
+     ✓ [modules-r-6l2ti] extensions/starter-rhythms/.contexture/extensions/rhythms/work.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 1262ms
+     ✓ [modules-r-6l2ti] extensions/docs-discipline/docs/work.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 1262ms
+     ✓ [modules-r-6l2ti] a planted a missing use when line is refused by rhythm write and lands no record 1050ms
+     ✓ [modules-r-6l2ti] a planted an activation outside propose and auto is refused by rhythm write and lands no record 1095ms
+     ✓ [modules-r-6l2ti] a planted an @rhythm name that is not the file name is refused by rhythm write and lands no record 1106ms
+     ✓ [modules-r-6l2ti] a planted a step numbering gap is refused by rhythm write and lands no record 1043ms
+     ✓ [modules-r-6l2ti] a planted a gate outside the stamp grammar is refused by rhythm write and lands no record 1100ms
+     ✓ [modules-r-6l2ti] an empty sandbox lists the compiled builtin authoring alone and shows it in show layout with the generated hint line 1015ms
+     ✓ [modules-r-6l2ti] extension and workspace records shadow in order, workspace show includes the hint line, and remove marks the workspace copy out of use 1260ms
+     ✓ [modules-r-6l2ti, the-record-r-ep8la] docs-authoring step 10 reads TRACE+ACCUMULATE and a stamp of it records rc 0 1470ms
+ ✓ |governance| governance/machine-text-native.test.ts (10 tests) 817ms
+   ✓ the machine text census: no shipped agent-facing surface names the in-drawer runtime (10)
+     ✓ the three output probes read green: help --all, the lane help and a scratch lane create, and a failing install refusal 816ms
+ ✓ |governance| governance/composed-text.test.ts (24 tests) 244ms
+ ✓ |governance| governance/ledger-baseline.test.ts (11 tests) 394ms
+   ✓ the outside-case ledger baseline: tracked counts agree with the eight ledgers and the raw inputs are named (11)
+     ✓ the tracked baseline agrees with every ledger file, family row, project wall, and project sum 392ms
+     ✓ the planted deleted file row reads red, naming the missing family file row 392ms
+     ✓ a planted wrong remainder reads red against the distinct report cases 392ms
+     ✓ a planted short raw-log digest reads red 392ms
+     ✓ the fallback consistency check reads the tracked baseline and eight ledgers clean 392ms
+     ✓ the fallback consistency check reads red on a planted changed family count 392ms
+     ✓ the fallback consistency check reads red on a planted changed file count 392ms
+     ✓ the eight ledgers give every case one owning family and no shared row remains 392ms
+     ✓ a planted case listed in two family ledgers reads red naming one owning family 392ms
+     ✓ a planted shared row that remains after its owner family is taken reads red 392ms
+     ✓ the data-door door-wide cases chosen once are the only kept door data-program rows and are named in the ledger README 392ms
+ ✓ |governance| governance/driver-environment.test.ts (5 tests) 505ms
+ ✓ |governance| governance/loop-job.test.ts (110 tests) 195ms
+ ✓ |governance| governance/edge-reads.test.ts (22 tests) 214ms
+ ✓ |governance| governance/check-ledger.test.ts (18 tests) 173ms
+ ✓ |governance| governance/drawer-literals.test.ts (10 tests) 113ms
+ ✓ |governance| governance/driver-nature.test.ts (20 tests) 133ms
+ ✓ |governance| governance/forbid.test.ts (47 tests) 134ms
+ ✓ |governance| governance/rule-ids.test.ts (5 tests) 70ms
+ ✓ |governance| governance/builtin-guards.test.ts (26 tests) 56ms
+ ✓ |governance| governance/module-shape.test.ts (3 tests) 58ms
+ ✓ |governance| governance/presence-native.test.ts (6 tests) 58ms
+ ✓ |governance| governance/encoder-status.test.ts (19 tests) 47ms
+ ✓ |governance| governance/loop-parts.test.ts (14 tests) 42ms
+ ✓ |governance| governance/machine-text.test.ts (1 test) 27ms
+ ✓ |governance| governance/store-bypass.test.ts (5 tests) 87ms
+ ✓ |governance| governance/ship-gate.test.ts (13 tests) 26ms
+ ✓ |governance| governance/areas.test.ts (11 tests) 29ms
+ ✓ |governance| governance/fresh-worktree.test.ts (2 tests) 21ms
+ ✓ |governance| governance/no-shell-payload.test.ts (2 tests) 11ms
+ ✓ |governance| governance/projects.test.ts (4 tests) 9ms
+ ✓ |governance| governance/overlay.test.ts (19 tests) 6ms
+ ✓ |governance| governance/posix-only.test.ts (7 tests) 20ms
+ ✓ |governance| governance/loader-sections.test.ts (2 tests) 6ms
+ ✓ |governance| governance/windows-workspace-refusal.test.ts (3 tests) 6ms
+ ✓ |governance| governance/lint-table.test.ts (3 tests) 6ms
+ ✓ |governance| governance/presence.test.ts (1 test) 5ms
+ ✓ |governance| governance/closed-list.test.ts (27 tests) 31109ms
+   ✓ the closed list parser: the exact schema, escapes, kinds, projects, reasons, duplicates and order (7)
+     ✓ reads the clean fixture green and prints the count line 926ms
+     ✓ refuses a header that is not the exact five columns 925ms
+     ✓ refuses an unknown project and accepts the extension project path 925ms
+     ✓ refuses a kind outside the six imported from check-ledger.ts 925ms
+     ✓ refuses an empty or placeholder reason 925ms
+     ✓ refuses a duplicate row and unsorted rows 925ms
+     ✓ round-trips escaped fields and refuses an unknown escape 925ms
+   ✓ the static scanner: direct calling, wrappers, callbacks, tables, hooks, cargo and host tools (4)
+     ✓ finds every starting declaration in the fixture tree and leaves the static and host-only cases out 925ms
+     ✓ finds the hook starts as file plus hook:<name>, and counts a file hook and a suite hook 925ms
+     ✓ finds the cargo #[test] functions that start a built or placed program and not the host-only one 925ms
+     ✓ reads the extension project path and titles as a vitest report spells them 925ms
+   ✓ the checker and its command line: red on every omission and illegal row, green on the clean fixture (14)
+     ✓ reads the clean fixture green through the command line, plain and with the report 925ms
+     ✓ reads an unnamed starting case or a planted row removal red and names it UNNAMED 925ms
+     ✓ reads a planted starting case added to the tree with the clean ledger red UNNAMED 925ms
+     ✓ reads the report red on an expanded table row the ledger does not cover, and green without the report 925ms
+     ✓ accepts the expanded table rows in place of the wildcard rows, plain and with the report 925ms
+     ✓ never lets a starting wildcard claim a non-starting sibling title that shares its prefix 30180ms
+     ✓ accepts the exact expanded rows of the wildcard plant with the report 30180ms
+     ✓ reads the wildcard plant red on a missing starting row when the report names an unnamed expansion 30180ms
+     ✓ reads a stale row red 30180ms
+     ✓ reads a hook start without a row red 30180ms
+     ✓ reads a cargo start without a row red and an absent rust fn red 30180ms
+     ✓ reads a planted unknown kind, empty reason, duplicate row, unsorted rows and unknown project red through the checker 30180ms
+     ✓ exits 2 on a usage or read failure 30180ms
+     ✓ matches a describe.each wildcard hook start against an expanded ledger row and a wildcard row alike 30180ms
+   ✓ the case census runner guard: any lane path under .contexture/tmp is accepted and anything outside refused (1)
+     ✓ accepts a named or environment folder under .contexture/tmp and refuses one outside it 30180ms
+   ✓ the live tree: the real ledger names every starting case of this checkout (1)
+     ✓ reads the worktree green through the checker and the command line, its counts derived from the ledger and the scanner 30180ms
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+ ✓ |governance| governance/stop-hold.test.ts (18 tests) 35977ms
+   ✓ the stop-hold census: the stops hold by the wall clock at one constant (18)
+     ✓ reads one TEST_STOP_HOLD definition at the storage crate root as 120 s, every crate src above its floor 1106ms
+     ✓ wires both stop sites to hold_by_clock with TEST_STOP_HOLD inside their matched env branches 835ms
+     ✓ holds no count loop over 12_000 and no 10 ms sleep site but the named bounded child wait 845ms
+     ✓ refuses an environment variable, CLI flag or configuration key naming the hold beside the two selectors 761ms
+     ✓ a count loop restored in package/mod.rs reads red and the byte-equal restore reads green 1823ms
+     ✓ a count loop restored in batch.rs reads red and the byte-equal restore reads green 2097ms
+     ✓ a second 121 s literal reads red and the byte-equal restore reads green 1801ms
+     ✓ a second hold constant reads red and the byte-equal restore reads green 2166ms
+     ✓ a second TEST_STOP_HOLD definition in another product source reads red as a definition count and shape 2334ms
+     ✓ a hold call with a literal duration instead of TEST_STOP_HOLD reads red 2507ms
+     ✓ a hold call moved outside the matched action condition reads red 2455ms
+     ✓ a planted env switch naming the hold reads red and the restore reads green 2566ms
+     ✓ a planted flag switch naming the hold reads red and the restore reads green 3123ms
+     ✓ a planted config switch naming the hold reads red and the restore reads green 3278ms
+     ✓ a 10 ms sleep loop planted outside the hold helper reads red and a dead sleep allow row reads red too 4370ms
+     ✓ a renamed stop selector reads red as a remainder and leaves its allow row dead 1984ms
+     ✓ a comment or a string naming the loop, the hold constant or a hold switch adds no site 1921ms
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+ ✓ |packages| packages/installer-settle.test.ts (8 tests) 12749ms
+   ✓ the extension overlay note and its edges (8)
+     ✓ [the-engine-r-pk1cr] a torn note body is settled, not left behind 428ms
+     ✓ [the-engine-r-pk1cr] a torn note header is settled, not left behind 560ms
+     ✓ [the-engine-r-pk1cr] a bare install settles a declared extension dead note before its preflight 449ms
+     ✓ [the-engine-r-pk1cr] an uninstall killed after its record with the data file changed is finished by the settle 813ms
+     ✓ [the-engine-r-pk1cr] a changed recorded file is preserved across an uninstall and its settle 511ms
+     ✓ [the-engine-r-pk1cr] a wide upgrade with unicode, a mode, a stale file, and a dropped hook lands the whole run at its instants 8903ms
+     ✓ [the-engine-r-pk1cr, CONTAINER_PART] a dead uninstall note carrying a container drop is settled forward, its records removed and its declaration retired 990ms
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+ ✓ |packages| packages/catalog-metadata-native.test.ts (12 tests) 14804ms
+   ✓ catalog metadata: one file, a blobless clone, the split keys, and the cap (12)
+     ✓ a catalog file over 1 MiB refuses naming its size and the catalog, before any list is cached 423ms
+     ✓ a host that ignores the filter falls back to the repository files, and the install still copies only the picked folder 1060ms
+     ✓ two catalogs in one repository share the repository clone and keep a list key each, read from the list cache with no clone 670ms
+     ✓ info --fetch reads only the entry manifest at the list commit, and the install fetches only the picked folder 939ms
+     ✓ a catalog at exactly 1 MiB reads and caches, one byte over refuses 475ms
+     ✓ an unpinned catalog ref reads fresh on --fetch after the ref moves 855ms
+     ✓ an unpinned catalog does not read a pinned sibling clone at another commit 1377ms
+     ✓ a configured remote catalog with no catalog file refuses rc 1, with or without --fetch 465ms
+     ✓ a picked folder of exactly 10,000 files installs and 10,001 refuses, its glob path read literally 6187ms
+     ✓ a manifest of exactly 1 MiB reads and one byte over refuses naming the size 850ms
+     ✓ a manifest-only info refuses --probe with a declared probe and names the install that fetches the tree 1054ms
+ ✓ |packages| packages/installer-signals.test.ts (6 tests) 15835ms
+   ✓ a feature extension run stopped by a signal names the state and the way forward (6)
+     ✓ [the-engine-r-pk2sg] an install stopped by HUP after its record lands exits 129 with the extension installed and undeclared, its remaining hooks and compose unrun, and the install again finishes 2454ms
+     ✓ [the-engine-r-pk2sg] an install stopped by INT after its record lands exits 130 with the extension installed and undeclared, its remaining hooks and compose unrun, and the install again finishes 2626ms
+     ✓ [the-engine-r-pk2sg] an install stopped by TERM after its record lands exits 143 with the extension installed and undeclared, its remaining hooks and compose unrun, and the install again finishes 3087ms
+     ✓ [the-engine-r-pk2sg] an uninstall stopped by HUP after its removal exits 129 with the extension removed and still declared, its data delete and compose unrun, and the next run settles it 2547ms
+     ✓ [the-engine-r-pk2sg] an uninstall stopped by INT after its removal exits 130 with the extension removed and still declared, its data delete and compose unrun, and the next run settles it 2267ms
+     ✓ [the-engine-r-pk2sg] an uninstall stopped by TERM after its removal exits 143 with the extension removed and still declared, its data delete and compose unrun, and the next run settles it 2854ms
+stdout | engine/data-lock-race.test.ts > the storage namespace lock: no posix write loses its key > keeps every one of 1000 racing puts over 25 rounds that each start under a dead holder's lock
+data-lock-race round walls: 1383, 1054, 1355, 1022, 1067, 1073, 1087, 1204, 892, 1052, 864, 1067, 783, 883, 1263, 982, 914, 1727, 1599, 1044, 989, 882, 1061, 1440, 1614
+
+ ✓ |engine| engine/data-lock-race.test.ts (2 tests) 59323ms
+   ✓ the configuration lock: no writer loses another writer's update (1)
+     ✓ keeps every one of 1000 racing writes over 25 rounds that each start under a dead holder's lock 25885ms
+   ✓ the storage namespace lock: no posix write loses its key (1)
+     ✓ keeps every one of 1000 racing puts over 25 rounds that each start under a dead holder's lock 33437ms
+ ✓ |packages| packages/uninstall-data.test.ts (23 tests) 6153ms
+   ✓ ctx extension uninstall: the data answer (23)
+     ✓ [modules-r13, the-engine-r22] with no answer and no terminal the uninstall refuses rc 1 before any hook, one line naming the extension, each namespace with its key count, both flags, and that the answer is the human's; nothing is written and the declaration line stays 3211ms
+     ✓ [modules-r13] the question goes through the CTX_PACKAGE_TTY seam once, re-asks an unknown answer, and acts on keep; end of input refuses rc 1 writing nothing 6033ms
+     ✓ [modules-r13, the-engine-r-cj0ey, the-engine-r22] keep: after the hooks and before the files go, the data declaration is kept under the installed name with its origin, the keys stay listed through the resolver, and the outcome follows the removal line 4613ms
+     ✓ [modules-r13, modules-r15] keep moves a changed data file into the kept declaration and reports it, and replaces a stale kept declaration of the name 3496ms
+     ✓ [modules-r13, modules-r15, the-engine-r22] keep under an alias, then the same package returns: the module comes back under its kept name, the kept declaration leaves, and its verbs read the kept keys 5102ms
+     ✓ [modules-r15] a failed install over kept data leaves the kept declaration in place, and the retry takes it back 4468ms
+     ✓ [modules-r13] delete: every key of the namespace goes through the configured driver after the hooks, and nothing outside its keys is touched 4088ms
+     ✓ [modules-r13] a delete that fails after the record goes stops the uninstall rc 2 naming the namespace and the keys deleted so far, with the extension removed and still declared, and a rerun settles the rest 5102ms
+     ✓ [modules-r13] a namespace whose key count fails counts as holding data: the refusal names it with an unknown count, and keep retains it 4617ms
+     ✓ [modules-r13] a data carrying module whose namespace holds no key is neither asked about nor kept 3668ms
+     ✓ [the-engine-r22] ctx extension ["uninstall","pkg-memos","--keep-data","--delete-data"] refuses rc 1 with one line before the extension script runs, writing nothing 2963ms
+     ✓ [the-engine-r22] ctx extension ["uninstall","pkg-memos","--delete-data","--delete-data"] refuses rc 1 with one line before the extension script runs, writing nothing 3890ms
+     ✓ [the-engine-r22] either flag on an extension with no data carrying module is accepted and changes nothing beyond the uninstall 3317ms
+     ✓ [modules-r13, the-engine-r22] kept data of an extension that is not installed: no answer refuses, --keep-data changes nothing rc 0, --delete-data deletes it by the extension name 5475ms
+     ✓ [the-engine-r22] ctx extension list prints one line per kept namespace before the closing line: the extension that kept it, its key count (unknown when the count fails), and the two ways forward, naming no storage path 4924ms
+     ✓ [modules-r15] another package installing a module under a kept name takes the automatic name instead, the kept data untouched; a root over kept data refuses as kept data; an --as naming another name for a kept module refuses naming the kept one; a refused install writes nothing 5102ms
+     ✓ [modules-r15] a re-install that would leave an installed module's data undeclared refuses rc 1 before any write, naming the module, its namespace, and the way forward: an --as moving it, and a version dropping it 2426ms
+     ✓ [modules-r13, modules-r15] a kept declaration the storage core cannot read names its one repair: another data package's install and the delete by name both say to install the extension that kept it again, writing nothing 2398ms
+     ✓ [modules-r15] the same package returns over its kept data only while the returning module declares it under the kept roots: a version without its data file, or storing it under another root, refuses rc 1 before any write and the kept data stays 2374ms
+     ✓ [modules-r15] a kept declaration the reader refuses is repaired by the same package's return, which takes it back 2321ms
+     ✓ [modules-r15] a take back that fails part way restores the kept declarations it already took, and the retry takes both 2017ms
+     ✓ [modules-r13] a delete that stops at a later namespace first names the keys the earlier namespaces lost, so no deletion goes unreported 2261ms
+     ✓ [the-engine-r22] ctx extension uninstall --help and the extension table name both data flags 528ms
+ ✓ |packages| packages/catalog-sources-native.test.ts (20 tests) 17650ms
+   ✓ extension sources: the catalog name (7)
+     ✓ [the-engine-r22] a configured catalog resolves a ./ source inside it to a pinned GitHub line, installs with the preview, and a fresh clone reproduces the pin 677ms
+     ✓ [the-engine-r22] a name in two catalogs refuses naming both and name@catalog; a named catalog installs its own; a missing catalog names the configured ones 1209ms
+     ✓ [the-engine-r22] the local catalog folder is searched first, name@catalog does not read it, the line stays a local name with no pin, and config load warns on no catalog key 995ms
+     ✓ [the-engine-r22] an outside source in a catalog file installs as its own pinned source 359ms
+     ✓ [the-engine-r22] a catalog with no file, and a malformed catalog line, each refuse naming the catalog and its line 400ms
+     ✓ [the-engine-r22] a catalog repository installs each of its own extensions and one outside source by name, and a fresh clone bare installs all three from their pins 1240ms
+     ✓ [the-engine-r22] a repository holding several extension folders and no catalog file refuses rc 1 listing the folders and the owner/repo/<sub>@<ref> form; the form installs one 621ms
+   ✓ extension catalogs: the official default, the off switch, and the management verbs (7)
+     ✓ [the-engine-r22] the official default installs its catalog entry by name, resolves the ./ source at the tag, and update pins the default 633ms
+     ✓ [the-engine-r22] catalog add writes a line (a pinned one included), remove deletes it and keeps the installed extension, and a missing name refuses 352ms
+     ✓ [the-engine-r22] catalog update pins an unpinned catalog, moves the pin when its ref moved, keeps the installed extension, and the pinned catalog resolves at the pin 1990ms
+   ✓ extension search and info: every catalog, the cache, and the fetch (6)
+     ✓ [the-engine-r22] search with no text lists the local folder, a configured catalog, and the official, with readiness only for what the cache holds 1363ms
+     ✓ [the-engine-r22] search filters case-insensitively, keeps a local row a bare name, and is read only by default 2043ms
+     ✓ [the-engine-r22] search reads only the cache by default, and --fetch fetches the catalog lists on the human go so every entry is listed 825ms
+     ✓ [the-engine-r22] a name in two configured catalogs lists both rows as name@catalog and names the ambiguity 1809ms
+     ✓ [the-engine-r22] info reads the manifest from the cache with no fetch, names the fetch for an outside tree, and fetches it on --fetch 1008ms
+ ✓ |packages| packages/install-aliases.test.ts (19 tests) 5683ms
+   ✓ extension-install: install aliases (19)
+     ✓ [modules-r15, the-engine-r22, modules-r19] two packages carrying a module of one name coexist: the second installs as <extension>-<module>, the first keeps its name, and the name lands on the extension line 5680ms
+     ✓ [modules-r15, the-engine-r22] --as overrides the automatic name on a clash, and a fresh clone reproduces the recorded name from the extension line 5198ms
+     ✓ [modules-r15, the-engine-r22] a re-install without --as keeps the recorded alias, and the uninstall removes the alias folder by its recorded paths 5649ms
+     ✓ [modules-r15] an alias that collides refuses naming --as, and an alias onto another module of the extension refuses, writing nothing 4652ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos"] refuses rc 1 with one line before the installer runs, writing nothing 4550ms
+     ✓ [the-engine-r22] ctx extension install ["--as==x"] refuses rc 1 with one line before the installer runs, writing nothing 4518ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=Memos2"] refuses rc 1 with one line before the installer runs, writing nothing 4478ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=.hidden"] refuses rc 1 with one line before the installer runs, writing nothing 4403ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=_lead"] refuses rc 1 with one line before the installer runs, writing nothing 4365ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=a","--as=memos=b"] refuses rc 1 with one line before the installer runs, writing nothing 4192ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=a","--as=other=a"] refuses rc 1 with one line before the installer runs, writing nothing 4141ms
+     ✓ [the-engine-r22] ctx extension install ["--as=ghost=g"] refuses rc 1 with one line before the installer runs, writing nothing 3915ms
+     ✓ [modules-r15, modules-r10, the-engine-r22] a module installed under an alias stores under its installed name, so it keeps its store apart from the plain install whose declared root it copies 5384ms
+     ✓ [modules-r15, the-engine-r22] a storage root another installed module resolves to refuses naming the root and --as, writing nothing, and installs under an alias; a re-install never collides with itself 5676ms
+     ✓ [modules-r15, the-engine-r22] two modules of one package sharing a storage root refuse naming --as, writing nothing 4857ms
+     ✓ [modules-r15, the-engine-r22] a workspace data file that cannot be read beside the good ones refuses an install rc 2 naming that module, writing nothing, since its root cannot be checked; read again, its root collides 5117ms
+     ✓ [modules-r15, the-engine-r22] an extension whose module data file cannot be read beside a good one refuses rc 1 naming it, writing nothing 836ms
+     ✓ [modules-r15, the-engine-r22] a re-install repairs its own installed data file that cannot be read: the replaced copy takes no part in the root check 1034ms
+     ✓ [the-engine-r22] an uninstall given --as refuses rc 1 with one line, writing nothing 494ms
+ ✓ |packages| packages/containers.test.ts (24 tests) 3911ms
+   ✓ extension containers: the manifest line, the declaration, and the owner (24)
+     ✓ [CONTAINER_PART] install declares the container with the extension as owner, get prints the owner line only when set, and the install record carries the pair 1766ms
+     ✓ [CONTAINER_PART, store-r2] the container works through the ctx store verbs: a record writes, reads, and lists under the declared fields 2302ms
+     ✓ [CONTAINER_PART] a user set or delete of an owned declaration refuses naming the owner, and the owner is a store kept field on put 2129ms
+     ✓ [AUTO_RENAME_ON_CLASH, CONTAINER_PART] a live name clash folded ASCII case refuses asking for --as=container:, never renaming, and writes nothing 2430ms
+     ✓ [CONTAINER_PART] --as=container:<name>=<alias> installs the container under the alias, the extension line records it, and a fresh clone reproduces it 2699ms
+     ✓ [CONTAINER_PART] a re-install without --as keeps the recorded alias, and an update changes the declaration forward keeping the owner 2713ms
+     ✓ [CONTAINER_PART] a re-install keeps the recorded container alias and refuses a different one, naming the recorded name and writing nothing 2713ms
+     ✓ [store-r8, CONTAINER_PART] a dropped declaration name is free: another extension takes it with its owner 2760ms
+     ✓ [CONTAINER_PART] the native store internal entry writes the owner and counts records: own refuses without the installer tag and for an owner a live declaration lacks 2815ms
+     ✓ [CONTAINER_PART] a container the store refuses after the overlay leaves the overlay and record in place, and the next install declares it 2355ms
+     ✓ [CONTAINER_PART] a malformed declaration file refuses at install before any write, naming the file and the line 1376ms
+     ✓ [CONTAINER_PART] the uninstall answer keeps the container live and owned, or drops it with every record and id retired 3394ms
+     ✓ [CONTAINER_PART] the uninstall question names each live container with its record count and both flags, and a run with no terminal refuses 2174ms
+     ✓ [F11] a record container line with no live declaration reads absent at the uninstall, not a refusal 2568ms
+     ✓ [F11] an update dropping a container line takes keep, leaves it live and owned, and the record line goes 3154ms
+     ✓ [CONTAINER_PART] an update dropping a container line takes delete, removing its records and dropping the declaration with its ids retired 2821ms
+     ✓ [F11] an update dropping a container line refuses without an answer, naming the container and its records 1454ms
+     ✓ [F10] a re-declare under a new name after an internal drop does not inherit the recorded alias refusal 1505ms
+     ✓ [CONTAINER_PART, F12] the update preview prints the container declaration content and the changed set field by field 1079ms
+     ✓ [F12] an aliased container previews its changed declaration by the manifest name, not the recorded alias 1097ms
+     ✓ [CONTAINER_PART] uninstall --keep-data keeps a migrated _decl owned container live and owned 1282ms
+     ✓ [CONTAINER_PART] uninstall --delete-data drops a migrated _decl owned container, retiring its ids untraced and leaving a workspace declaration untouched 1436ms
+     ✓ [CONTAINER_PART] update dropping a container line with --delete-data drops a migrated _decl owned declaration and retires its ids untraced 1479ms
+     ✓ [CONTAINER_PART] update dropping a container line with --keep-data keeps a migrated _decl owned declaration live and owned, and uninstall --delete-data drops it 1320ms
+ ✓ |packages| packages/sources-native.test.ts (9 tests) 3237ms
+   ✓ extension sources: the parser order and the refusals (2)
+     ✓ [the-engine-r22] a named catalog, a missing folder, and a malformed archive each refuse rc 1 with one line, writing nothing 379ms
+   ✓ extension sources: the archive form and the cache (5)
+     ✓ [the-engine-r22, modules-r15] an archive downloads, checks and pins its sha256, installs from the cache, and a fresh clone reproduces the pin with no server 1289ms
+   ✓ extension sources: the hostile archive (1)
+     ✓ [the-engine-r22, install/archive-entry] an absolute path, a traversal, and a link entry each refuse before extraction, the checksum kept and nothing written outside 403ms
+ ✓ |packages| packages/held-groups.test.ts (3 tests | 1 skipped) 4781ms
+   ✓ held children in a process group of their own (3)
+     ✓ [the-engine-r22] a termination sent to ctx alone during a feature install stops the run at its next step: its foreground hook ends first, the overlay and its record stand together, the extension line stays unwritten, and a rerun finishes it 4780ms
+ ✓ |packages| packages/sources-git-native.test.ts (12 tests) 11925ms
+   ✓ extension sources: the git URL form (6)
+     ✓ [the-engine-r22, modules-r15] a file:// bare repository installs by tag with its exact commit pinned, and a fresh clone reproduces the pin from the cache and by the pin alone 1613ms
+     ✓ [the-engine-r22] a branch and an exact commit ref each resolve to their own commit 2955ms
+     ✓ [the-engine-r22] an absent ref and a pin the repository no longer holds each refuse rc 1, writing nothing 851ms
+     ✓ [the-engine-r22] a malformed ref and a clone that fails each refuse, naming the cause, writing nothing 555ms
+     ✓ [the-engine-r22] an inherited GIT_DIR cannot redirect the fetch or its checkout 1223ms
+   ✓ extension sources: the GitHub form through a sandbox git configuration (3)
+     ✓ [the-engine-r22, modules-r15] owner/repo/sub@tag installs the subfolder under its own name, and a fresh clone fetches the pinned commit through the mapping 1795ms
+     ✓ [the-engine-r22] owner/repo@branch installs under the repository name 572ms
+     ✓ [the-engine-r22] a subfolder the commit does not hold refuses rc 1 naming it, writing nothing 385ms
+   ✓ extension sources: ctx extension update and the pin (3)
+     ✓ [the-engine-r22] a configuration pin drifted from the record reads as drift, and update moves that pin alone, the installed tree untouched 623ms
+     ✓ [the-engine-r22] update refuses a fetched tree whose name differs from the line, naming the found name 865ms
+ ✓ |packages| packages/package-verb.test.ts (28 tests) 3107ms
+   ✓ ctx extension: the group and its help (11)
+     ✓ [the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension in every form 2778ms
+     ✓ [the-engine-r22] ctx extension bare, help, --help, and -h each list the ten sub-verbs, install, uninstall, and update with the go clause, list, search, catalog, info, guide, new, and check 2769ms
+     ✓ [the-engine-r22] the detail helps state the verb scratch and the unqualified info fetch, and a held tree with no needs proves the scratch row 2776ms
+     ✓ [the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the ten 2269ms
+     ✓ [the-engine-r22] ctx help prints one usage line per sub-verb, install, uninstall, and update carrying the go clause, list, search, catalog, info, guide, new, and check as they read 2042ms
+     ✓ [the-engine-r22] ctx extension install --help prints the usage, the naming forms, the go line, and the exit codes rc 0 1829ms
+     ✓ [the-engine-r22] ctx extension install -h prints the usage, the naming forms, the go line, and the exit codes rc 0 1791ms
+     ✓ [the-engine-r22] ctx extension uninstall --help prints the usage, the naming forms, the go line, and the exit codes rc 0 1663ms
+     ✓ [the-engine-r22] ctx extension uninstall -h prints the usage, the naming forms, the go line, and the exit codes rc 0 1577ms
+     ✓ [the-engine-r22] ctx extension update --help prints its usage, what it moves, what it refuses, the preview, and the go line rc 0 1522ms
+     ✓ [the-engine-r22] ctx extension update -h prints its usage, what it moves, what it refuses, the preview, and the go line rc 0 1405ms
+   ✓ ctx extension list: its help and its argument refusal (3)
+     ✓ [the-engine-r22] ctx extension list --help prints its usage, the drift classes, and the read only line rc 0 on stdout 1268ms
+     ✓ [the-engine-r22] ctx extension list -h prints its usage, the drift classes, and the read only line rc 0 on stdout 1183ms
+     ✓ [the-engine-r22] ctx extension list with an argument refuses rc 1 with one line, writing nothing 1040ms
+   ✓ ctx extension: the refusals before the exec (8)
+     ✓ [the-engine-r22] ctx extension install ["--as=m=n"] refuses rc 1 with one line, writing nothing 852ms
+     ✓ [the-engine-r22] ctx extension install ["a","b"] refuses rc 1 with one line, writing nothing 2439ms
+     ✓ [the-engine-r22] ctx extension uninstall [] refuses rc 1 with one line, writing nothing 1898ms
+     ✓ [the-engine-r22] ctx extension install [".hidden"] refuses rc 1 with one line, writing nothing 1638ms
+     ✓ [the-engine-r22] ctx extension uninstall ["bad name"] refuses rc 1 with one line, writing nothing 1439ms
+     ✓ [the-engine-r22] ctx extension install ["nosuch"] refuses rc 1 with one line, writing nothing 1307ms
+     ✓ [the-engine-r22] ctx extension install ["./catalog/absent"] refuses rc 1 with one line, writing nothing 1090ms
+     ✓ [the-engine-r22] the group answers before discovery: a broken module adds no warning to its refusal or its help, while ctx help on the same sandbox warns 1247ms
+   ✓ ctx extension: the installer and uninstaller runs (6)
+     ✓ [the-engine-r22] install by path and uninstall by name answer the run's own lines and exit code, the record landed and then removed 1196ms
+     ✓ [the-engine-r22] a catalog name installs extensions/<name> at the workspace root, and uninstalls by that name 1110ms
+     ✓ [the-engine-r22] an extension folder path is read from the working folder, then the extension lands in the workspace root 676ms
+     ✓ [the-engine-r22] an inherited CTX_ROOT is overridden: the extension lands in the engine's own workspace 637ms
+     ✓ [the-engine-r22] an extension folder outside the workspace installs into the engine's workspace 398ms
+     ✓ [the-engine-r22] .contexture/plugins/<name> resolves ahead of ./extensions/<name> on install and uninstall 836ms
+ ✓ |packages| packages/authoring.test.ts (40 tests) 16412ms
+   ✓ ctx extension new: the four skeletons and the existing folder refusal (13)
+     ✓ [the-engine-r22] new --lang=none writes ./notes under the caller folder, not the workspace root, and the skeleton passes check unchanged 2759ms
+     ✓ [the-engine-r22] new --lang=sh writes ./notes under the caller folder, not the workspace root, and the skeleton passes check unchanged 5000ms
+     ✓ [the-engine-r22] new --lang=python writes ./notes under the caller folder, not the workspace root, and the declaration files are byte exact 774ms
+     ✓ [the-engine-r22] new --lang=go writes ./notes under the caller folder, not the workspace root, and the declaration files are byte exact 758ms
+     ✓ [the-engine-r22] the none skeleton is declarations only: a standalone law fragment, a rhythm, and a generated container 740ms
+     ✓ [the-engine-r22] the sh skeleton carries a working command, its help, a data declaration, and a law; the script is executable 726ms
+     ✓ [the-engine-r22] the python and go skeletons write exactly six files, and only the python program is executable 873ms
+     ✓ [the-engine-r22] new with no --lang writes the none skeleton, and an existing folder or file refuses before any write 1149ms
+     ✓ [the-engine-r22] new refuses a usage error, a malformed name, an unknown language, and an undeclared flag 1770ms
+     ✓ [the-engine-r22] two none skeletons install beside each other, each keeping its own law fragment 3039ms
+     ✓ [the-engine-r22] the sh skeleton installs and its hello command reaches the module store through ctx _data 2194ms
+     ✓ [the-engine-r22] the python skeleton's command source is the exact store write its run would prove 661ms
+     ✓ [the-engine-r22] the go skeleton's command source is the exact store write its run would prove 549ms
+   ✓ the installer writes rhythm and declaration records (9)
+     ✓ [the-engine-r22] a malformed rhythm file refuses install before any write, naming the file, with no overlay and no rhythm record 1055ms
+     ✓ [the-engine-r22] a rhythm file missing its activation refuses install by the one core grammar, naming the file 938ms
+     ✓ [the-engine-r22] a rhythm file with no @rhythm line is no rhythm: install lands no rhythm record for it 1496ms
+     ✓ [the-engine-r22] a malformed rhythm file refuses an update naming the file and keeps the installed overlay and rhythm record as they stood 1561ms
+     ✓ [the-engine-r22] a malformed declaration file refuses install before any write, naming the file, with no overlay, install record, or declaration record 309ms
+     ✓ [the-engine-r22] a malformed declaration file refuses an update naming the file and keeps the installed declaration record and overlay as they stood 730ms
+     ✓ [the-engine-r22] uninstall --keep-data removes the extension rhythm records while keeping the data and declaration records 1568ms
+     ✓ [the-engine-r22] an update dropping a declaration file deletes its declaration record untraced while the kept declaration stays, and uninstall --delete-data removes the rest 2297ms
+   ✓ ctx extension check: a pass, the static failures, and the live failures (18)
+     ✓ [the-engine-r22] check reads the workspace and writes nothing there, and refuses a folder that is absent or an argument it cannot use 4379ms
+     ✓ [the-engine-r22] the live run clears the caller's record and extension variables before the scratch children 4099ms
+     ✓ [the-engine-r22] a broken the manifest grammar fails its own row, rc 1 431ms
+     ✓ [the-engine-r22] a broken the data file grammar fails its own row, rc 1 588ms
+     ✓ [the-engine-r22] a broken a command without help fails its own row, rc 1 526ms
+     ✓ [the-engine-r22] a missing container declaration fails the declared files row, not the live run 656ms
+     ✓ [the-engine-r22] a declared need absent, a binary file missing, and a binary for another platform each fail needs and binaries 1152ms
+     ✓ [the-engine-r22] a filter program a host # binary: line installs passes declared files and needs, and another triple may be absent 5256ms
+     ✓ [the-engine-r22] a command program a host # binary: line installs passes declared files, the shape the docs and graph ports carry 4364ms
+     ✓ [the-engine-r22] the declared files row still fails a binary-installed filter without its host line, and the needs row still fails its host source 354ms
+     ✓ [the-engine-r22] a data file name Windows cannot store warns rather than refuses: a root, a namespace, and a suffix 14734ms
+     ✓ [the-engine-r22] a hook that fails at its point fails the hooks row alone 5219ms
+     ✓ [the-engine-r22] a filter that fails on the sample stream fails the filter row alone 5097ms
+     ✓ [the-engine-r22] a command writing outside its data roots and scratch fails the data row alone 4603ms
+     ✓ [the-engine-r22] a package hook writing into the extension tree fails the uninstall row alone 4634ms
+     ✓ [the-engine-r22] kept data removed by an uninstall hook is not found on reinstall, and the delete answer leaves none 4777ms
+     ✓ [the-engine-r22] a driver kind extension passes the shipped differential behavior test, and a divergent driver fails it alone 12457ms
+ ✓ |packages| packages/catalog-and-info.test.ts (7 tests) 1151ms
+   ✓ ctx extension catalog (4)
+     ✓ [the-engine-r22] empty catalog prints plain message rc 0, empty --names, and empty --json array 376ms
+     ✓ [the-engine-r22] --names prints LC_ALL=C sorted names without running probes, refuses --json together and rejects extra args 376ms
+     ✓ [the-engine-r22, plugins-r6] renders not run by default and ready, partial, unmet, error with --probe, absent probes, /dev/null stdin, installed/declared states, and shadowing with zero internal leaks 1148ms
+     ✓ [the-engine-r22] unreadable install record area refuses rc 2 335ms
+   ✓ ctx extension info (3)
+     ✓ [the-engine-r22, modules-r16] inspects a catalog or path package in text and JSON, flags before or after, with zero internal leaks 781ms
+     ✓ [the-engine-r22, the-engine-r23] inspects a driver extension and handles error, missing, malformed, and usage refusals 811ms
+     ✓ [the-engine-r22] unreadable install record refuses rc 2 on info 381ms
+ ✓ |packages| packages/real-catalog.test.ts (15 tests) 4386ms
+   ✓ the real catalog installs by catalog name through ctx extension (7)
+     ✓ [plugins-r1, plugins-r2, plugins-r6, modules-r13, modules-r10] docs-discipline lands its module, grammar, and rhythms under the extension root, writes no conventions doc, and serves its store; starter-rhythms owns work.md 4368ms
+     ✓ [plugins-r6] docs-discipline installs on a pre-rhythm drawer without rhythm records, leaving its rhythm files for migrate, and uninstalls cleanly 2449ms
+     ✓ [plugins-r6, modules-r20] starter-rhythms puts work and debug in the rhythm list with their use-when and activation 1683ms
+     ✓ [plugins-r6] ast-doc-graph installs and uninstalls by its catalog name, leaving nothing of its own 1770ms
+     ✓ [plugins-r6] toolchain-filters installs and uninstalls by its catalog name, leaving nothing of its own 1765ms
+     ✓ [plugins-r6] starter-rhythms installs and uninstalls by its catalog name, leaving nothing of its own 1626ms
+     ✓ [plugins-r6, modules-r19] git lands its module and laws, creates the @git section after @update with both clauses, appends the boot ground clause, and uninstalls to the pre-install layer bytes 1627ms
+   ✓ the real package manifests (8)
+     ✓ [plugins-r9, modules-r16] docs-discipline carries an extension manifest that validates 357ms
+     ✓ [plugins-r9, modules-r16] ast-doc-graph carries an extension manifest that validates 357ms
+     ✓ [plugins-r9, modules-r16] toolchain-filters carries an extension manifest that validates 356ms
+     ✓ [plugins-r9, modules-r16] starter-rhythms carries an extension manifest that validates 356ms
+     ✓ [plugins-r9, modules-r16] git carries an extension manifest that validates 356ms
+     ✓ [plugins-r9, modules-r16] the kinds, parts, driver name, and storage format read as declared 703ms
+     ✓ [plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata; the catalog and info readiness runs on POSIX, the shipped extensions are out of scope on Windows 959ms
+     ✓ [plugins-r9, modules-r12] the lane-isolation package is retired into the lane module laws 354ms
+ ✓ |packages| packages/declaration-native.test.ts (23 tests) 3078ms
+   ✓ the extension declaration in the workspace configuration (20)
+     ✓ [the-engine-r22] an install writes its extension line, a path inside the workspace relative to its root, every alias the record holds; a re-install replaces it in place; every other line stays byte for byte 2891ms
+     ✓ [the-engine-r22] a leftover package.<name> line refuses rc 1 naming ctx migrate, before any extension verb 2317ms
+     ✓ [the-engine-r22] a catalog name is declared by its name, the file made when absent; an uninstall removes the line alone 2776ms
+     ✓ [the-engine-r22] an uninstall the configuration holds no line for writes nothing: an absent file stays absent, and a file lacking the line stays byte for byte 2875ms
+     ✓ [the-engine-r22, install/equals-form] the declarations read the one configuration grammar: an equals separator and a quoted source, single or double, list and install alike 2445ms
+     ✓ [the-engine-r22, install/equals-form] a quoted source holding a blank reads whole through the one grammar: an extension under a folder with a space lists and installs by its declared source 2445ms
+     ✓ [the-engine-r22, plugins-r6] the bare install installs every declared extension the record lacks, with its declared flags, and a second bare install prints one line and writes nothing 2720ms
+     ✓ [the-engine-r22, plugins-r6] the bare install leaves a declared driver extension to an install by name, one line naming it: a feature and a driver declared install the feature alone, ctx extension list keeping the driver declared and not installed 2504ms
+     ✓ [the-engine-r22, plugins-r6] a bare install of a declared driver extension alone installs nothing rc 0, the nothing to install line after its skip line 2285ms
+     ✓ [the-engine-r22] a bare install whose pending declared extension carries a manifest the reader refuses stops rc 1 naming the extension, before any install 2111ms
+     ✓ [the-engine-r22] a bare install with nothing declared prints one plain line rc 0 and writes nothing, and the compose never installs a declared extension 2574ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/pkg-x --as=x\n" rc 1 with one line before any install, writing nothing 1905ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/pkg-x --as=x=Upper\n" rc 1 with one line before any install, writing nothing 1855ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/pkg-x --as=x=-dash\n" rc 1 with one line before any install, writing nothing 1769ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/absent\n" rc 1 with one line before any install, writing nothing 1666ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-y: ./catalog/pkg-x\n" rc 1 with one line before any install, writing nothing 2435ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x:\n" rc 1 with one line before any install, writing nothing 704ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/pkg-x\nextension.pkg-x: ./catalog/pkg-ok\n" rc 1 with one line before any install, writing nothing 463ms
+     ✓ [the-engine-r25] the configuration's value readers stay undisturbed by extension lines: the resolver still takes the storage driver line 408ms
+   ✓ ctx extension list: the declared packages against the installed ones (3)
+     ✓ [the-engine-r22] names nothing declared or installed in one line rc 0 943ms
+     ✓ [the-engine-r22] lists versions, modules, and aliases in name order and flags the three drifts, read only, its text naming no storage or implementation path 1304ms
+     ✓ [the-engine-r22] .contexture/plugins/<name> takes precedence over ./extensions/<name> for bare declared install and list drift detection 869ms
+ ✓ |packages| fixtures/worked-package/tests/notes.test.ts (7 tests) 2634ms
+   ✓ the worked example package: notes, from manifest to uninstall (7)
+     ✓ [modules-r18] the module and package manifests validate and read as authored 390ms
+     ✓ [modules-r18] the worked package teaches only the public way: its program calls ctx _data and sources no storage library 357ms
+     ✓ [modules-r18, modules-r13] the install lands the module, its laws, data, and part hook, lists it, and the hook seeds the welcome note through the verb 961ms
+     ✓ [modules-r18, modules-r15] an install under an alias runs the module unchanged: the hook seeds the welcome note through the alias, and the verbs store under the alias's namespace 998ms
+     ✓ [modules-r18] the verbs put, show, and list notes over the posix store and refuse a malformed key 996ms
+     ✓ [modules-r18] a re-install never overwrites a present note 1190ms
+     ✓ [modules-r18] the uninstall asks for the notes, keeps them on --keep-data while the module and its record go, and the re-install brings the module back over them 1620ms
+ ✓ |packages| packages/binaries.test.ts (9 tests) 1241ms
+   ✓ the extension binary lines (9)
+     ✓ [the-engine-r23, modules-r16] an extension with one installed path for two platforms installs the matching file, mode 755, records it, and keeps the ignore line 721ms
+     ✓ [the-engine-r23, modules-r16] the other platform installs its own file at the same path 720ms
+     ✓ [the-engine-r23, modules-r16] no matching platform refuses before any write, naming every platform the extension ships 719ms
+     ✓ [the-engine-r23, modules-r16] a matching platform whose file is absent refuses naming the extension-root file 662ms
+     ✓ [the-engine-r23, modules-r16] an installed path colliding with a payload file refuses naming both, before any write 662ms
+     ✓ [the-engine-r23, modules-r16] a re-install replaces the platform file and the record, keeps one ignore line, and the uninstall removes the file, record, and line 1239ms
+     ✓ [the-engine-r23, modules-r16] a failed install after the overlay rolls the binary and its ignore line back 633ms
+     ✓ [the-engine-r23, modules-r16] an --as alias moves the installed binary with its module and the command runs it 817ms
+     ✓ [the-engine-r23, modules-r16] the installer's ignore line keeps the binary out of git where the extension root is tracked 825ms
+ ✓ |packages| packages/driver-lifecycle.test.ts (34 tests | 10 skipped) 4825ms
+   ✓ a driver extension install: the answers up front (4)
+     ✓ [the-engine-r17, the-engine-r22] with posix holding records and no answer, no terminal refuses rc 1 with one line naming the extension, what the answer decides, both flags, and that the answer is the human's; nothing is written 2429ms
+     ✓ [the-engine-r22] the flags refuse rc 1 before anything is written: both answers, a driver setting on an uninstall, on a bare install, on a feature extension, an undeclared key, a bad value, a storage variable, and a required setting with no default left unanswered 2304ms
+     ✓ [the-engine-r22] the question goes through the CTX_PACKAGE_TTY seam once, re-asks an unknown answer, and backs the old copy up; end of input refuses rc 1 writing nothing 2814ms
+     ✓ [the-engine-r17, the-engine-r22] --delete-old deletes the old posix copy with no backup, a second driver extension is refused while one is installed, and a source listing no key needs no answer, a configured driver line that resolves nothing taking the install from posix 2515ms
+   ✓ a driver extension install: a failure at each step unwinds to the workspace it found (9)
+     ✓ [the-engine-r17, the-engine-r22] the probe refusing 3358ms
+     ✓ [the-engine-r17, the-engine-r22] the probe failing 2680ms
+     ✓ [the-engine-r17, the-engine-r22] the behavior test 2971ms
+     ✓ [the-engine-r17, the-engine-r22] the prepare hook 3808ms
+     ✓ [the-engine-r17, the-engine-r22] the preflight 2230ms
+     ✓ [the-engine-r17, the-engine-r22] the copy 3106ms
+     ✓ [the-engine-r17, the-engine-r22] the unreadable configuration at the gate 3107ms
+     ✓ [the-engine-r17, the-engine-r22] the check 2861ms
+     ✓ [the-engine-r17, the-engine-r-mvf01] the freeze refusing (a drawer lock folder that cannot hold the marker) unwinds the prepare through the cleanup hook 4351ms
+   ✓ a driver extension install: a hangup or termination during a held step (3)
+     ✓ [the-engine-r17] SIGTERM while the slow-prepare seam holds stops the held step with every process under it, unwinds, exits 143, and leaves no process 2612ms
+     ✓ [the-engine-r17] SIGHUP while the slow-batch seam holds stops the held step with every process under it, unwinds, exits 129, and leaves no process 3178ms
+     ✓ [the-engine-r17] SIGTERM while the slow-prepare-child seam holds stops the held step with every process under it, unwinds, exits 143, and leaves no process 3763ms
+   ✓ a driver extension install past its check, and under the engine (2)
+     ✓ [the-engine-r17, the-engine-r22] past the check a failing extension install hook only warns: rc 0, the extension line written, and ctx extension list reads no drift 2391ms
+     ✓ [the-engine-r17, the-engine-r22] a termination sent to the engine alone reaches the installer, which unwinds before the engine exits 143, leaving no process 2202ms
+   ✓ a driver extension reinstall (4)
+     ✓ [the-engine-r17, the-engine-r22] at the same format a plain update lands when every namespace dumps the same, and a forgotten format bump, a scan defect, or a changed setting is refused with the files rolled back 2276ms
+     ✓ [the-engine-r17, the-engine-r22] at another format the record moves out through posix and back in; a failing move in leaves it verified in posix with the old version installed and not configured, and the next install moves it in 2062ms
+     ✓ [the-engine-r17, the-engine-r22] at another format a move in failing at its behavior test, after the move out passed, keeps posix configured: the record reads from posix with the old version installed, and the next install moves it in 2042ms
+     ✓ [the-engine-r17, the-engine-r22] at another format a termination during the move in's behavior test, after the move out passed, keeps posix configured and says so 1712ms
+   ✓ crash recovery from the move state (9)
+     ✓ [the-engine-r17, the-engine-r-mvf01] past the check a failed old copy step warns rc 0 and keeps its run, and a move into the configured driver stopped after its switch is rolled forward by the next install, finishing that step under the stopped run's stamp 1658ms
+     ✓ [the-engine-r17, the-engine-r-mvf01] a crash during the check, after the switch, is rolled forward by the next install: the check run again in the stopped run's folder, then its old copy step under its stamp 1962ms
+ ✓ |engine| engine/migrate-records.test.ts (16 tests) 75416ms
+   ✓ ctx migrate: format 2 records step (16)
+     ✓ dry-runs the conversion counts with drops named and writes nothing, then migrates a copied fixture workspace 4232ms
+     ✓ stops after extension-data-format before the switch, lands the hook lists, leaves format 1 and old documents, then resumes through the switch and cleanup 6536ms
+     ✓ fails a malformed rhythm file naming the file and writes nothing 583ms
+     ✓ counts an unparseable unit stamp and leaves it off the migrated unit 4505ms
+     ✓ names a module holding data and declaring nothing in the dry run and refuses the run 719ms
+     ✓ resumes after a kill between units at the next unit, reuses the backup, and leaves no traces 8055ms
+     ✓ resumes after the format switch and before cleanup, removing the old documents then 7885ms
+     ✓ runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value 4433ms
+     ✓ lists every renamed record name in the dry run 3753ms
+     ✓ keeps legacy lane recipes and non-section reports, keeps next_action as original text, and leaves old pointers as written 3884ms
+     ✓ resolves old @head report sections before and after strict sections and leaves an absent head empty 3577ms
+     ✓ migrates a real docs-discipline 1.16.0 format 1 corpus over colliding old markdown docs and lands null-time records 6044ms
+     ✓ refuses the dry run and the run while an installed module holds whole documents and declares no containers 1754ms
+     ✓ walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0 11346ms
+     ✓ dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent 3976ms
+     ✓ lands anchor blocks, anchor text, recipe header and hash lines, and header values as original text, and prints warnings by kind and key 4132ms
+ ✓ |packages| packages/sources-git.test.ts (1 test) 1528ms
+   ✓ extension sources: ctx extension update and the pin (1)
+     ✓ [the-engine-r22] update fetches the declared ref, resolves its new commit, installs the new tree, and moves the line and record pins together 1527ms
+ ✓ |packages| packages/install-refusals-native.test.ts (25 tests) 1823ms
+   ✓ extension-install: the manifest refusals at install (6)
+     ✓ [the-engine-r23, modules-r16] an extension without a manifest refuses rc1 naming it 1561ms
+     ✓ [the-engine-r23, modules-r16] a manifest with requires refuses rc1 naming the rule 1560ms
+     ✓ [the-engine-r23, modules-r16, modules-r15] a payload path outside the declared parts refuses rc1 naming it 1560ms
+     ✓ [the-engine-r23, modules-r16, modules-r15] a declared part that is absent refuses rc1 naming it 1560ms
+     ✓ [the-engine-r23, modules-r16, modules-r15] a module folder not declared as a module part refuses rc1 naming it 1478ms
+     ✓ [the-engine-r23, modules-r16] a driver extension carrying a module part refuses rc1 through the install wrapper 1390ms
+   ✓ extension-install: the collision classes (19)
+     ✓ [modules-r15, the-engine-r22] a core path refuses rc1 and writes nothing there 1352ms
+     ✓ [modules-r15, the-engine-r22] an extension carrying the record root refuses rc1 as a core path and writes nothing there 1256ms
+     ✓ [modules-r15, the-engine-r22] an extension carrying the law sources refuses rc1 as a core path and writes nothing there 1200ms
+     ✓ [modules-r15, the-engine-r22] a path outside the extension root refuses rc1 1108ms
+     ✓ [modules-r15, the-engine-r22] an existing non-recorded file refuses rc1 and keeps its bytes 928ms
+     ✓ [modules-r15, the-engine-r22] another extension's file refuses rc1 naming the recording package and keeps its bytes 1571ms
+     ✓ [modules-r15] a module name clash with a workspace module installs as <extension>-<module> 844ms
+     ✓ [modules-r15] the automatic name lands on the extension line, and a fresh clone reproduces it with a bare install 1562ms
+     ✓ [modules-r15] a bare install takes an automatic clash name onto an extension line that lacked --as 753ms
+     ✓ [modules-r15, container-part] the automatic rename reaches module folders alone, never another part 1567ms
+     ✓ [modules-r15] a clashing module whose automatic name breaks the module name rule refuses naming --as 809ms
+     ✓ [modules-r15] a clashing module whose automatic name is taken refuses naming --as 717ms
+     ✓ [modules-r15, modules-r10] the installer reads no namespace: two package modules with data files install, each module's namespace its own name 892ms
+     ✓ [modules-r15, modules-r1] a module named Upper refuses rc1 with the module name rule, nothing written 453ms
+     ✓ [modules-r15, modules-r1] a module named camelCase refuses rc1 with the module name rule, nothing written 360ms
+     ✓ [modules-r15, modules-r1] a module named _lead refuses rc1 with the module name rule, nothing written 305ms
+ ✓ |packages| packages/crlf-records.test.ts (5 tests) 1362ms
+   ✓ CRLF install records, manifests, and kept origins read as their LF twins (5)
+     ✓ [the-engine-r22] a reinstall over an install record of CRLF lines is an update that keeps the recorded alias, and writes the record LF 965ms
+     ✓ [the-engine-r22] an uninstall over an install record of CRLF lines removes every recorded file, none read as already absent 872ms
+     ✓ [modules-r16] an extension manifest of CRLF lines installs as its LF twin: the same files, record, and lines 506ms
+     ✓ [modules-r15] a kept declaration whose origin holds CRLF lines returns with its package, and the record it lands is LF 1308ms
+     ✓ [modules-r15] the kept data of an extension no longer installed, its origin holding CRLF lines, is deleted by the extension's name 1360ms
+ ✓ |packages| packages/part-hooks.test.ts (7 tests | 1 skipped) 1244ms
+   ✓ extension-install: the module part hooks (2)
+     ✓ [modules-r13, the-engine-r22] the install hook runs after the overlay and the record with the roots exported; the uninstall hook runs before the removal 1033ms
+     ✓ [modules-r13] a failing install hook fails the install rc2, naming itself, with the overlay and the record in place 1032ms
+   ✓ extension-install and extension-uninstall: package-level lifecycle hooks (5)
+     ✓ [modules-r13, the-engine-r22] feature extension hooks/install runs after module part hooks with /dev/null stdin and full env; stashed hooks/uninstall runs LIFO even after catalog deletion 1242ms
+     ✓ [modules-r13] an upgrade that drops hooks/uninstall removes the stashed uninstall hook 1088ms
+     ✓ [modules-r13] a failing package hooks/install exits rc 2 with overlay and record in place; a failing stashed uninstall exits rc 2 leaving everything in place 1105ms
+     ✓ [modules-r13, modules-r15] a mid-install rollback restores or cleans up the stashed uninstall hook atomically 1168ms
+ ✓ |packages| packages/sources.test.ts (3 tests) 1732ms
+   ✓ extension sources: the archive form and the cache (3)
+     ✓ [the-engine-r22] an archive update re-fetches its URL, compares the sha256, installs changed content with the preview, and moves its pin only then 1132ms
+     ✓ [the-engine-r22] an archive with no tar, and a .zip with no unzip or tar, each refuse rc 2 naming the need 345ms
+ ✓ |packages| packages/reinstall-upgrade-native.test.ts (2 tests) 1308ms
+   ✓ extension-install: the re-install is an update (2)
+     ✓ [the-engine-r22, modules-r15] a re-install that drops a changed file preserves it, reports it, and keeps it recorded 1015ms
+     ✓ [the-engine-r22, modules-r15] an upgrade dropping a whole module prunes its emptied folders, so a later re-add installs and dispatches 1305ms
+ ✓ |packages| packages/hook-identity.test.ts (5 tests | 1 skipped) 1261ms
+   ✓ hook identity: each part hook its own module, every other hook none (5)
+     ✓ [the-engine-r12, modules-r5] each module part hook runs with its own installed name as CTX_MODULE and its own folder as CTX_MODULE_DIR, the roots, the engine, the C locale, and the extension variables, overwriting what the caller exported 1259ms
+     ✓ [the-engine-r12, modules-r15] a module installed under an alias sees the alias as its tag and the alias folder as its folder, at install and at uninstall 1241ms
+     ✓ [the-engine-r12, modules-r13] the extension install hook and the stashed extension uninstall hook carry no tag and no module folder, whatever the caller exported 1241ms
+     ✓ [the-engine-r12, modules-r13] the readiness probe ctx extension catalog and info run carries no tag and no module folder, whatever the caller exported 740ms
+ ✓ |packages| packages/install-refusals.test.ts (11 tests) 1585ms
+   ✓ extension-install: the manifest refusals at install (1)
+     ✓ [the-engine-r23, modules-r16, modules-r15] a feature extension carrying a driver path refuses rc1 naming the mismatch 1068ms
+   ✓ extension-install: the collision classes (8)
+     ✓ [modules-r15, modules-r14] a module named after the unit builtin installs as <extension>-<module>, saying the name 1583ms
+     ✓ [modules-r15, modules-r14] a module named after the lane builtin installs as <extension>-<module>, saying the name 1353ms
+     ✓ [modules-r15, modules-r14] a module named after the rhythm builtin installs as <extension>-<module>, saying the name 1339ms
+     ✓ [modules-r15, modules-r14] a module named after the store builtin installs as <extension>-<module>, saying the name 1353ms
+     ✓ [modules-r15, modules-r14] a module named after a reserved name installs as <extension>-<module>, saying the name 1584ms
+     ✓ [modules-r15, modules-r14] a module named after the compose builtin installs as <extension>-<module>, saying the name 1340ms
+     ✓ [modules-r15, modules-r14] a module named after the extension builtin installs as <extension>-<module>, saying the name 1332ms
+     ✓ [modules-r4] identical filter patterns across installed filters warn at install, naming both and the setting 1115ms
+   ✓ extension-install: the one driver name ahead of the extension root is posix (N16) (2)
+     ✓ N16 [modules-r15]: a driver named posix refuses rc1 naming the core posix driver and writes nothing 1062ms
+     ✓ N16 [modules-r15, the-engine-r19]: a driver of the same name in a retired place (the storage core, the workspace drivers, a module) stands ahead of nothing, so the driver extension installs 1068ms
+ ✓ |packages| packages/into-discovery-native.test.ts (2 tests) 695ms
+   ✓ extension-install into discovery: the engine, the resolver, and the rhythm list see the overlay (2)
+     ✓ [the-engine-r22, modules-r20] the rhythm list reads the extension root after the workspace, the law fragment is recorded, and the uninstall leaves the list 694ms
+ ✓ |packages| packages/host-needs.test.ts (11 tests) 1092ms
+   ✓ the host needs an extension declares (4)
+     ✓ [modules-r16] a declared need met by a version flag installs, and a higher range refuses naming the found version 884ms
+     ✓ [modules-r16] a missing program and an unreadable version refuse naming the need and the reason 1091ms
+     ✓ [modules-r16] the version flag is the argument that answers, and a range without one is refused at the manifest line 764ms
+     ✓ [modules-r16] ctx compares the running binary, never a PATH lookup, and a mismatched os refuses naming the host 770ms
+   ✓ the declared probe at install (7)
+     ✓ [modules-r16] a feature probe answering 1 refuses naming its line, and 3 installs with a warning naming the partial line 983ms
+     ✓ [modules-r16] a driver probe keeps refusing on 1 and on 3 767ms
+     ✓ [modules-r16] a probe in a non-shell language runs directly, and a hooks/probe file with no declared line never runs 1031ms
+     ✓ [modules-r16] a refused package runs no probe 709ms
+     ✓ [modules-r16] a declared probe absent from the PATH refuses naming it 709ms
+     ✓ [modules-r16] catalog --no-probe skips only the declared probe, and the help says the needs are still resolved 771ms
+     ✓ [modules-r16, the-engine-r22] catalog and info answer os and needs as found and met, in JSON and text 923ms
+ ✓ |packages| packages/probe-policy.test.ts (1 test) 504ms
+   ✓ ctx extension catalog and info: the declared probe policy (1)
+     ✓ [the-engine-r22] no flag runs no declared probe, --probe runs it, and install still runs it 502ms
+ ✓ |packages| packages/binaries-native.test.ts (4 tests) 940ms
+   ✓ the extension binary lines (4)
+     ✓ [the-engine-r23, modules-r16] a malformed binary line refuses at the manifest read naming the line, before any write 322ms
+     ✓ [the-engine-r23, modules-r16] a re-install that drops the binary line removes the file and its ignore line 609ms
+     ✓ [the-engine-r23, modules-r16] an installed path that is a directory on a re-install refuses naming it 540ms
+     ✓ [the-engine-r23, modules-r16] a fresh clone whose extension root is machine state bare-installs the clone machine's own file from the extension source 938ms
+ ✓ |packages| packages/install-overlay-native.test.ts (5 tests) 557ms
+   ✓ extension-install: the six package shapes (4)
+     ✓ [modules-r16, plugins-r9] a module-only feature extension installs and records its kind 405ms
+     ✓ [modules-r16, plugins-r9] a module, laws, and rhythms package lands its module and rhythm and no templates folder 532ms
+     ✓ [modules-r16, plugins-r9] a rhythms-only package lands its rhythm part 555ms
+     ✓ [modules-r16, plugins-r9] a laws-only package lands and records its law fragment 403ms
+   ✓ extension-install: the mid-write rollback and the payload path rules (N14, N15) (1)
+     ✓ N15 [modules-r15]: a payload path carrying a blank refuses rc1 and writes nothing 406ms
+ ✓ |packages| packages/install-overlay.test.ts (8 tests) 1018ms
+   ✓ extension-install: the overlay, the record, and the modes (2)
+     ✓ [the-engine-r22, modules-r15, plugins-r1] installs only the extension tree, records paths, modes, and law fragments, and keeps the modes 655ms
+     ✓ [the-engine-r22, modules-r15] a read-only extension root refuses rc2 and writes nothing; a writable one installs 1017ms
+   ✓ extension-install: the six package shapes (2)
+     ✓ [modules-r16, plugins-r9, the-engine-r23] a driver extension records its kind, driver name, and storage format and lands the driver executable 653ms
+     ✓ [modules-r16, plugins-r9] a filters-only package lands its filter part 652ms
+   ✓ extension-install: the mid-write rollback and the payload path rules (N14, N15) (4)
+     ✓ N14 [the-engine-r22, modules-r15]: an update whose later move fails restores every moved file and the record, rc2 741ms
+     ✓ N14 [the-engine-r22, modules-r15]: a fresh install whose later move fails removes every moved file and writes no record, rc2 652ms
+     ✓ N14 [the-engine-r22, modules-r15]: a failed fresh install leaves no folder of its own, so the extension installs once the fault is gone 1000ms
+     ✓ N14 [the-engine-r22, modules-r15]: a payload file that cannot be staged refuses rc2 and leaves the extension tree as it was 663ms
+ ✓ |packages| packages/uninstall-native.test.ts (1 test) 823ms
+   ✓ extension-uninstall: the removal and the changed-file preservation (1)
+     ✓ [the-engine-r22, modules-r15] a preserved stale file of an upgrade survives the extension uninstall while the record and the module folder go 821ms
+ ✓ |packages| packages/driver-fixture.test.ts (9 tests | 3 skipped) 987ms
+   ✓ the fixture driver extension moves the record through the driver extension lifecycle (9)
+     ✓ [the-engine-r17] the prepare hook refuses a store already at the place, an absent folder above it, and a place outside the workspace, writing nothing 943ms
+     ✓ [the-engine-r17] an unreadable configuration refuses at the drawer gate before the preview, writing nothing 985ms
+     ✓ [plugins-r9, modules-r16] its manifest validates and reads its kind, driver name, storage format, and part as declared 687ms
+     ✓ [plugins-r9, the-engine-r23] its driver sits at the extension-relative driver path with no module file and declares fixture, 6.0.0, contract 6 469ms
+     ✓ [the-engine-r17] a part copied under another name answers that name in health, leftovers, and sweep, never the fixture name 573ms
+     ✓ [the-engine-r22] the twin helper inherits no config schema: a twin declares one only when the case gives it 448ms
+ ✓ |packages| packages/guide.test.ts (3 tests) 332ms
+   ✓ ctx extension guide: the built-in authoring text in layers (3)
+     ✓ [the-engine-r22] no topic prints the stance and the topic list, and every topic prints its own layer, read only 330ms
+ ✓ |packages| packages/programs.test.ts (3 tests) 501ms
+   ✓ the declared program check at install (3)
+     ✓ [modules-r16, modules-r13] an extension hook in a non shell language is presence found and runs directly 500ms
+ ✓ |packages| packages/uninstall.test.ts (1 test) 532ms
+   ✓ extension-uninstall: the removal and the changed-file preservation (1)
+     ✓ [the-engine-r22, modules-r15] preserves a changed file and every forged record line, removes the unchanged overlay and the record, and refuses a second uninstall 531ms
+ ✓ |packages| packages/sources-preview.test.ts (2 tests) 401ms
+   ✓ extension sources: the declaration preview (2)
+     ✓ [the-engine-r22] a re-install prints the changed set against the installed copy 331ms
+ ✓ |packages| packages/programs-native.test.ts (3 tests) 306ms
+   ✓ the declared program check at install (3)
+     ✓ [modules-r16] a module part hook in a non shell language runs its declared program with the module tag 304ms
+ ✓ |packages| packages/reinstall-upgrade.test.ts (1 test) 635ms
+   ✓ extension-install: the re-install is an update (1)
+     ✓ [the-engine-r22, modules-r15] an upgrade lands the new files, removes the stale unchanged one, and records the extension version and kind 633ms
+ ✓ |packages| packages/manifest-grammar.test.ts (75 tests) 270ms
+ ✓ |packages| packages/worked-example.test.ts (2 tests) 3ms
+ ✓ |packages| packages/sources-preview-native.test.ts (1 test) 225ms
+ ✓ |packages| packages/child-state.test.ts (1 test) 219ms
+ ✓ |packages| packages/into-discovery.test.ts (4 tests | 1 skipped) 419ms
+   ✓ extension-install into discovery: the engine, the resolver, and the rhythm list see the overlay (4)
+     ✓ [the-engine-r1, modules-r14] the installed module lists beside the base lane module and its verb dispatches 417ms
+ ✓ |packages| packages/declaration.test.ts (2 tests) 218ms
+ ✓ |unit-verbs| unit-verbs/records-notes-waits-findings.test.ts (9 tests) 4201ms
+   ✓ ctx unit note on a record drawer (1)
+     ✓ note add, puts-right, let-go, and update answer pinned and keep note standing 2292ms
+   ✓ ctx unit wait on a record drawer (1)
+     ✓ wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act 3954ms
+   ✓ ctx unit finding on a record drawer (3)
+     ✓ settle, replace, withdraw, and update answer pinned with digests, successors, and referrers 4199ms
+     ✓ finding update tells old flags from new and --rhythm passes through the old alias stamping the unit 1129ms
+     ✓ finding update --changed lands the change with a changed trace and answer 952ms
+   ✓ ctx unit reads on a record drawer (4)
+     ✓ get reads several addresses, the old path alias, --json, lane views, and refusals 2696ms
+     ✓ history and events read traces through the record path and answer pinned lines 2258ms
+     ✓ refers, search, and check answer pinned and refuse as their rows say 3039ms
+ ✓ |unit-verbs| unit-verbs/reads-native.test.ts (3 tests) 4587ms
+   ✓ the unit module reads answer in process with no script in the drawer (3)
+     ✓ every read verb answers under failing sh and awk shims, and starts neither 4236ms
+     ✓ a read of a unit the drawer lacks still refuses in process 349ms
+ ✓ |unit-verbs| unit-verbs/migrate-sweep-native.test.ts (2 tests) 5659ms
+   ✓ ctx unit migrate --sweep (1)
+     ✓ [the-record-r-swp02] the dry run writes nothing and prints exactly what the run does; the run moves the planted content of every unit, the CLOSED one included, and of the top of both roots into the stamped backup, leaves every view byte equal, and a second run moves nothing 2908ms
+   ✓ ctx unit migrate --sweep --dry-run on record format 2 (1)
+     ✓ [the-record-r2-sweep-record] names keys beyond declared records and skips reserved areas, writing nothing 1046ms
+ ✓ |unit-verbs| unit-verbs/lane.test.ts (6 tests) 6145ms
+   ✓ ctx lane: create, record, report, show (6)
+     ✓ E-14 [the-record-r11, the-record-r15]: lane create composes the recipe from its brief flags; an existing lane refuses rc 1 ERR_ENTITY_EXISTS with its recipe unchanged 1213ms
+     ✓ [the-record-r15] every short and long lane form a user can type answers: record -w -s -t -r, report -b, show --json and each artifact prefix 1411ms
+     ✓ [the-record-r15, the-record-r17]: lane create never reads stdin: a full flag set returns rc 0 under a stdin held open, and beside a recipe on stdin it stores the composed recipe 1219ms
+     ✓ E-14 [the-record-r15]: lane record lands in the lane journal and never in the unit journal 1013ms
+     ✓ E-14 [the-record-r16, the-record-r17]: a --body report reads back; a stdin report reads back byte for byte through report and show, the write printing one line with its size 1512ms
+     ✓ [the-record-r17] lane show exits under a stdin held open, while lane report without --body waits on it 4501ms
+ ✓ |unit-verbs| unit-verbs/storage-faults.test.ts (25 tests) 5464ms
+   ✓ the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock (13)
+     ✓ [the-record-r9, the-engine-r21] a lane document whose batch the storage layer refuses leaves the report as it was and no scratch behind 2621ms
+     ✓ W-a [the-record-r9, the-record-r12, the-engine-r18]: every typed write on a read-only store exits 2, changes nothing, leaves no temp, and releases the lock 3084ms
+     ✓ K [the-engine-r18]: a TERM on a natively answered verb waiting on a held unit lock exits 143 and leaves no scratch once the drawer settles 2519ms
+     ✓ K2 [the-engine-r18]: a TERM on a task verb holding the turn exits 143, removes the lock it held, and lands nothing 2622ms
+     ✓ K3 [the-engine-r18]: a TERM on the get path's task address ends through the handler, never by the signal, and lands nothing 2508ms
+     ✓ the scratch filter sees a planted file and reads it as added 1864ms
+     ✓ KR-a [the-engine-r18]: a SIGKILLed holder leaves its pid in the lock; the next writer removes the stale lock and lands 2933ms
+     ✓ KR-c [the-engine-r6, the-engine-r20]: a natively answered writer killed while waiting leaves no scratch root, and the next dispatch lands 3216ms
+     ✓ [the-engine-r18] the unit lock holds the writing process pid while the write runs, and the lock is gone after it lands 2653ms
+     ✓ [the-record-r9, the-engine-r21] a write whose workspace tmp can hold no scratch refuses rc 2 and changes nothing 2469ms
+     ✓ [the-record-r9, the-engine-r21] a unit whose state is gone keeps the one key reads' refusal order through a refused batch: unit not found before an unreadable part, a lane read's unreadable artifact before unit not found 788ms
+     ✓ [the-record-r13, the-engine-r21] ctx unit search --unit keeps the refusals of the reads it narrowed: a CLOSED unit's unreadable backlog refuses with the search.query line, and a unit whose state is gone refuses unit not found before an unreadable part 886ms
+     ✓ [the-record-r9, the-engine-r18, the-engine-r21] a batch the storage core refuses after its first action lands none of it and leaves no scratch behind 647ms
+   ✓ a record function whose store call refuses: its own one line, carrying the store's message and code (12)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 3539ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit list refuses rc 2 with the session.active line alone, the store's message and code, never the store's own line 1050ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit load r-unit refuses rc 2 with the session.load line alone, the store's message and code, never the store's own line 1050ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit board r-unit refuses rc 2 with the session.board line alone, the store's message and code, never the store's own line 1049ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit search probe --unit=r-unit refuses rc 2 with the session.active line alone, the store's message and code, never the store's own line 1049ms
+     ✓ [the-engine-r21] an unreadable journal through ctx unit load r-unit refuses rc 2 with the session.load line alone, the store's message and code, never the store's own line 1049ms
+     ✓ [the-engine-r21] an unreadable journal through ctx unit board r-unit refuses rc 2 with the session.board line alone, the store's message and code, never the store's own line 1055ms
+     ✓ [the-engine-r21] a store.get that prints nothing refuses ctx unit board r-unit with the session.board line carrying the call's fixed message and code, the unit unchanged 3680ms
+     ✓ [the-engine-r21] a store.list that prints nothing refuses ctx unit list with the session.active line carrying the call's fixed message and code, the unit unchanged 3680ms
+     ✓ [the-engine-r21] a store.get that prints only a foreign line naming a folder refuses ctx unit board r-unit with the session.board line carrying the call's fixed message and code, the unit unchanged 3679ms
+     ✓ [the-engine-r21] a store.list that prints only a foreign line naming a folder refuses ctx unit list with the session.active line carrying the call's fixed message and code, the unit unchanged 3679ms
+     ✓ [the-engine-r21] a foreign line before the store's own refusal leaves the store's line alone as the session.board message 3260ms
+ ✓ |unit-verbs| unit-verbs/records-aliases.test.ts (12 tests) 4371ms
+   ✓ today verbs as quiet aliases over the record commands (12)
+     ✓ bootstrap fills repos at birth, objective and refs map to unit update parts with not_said, and stamp, audit, refresh answer one line 1938ms
+     ✓ task add, update, start, complete, reopen, drop, list, and show map to scope acts with not_said 4370ms
+     ✓ finding add, supersede, drop, show, list, and update map old flags with not_said and the old/new split 4205ms
+     ✓ entry show, list, and closure read entries; record becomes note add with old-flag refusals, accepted uncarried flags, and ref and rhythm pass-through 3775ms
+     ✓ board answers as load page 1, transfer refuses, refs-to aliases refers, and get accepts the old task path 3310ms
+     ✓ ctx lane create, record, report, and show answer the new lane acts 2532ms
+     ✓ ctx lane create fills the unit over two side-by-side scopes and says so, while ctx unit lane delegate refuses them 2135ms
+     ✓ joined task add and task update land one write all or nothing with joined refusal and one version and trace 2362ms
+     ✓ joined finding update lands one write all or nothing, stamps once, and keeps one version and trace 3535ms
+     ✓ task write aliases keep today --json shapes on record drawers 3605ms
+     ✓ finding write aliases keep today --json shapes including finding update old and new calls 3502ms
+     ✓ lane record short flags and lane report write keep today --json shapes 3136ms
+ ✓ |unit-verbs| unit-verbs/list-nudge.test.ts (3 tests) 5985ms
+   ✓ ctx unit list: the leftovers nudge (3)
+     ✓ [the-record-r-nudge] never during a sweep: a sweep run calls no probe and holds the mark at today sweeping, with its pid, while it sweeps, a listing under a mark whose sweep lives probes nothing, and a dry run leaves the mark as it was 3892ms
+     ✓ [the-record-r-nudge] a sweep mark whose pid is gone, or that names none, reads as no mark: the listing probes and nudges 3011ms
+     ✓ [the-record-r-nudge] a sweep stopped by a signal removes its mark, so the next listing measures the remainder again 4633ms
+ ✓ |unit-verbs| unit-verbs/concurrency.test.ts (18 tests) 5085ms
+   ✓ concurrent writers of one unit serialize: no refusal, no residue, no torn block (18)
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-1 both land with no refusal 3318ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-2 both land with no refusal 3371ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-3 both land with no refusal 3329ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-4 both land with no refusal 3328ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-5 both land with no refusal 3319ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-6 both land with no refusal 3328ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-7 both land with no refusal 3329ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-8 both land with no refusal 3323ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-9 both land with no refusal 3324ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-10 both land with no refusal 3314ms
+     ✓ L-b [the-record-r9]: two records landing at once on one unit, five rounds: every write rc 0, no residue, no torn block, both land 4454ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/units/p2/.tmpplant reads as residue, while the retired one-ls probe misses it 2696ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/units/p2/plant.XXXXXX reads as residue, while the retired one-ls probe misses it 2696ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/tmp/rec.plant reads as residue, while the retired one-ls probe misses it 2696ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/tmp/posix.plant reads as residue, while the retired one-ls probe misses it 2696ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/tmp/verb.plant reads as residue, while the retired one-ls probe misses it 2696ms
+     ✓ [the-record-r-xfer1] two crossing transfers at once, a to b and b to a, both land rc 0 with no deadlock, no lock timeout, and no residue 1674ms
+ ✓ |unit-verbs| unit-verbs/record.test.ts (3 tests) 4163ms
+   ✓ ctx unit record and the entry reads (3)
+     ✓ C [the-record-r3, the-record-r4, the-record-r5]: one closer names two targets with a caller verdict kept verbatim; board drops both, entry show reads the second closed 604ms
+     ✓ E-13 and R-f: entry list and entry show read the entries; a missing slug refuses rc 1 628ms
+     ✓ N-a [the-record-r4]: entry closure prints the verdict and the closer, for a closed, an open, and an absent entry, and as --json 693ms
+ ✓ |unit-verbs| unit-verbs/records-lanes.test.ts (8 tests) 3429ms
+   ✓ ctx unit lane on a record drawer (8)
+     ✓ delegate writes the lane and parent wait, prints the answer and dispatch prompt, and refuses existing, missing, and bad shapes 1432ms
+     ✓ delegate --replace rewrites an unstarted brief with a trace and refuses a started lane 1829ms
+     ✓ record writes one journal entry in the lane, mints its slug, and refuses a missing lane or entry 2226ms
+     ✓ report lands on the parent wait, shows new at the load until the parent acts, and a second report replaces with a trace without reopening the wait 2550ms
+     ✓ report judges a repeated section by its last head and answers an identical second report unchanged with no trace 2232ms
+     ✓ report refuses an empty body, a missing or empty brief section, and a missing lane; accepts sections beyond the brief and a non-section first line 2459ms
+     ✓ wait on --child names a lane, refuses an absent lane, and a resent lane report lands on the parent's new wait 3428ms
+     ✓ delegate --rhythm stamps the unit, records the rhythm line in the brief, and prints the next gate 2250ms
+ ✓ |unit-verbs| unit-verbs/writes-native.test.ts (2 tests) 4839ms
+   ✓ the unit module writes answer in process with no script in the drawer (2)
+     ✓ every write verb answers under failing sh and awk shims, and starts neither 4048ms
+     ✓ a refused write still refuses in process, its one line alone 789ms
+ ✓ |unit-verbs| unit-verbs/refusal-order-native.test.ts (26 tests) 5163ms
+   ✓ the refusal order over a unit in the deprecated root: a refusing run prints its refusal alone, a rc 0 run its one warning after the answer (26)
+     ✓ [the-record-r-4gj4k] ctx unit load lg 9 refuses rc 1 with its refusal line alone, no warning 2192ms
+     ✓ [the-record-r-4gj4k] ctx unit load refs lg 9 refuses rc 1 with its refusal line alone, no warning 2076ms
+     ✓ [the-record-r-4gj4k] ctx unit load refs nosuch refuses rc 1 with its refusal line alone, no warning 2046ms
+     ✓ [the-record-r-4gj4k] ctx unit task show lg nosuch refuses rc 1 with its refusal line alone, no warning 1960ms
+     ✓ [the-record-r-4gj4k] ctx unit task start lg lg-done refuses rc 1 with its refusal line alone, no warning 1881ms
+     ✓ [the-record-r-4gj4k] ctx unit task list lg --status=bogus refuses rc 1 with its refusal line alone, no warning 1859ms
+     ✓ [the-record-r-4gj4k] ctx unit finding show lg NOSUCH refuses rc 1 with its refusal line alone, no warning 1811ms
+     ✓ [the-record-r-4gj4k] ctx unit entry show lg 2026-09-27-nosuch refuses rc 1 with its refusal line alone, no warning 1725ms
+     ✓ [the-record-r-4gj4k] ctx unit entry closure lg 2026-09-27-nosuch refuses rc 1 with its refusal line alone, no warning 1702ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/task/nosuch refuses rc 1 with its refusal line alone, no warning 1623ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/ll/report/NOPE refuses rc 1 with its refusal line alone, no warning 2220ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/ll/report/NOPE --json refuses rc 1 with its refusal line alone, no warning 2220ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/le/report refuses rc 1 with its refusal line alone, no warning 2220ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/nosuch/recipe refuses rc 1 with its refusal line alone, no warning 2220ms
+     ✓ [the-record-r-4gj4k] ctx unit refs-to lg refuses rc 1 with its refusal line alone, no warning 2220ms
+     ✓ [the-record-r-4gj4k] ctx unit refs lg nosuch refuses rc 1 with its refusal line alone, no warning 2220ms
+     ✓ [the-record-r-4gj4k] ctx unit list --repo=nosuch refuses rc 1 with its refusal line alone, no warning 597ms
+     ✓ [the-record-r-4gj4k] ctx unit list --all --repo=nosuch refuses rc 1 with its refusal line alone, no warning 518ms
+     ✓ [the-record-r-4gj4k] ctx unit search zzz --unit=lg --mode=nosuch refuses rc 1 with its refusal line alone, no warning 495ms
+     ✓ [the-record-r-4gj4k] ctx unit reopen lg refuses rc 1 with its refusal line alone, no warning 410ms
+     ✓ [the-record-r-4gj4k] ctx unit objective lg the legacy unit refuses rc 1 with its refusal line alone, no warning 361ms
+     ✓ [the-record-r-4gj4k] ctx unit record lg --what=x --closes=2026-09-27-nosuch (done: x) refuses rc 1 with its refusal line alone, no warning 459ms
+     ✓ [the-record-r-4gj4k] ctx lane show lg nosuch-lane report refuses rc 1 with its refusal line alone, no warning 390ms
+     ✓ [the-record-r-4gj4k] ctx lane record lg nosuch-lane --what=x refuses rc 1 with its refusal line alone, no warning 434ms
+     ✓ [the-record-r-4gj4k] ctx unit refresh over the same unit, its audit failing on a planted entry without THREAD, ends rc 1 with no warning 808ms
+     ✓ [the-record-r-4gj4k] the unit data program reads the same deprecated-root warning the verb relays, byte for byte 959ms
+ ✓ |unit-verbs| unit-verbs/get.test.ts (3 tests) 3648ms
+   ✓ ctx unit get (3)
+     ✓ [the-record-r-l81i1] get g-unit/task/g-task prints the one entity in its canonical lines, rc 0, empty stderr 503ms
+     ✓ [the-record-r-l81i1] get takes no lock: it answers while a live writer holds the unit lock 749ms
+     ✓ [the-record-r-l81i1] old colon lane journal addresses and old recipe sections answer their renamed record or own brief key and refuse unknown sections 1407ms
+ ✓ |unit-verbs| unit-verbs/records-unit-scope-plan.test.ts (14 tests) 3729ms
+   ✓ ctx unit begin, close, reopen, and update on a record drawer (4)
+     ✓ begin writes the unit record, pins its answer, and refuses an existing unit or a missing objective 1257ms
+     ✓ begin with a note, a part-of handback wait, and a rhythm stamp writes the wait, the stamp, and the next gate line 2059ms
+     ✓ update carries changed or wrong with why, one trace, lists referrers, and a closed unit accepts only wrong 2139ms
+     ✓ close requires its outcome, a closed unit reopens with optional reason not said, both reasons refuse, and a new reopen keeps changed 3171ms
+   ✓ ctx unit scope and plan on a record drawer (3)
+     ✓ scope begin, plan add, plan tick, a line ticked twice, and scope update taking the tick back answer pinned and store the plan block 2448ms
+     ✓ scope turn-to, park, drop, reopen, and conclude answer as pinned and leave old state in history 3728ms
+     ✓ scope update answers before and now, lists what refers to it when a finding names it, and accepts a concluded scope 2619ms
+   ✓ ctx unit load on a record drawer (2)
+     ✓ load prints the record sections in order with the one rhythm line and no RHYTHM block, and answers JSON data 2679ms
+     ✓ load pages on the block budget, reads a lane brief and handed from, and refuses missing unit, page, and lane as pinned 2815ms
+   ✓ round two reads and load fixes on a record drawer (5)
+     ✓ load rides a referenced unit in as scope lines and finding first lines 2946ms
+     ✓ a handback wait from another unit shows in NEW FROM OUTSIDE until the owner acts 2960ms
+     ✓ events of one minute order by full time before key 1444ms
+     ✓ a withdrawn finding leaves the load FINDINGS front while its address answers status and why 3107ms
+     ✓ scope update refuses outcome and dropped_why unless the scope status matches 3561ms
+ ✓ |unit-verbs| unit-verbs/verb-surface.test.ts (40 tests) 4312ms
+   ✓ the unit and lane verb surface (40)
+     ✓ X-h [the-engine-r7]: a unit and a lane named help work with every unit and lane verb that takes one, the word never read as a help request 4101ms
+ ✓ |unit-verbs| unit-verbs/migrate-sweep.test.ts (2 tests) 19808ms
+   ✓ ctx unit migrate --sweep: the guards (2)
+     ✓ [the-record-r-swp02] a refusal midway first prints the line of every unit swept before it and one line with the run total swept before the stop and the backup stamp, then the refusal; the units swept before it stay swept 1074ms
+     ✓ [the-record-r-swp02] a termination, an interrupt, or a hangup stops the sweep: the verb sends its children a termination, waits for them, names the stop with the backup stamp, and exits 143, 130, or 129; no child survives, the locks are free, and a second run sweeps the rest 16913ms
+ ✓ |unit-verbs| unit-verbs/transfer.test.ts (1 test) 4253ms
+   ✓ ctx unit transfer, the verb (1)
+     ✓ [the-record-r-xfer1] a real run prints the plan, the census, and the outside referrers; a selector given twice, or an entry named by --entry and by its --group, is selected once 1183ms
+ ✓ |unit-verbs| unit-verbs/list-records.test.ts (2 tests) 2001ms
+   ✓ ctx unit list, diagnose, and search on record drawers (2)
+     ✓ [the-record-r1] list, --all, --repo, diagnose, and default search see a fresh format 2 workspace with next moves matching the load 2000ms
+     ✓ [the-record-r1] list and load print the same derived next for a unit with no scopes 1049ms
+ ✓ |unit-verbs| unit-verbs/search.test.ts (1 test) 3101ms
+   ✓ ctx unit search on posix (1)
+     ✓ E-12 [the-record-r13]: search finds a finding across the active units, the query first 510ms
+ ✓ |unit-verbs| unit-verbs/input-refs.test.ts (2 tests) 3311ms
+   ✓ the full address refs on every write path through the verbs (2)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 996ms
+     ✓ E3-d [the-record-r9]: the checks run before the unit lock: a write of eight refs, one dangling, refuses while a live writer holds the lock, and a write of eight good refs lands once it is released 1782ms
+ ✓ |unit-verbs| unit-verbs/quote-rule.test.ts (4 tests) 2864ms
+   ✓ one quote rule for every one-line quoted field (4)
+     ✓ Q-b [the-record-r12]: a WHAT carrying double quotes lands verbatim and every reader returns it 692ms
+     ✓ Q-d [the-record-r12]: a legacy two-line WHAT still audits rc 0 and loads on the board (posix plant) 530ms
+     ✓ U-a [the-record-r12]: bootstrap takes a state objective with double and single quotes; load, active, and the audit read it verbatim 1118ms
+     ✓ U-a [the-record-r12]: objective rewords a state objective with double and single quotes; the state, the listing, and the receipt read it verbatim 844ms
+ ✓ |unit-verbs| unit-verbs/refusal-order.test.ts (6 tests) 2262ms
+   ✓ the refusal order over a unit in the deprecated root: a refusing run prints its refusal alone, a rc 0 run its one warning after the answer (6)
+     ✓ [the-record-r-4gj4k] ctx unit load lg over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 626ms
+     ✓ [the-record-r-4gj4k] ctx unit board lg over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 585ms
+     ✓ [the-record-r-4gj4k] ctx unit refresh lg over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 613ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/ll/report/FINDINGS over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 824ms
+     ✓ [the-record-r-4gj4k] ctx unit list --all --repo=r1 over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 763ms
+     ✓ [the-record-r-4gj4k] ctx lane show lg ll report over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 807ms
+ ✓ |unit-verbs| unit-verbs/messages.test.ts (11 tests) 1896ms
+   ✓ the verb messages name the artifact and its unit, never a storage path (11)
+     ✓ pathFree reads red on a storage path and green on a unit line 590ms
+     ✓ UP-a [the-record-r14]: stamp of an absent unit names the artifact and the unit 592ms
+     ✓ UP-a [the-record-r14]: board of an absent unit names the artifact and the unit 591ms
+     ✓ UP-a [the-record-r14]: audit of an absent unit names the artifact and the unit 591ms
+     ✓ UP-a [the-record-r14]: bootstrap of an existing unit names the unit 601ms
+     ✓ UP-b [the-record-r14]: a unit without backlog or knowledge warns on the board, searches path-free with its state never a row, and resolves misses path-free (posix plant) 871ms
+     ✓ UP-b [the-record-r1]: a legacy next_action, one-line or multi-line, never prints and the next state write erases it (posix plant) 1203ms
+     ✓ UP-b [the-record-r14]: entry show without a journal names the entry and the unit (posix plant) 601ms
+     ✓ UP-b [the-record-r14, the-engine-r18]: stamp under a malformed anchor refuses rc 2 ERR_STORAGE_CORRUPT naming the anchor (posix plant) 747ms
+     ✓ UP-b B5-F2 [the-record-r12]: legacy CRLF lines keep their bytes; a CRLF entry reads with LF-only fields, audits clean, and searches by slug (posix plant) 1359ms
+     ✓ UP-b [the-record-r14]: active names the state and the unit of an unknown status (posix plant) 903ms
+ ✓ |unit-verbs| unit-verbs/diagnose-native.test.ts (1 test) 2879ms
+   ✓ ctx unit diagnose (1)
+     ✓ D: diagnose answers rc 0; --json carries the workspace root and the capability descriptor; --diagnose answers rc 0 1284ms
+ ✓ |unit-verbs| unit-verbs/input-bytes.test.ts (2 tests) 2126ms
+   ✓ the byte rules on every write path through the verbs (2)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 782ms
+     ✓ lane show answers in process with no data script in the drawer 721ms
+ ✓ |unit-verbs| unit-verbs/compressed-views.test.ts (1 test) 2625ms
+   ✓ the compressed load and board views (1)
+     ✓ [the-record-r20] the board prints the viewed unit's prefix as ~/ with its legend one line after the head; another unit's address stays full 532ms
+ ✓ |unit-verbs| unit-verbs/task.test.ts (9 tests) 3044ms
+   ✓ ctx unit task (9)
+     ✓ E-1: task add takes the typed flags and task show reads them back 857ms
+     ✓ E-2 [the-engine-r16]: a raw @task block on stdin is retired and refuses rc 1, adding no task 775ms
+     ✓ E-3 [the-record-r9]: task update rewrites the objective and task show reads it back 840ms
+     ✓ E-4 [the-record-r1, the-record-r11]: task start moves the task to IN_PROGRESS and writes no state pointer 909ms
+     ✓ E-5 and E-6 [the-record-r8, the-record-r11]: task complete lands DONE with its receipt entry; task reopen restores TODO 1201ms
+     ✓ E-7: task drop removes the task block 874ms
+     ✓ E-8: task list prints the text view and --json 925ms
+     ✓ X-b [the-record-r14]: task add --refs exits 0 with empty stderr 1016ms
+     ✓ X-k [the-record-r12]: a malformed slug refuses rc 1 and adds no task 921ms
+ ✓ |unit-verbs| unit-verbs/finding.test.ts (3 tests) 3068ms
+   ✓ ctx unit finding (3)
+     ✓ E-11a [the-record-r12]: finding add, show, and list; a summary carrying quotes and a backslash reads back verbatim 925ms
+     ✓ E-11c [the-record-r9]: finding update persists; an update with no field refuses with the one fixed line and changes nothing 814ms
+     ✓ E-11c: finding supersede lists the successor; finding drop removes the finding 1107ms
+ ✓ |unit-verbs| unit-verbs/unit-lifecycle.test.ts (6 tests) 1729ms
+   ✓ the unit lifecycle verbs: bootstrap, stamp, close, reopen, refs (5)
+     ✓ R-a [the-record-r11]: bootstrap refuses no argument, an existing slug, and a malformed slug rc 1 1302ms
+     ✓ R-h: refs refuses the unit itself and a missing unit rc 1 1192ms
+     ✓ [the-record-r21] close warns on an open task on stderr and still closes rc 0, printing CLOSED 1324ms
+     ✓ S1-b [the-record-r21]: reopen refuses an ACTIVE or missing unit; close then reopen flips the status back and lists the unit again 1637ms
+     ✓ E3-f [the-record-r3]: stamp takes the unit alone; a receipt text refuses and leaves the anchor; the anchor carries its number and date only 1705ms
+   ✓ the objective verb (1)
+     ✓ OB-a [the-record-r1, the-record-r-objv1]: objective rewords an ACTIVE unit, prints the new wording, and lands its receipt of the old and new wording with no thread 752ms
+ ✓ |unit-verbs| unit-verbs/records-search-refers-scope.test.ts (4 tests) 2196ms
+   ✓ ctx unit search and refers read only the units in scope (4)
+     ✓ search active finds the active unit and leaves the closed unit out 1816ms
+     ✓ search --unit answers the named closed unit alone 1965ms
+     ✓ search --all searches every unit including the closed one 1973ms
+     ✓ refers reads the active units by default and every unit with --all 2194ms
+ ✓ |unit-verbs| unit-verbs/refs-to.test.ts (1 test) 2390ms
+   ✓ ctx unit list --all --repo and refs-to (1)
+     ✓ N-b: refs-to lists the ref_sessions referrer; an unreferenced unit refuses naming it 888ms
+ ✓ |unit-verbs| unit-verbs/canonical-layout.test.ts (1 test) 2469ms
+   ✓ every item reads in the one canonical layout, every value kept (1)
+     ✓ CL-b: legacy items read canonical with every value kept and the files untouched (posix plants) (1)
+       ✓ CL-b [the-record-r5, the-record-r20]: a legacy entry shows canonical: extra fields first, the legacy STATUS, the WHAT quoted, the nested reason whole 769ms
+ ✓ |unit-verbs| unit-verbs/list-native.test.ts (1 test) 2798ms
+   ✓ ctx unit list: the forms, the repo filter, the refusals, and the retired verbs (1)
+     ✓ [the-record-r-lst33, the-record-r1] no flag and --active print every ACTIVE unit in the derived view, a blank line between, then the closed count, byte equal 822ms
+ ✓ |unit-verbs| unit-verbs/record-write-repeated-address.test.ts (1 test) 670ms
+   ✓ ctx _data record-write: a repeated address in one request (1)
+     ✓ refuses two record items or a record and a removal naming one address whole, naming the address and item numbers, landing nothing and writing no trace 669ms
+ ✓ |unit-verbs| unit-verbs/rhythm.test.ts (1 test) 651ms
+   ✓ ctx rhythm current of a unit served from the deprecated root (1)
+     ✓ [modules-r-zv4ny, the-record-r-4gj4k, the-record-r-njns2] current prints its line and the warning once, its warning after its line, and a missing unit refuses as pinned 650ms
+ ✓ |unit-verbs| unit-verbs/rhythm-native.test.ts (7 tests) 1383ms
+   ✓ ctx rhythm list: effective records in shadow order (1)
+     ✓ V-d [modules-r20]: list prints the workspace rhythm, then the extension rhythm, then the select line 761ms
+   ✓ ctx rhythm show: the copy in effect from its fields (1)
+     ✓ [modules-r-w86c2] show prints the effective copy in the show layout with the generated stamp hint line, workspace copy over extension and builtin 1079ms
+   ✓ ctx rhythm current: the unit record rhythm_stamp field (1)
+     ✓ [modules-r-zv4ny] current reads none, in force with next gate, last step, and no copy in effect, one stdout line each 1311ms
+   ✓ ctx rhythm write: the workspace copy whole on standard input (3)
+     ✓ writes version 1, replaces at version 2, and brings an out-of-use record back at version 4 with it is back in use 1382ms
+     ✓ refuses text that is no rhythm, a foreign header, and a bad name, and writes nothing 1026ms
+     ✓ repairs a malformed workspace record with one trace holding the old raw bytes at version 1 1079ms
+   ✓ ctx rhythm remove: the workspace copy out of use and the shipped copy below (1)
+     ✓ marks the workspace copy out of use with rc 0, shows the extension copy below again, answers already out of use rc 0, and refuses no workspace copy 1275ms
+ ✓ |unit-verbs| unit-verbs/load.test.ts (4 tests) 1386ms
+   ✓ ctx unit load: paging, the refs form, and the warnings (3)
+     ✓ T3: an open task loads whole with its criteria, and task show and get still print the whole task 475ms
+     ✓ T4: a DONE task with a multi-line objective or head text keeps the compact block 463ms
+   ✓ ctx unit load: pages fill their budget (1)
+     ✓ F1: a unit that fits one page loads in one call and reads complete; one page past the end refuses 1075ms
+ ✓ |unit-verbs| unit-verbs/trace-invariant.test.ts (1 test) 1589ms
+   ✓ ctx unit and the private door: the trace invariant after a run of writes (1)
+     ✓ one trace for each change in place holding the bytes before it, none for a birth or an equal write, and one fixed removal record at removal 1587ms
+ ✓ |unit-verbs| unit-verbs/refresh.test.ts (1 test) 308ms
+   ✓ ctx unit refresh: the retired verb answers rc 0 with one line naming load (1)
+     ✓ H [the-engine-r13]: refresh prints its one line and runs no hook 307ms
+ ✓ |unit-verbs| unit-verbs/storage-faults-native.test.ts (3 tests) 61567ms
+   ✓ the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock (3)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 807ms
+     ✓ KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the native lock sleeps in process and waits the full 60 s) 60709ms
+     ✓ [the-engine-r-mvf01, the-engine-r21]: while storage is being moved, a unit write and a lane write refuse rc 2 under their own labels with the freeze's message and code, every view unchanged 939ms
+ ✓ |engine| engine/migrate.test.ts (46 tests) 142293ms
+   ✓ ctx migrate: the plan and the dry run (3)
+     ✓ prints the plan and each step changes and writes nothing 733ms
+     ✓ leaves a dead writer's batch untouched, so the dry run writes nothing 326ms
+   ✓ ctx migrate: the run, the backup and the stamp (5)
+     ✓ rewrites the pointer, backs the old bytes up, and stamps the format with the writing ctx 3349ms
+     ✓ moves a unit still in the deprecated root whole and removes the emptied root 3252ms
+     ✓ refuses a unit held in both roots and moves nothing of it 305ms
+     ✓ refuses a unit held in both roots alone, with no fallback unit to trigger the step 381ms
+     ✓ refuses before moving an earlier fallback unit when a later unit is held in both roots 507ms
+   ✓ ctx migrate: the freeze (2)
+     ✓ reports and clears a dead holder before the run 3409ms
+     ✓ refuses while a live holder holds the freeze and leaves its marker 398ms
+   ✓ ctx migrate: the resume (1)
+     ✓ resumes from the last stamped step, skips it, and reuses the backup 7451ms
+   ✓ ctx migrate: the refusals (2)
+     ✓ serves a shell-era drawer to ctx migrate alone 1797ms
+   ✓ ctx migrate: the extension data formats and upgrade hooks (13)
+     ✓ records the install data format, backs the module data up, runs the upgrade hook after it, and stamps the new number 4161ms
+     ✓ dry-runs an upgrade hook preview, relaying its issues and command names, and writes nothing 1086ms
+     ✓ refuses a landed record list before the switch, leaves the step unstamped and format 1 4580ms
+     ✓ clears an old document colliding with the incoming migrated record, keeps the backup, and lands null-time bytes 4203ms
+     ✓ restores a colliding old document when the landing refuses, keeps format 1 and the step unstamped, and reruns to land it 6680ms
+     ✓ separates two upgrade hook lines outputs with a blank line so both lists land 3549ms
+     ✓ keeps indented block blank lines inside a list and separates lists only at truly empty lines 4016ms
+     ✓ lets the dry-run preview hook read the private doorway in its format 1 scratch copy 1231ms
+     ✓ refuses a lower manifest number naming both, and writes nothing 816ms
+     ✓ refuses a rise with no upgrade hook, naming the missing line 537ms
+     ✓ stops on a failing upgrade hook, keeps the old record, and resumes after the hook is fixed 6484ms
+     ✓ leaves a module with no data-format line out of the record and the compare 1194ms
+     ✓ refuses a broken install record, a malformed installed module file, and a number it cannot compare, writing nothing 1835ms
+   ✓ ctx migrate: the format 0 shell-era step (20)
+     ✓ migrates a v0.89.1 drawer built from its release or its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots 11862ms
+     ✓ plans the format 0 step alone for a transplanted runtime, backs its plain files up, and reseeds so the record steps run next 7922ms
+     ✓ normalizes a current drawer whose runtime entries are absolute links: one runtime-anchor step, record.format 1 untouched, and a second dry run reads nothing 498ms
+     ✓ refuses a workspace module whose config script sources config-lib, and keeps an ordinary one 4208ms
+     ✓ rewrites the staged loader when a foreign AGENTS.md is preserved 6191ms
+     ✓ accepts the whole v0.89 line, v0.89.0 as well as the v0.89.1 patch 3021ms
+     ✓ refuses an older drawer, naming its release Updating guide, and writes nothing 4772ms
+     ✓ refuses an above-line drawer, a malformed core header, and a mismatched pair, writing nothing 8979ms
+     ✓ keeps the vendored catalog when a catalog line points at it or a folder beyond the five names it 6820ms
+     ✓ refreshes the shipped sources to the configured official catalog, keeping the vendored copy when it is off or the folder itself 6529ms
+     ✓ refuses an unreadable or malformed workspace configuration before any write 2184ms
+     ✓ leaves a driver extension installed through the format 0 step, its LF and CRLF record kinds read alike 3167ms
+     ✓ resumes after the vendored catalog removal from the backup copy 4892ms
+     ✓ leaves an extension with an unmet need uninstalled, its data kept and named 1583ms
+     ✓ resumes an interrupted format 0 step from its marker 2884ms
+     ✓ seeds the LF block once when absent, keeps an existing block whole, and refuses a half block 4125ms
+ ✓ |packages| packages/installer-crash.test.ts (7 tests) 244636ms
+   ✓ the extension overlay settles a dead run before its preflight (7)
+     ✓ [the-engine-r-pk1cr] first: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 31677ms
+     ✓ [the-engine-r-pk1cr] upgrade: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 42180ms
+     ✓ [the-engine-r-pk1cr] takeback: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 17058ms
+     ✓ [the-engine-r-pk1cr] uninstall-delete: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 14335ms
+     ✓ [the-engine-r-pk1cr] uninstall-keep: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 17430ms
+     ✓ [the-engine-r-pk1cr] a live run's note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes 121170ms
+     ✓ [the-engine-r-pk1cr] a dead note whose pid a live process took reads dead by its start time and is settled without touching that process; a note naming neither record state refuses rc 2 and keeps its stage 784ms
+
+ Test Files  177 passed (177)
+      Tests  2107 passed | 17 skipped (2124)
+   Start at  21:02:17
+   Duration  287.34s (tests 99%)
+
+
+timing: 2107 tests in 4 projects, 286.9 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 142.3 s (0.0 s to 142.3 s) 40 files 362 tests
+  governance 36.0 s (10.9 s to 46.9 s) 50 files 1008 tests
+  packages 244.6 s (42.3 s to 286.9 s) 47 files 487 tests
+  unit-verbs 61.6 s (79.8 s to 141.4 s) 40 files 250 tests
+timing: slowest tests:
+  121.2 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] a live run's note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes
+  60.7 s unit-verbs unit-verbs/storage-faults-native.test.ts > the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock > KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the native lock sleeps in process and waits the full 60 s)
+  42.2 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] upgrade: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch
+  33.4 s engine engine/data-lock-race.test.ts > the storage namespace lock: no posix write loses its key > keeps every one of 1000 racing puts over 25 rounds that each start under a dead holder's lock
+  31.7 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] first: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch
+  30.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > never lets a starting wildcard claim a non-starting sibling title that shares its prefix
+  30.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > accepts the exact expanded rows of the wildcard plant with the report
+  30.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads the wildcard plant red on a missing starting row when the report names an unnamed expansion
+  30.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a stale row red
+  30.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a hook start without a row red
+timing: slowest beforeAll hooks:
+  3.4 s unit-verbs unit-verbs/record.test.ts > ctx unit record and the entry reads
+  2.9 s unit-verbs unit-verbs/transfer.test.ts > ctx unit transfer, the verb
+  2.5 s unit-verbs unit-verbs/search.test.ts > ctx unit search on posix
+  2.1 s unit-verbs unit-verbs/storage-faults.test.ts > the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock
+  2.1 s unit-verbs unit-verbs/get.test.ts > ctx unit get
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/last.json
+rc=0

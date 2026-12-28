@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
-import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
+import { FALLBACK_ROOT, RECORD_ROOT, plantLegacyUnitData } from '../support/drawer';
 import { driverPath } from '../support/driver';
 import { exec, launch } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
@@ -33,7 +33,7 @@ async function leftovers(sb: string, namespace: string): Promise<{ driver: strin
   return answer(r, 'storage.leftovers');
 }
 
-// contract 5 (Q3): the driver lists raw stored keys, and the resolver front door filters list,
+// contract 6: the driver lists raw stored keys, and the resolver front door filters list,
 // scan and search through the pure key rule and the module pattern, so a killed put's temp name
 // never reaches a caller's listing
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
@@ -43,6 +43,7 @@ const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', e
 // store's own and never counted beyond them
 async function keyed(label: string): Promise<string> {
   const sb = stage('posix', label);
+  plantLegacyUnitData(sb);
   const s = store(sb, 'posix');
   for (const key of ['u1/state', 'u1/journal', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
   return sb;
@@ -65,12 +66,14 @@ describe('the leftovers probe on posix', { concurrent: true }, () => {
     plant(sb, r('u1/.lock/pid'), '123');
     plant(sb, r('u1/journal.md.Ab12Cd'), 'abc');
     const a = await leftovers(sb, 'unit');
+    // the unit data key line key: <unit...> admits one-segment keys, so top.md is a key outside
+    // the declared documents rather than a stray file; notes.txt stays the one stray file
     expect(a.root).toEqual({
       state: 'walked',
       entries: 22,
-      keys: 4,
+      keys: 5,
       documents: 3,
-      kinds: kinds({ stray_files: [2, 9], nonkey_folders: [1, 2], empty_folders: [2, 0], links: [1, 0], special_files: [1, 0], remnants: [2, 6], outside_keys: [1, 55], refused_keys: [1, 2] }),
+      kinds: kinds({ stray_files: [1, 5], nonkey_folders: [1, 2], empty_folders: [2, 0], links: [1, 0], special_files: [1, 0], remnants: [2, 6], outside_keys: [2, 59], refused_keys: [1, 2] }),
     });
     expect(a.fallback).toEqual({ state: 'absent' });
   });

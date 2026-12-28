@@ -10,7 +10,7 @@ import { CTX } from '@support/ctx';
 
 const fixtureDocs = (): Record<string, string> => {
   const out: Record<string, string> = {};
-  for (const repo of ['etest', 'ebad']) {
+  for (const repo of ['etest']) {
     for (const f of readdirSync(join(ENGINE_FIXTURES, 'docs', repo))) out[`${repo}/${f.replace(/\.md$/, '')}`] = readFileSync(join(ENGINE_FIXTURES, 'docs', repo, f), 'utf8');
   }
   return out;
@@ -214,10 +214,10 @@ describe('the nudge through its unit', { concurrent: true }, () => {
     expect(bare.stderr).toContain("unit 'mybacklog' not found");
   });
 
-  it('RS5b [docs-module-r26] the backlog-file form reads a backlog outside the record and names the unit form for the record\'s own tasks', async () => {
+  it('RS5b [docs-module-r26] the backlog-file form reads a backlog outside the record and names the unit form for the record\'s own scopes', async () => {
     const help = await docs(fresh(corpus), ['help', 'nudge']);
     expect(help.code).toBe(0);
-    expect(help.stdout).toContain('a record artifact is read through its unit, never as a file, so the unit form is the way to nudge the record\'s own tasks');
+    expect(help.stdout).toContain('a record artifact is read through its unit, never as a file, so the unit form is the way to nudge the record\'s own scopes');
     const served = await docs(fresh(corpus), ['nudge', 'backlog.md', 'demo-orders']);
     expect(served.code, served.stderr).toBe(0);
     expect(served.stdout).not.toBe('');

@@ -1,0 +1,123 @@
+scenario: format 1 workspace at the release, docs-discipline 1.15.1 with corpus, new release tree at ./extensions/docs-discipline
+--- guide step 1: git status -sb; branch a long-lived line; merge long-lived
+## main
+?? .contexture/
+?? AGENTS.generated.md
+?? AGENTS.md
+?? extensions/
+Merge made by the 'ort' strategy.
+ AGENTS.workspace.md | 1 +
+ 1 file changed, 1 insertion(+)
+rc=0
+--- guide step 4: ctx extension install ./extensions/docs-discipline
+  changed: added command docs: audit; added command docs: check; added command docs: entry; added command docs: gate; added command docs: get; added command docs: header; added command docs: ids; added command docs: new; added command docs: nudge; added command docs: pitfall; added command docs: query; added command docs: read; added command docs: remove; added command docs: replace; added command docs: rule; added command docs: search; added command docs: section; added command docs: write; added hooked event docs: scope-in-hand; added hooked event docs: load-end; added hooked event docs: install; added hooked event docs: uninstall; added hooked event docs: upgrade (needs and binaries are shown without a comparison)
+  the command is the go; this preview prints before any write
+extension-install: installed docs-discipline (the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms) into .contexture/extensions (51 files: 25 added, 26 updated; 0 stale removed, 0 preserved)
+rc=0
+--- data-format record after install
+data-format docs 1
+--- guide step 6: ctx migrate --dry-run
+ctx migrate: plan (record.format 1, written by no ctx yet)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 1 (active 1, closed 0); unit declarations 8 (workspace-wide)
+    per unit record counts (sorted by unit; declarations stand workspace-wide):
+      u1: unit 1, scope 1, finding 1, entry 1, lane 0, lane journal 0, original 0 lines in 0 records
+    tasks: 1 (todo 1, in progress 0, done 0); scopes concluded 0, dropped 0
+    findings: 1 (supersedes links 0)
+    entries: 1 (live 1, closed 0); period markers dropped: 1 unit journal, 0 lane journal (1 total)
+    anchor lines with text kept: unit 0, lane 0; anchor-following blocks kept as lane journal records: 0
+    lanes: 0 (recipes 0, journals 0, reports 0); lane entries: 0 (live 0, closed 0); lane anchors dropped 0
+    store: declarations 0 (none); records 0, details 0 (none)
+    ideas: 0 (none); idea declarations 0
+    rhythms: files 2, converted 2; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
+    rhythm files left in place (no @rhythm header): 0 (none)
+    stamps: carried 0, failed 0
+    renames: 0
+    dropped: current anchors 1, period markers unit 1, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 2)
+    original kept: 0 lines in 0 records (unit 0, scope 0, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 0)
+    warnings: 0
+    modules declaring nothing: none
+  step extension-data-format: 1 module (1 upgrade)
+    docs: data format 1 -> 2, its '# hook: upgrade' runs under the held freeze and its returned record lists land
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by no ctx yet)
+  step records-cleanup: remove 4 old documents and 2 old rhythm files after the format switch; the backup holds them
+docs upgrade: conversion counts:
+        doc: 1
+        repo_version: 1
+    drops: comments 0; blank lines (including structural separators) 0; bare markers 0; author order 0; non-canonical 0
+dry run: 4 steps, nothing written
+rc=0
+--- guide step 7: ctx migrate
+ctx migrate: plan (record.format 1, written by no ctx yet)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 1 (active 1, closed 0); unit declarations 8 (workspace-wide)
+    per unit record counts (sorted by unit; declarations stand workspace-wide):
+      u1: unit 1, scope 1, finding 1, entry 1, lane 0, lane journal 0, original 0 lines in 0 records
+    tasks: 1 (todo 1, in progress 0, done 0); scopes concluded 0, dropped 0
+    findings: 1 (supersedes links 0)
+    entries: 1 (live 1, closed 0); period markers dropped: 1 unit journal, 0 lane journal (1 total)
+    anchor lines with text kept: unit 0, lane 0; anchor-following blocks kept as lane journal records: 0
+    lanes: 0 (recipes 0, journals 0, reports 0); lane entries: 0 (live 0, closed 0); lane anchors dropped 0
+    store: declarations 0 (none); records 0, details 0 (none)
+    ideas: 0 (none); idea declarations 0
+    rhythms: files 2, converted 2; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
+    rhythm files left in place (no @rhythm header): 0 (none)
+    stamps: carried 0, failed 0
+    renames: 0
+    dropped: current anchors 1, period markers unit 1, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 2)
+    original kept: 0 lines in 0 records (unit 0, scope 0, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 0)
+    warnings: 0
+    modules declaring nothing: none
+  step extension-data-format: 1 module (1 upgrade)
+    docs: data format 1 -> 2, its '# hook: upgrade' runs under the held freeze and its returned record lists land
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by no ctx yet)
+  step records-cleanup: remove 4 old documents and 2 old rhythm files after the format switch; the backup holds them
+ctx migrate: 4 steps
+ctx migrate: storage freeze taken with driver 'posix'
+ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/r2-adoption-update-path/walk-raw/.contexture/backups/migrate-20261227-182446-81246
+  records-2: 15 records landed through the record path, no traces
+step records-2: done; stamped
+  extension-data-format: docs data format 1 -> 2; its upgrade hook runs after the backup under /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/r2-adoption-update-path/walk-raw/.contexture/backups/migrate-20261227-182446-81246/extensions/docs
+docs upgrade: conversion counts:
+        doc: 1
+        repo_version: 1
+    drops: comments 0; blank lines (including structural separators) 0; bare markers 0; author order 0; non-canonical 0
+{"key":"workspace/demo","state":"created","version":1,"fingerprint":"401053bdd68304ec8477fce2a62ba1fc39b6c9775366febf561208a7065fe77c","trace":""}
+{"key":"repo_version/workspace/version","state":"created","version":1,"fingerprint":"699aaccc650d5daa2e88248f2d41e1a0a9dacb4e1453acb2732afb76acae18e8","trace":""}
+  extension-data-format: docs upgraded to 2; the record reads 2; 1 record list landed
+step extension-data-format: done; stamped
+  record-format: record.format 2 and record.written-by ctx 0.96.0 (was written by no ctx yet)
+step record-format: done; stamped
+  records-cleanup: removed 4 old documents and 2 old rhythm files after the switch; the backup holds them
+step records-cleanup: done; stamped
+migrated: 4 steps; record.format 2, written by ctx 0.96.0
+rc=0
+--- post reads: ctx docs audit
+rc=0
+--- post reads: ctx docs read workspace demo
+@doc capability demo
+  repo: workspace
+  description: "demo"
+  sources: [src/demo.sh]
+  keywords: [demo]
+rc=0
+--- post reads: ctx unit load u1 (first 6 lines)
+LOAD COMPLETE: pages 1/1
+unit-load u1: 13 lines, 1 pages
+  state: lines 1-3 | page 1
+  waiting: lines 4-5 | page 1
+  findings: lines 6-9 | page 1
+  old: lines 10-12 | page 1
+rc=0
+--- post reads: ctx unit check u1
+checked unit u1 against the declarations: 4 records, every one as declared
+rc=0
+--- corpus record head
+kind: "capability"
+slug: "demo"
+repo: "workspace"
+description: "demo"
+sources: "src/demo.sh"
+keywords: "demo"
+_change: "not_said"
+_version: "1"

@@ -2,7 +2,7 @@
 //! composition of a declaration from the lines the store keeps (retired ids, owner, state). The
 //! grammar lives in `fields` and `record`; this module writes only the bytes a declaration keeps.
 
-use super::fields::{Decl, FieldDecl};
+use super::fields::{Decl, FieldDecl, RemovalRule};
 use super::record::{Field, Record};
 use crate::text::q_join;
 
@@ -15,6 +15,7 @@ pub const DROPPED_STATE: &[u8] = b"state: \"dropped\"\n";
 /// The containers container's declaration as the typed declaration the write forms check.
 pub fn containers_decl() -> Decl {
     Decl {
+        container: Vec::new(),
         fields: vec![
             FieldDecl {
                 name: b"description".to_vec(),
@@ -23,6 +24,7 @@ pub fn containers_decl() -> Decl {
                 list: false,
                 oneof: None,
                 default: None,
+                never: false,
             },
             FieldDecl {
                 name: b"minting".to_vec(),
@@ -34,6 +36,7 @@ pub fn containers_decl() -> Decl {
                     b"given|generated".to_vec(),
                 )),
                 default: None,
+                never: false,
             },
             FieldDecl {
                 name: b"fields".to_vec(),
@@ -42,8 +45,11 @@ pub fn containers_decl() -> Decl {
                 list: true,
                 oneof: None,
                 default: None,
+                never: false,
             },
         ],
+        moves: Vec::new(),
+        removal: RemovalRule::Retired,
     }
 }
 

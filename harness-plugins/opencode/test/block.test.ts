@@ -126,12 +126,12 @@ describe("the laws block", () => {
       "AGENTS.local.md (the local amendment)",
       "ctx config load",
       "ctx help --all",
-      "ctx unit help --usage bootstrap stamp board audit load list record task finding close",
+      "ctx unit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate",
       "boot command: ctx unit list",
       "boot command: ctx rhythm list",
     ])
-    const usageLabel = "ctx unit help --usage bootstrap stamp board audit load list record task finding close"
-    expect(outcome.text).toContain("[" + usageLabel + "]\nunit help --usage bootstrap stamp board audit load list record task finding close\n")
+    const usageLabel = "ctx unit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate"
+    expect(outcome.text).toContain("[" + usageLabel + "]\nunit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate\n")
     expect(outcome.text).toContain(workspace)
     expect(outcome.text).toContain(local)
     expect(outcome.text.startsWith("<contexture-block>")).toBe(true)
@@ -152,7 +152,7 @@ describe("the laws block", () => {
       "AGENTS.local.md (the local amendment)",
       "ctx config load",
       "ctx help --all",
-      "ctx unit help --usage bootstrap stamp board audit load list record task finding close",
+      "ctx unit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate",
       "boot command: ctx unit list",
       "boot command: ctx rhythm list",
     ])

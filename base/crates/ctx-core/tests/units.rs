@@ -44,6 +44,7 @@ fn units(form: ListForm) -> Units {
     Units {
         caller: Caller::default(),
         form,
+        record: false,
     }
 }
 
@@ -733,4 +734,154 @@ fn the_named_active_form_narrows_to_that_unit_with_the_same_entry_bytes() {
         }))
         .contains(&format!("\"unit\":\"{other}\"")));
     }
+}
+
+// ---- record-shaped listings (format 2) ----
+
+fn record_unit_bytes(unit: &str, status: &str, objective: &str, repos: &[&str]) -> Vec<u8> {
+    let mut s = format!("title: \"{unit}\"\nobjective: \"{objective}\"\nstatus: \"{status}\"\n");
+    for r in repos {
+        s.push_str(&format!("repos: \"{r}\"\n"));
+    }
+    s.push_str("_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s.into_bytes()
+}
+
+fn record_scope_bytes(objective: &str, status: &str, part_of: &str) -> Vec<u8> {
+    format!("objective: \"{objective}\"\nstatus: \"{status}\"\npart_of: \"{part_of}\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n").into_bytes()
+}
+
+fn record_data(
+    keys: &[&str],
+    units: &[(&str, Vec<u8>)],
+    scope_groups: &[&[(&str, Vec<u8>)]],
+) -> Data {
+    let mut d = Data::new();
+    prefix(&mut d, keys);
+    let ukeys: Vec<Key> = units
+        .iter()
+        .map(|(k, _)| Key::new(k.as_bytes().to_vec()))
+        .collect();
+    let uvals: Vec<Option<Vec<u8>>> = units.iter().map(|(_, v)| Some(v.clone())).collect();
+    group(&mut d, ukeys, uvals);
+    for g in scope_groups {
+        let skeys: Vec<Key> = g
+            .iter()
+            .map(|(k, _)| Key::new(k.as_bytes().to_vec()))
+            .collect();
+        let svals: Vec<Option<Vec<u8>>> = g.iter().map(|(_, v)| Some(v.clone())).collect();
+        group(&mut d, skeys, svals);
+    }
+    d
+}
+
+type FixtureKeys = Vec<&'static str>;
+type FixtureRecords = Vec<(&'static str, Vec<u8>)>;
+
+fn record_fixture() -> (FixtureKeys, FixtureRecords, FixtureRecords) {
+    let keys = vec![
+        "alpha",
+        "alpha/scope/s1",
+        "beta",
+        "beta/scope/t1",
+        "delta",
+        "gamma",
+        "ghost/state",
+    ];
+    let units = vec![
+        (
+            "alpha",
+            record_unit_bytes("alpha", "active", "First unit", &["alpha-repo"]),
+        ),
+        (
+            "beta",
+            record_unit_bytes("beta", "active", "Second unit", &["beta-repo"]),
+        ),
+        (
+            "delta",
+            record_unit_bytes("delta", "closed", "Closed unit", &[]),
+        ),
+        (
+            "gamma",
+            record_unit_bytes("gamma", "active", "Third unit", &[]),
+        ),
+    ];
+    let scopes = vec![
+        (
+            "alpha/scope/s1",
+            record_scope_bytes("Do the first thing", "in_hand", "unit#alpha"),
+        ),
+        (
+            "beta/scope/t1",
+            record_scope_bytes("Wait for later", "waiting", "none"),
+        ),
+    ];
+    (keys, units, scopes)
+}
+
+fn record_job(form: ListForm) -> Units {
+    Units {
+        caller: Caller::default(),
+        form,
+        record: true,
+    }
+}
+
+// ULR-1 [the-record-r1]
+#[test]
+fn record_units_derive_the_next_move_in_hand_then_waiting_then_none_and_ignore_old_state() {
+    let (keys, units, scopes) = record_fixture();
+    let d = record_data(&keys, &units, &[&scopes[..]]);
+    let job = record_job(ListForm::Active);
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert!(wire.contains("\"record\":true"), "{wire}");
+    assert!(
+        !wire.contains("ghost"),
+        "an old state key counts for nothing at format 2: {wire}"
+    );
+    assert!(
+        wire.contains("{\"unit\":\"alpha\",\"status\":\"active\",\"objective\":\"First unit\",\"repos\":[\"alpha-repo\"],\"next_move\":\"the unit > s1\"}"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("{\"unit\":\"beta\",\"status\":\"active\",\"objective\":\"Second unit\",\"repos\":[\"beta-repo\"],\"next_move\":\"nothing > t1\"}"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("{\"unit\":\"gamma\",\"status\":\"active\",\"objective\":\"Third unit\",\"repos\":[],\"next_move\":null}"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("{\"unit\":\"delta\",\"status\":\"closed\",\"objective\":\"Closed unit\",\"repos\":[],\"next_move\":null}"),
+        "{wire}"
+    );
+
+    let d = record_data(&keys, &units, &[&scopes[..]]);
+    let job = record_job(ListForm::List);
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert!(wire.contains("\"next_move\":\"the unit > s1\""), "{wire}");
+    assert!(wire.contains("\"next_move\":\"nothing > t1\""), "{wire}");
+    assert!(wire.contains("\"next_move\":null"), "{wire}");
+
+    let d = record_data(&keys, &units, &[&scopes[1..2]]);
+    let job = record_job(ListForm::One(b"beta".to_vec()));
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert_eq!(wire.matches("\"unit\":\"").count(), 1, "{wire}");
+    assert!(wire.contains("\"unit\":\"beta\""), "{wire}");
+    assert!(wire.contains("\"next_move\":\"nothing > t1\""), "{wire}");
+
+    let d = record_data(&keys, &units, &[&scopes[..1]]);
+    let job = record_job(ListForm::Repo(b"alpha-repo".to_vec()));
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert_eq!(wire.matches("\"unit\":\"").count(), 1, "{wire}");
+    assert!(wire.contains("\"unit\":\"alpha\""), "{wire}");
+    assert!(
+        wire.contains("\"known_repos\":[\"alpha-repo\",\"beta-repo\"]"),
+        "{wire}"
+    );
+    assert!(wire.contains("\"next_move\":\"the unit > s1\""), "{wire}");
 }

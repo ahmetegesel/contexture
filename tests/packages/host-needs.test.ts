@@ -122,16 +122,15 @@ describe.concurrent('the declared probe at install', () => {
     expect(existsSync(extPath(sb, 'modules/m-probe3/module'))).toBe(true);
   });
 
+  // driver extensions are off until the storage move's rework: the install refuses before any
+  // probe runs, whichever probe answer the package expects
   it('[modules-r16] a driver probe keeps refusing on 1 and on 3', async () => {
-    for (const [rc, line] of [
-      [1, 'driver unmet'],
-      [3, 'driver partial'],
-    ] as const) {
+    for (const rc of [1, 3]) {
       const sb = sandbox(`driver-${rc}`);
-      const p = twinPkg(sb, { probe: `echo "${line}"; exit ${rc}` });
+      const p = twinPkg(sb, { probe: `echo "driver ${rc}"; exit ${rc}` });
       const r = await run(sb, ['extension', 'install', p, '--backup-old']);
       expect(r.code).toBe(1);
-      expect(r.stderr).toContain(`the extension's readiness probe answers that this host cannot run it: ${line}`);
+      expect(r.stderr).toBe('extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n');
     }
   });
 

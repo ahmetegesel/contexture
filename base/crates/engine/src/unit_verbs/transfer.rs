@@ -17,6 +17,9 @@ use super::write_wire;
 
 const USAGE: &[u8] = b"ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]";
 
+/// The record-world refusal: two commands that parse, never a joined form.
+pub(crate) const RETIRED_REFUSAL: &[u8] = b"refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act";
+
 fn bad(msg: &[u8], sink: &mut Output) -> i32 {
     line(
         &cat(&[b"transfer: error: ", msg, b" (ERR_INVALID_ARGUMENT)"]),
@@ -40,6 +43,10 @@ fn name_ok(v: &[u8]) -> bool {
 }
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if super::records_wire::record_world(inputs) {
+        line(RETIRED_REFUSAL, sink);
+        return 1;
+    }
     let root = &inputs.root[..];
     type Selectors = (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>);
     let (mut src, mut tgt) = (Vec::new(), Vec::new());
@@ -205,6 +212,35 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 ]),
                 sink);
             2
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RETIRED_REFUSAL;
+
+    #[test]
+    fn retired_refusal_names_two_commands_that_parse_and_teaches_no_join() {
+        assert_eq!(
+            String::from_utf8_lossy(RETIRED_REFUSAL),
+            "refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act"
+        );
+        assert!(!RETIRED_REFUSAL.contains(&b'+'));
+        for needle in [
+            &b"ctx unit note let-go"[..],
+            &b"ctx unit wait let-go"[..],
+            &b"ctx unit finding withdraw"[..],
+            &b"ctx unit scope drop"[..],
+            &b"ctx unit note add"[..],
+            &b"ctx unit scope begin"[..],
+            &b"ctx unit finding settle"[..],
+        ] {
+            assert!(
+                RETIRED_REFUSAL.windows(needle.len()).any(|w| w == needle),
+                "missing {:?}",
+                String::from_utf8_lossy(needle)
+            );
         }
     }
 }

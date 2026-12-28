@@ -1,0 +1,6 @@
+$ bun test ../harness-plugins
+
+ 254 pass
+ 0 fail
+ 1553 expect() calls
+Ran 254 tests across 29 files. [197.00ms]

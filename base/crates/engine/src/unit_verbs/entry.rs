@@ -12,6 +12,7 @@ use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 use ctx_storage::flags;
 
+use super::alias;
 use super::wire::{self, cat, line, out, unknown};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
@@ -25,6 +26,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         );
     };
     let rest = &args[1..];
+    if let Some(unit) = rest.first().filter(|u| u.first() != Some(&b'-')) {
+        if super::records_wire::unit_takes_records(inputs, unit) {
+            return alias_entry(inputs, sub, rest, sink);
+        }
+    }
     // the moved path owns the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
@@ -43,6 +49,167 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             1
         }
     }
+}
+
+/// The quiet aliases on a record-shaped drawer: show and closure read the entry record through
+/// `ctx unit get`, list reads the load's old entries filtered by anchor and group.
+fn alias_entry(
+    inputs: &crate::inputs::Inputs,
+    sub: &[u8],
+    rest: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    match sub {
+        b"show" | b"closure" => alias_entry_get(inputs, sub, rest, sink),
+        b"list" => alias_entry_list(inputs, rest, sink),
+        _ => 1,
+    }
+}
+
+fn alias_entry_get(
+    inputs: &crate::inputs::Inputs,
+    sub: &[u8],
+    rest: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    let label = cat(&[b"entry ", sub]);
+    let Some(unit) = rest.first() else {
+        line(&cat(&[&label[..], b": error: missing unit argument"]), sink);
+        return 1;
+    };
+    if wire::unit_ok(&label, unit, sink) != 0 {
+        return 1;
+    }
+    let Some(slug) = rest.get(1) else {
+        line(&cat(&[&label[..], b": error: missing entry slug"]), sink);
+        return 1;
+    };
+    let mut json = false;
+    const JSON_FLAGS: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(JSON_FLAGS, &rest[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(&label, s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(&label, w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw, sink),
+            Err(raw) => return unknown(&label, raw, sink),
+        }
+    }
+    let address = cat(&[b"unit#", unit, b"/entry/", slug]);
+    let f = if json {
+        vec![alias::word_flag(b"json")]
+    } else {
+        Vec::new()
+    };
+    let job = Job::RecordGet(alias::job(inputs, vec![address], f, json));
+    alias::run(inputs, &job, sink)
+}
+
+fn alias_entry_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"entry list: error: missing unit argument", sink);
+        return 1;
+    };
+    if wire::unit_ok(b"entry list", unit, sink) != 0 {
+        return 1;
+    }
+    let mut json = false;
+    let mut anchor: Option<Vec<u8>> = None;
+    let mut group: Option<Vec<u8>> = None;
+    const FLAGS: &[flags::Flag] = &[
+        flags::word(b"json"),
+        flags::value(b"anchor"),
+        flags::value(b"group"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &rest[1..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Flag {
+                name: b"anchor",
+                value: Some(v),
+                ..
+            }) => {
+                if !v.is_empty() {
+                    anchor = Some(v.to_vec());
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"group",
+                value: Some(v),
+                ..
+            }) => {
+                if !v.is_empty() {
+                    group = Some(v.to_vec());
+                }
+            }
+            Ok(flags::Item::Short(s)) => return unknown(b"entry list", s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(b"entry list", w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"entry list", raw, sink),
+            Err(raw) => return unknown(b"entry list", raw, sink),
+        }
+    }
+    let (body, _) = match alias::load_or_print(inputs, unit, true, sink) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    let all = alias::json_array_objects(&body, b"old_entries");
+    let kept: Vec<Vec<u8>> = all
+        .into_iter()
+        .filter(|obj| {
+            if let Some(a) = &anchor {
+                if alias::json_obj_field(obj, b"period").as_deref() != Some(a.as_slice()) {
+                    return false;
+                }
+            }
+            if let Some(g) = &group {
+                if alias::json_obj_field(obj, b"group").as_deref() != Some(g.as_slice()) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+    if json {
+        let mut outb = b"{\"unit\":\"".to_vec();
+        outb.extend_from_slice(unit);
+        outb.extend_from_slice(b"\",\"entries\":[");
+        for (i, item) in kept.iter().enumerate() {
+            if i > 0 {
+                outb.push(b',');
+            }
+            outb.extend_from_slice(item);
+        }
+        outb.extend_from_slice(b"]}\n");
+        out(&outb, sink);
+        return 0;
+    }
+    let mut lines = Vec::new();
+    for obj in &kept {
+        let slug = alias::json_obj_field(obj, b"slug").unwrap_or_default();
+        let what = alias::json_obj_field(obj, b"what").unwrap_or_default();
+        let group = alias::json_obj_field(obj, b"group").unwrap_or_default();
+        let mut l = slug;
+        if !group.is_empty() {
+            l.extend_from_slice(b" [");
+            l.extend_from_slice(&group);
+            l.push(b']');
+        }
+        l.extend_from_slice(b": ");
+        l.extend_from_slice(&what);
+        lines.push(l);
+    }
+    out(&alias::join_lines(&lines), sink);
+    0
 }
 
 fn one(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> i32 {

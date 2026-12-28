@@ -4,6 +4,7 @@
 
 use std::io::{Read, Write};
 
+use ctx_core::store_rule::key::key_admits_for;
 use ctx_core::store_rule::{
     check_registered_mode, check_search_limit, exact_search, health_verdict, key_admits,
     query_from_lines, search_answer, HealthDetail, HealthFacts, HealthState, SearchSchema,
@@ -300,9 +301,10 @@ impl Res {
             self.forward(&out, &err, 0);
         };
         let facts = self.decl.facts();
+        let reserved = self.admission == super::gate::Admission::RecordPath;
         let kept: Vec<Vec<u8>> = keys
             .into_iter()
-            .filter(|k| key_admits(&facts, k).is_ok())
+            .filter(|k| key_admits_for(&facts, k, reserved).is_ok())
             .collect();
         let ns = a.first().map_or(&[][..], Vec::as_slice);
         let mut o = crate::sys::q(&[

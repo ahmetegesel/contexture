@@ -22,11 +22,10 @@ pub fn run(argv: &[OsString]) -> i32 {
         Ok(env) => env,
         Err(rc) => return rc,
     };
-    let items = match corpus::scan(&env.doorway) {
-        Ok(items) => items,
+    let keys = match corpus::audit_list(&env.doorway) {
+        Ok(keys) => keys,
         Err(e) => return load_refusal(&verb_name, &e),
     };
-    let keys: Vec<Vec<u8>> = items.iter().map(|item| item.key.clone()).collect();
     let args: Vec<String> = argv
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
@@ -41,25 +40,15 @@ pub fn run(argv: &[OsString]) -> i32 {
         Ok(grammar) => grammar,
         Err(rc) => return rc,
     };
-    let root = match corpus::stage(&env.scratch, &items, &selected) {
-        Ok(root) => root,
-        Err(_) => {
-            return env::refuse_line(&verb_name, 2, "cannot stage the corpus (ERR_STORAGE_WRITE)")
-        }
+    let raw = match corpus::scan_raw(&env.doorway) {
+        Ok(items) => items,
+        Err(e) => return load_refusal(&verb_name, &e),
     };
-    let here = std::env::current_dir().ok();
-    if std::env::set_current_dir(&root).is_err() {
-        return env::refuse_line(&verb_name, 2, "cannot stage the corpus (ERR_STORAGE_WRITE)");
-    }
-    let paths: Vec<PathBuf> = selected
+    let selected_keys: Vec<String> = selected
         .iter()
-        .map(|key| PathBuf::from(format!("docs/{}.md", String::from_utf8_lossy(key))))
+        .map(|key| String::from_utf8_lossy(key).into_owned())
         .collect();
-    let refs: Vec<&std::path::Path> = paths.iter().map(PathBuf::as_path).collect();
-    let report = audit::audit_files(&refs, &grammar);
-    if let Some(here) = here {
-        let _ = std::env::set_current_dir(here);
-    }
+    let report = audit::audit_records(&grammar, &selected_keys, &raw);
     let _ = std::io::stderr().write_all(&report.stderr);
     report.rc
 }
@@ -96,6 +85,66 @@ pub fn engine(argv: &[OsString]) -> i32 {
             let report = audit::audit_files(&refs, &grammar);
             let _ = std::io::stderr().write_all(&report.stderr);
             report.rc
+        }
+        Some("split") => {
+            let Some(grammar_path) = argv.get(1) else {
+                return usage();
+            };
+            let Some(repo) = argv.get(2).map(|a| a.to_string_lossy().into_owned()) else {
+                return usage();
+            };
+            let Some(slug) = argv.get(3).map(|a| a.to_string_lossy().into_owned()) else {
+                return usage();
+            };
+            let Ok(grammar_text) = std::fs::read_to_string(grammar_path) else {
+                return 2;
+            };
+            let Ok(grammar) = Grammar::parse(&grammar_text) else {
+                return 2;
+            };
+            let mut input = Vec::new();
+            if std::io::Read::read_to_end(&mut std::io::stdin(), &mut input).is_err() {
+                return 2;
+            }
+            let doc = match docs_core::split::parse_doc(
+                &repo,
+                &slug,
+                &input,
+                &grammar,
+                &[],
+                None,
+                true,
+            ) {
+                Ok(doc) => doc,
+                Err(message) => {
+                    let _ = writeln!(std::io::stderr(), "docs-split: {message}");
+                    return 1;
+                }
+            };
+            let mut out = Vec::new();
+            if let Some(decl) = docs_core::declarations::by_name("doc") {
+                out.extend_from_slice(b"item=record\ncontainer=doc\n");
+                out.extend_from_slice(
+                    format!(
+                        "address={}\n",
+                        docs_core::address::doc_record_name(&repo, &slug)
+                    )
+                    .as_bytes(),
+                );
+                out.extend_from_slice(&doc.record.emit_content(&decl));
+            }
+            for piece in &doc.pieces {
+                if let Some(decl) = docs_core::declarations::by_name(&piece.container) {
+                    out.extend_from_slice(b"item=record\n");
+                    out.extend_from_slice(
+                        format!("container=doc/{}\n", piece.container).as_bytes(),
+                    );
+                    out.extend_from_slice(format!("address={}\n", piece.key).as_bytes());
+                    out.extend_from_slice(&piece.record.emit_content(&decl));
+                }
+            }
+            let _ = Write::write_all(&mut std::io::stdout(), &out);
+            0
         }
         _ => usage(),
     }

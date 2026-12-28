@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { stage } from '../support/stage';
 import { lane, run, unit } from '../support/unit';
 
-export const DECLARED = ['audit', 'board', 'bootstrap', 'close', 'diagnose', 'entry', 'finding', 'get', 'list', 'load', 'migrate', 'objective', 'record', 'refresh', 'refs', 'refs-to', 'reopen', 'search', 'stamp', 'task', 'transfer'];
+export const DECLARED = ['audit', 'begin', 'board', 'bootstrap', 'check', 'close', 'diagnose', 'entry', 'events', 'finding', 'get', 'history', 'lane', 'list', 'load', 'migrate', 'note', 'objective', 'plan', 'record', 'refers', 'refresh', 'refs', 'refs-to', 'reopen', 'scope', 'search', 'stamp', 'task', 'transfer', 'update', 'wait'];
 const NO_ARG_OK = new Set(['diagnose', 'list']);
 const verbsIn = (help: string): string[] => (help.split(/^verbs:$/m)[1] ?? '').split(/\n\n/)[0]!.split('\n').filter((l) => /^ {2}[a-z]/.test(l));
 
@@ -19,7 +19,7 @@ describe.concurrent('the unit and lane verb surface', () => {
   it('V-b [modules-r2]: the binary\'s verb table carries the declared 21, and the drawer keeps a script only where the table has none', () => {
     const heads = join(ROOT, 'base/crates/engine/src/builtin_data/unit');
     expect(readdirSync(heads).filter((f) => f !== 'module').sort()).toEqual(DECLARED);
-    expect(DECLARED).toHaveLength(21);
+    expect(DECLARED).toHaveLength(32);
     const dir = join(sb, '.contexture/modules/unit/scripts');
     const data = placedName('data');
     const scripts = readdirSync(dir).filter((f) => f !== 'data' && f !== data && !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
@@ -45,6 +45,19 @@ describe.concurrent('the unit and lane verb surface', () => {
     const help = await unit(sb, 'help', 'fold');
     expect([help.code, help.stdout]).toEqual([1, '']);
     expect(help.stderr).toMatch(/^ctx: unknown verb: fold$/m);
+  });
+
+  it('V-c [the-engine-r5]: the removed acts remove, correct, looked, and end refuse rc 1 as unknown verbs, the module help on stderr', async () => {
+    const table = (await unit(sb, 'help')).stdout;
+    for (const verb of ['remove', 'correct', 'looked', 'end']) {
+      for (const args of [[verb], [verb, 'u1'], ['help', verb]]) {
+        const r = await unit(sb, ...args);
+        expect([r.code, r.stdout], args.join(' ')).toEqual([1, '']);
+        expect(r.stderr, args.join(' ')).toMatch(new RegExp(`^ctx: unknown verb: ${verb}$`, 'm'));
+        expect(r.stderr, args.join(' ')).toMatch(/^ctx unit: the unit module: /m);
+      }
+      expect(verbsIn(table).map((l) => l.trim().split(/ +/)[0])).not.toContain(verb);
+    }
   });
 
   it('V-b: ctx session refuses rc 1 naming ctx unit; unit help answers rc 0', async () => {
@@ -78,11 +91,11 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(r.stderr).toContain('reserved name refused (shadow): flip');
   });
 
-  it('V-c [the-engine-r2, the-engine-r4]: unit help of a retired verb prints its replacement; the help tables list 21 unit and 4 lane verbs', async () => {
+  it('V-c [the-engine-r2, the-engine-r4]: unit help of a retired verb prints its replacement; the help tables list 32 unit and 4 lane verbs', async () => {
     const r = await unit(sb, 'help', 'query');
     expect(r.code).toBe(1);
     expect(r.stderr).toMatch(/^ctx unit query retired: use entry show/m);
-    expect(verbsIn((await unit(sb, 'help')).stdout)).toHaveLength(21);
+    expect(verbsIn((await unit(sb, 'help')).stdout)).toHaveLength(32);
     expect(verbsIn((await lane(sb, 'help')).stdout)).toHaveLength(4);
   });
 
@@ -152,12 +165,12 @@ describe.concurrent('the unit and lane verb surface', () => {
     await ok(unit(w, 'reopen', 'help'), 'reopen');
   });
 
-  it('UP-e [the-engine-r4, the-engine-r7]: finding update --help and its section table show --summary and --ref as optional; the verb table lists update by its text', async () => {
-    const optional = /update <unit> <NAME> \[--summary="\.\.\."\] \[--ref=\.\.\.\]/;
+  it('UP-e [the-engine-r4, the-engine-r7]: finding update --help and its section table show its parts and granular form; the verb table lists update by its text', async () => {
+    const optional = /update <unit> <NAME> --part=<part> .*--changed="<why>"/;
     const verbHelp = await unit(sb, 'finding', 'update', '--help');
     expect(verbHelp.stdout).toMatch(optional);
     expect((await unit(sb, 'help', 'finding', 'update')).stdout).toBe(verbHelp.stdout);
     const table = await unit(sb, 'help', 'finding');
-    expect(table.stdout).toMatch(/^ {2}update +rewrite a finding's summary or refs$/m);
+    expect(table.stdout).toMatch(/^ {2}update +update one labelled part of a finding with a granular form and a changed or wrong reason$/m);
   });
 });

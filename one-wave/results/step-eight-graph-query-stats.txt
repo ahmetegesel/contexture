@@ -1,0 +1,8 @@
+@graph_stats
+  DATABASE: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/master-copy/.contexture/cache/ast-doc-graph/graph.json
+  SYMBOLS: 0
+  EDGES: 12
+    DEFINES: 12
+  DOCS: 12
+  RULES: 281
+  PITFALLS: 26

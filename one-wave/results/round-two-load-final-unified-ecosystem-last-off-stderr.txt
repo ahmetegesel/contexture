@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy/.contexture/modules/detail/bin/detail", line 534, in <module>
+    main()
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy/.contexture/modules/detail/bin/detail", line 516, in main
+    scopes, unsaid = scope_problems(unit)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy/.contexture/modules/detail/bin/detail", line 210, in scope_problems
+    tasks, findings = holdings(unit)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy/.contexture/modules/detail/bin/detail", line 185, in holdings
+    tasks = json.loads(must(["unit", "task", "list", unit, "--status=all", "--json"]))["tasks"]
+KeyError: 'tasks'
+ctx: hook failed at load-end: detail: bin/detail (rc=1); continuing

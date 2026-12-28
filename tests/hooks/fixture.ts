@@ -20,7 +20,11 @@ export function clearMarker(sb: string): void {
   writeFileSync(join(sb, 'marker.log'), '');
 }
 
-export const ctxLine = (label: string, point: string, extra: Partial<Record<'unit' | 'anchor' | 'act' | 'slugs' | 'form' | 'page', string>> = {}): string => {
-  const v = { unit: 'zz-unit', anchor: 'none', act: 'none', slugs: 'none', form: 'none', page: 'none', ...extra };
-  return `${label} point=${point} unit=${v.unit} anchor=${v.anchor} act=${v.act} slugs=${v.slugs} form=${v.form} page=${v.page}`;
+export const ctxLine = (
+  label: string,
+  point: string,
+  extra: Partial<Record<'unit' | 'scope' | 'form' | 'page', string>> = {},
+): string => {
+  const v = { unit: 'zz-unit', scope: 'none', form: 'none', page: 'none', ...extra };
+  return `${label} point=${point} unit=${v.unit} scope=${v.scope} form=${v.form} page=${v.page}`;
 };

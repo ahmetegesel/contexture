@@ -1,0 +1,42 @@
+backup_dir: migrate-20261226-225905-3673
+backup_total_files: 8913
+backup_records_files: 8892
+backup_records_unit_files: 8407
+backup_records_ideas_files: 80
+backup_records_store_files: 405
+backup_old_docs_files: 12
+backup_old_rhythms_files: 6
+backup_modules_files: 1
+--- old docs list
+extensions/docs/workspace/ast-doc-graph
+extensions/docs/workspace/conventions
+extensions/docs/workspace/docs-module
+extensions/docs/workspace/extensions
+extensions/docs/workspace/harness-plugins
+extensions/docs/workspace/modules
+extensions/docs/workspace/operations
+extensions/docs/workspace/store
+extensions/docs/workspace/system-map
+extensions/docs/workspace/testing
+extensions/docs/workspace/the-engine
+extensions/docs/workspace/the-record
+--- old rhythms list
+old-rhythms/extensions/rhythms/debug.md
+old-rhythms/extensions/rhythms/docs-authoring.md
+old-rhythms/extensions/rhythms/docs-drift.md
+old-rhythms/extensions/rhythms/work.md
+old-rhythms/rhythms/release-train.md
+old-rhythms/rhythms/work.md
+--- byte-equal sample the-record
+backup_the-record_sha256: 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759
+source_the-record_sha256: 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759
+cmp_rc: 0
+config_after:
+extension.docs-discipline: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/extensions/docs-discipline
+extension.ast-doc-graph: https://github.com/ahmetegesel/contexture/releases/download/v0.95.1/ast-doc-graph.tar.gz pin=afde0e43e883917a1f33979814d392dc78ed3d1cbd6d5175c0de35a93b7b88d2
+extension.git: ahmetegesel/contexture/extensions/git@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
+extension.starter-rhythms: ahmetegesel/contexture/extensions/starter-rhythms@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
+extension.toolchain-filters: https://github.com/ahmetegesel/contexture/releases/download/v0.95.1/toolchain-filters.tar.gz pin=ce44861c971d4d1fdbae78af6400518dc6e7431a5ce576f95b2bbee7e2c0fa47
+record.written-by: 0.96.0
+record.format: 2
+catalog.official: ahmetegesel/contexture/extensions@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2

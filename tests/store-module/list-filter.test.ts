@@ -24,7 +24,10 @@ const plantRecord = (sb: string, key: string, body: string): void => {
 describe.concurrent('the store list: the exact field filter', () => {
   it('[store-r5] list prints one line per record in key order: the id, then its line fields, block fields left out', async () => {
     const r = await store(sandbox(), ['list', 'ideas']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, 'one | status: OPEN | tags: x | ref: unit#u/task/t\nthree | status: OPEN\ntwo | status: PICKED | tags: x, y | owner: me\n', '']);
+    const ts = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z';
+    const tail = (version: number): string => ` \\| _born: ${ts} \\| _changed: ${ts} \\| _change: not_said \\| _version: ${version}`;
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toMatch(new RegExp(`^one \\| status: OPEN \\| tags: x \\| ref: unit#u/task/t${tail(1)}\\nthree \\| status: OPEN${tail(1)}\\ntwo \\| status: PICKED \\| tags: x, y \\| owner: me${tail(1)}\\n$`));
   });
 });
 describe.concurrent('the store check: records against the current declaration', () => {

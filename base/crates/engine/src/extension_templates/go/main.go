@@ -32,11 +32,12 @@ func main() {
 	if ctx == "" {
 		ctx = filepath.Join(root, ".contexture", "ctx")
 	}
-	cmd := exec.Command(ctx, "_data", "put", topic)
-	cmd.Stdin = strings.NewReader("hello, " + topic + "\n")
+	wire := "item=record\ncontainer=greeting\naddress=" + topic + "\ntext ::\n  hello, " + topic + "\n"
+	cmd := exec.Command(ctx, "_data", "record-write")
+	cmd.Stdin = strings.NewReader(wire)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		refuse("ctx _data put " + topic + " failed: " + strings.TrimSpace(string(out)))
+		refuse("ctx _data record-write " + topic + " failed: " + strings.TrimSpace(string(out)))
 	}
 	fmt.Println("hello, " + topic)
 }

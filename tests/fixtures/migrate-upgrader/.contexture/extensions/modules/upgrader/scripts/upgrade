@@ -1,0 +1,3 @@
+#!/bin/sh
+[ -f "$CTX_ROOT/.contexture/tmp/migrate-upgrader-fail" ] && exit 3
+printf 'item=record\ncontainer=upgraded\naddress=converted-one\ntext ::\n  first\n\nitem=record\ncontainer=upgraded\naddress=converted-two\ntext ::\n  second\n'

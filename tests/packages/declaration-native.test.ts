@@ -13,7 +13,7 @@ import { CTX } from '../support/ctx';
 const sandbox = () => stage('posix', 'pkg-decl');
 const ctx = (sb: string, args: string[]): Promise<Run> => exec(CTX, args, { cwd: sb });
 const conf = (sb: string): string => join(sb, '.contexture/config');
-const confText = (sb: string): string => (existsSync(conf(sb)) ? readFileSync(conf(sb), 'utf8').replace(/^record\.format: 1\n/, '') : '');
+const confText = (sb: string): string => (existsSync(conf(sb)) ? readFileSync(conf(sb), 'utf8').replace(/^record\.format: 2\n/, '') : '');
 
 function pkg(sb: string, name: string, module = name.replace(/^pkg-/, '')): string {
   const p = newPkg(sb, name);

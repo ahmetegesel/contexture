@@ -11,10 +11,15 @@ use ctx_record::refusal::{self, Form};
 
 use crate::stream::Output;
 
+use super::records_wire;
 use super::wire::{self, cat, line, out};
 use super::write_wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let word = args.first().map(Vec::as_slice).unwrap_or(b"");
+    if records_wire::unit_takes_records(inputs, word) {
+        return record_run(inputs, args, sink);
+    }
     let root = &inputs.root[..];
     let Some(unit) = args.first() else {
         return usage(sink);
@@ -97,6 +102,58 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
+}
+
+/// The quiet alias on a record-shaped drawer: `ctx unit update <unit> --part=ref_units
+/// --set="<units>"`, each name as its `unit#<name>` address, zero units clearing with `none`,
+/// changed or wrong recorded as not_said.
+fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let Some(unit) = args.first() else {
+        return usage(sink);
+    };
+    if !wire::slug_ok(unit) {
+        return usage(sink);
+    }
+    let refs = &args[1..];
+    let mut seen: Vec<&[u8]> = Vec::new();
+    for r in refs {
+        if !wire::slug_ok(r) {
+            line(&cat(&[b"ERROR: ref unit malformed: ", r]), sink);
+            return 1;
+        }
+        if r == unit {
+            line(
+                &cat(&[b"ERROR: the unit cannot reference itself: ", unit]),
+                sink,
+            );
+            return 1;
+        }
+        if seen.contains(&r.as_slice()) {
+            line(&cat(&[b"ERROR: duplicate ref unit: ", r]), sink);
+            return 1;
+        }
+        seen.push(r);
+    }
+    let set: Vec<u8> = if refs.is_empty() {
+        b"none".to_vec()
+    } else {
+        let mut v = Vec::new();
+        for (i, r) in refs.iter().enumerate() {
+            if i > 0 {
+                v.push(b',');
+            }
+            v.extend_from_slice(b"unit#");
+            v.extend_from_slice(r);
+        }
+        v
+    };
+    let flags = vec![
+        super::alias::value_flag(b"part", b"ref_units"),
+        super::alias::value_flag(b"set", &set),
+        super::alias::not_said_flag(),
+    ];
+    let job = Job::RecordUnitUpdate(super::alias::job(inputs, vec![unit.clone()], flags, false));
+    super::alias::run(inputs, &job, sink)
 }
 
 fn usage(sink: &mut Output) -> i32 {

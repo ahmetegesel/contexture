@@ -1,0 +1,43 @@
+fmt: rc=0
+check-host: rc=0
+clippy-host: rc=0
+check-windows: rc=0
+clippy-windows: rc=0
+doc: rc=0
+docs-extension: rc=0
+test-workspace: rc=0
+test-workspace totals: 122 result lines, 1764 passed, 0 failed, 0 ignored
+docs-extension totals: 18 result lines, 190 passed, 0 failed, 0 ignored
+harness-plugins: rc=0; 254 pass; 0 fail; 1553 expect() calls; Ran 254 tests across 29 files. [197.00ms]
+typecheck: rc=0
+closed-list: rc=0; closed list: ok (1690 starting cases, 87 hook starts, 165 cargo starts, 21 projects, 2420 rows)
+vitest: Test Files  317 passed (317)
+vitest: Tests  3278 passed | 17 skipped (3295)
+vitest project lines:
+  ast-doc-graph 4.5 s (0.0 s to 4.5 s) 16 files 126 tests
+  base 6.3 s (1.5 s to 7.8 s) 6 files 68 tests
+  docs-discipline 33.1 s (3.9 s to 37.0 s) 24 files 288 tests
+  driver-smoke 4.5 s (34.9 s to 39.4 s) 2 files 10 tests
+  drivers 538.7 s (36.1 s to 574.8 s) 35 files 407 tests
+  engine 404.0 s (94.0 s to 498.0 s) 40 files 362 tests
+  filters 1.6 s (132.9 s to 134.6 s) 3 files 20 tests
+  governance 111.4 s (133.8 s to 245.2 s) 50 files 1012 tests
+  harness 13.2 s (245.3 s to 258.5 s) 13 files 66 tests
+  hooks 14.4 s (255.4 s to 269.8 s) 5 files 39 tests
+  integration 8.0 s (257.9 s to 265.8 s) 2 files 7 tests
+  laws 9.2 s (259.0 s to 268.1 s) 13 files 81 tests
+  packages 439.5 s (268.4 s to 707.9 s) 47 files 487 tests
+  store-module 9.6 s (377.9 s to 387.5 s) 10 files 23 tests
+  toolchain-filters 3.8 s (385.0 s to 388.8 s) 2 files 20 tests
+  unit-record 20.2 s (385.9 s to 406.1 s) 9 files 12 tests
+  unit-verbs 84.9 s (395.7 s to 480.5 s) 40 files 250 tests
+text-census: canonical: 37 ctx unit, 5 ctx rhythm; allowed ctx unit top-level verbs 32 plus help, allowed ctx rhythm verbs 5 plus help
+text-census: totals: commands 1371 (ctx unit 1148, ctx rhythm 223), violations 0
+text-census: text-census: clean (zero unknown commands, zero removed names or flags, zero misplaced --lane, zero workspace-own words, zero storage tokens in printed help or prompts, zero unlabelled old aliases, prompts and briefs teach ctx unit load --lane)
+text-census: rc=0
+docs-audit-scratch: rc=0
+docs-gate-scratch: rc=0
+root-docs-audit: rc=0
+root-docs-gate: rc=0
+root-docs-hash: docs/workspace/docs-module.md	64f270dde87b943e1664f6636197c4c70180a139262f248470d4ba43ae3e1604
+root-git-status: ## main...origin/main

@@ -1,11 +1,15 @@
 //! ctx migrate: the workspace format migration. It reads the drawer's record format and the
 //! ctx version that stamped it, plans the steps (a shell-era drawer's format 0 step, the
-//! record's root move, the pointer rewrite, and the format stamp), prints every step's changes,
+//! record's root move, the pointer rewrite, the records conversion, the extension data formats,
+//! the format stamp, and the old-document cleanup, in that order), prints every step's changes,
 //! and on a run holds the storage layer's moving freeze with its token, backs the changed data
 //! up, runs the steps, and stamps each one so an interrupted run resumes from the last
-//! stamped step. A drawer newer than this ctx is refused by the drawer lookup, naming the ctx
-//! that wrote it; a shell-era drawer on the last in-drawer release (the v0.89 line) is accepted
-//! by the format 0 step, and an older one is refused naming its release's Updating guide.
+//! stamped step. An upgrade hook runs under the held freeze and hands its record writes back on
+//! standard output; the migration lands each list through the shared record door before it
+//! stamps the module's number. A drawer newer than this ctx is refused by the drawer lookup,
+//! naming the ctx that wrote it; a shell-era drawer on the last in-drawer release (the v0.89
+//! line) is accepted by the format 0 step, and an older one is refused naming its release's
+//! Updating guide.
 
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
@@ -23,6 +27,9 @@ use crate::discovery::{is_builtin, name_ok};
 use crate::listing::Drawer;
 use crate::refuse;
 use crate::stream::{Output, To};
+
+mod records;
+mod upgrade;
 
 /// The ctx version every format stamp records.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -104,12 +111,19 @@ refused, naming its release's Updating guide. A current drawer's installed modul
 too: a module whose manifest's '# data-format: <n>' is higher than its install record's line runs
 its '# hook: upgrade <program>' after the backup, under the module's own tag and folder, and the
 record takes the new number; a lower number refuses naming both, and a rise with no upgrade hook
-refuses. A workspace module outside the four builtins is kept untouched; one whose config script
+refuses. The record's steps run in this order: records-2 (convert the unit module's records and
+the old rhythm files), extension-data-format (run each module's upgrade hook under the held
+freeze, land the record lists the hook returns on standard output in the private door's wire
+form through the shared record door with the freeze token as a value, then stamp the module's
+number), record-format (write record.format 2 and the writing ctx version), and records-cleanup
+(remove the old documents, old rhythm files, and old extension data after the switch; the backup
+holds them). A refused landing leaves the step unstamped and record.format 1, so a rerun
+resumes. A workspace module outside the four builtins is kept untouched; one whose config script
 sources config-lib for config_owner_verb refuses the plan, naming the '# config: owner' port,
-until it is ported or disabled by name. On a run it holds the storage layer's moving freeze,
-backs the changed data up, runs the steps, and stamps each completed step, so an interrupted run
-resumes from its last stamped step. A drawer newer than this ctx refuses, naming the ctx that
-wrote it. A format 0 run closes with the scoped renormalize command that stages the covered paths
+until it is ported or disabled by name. On a run it holds the storage layer's moving freeze (an
+upgrade hook format holds it too), backs the changed data up, runs the steps, and stamps each
+completed step, so an interrupted run resumes from its last stamped step. A drawer newer than
+this ctx refuses, naming the ctx that wrote it. A format 0 run closes with the scoped renormalize command that stages the covered paths
 for the team commit; the migration never touches the git index.
 
 options:
@@ -129,8 +143,10 @@ enum Step {
     RootMove,
     PointerRewrite,
     FormatZero,
-    RecordFormat,
+    Records,
     ExtensionFormats,
+    RecordFormat,
+    Cleanup,
 }
 
 impl Step {
@@ -140,7 +156,9 @@ impl Step {
             Step::RootMove => b"root-move",
             Step::PointerRewrite => b"pointer-rewrite",
             Step::FormatZero => b"format-0",
+            Step::Records => b"records-2",
             Step::RecordFormat => b"record-format",
+            Step::Cleanup => b"records-cleanup",
             Step::ExtensionFormats => b"extension-data-format",
         }
     }
@@ -236,13 +254,17 @@ struct Plan {
     steps: Vec<Step>,
     shell: Option<Shell>,
     formats: Vec<ExtFormat>,
+    records: Option<records::RecordsPlan>,
 }
 
 impl Plan {
     fn has_record_steps(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|s| matches!(s, Step::RootMove | Step::PointerRewrite | Step::FormatZero))
+        self.steps.iter().any(|s| {
+            matches!(
+                s,
+                Step::RootMove | Step::PointerRewrite | Step::Records | Step::Cleanup
+            )
+        })
     }
 }
 
@@ -271,6 +293,9 @@ fn warn(msg: &[u8], sink: &mut Output) {
 }
 
 pub fn main(d: &Drawer, format: u64, args: &[OsString], sink: &mut Output) -> i32 {
+    // The freeze's pass is a value handed to the migration's resolver child alone, never an
+    // inherited environment token; clear any ambient one so no child sees it.
+    std::env::remove_var("CTX_STORAGE_MOVE");
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let (mut dry, mut help) = (false, false);
     for one in &a {
@@ -416,13 +441,127 @@ fn number(v: &[u8]) -> Option<u64> {
     std::str::from_utf8(v).ok()?.parse().ok()
 }
 
+/// The `# data-format:` line and the upgrade hook presence of an installed module's manifest,
+/// read leniently for a module whose manifest carries a retired hook point; None when the file
+/// cannot be read.
+fn module_data_format(mf: &[u8]) -> Option<(Vec<u8>, bool)> {
+    let body = std::fs::read(path_of(mf)).ok()?;
+    let mut format = Vec::new();
+    let mut has_upgrade = false;
+    for raw in body.split(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if let Some(rest) = line.strip_prefix(b"# data-format:") {
+            format = rest.trim_ascii().to_vec();
+        }
+        if let Some(rest) = line.strip_prefix(b"# hook:") {
+            let words: Vec<&[u8]> = rest
+                .split(|&c| c == b' ' || c == b'\t')
+                .filter(|w| !w.is_empty())
+                .collect();
+            if words.first().copied() == Some(b"upgrade".as_slice()) {
+                has_upgrade = true;
+            }
+        }
+    }
+    Some((format, has_upgrade))
+}
+
+/// The data root of an installed extension module, read from its module data file relative to
+/// the workspace root; None when the module ships no data file or names a root outside it.
+fn installed_module_root(d: &Drawer, module: &[u8]) -> Option<Vec<u8>> {
+    let data = q(&[&d.dir, b"/extensions/modules/", module, b"/data"]);
+    let bytes = std::fs::read(path_of(&data)).ok()?;
+    let facts = ctx_storage::datafile::raw_facts(&bytes, module, false, false);
+    if facts.root.is_empty()
+        || facts.root.first() == Some(&b'/')
+        || facts.root.split(|&c| c == b'/').any(|s| s == b"..")
+    {
+        return None;
+    }
+    Some(facts.root)
+}
+
+/// Whether an installed extension module declares containers: declaration files shipped in its
+/// module folder, or declaration records installed in its namespace's `_decl` reserved area.
+fn installed_module_declares(d: &Drawer, module: &[u8], root: &[u8]) -> bool {
+    let shipped = q(&[&d.dir, b"/extensions/modules/", module, b"/declarations"]);
+    if is_dir(&shipped) && !names(&shipped).unwrap_or_default().is_empty() {
+        return true;
+    }
+    let installed = q(&[&d.root, b"/", root, b"/_decl"]);
+    is_dir(&installed) && !names(&installed).unwrap_or_default().is_empty()
+}
+
+/// Whether an installed extension module's data root holds whole documents beyond the reserved
+/// `_decl` and `_trace` areas: any regular file anywhere else below the root.
+fn installed_module_holds_documents(d: &Drawer, root: &[u8]) -> bool {
+    let base = q(&[&d.root, b"/", root]);
+    if !is_dir(&base) {
+        return false;
+    }
+    let mut stack = vec![base.clone()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(path_of(&dir)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = os_bytes(&entry.file_name());
+            if dir == base && (name == b"_decl" || name == b"_trace") {
+                continue;
+            }
+            let at = q(&[&dir, b"/", &name]);
+            let Ok(meta) = std::fs::symlink_metadata(path_of(&at)) else {
+                continue;
+            };
+            if meta.file_type().is_dir() {
+                stack.push(at);
+            } else if meta.file_type().is_file() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether an installed extension module holds whole documents while its installed version
+/// declares no containers for them: declarations neither shipped in its module folder nor
+/// installed in its namespace's `_decl` area.
+fn installed_module_undeclared_documents(d: &Drawer, module: &[u8]) -> bool {
+    let Some(root) = installed_module_root(d, module) else {
+        return false;
+    };
+    !installed_module_declares(d, module, &root) && installed_module_holds_documents(d, &root)
+}
+
+/// The refusal of an installed extension module holding whole documents with no container
+/// declarations: one line naming the extension and the command that brings its new version.
+fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
+    refuse_now(
+        1,
+        TRANSITION,
+        &q(&[
+            b"extension '",
+            ext,
+            b"' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install ",
+            ext,
+            b", then retry",
+        ]),
+        sink,
+    )
+}
+
 /// The installed modules whose manifest's `# data-format:` differs from their install record's
 /// line: a higher number is the upgrade step, a lower one refuses before any write, and a record
 /// with no line takes the number the manifest declares. A shell-era drawer's extensions are
 /// reinstalled by the format 0 step, whose fresh records carry the current numbers, so this reads
-/// a current-format drawer alone.
+/// a current-format drawer alone. At format 1, an installed extension module that holds whole
+/// documents and declares no containers refuses before any write, on the dry run and the run
+/// alike, so a module whose installed version stays at its recorded data format is not passed
+/// over in silence; a format 0 drawer takes its machine step first and a format 2 drawer is
+/// already migrated.
 fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
     let mut out = Vec::new();
+    let record_format = ctx_storage::drawer::format(&d.dir).unwrap_or(1);
     for ext in installed_names(d) {
         let file = q(&[&d.dir, b"/extensions/.state/", &ext, b".files"]);
         let body = match std::fs::read(path_of(&file)) {
@@ -458,8 +597,33 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
         }
         for module in modules {
             let mf = q(&[&d.dir, b"/extensions/modules/", &module, b"/module"]);
-            let m = match crate::discovery::manifest(&mf) {
-                Ok(m) => m,
+            let (declared, has_upgrade) = match crate::discovery::manifest(&mf) {
+                Ok(m) => (
+                    m.data_format,
+                    m.hooks.iter().any(|h| h.point == b"upgrade"),
+                ),
+                Err(e) if e
+                    .windows(b"is not a hook point".len())
+                    .any(|w| w == b"is not a hook point") =>
+                {
+                    // An installed module from before the record's hook points may still carry a
+                    // retired hook name; the migration reads only its data format line here.
+                    match module_data_format(&mf) {
+                        Some(v) => v,
+                        None => {
+                            return Err(refuse_now(
+                                2,
+                                b"ERR_STORAGE_READ",
+                                &q(&[
+                                    b"the installed module '",
+                                    &module,
+                                    b"' of extension '",
+                                    &ext,
+                                    b"' cannot be read (absent, unreadable, or malformed); reinstall the extension or repair its module file, then retry",
+                                ]), sink))
+                        }
+                    }
+                }
                 Err(_) => {
                     return Err(refuse_now(
                         2,
@@ -473,14 +637,16 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
                         ]), sink))
                 }
             };
-            if m.data_format.is_empty() {
+            if record_format < 2 && installed_module_undeclared_documents(d, &module) {
+                return Err(undeclared_container_refusal(&ext, sink));
+            }
+            if declared.is_empty() {
                 continue;
             }
             let old = recorded
                 .iter()
                 .find(|(name, _)| name == &module)
                 .map(|(_, n)| n.clone());
-            let declared = m.data_format;
             let Some(new) = number(&declared) else {
                 return Err(refuse_now(
                     2,
@@ -542,7 +708,7 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
             if new == current {
                 continue;
             }
-            if !m.hooks.iter().any(|h| h.point == b"upgrade") {
+            if !has_upgrade {
                 return Err(refuse_now(
                     1,
                     TRANSITION,
@@ -568,7 +734,75 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
     Ok(out)
 }
 
+/// The refusal message when the workspace's configured storage driver is an installed driver
+/// extension's: one line naming the extension, its driver, and the way out (the record moved back
+/// to the file driver by the ctx that installed the extension, before the update).
+fn driver_extension_refusal(ext: &[u8], driver: &[u8]) -> Vec<u8> {
+    q(&[
+        b"the record is kept in the driver extension '",
+        ext,
+        b"' (driver '",
+        driver,
+        b"'); move it back to the file driver with the ctx that installed it (ctx extension uninstall ",
+        ext,
+        b"), before the update",
+    ])
+}
+
+/// The installed driver extension whose driver name is the workspace's configured effective
+/// storage driver, with that driver name; None when the configured driver is not an installed
+/// driver extension's.
+fn configured_driver_extension(d: &Drawer) -> Option<(Vec<u8>, Vec<u8>)> {
+    let driver = crate::config::effective_driver(&d.dir);
+    if driver.is_empty() || driver == b"posix" {
+        return None;
+    }
+    let state = q(&[&d.dir, b"/extensions/.state"]);
+    for f in crate::install_state::state_records(&state) {
+        let rec = crate::install_state::rec_file(&f);
+        let field = |k: &[u8]| {
+            rec.iter()
+                .find(|r| r.f.len() == 2 && r.f[0] == k)
+                .map(|r| r.f[1].clone())
+                .unwrap_or_default()
+        };
+        if field(b"kind") != b"driver" || field(b"driver") != driver {
+            continue;
+        }
+        let pkg = field(b"package");
+        let pkg = if pkg.is_empty() {
+            f.rsplit(|&c| c == b'/')
+                .next()
+                .unwrap_or_default()
+                .strip_suffix(b".files")
+                .unwrap_or_default()
+                .to_vec()
+        } else {
+            pkg
+        };
+        if !pkg.is_empty() {
+            return Some((pkg, driver));
+        }
+    }
+    None
+}
+
+/// Refuse the plan, the dry run and the run alike, when the configured storage driver is an
+/// installed driver extension's, before any step, freeze, or write.
+fn configured_driver_extension_refusal(d: &Drawer, sink: &mut Output) -> Result<(), i32> {
+    let Some((ext, driver)) = configured_driver_extension(d) else {
+        return Ok(());
+    };
+    Err(refuse_now(
+        1,
+        TRANSITION,
+        &driver_extension_refusal(&ext, &driver),
+        sink,
+    ))
+}
+
 fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan, i32> {
+    configured_driver_extension_refusal(d, sink)?;
     let keys = collect_keys(store, sink)?;
     let mut root_units: Vec<Vec<u8>> = Vec::new();
     let mut both_roots: Vec<Vec<u8>> = Vec::new();
@@ -654,19 +888,36 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
     } else {
         None
     };
-    if shell.is_none() {
-        let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"1");
-        if !format_ok || written.as_deref() != Some(VERSION.as_bytes()) {
-            steps.push(Step::RecordFormat);
-        }
-    }
+    let records_plan = if shell.is_none() {
+        Some(records::plan_records(d, store, &keys, format, sink)?)
+    } else {
+        None
+    };
     let formats = if shell.is_none() {
         plan_formats(d, sink)?
     } else {
         Vec::new()
     };
-    if !formats.is_empty() {
-        steps.push(Step::ExtensionFormats);
+    if shell.is_none() {
+        let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"2");
+        if format < 2
+            || (state.stamped(Step::Records).is_none()
+                && records_plan.as_ref().is_some_and(|r| r.has_old_data()))
+        {
+            steps.push(Step::Records);
+        }
+        if !formats.is_empty() {
+            steps.push(Step::ExtensionFormats);
+        }
+        if !format_ok || written.as_deref() != Some(VERSION.as_bytes()) {
+            steps.push(Step::RecordFormat);
+        }
+        if records_plan
+            .as_ref()
+            .is_some_and(records::RecordsPlan::cleanup_needed)
+        {
+            steps.push(Step::Cleanup);
+        }
     }
     Ok(Plan {
         units: keys.units,
@@ -678,6 +929,7 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
         steps,
         shell,
         formats,
+        records: records_plan,
     })
 }
 
@@ -687,6 +939,7 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
 /// invocation. A stamped format 0 step with no runnable runtime refuses, since the record steps
 /// cannot run and the step cannot silently close the drawer.
 fn plan_shell_only(d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan, i32> {
+    configured_driver_extension_refusal(d, sink)?;
     let shell = plan_shell(d, state, sink)?;
     let format = ctx_storage::drawer::format(&d.dir).unwrap_or(0);
     let written = config_value(&d.dir, WRITTEN_KEY);
@@ -709,6 +962,7 @@ fn plan_shell_only(d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan,
         steps,
         shell: Some(shell),
         formats: Vec::new(),
+        records: None,
     })
 }
 
@@ -924,7 +1178,7 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                 sink.put(
                     To::Out,
                     &q(&[
-                        b"    record-format: write record.format 1 and record.written-by ctx ",
+                        b"    record-format: write record.format 2 and record.written-by ctx ",
                         VERSION.as_bytes(),
                         b"\n",
                     ]),
@@ -934,17 +1188,27 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                     b"    recompose: the law layer after the runtime is reseeded\n",
                 );
             }
+            Step::Records => {
+                if let Some(rec) = &p.records {
+                    records::print_records_plan(rec, sink);
+                }
+            }
             Step::RecordFormat => {
                 sink.put(
                     To::Out,
                     &q(&[
-                        b"  step record-format: write record.format 1 and record.written-by ctx ",
+                        b"  step record-format: write record.format 2 and record.written-by ctx ",
                         VERSION.as_bytes(),
                         b" (now ",
                         &written_phrase(p.written.as_deref()),
                         b")\n",
                     ]),
                 );
+            }
+            Step::Cleanup => {
+                if let Some(rec) = &p.records {
+                    records::print_cleanup_plan(rec, sink);
+                }
             }
             Step::ExtensionFormats => {
                 let upgrades = p.formats.iter().filter(|f| f.upgrade).count();
@@ -977,7 +1241,7 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                                 old,
                                 b" -> ",
                                 &f.declared,
-                                b", its '# hook: upgrade' runs after a backup\n",
+                                b", its '# hook: upgrade' runs under the held freeze and its returned record lists land\n",
                             ]),
                         ),
                         Some(_) => {}
@@ -1039,6 +1303,25 @@ fn current(d: &Drawer, dry: bool, state: &State, sink: &mut Output) -> i32 {
     };
     print_plan(&p, sink);
     if dry {
+        for f in &p.formats {
+            if !f.upgrade {
+                continue;
+            }
+            let nd = q(&[&d.dir, b"/extensions/modules/", &f.module]);
+            let rc = crate::hooks::run_upgrade_preview(d, &f.module, &nd, sink);
+            if rc != 0 {
+                warn(
+                    &q(&[
+                        b"the upgrade hook of module '",
+                        &f.module,
+                        b"' failed in the dry-run preview (rc ",
+                        rc.to_string().as_bytes(),
+                        b"); the run stops there",
+                    ]),
+                    sink,
+                );
+            }
+        }
         if p.steps.is_empty() {
             sink.put(To::Out, b"dry run: nothing to migrate, nothing written\n");
         } else {
@@ -1863,6 +2146,26 @@ impl State {
             .map(|b| b.trim_ascii().to_vec())
     }
 
+    /// One unit's checkpoint inside a step, so a killed run resumes at the next unit.
+    fn unit_stamp(&self, step: Step, unit: &[u8]) -> bool {
+        let at = q(&[&self.dir, b"/unit-steps/", step.id(), b"/", unit]);
+        if !mkdir_p(&q(&[&self.dir, b"/unit-steps/", step.id()])) {
+            return false;
+        }
+        let body = q(&[
+            b"ctx ",
+            VERSION.as_bytes(),
+            b" ",
+            &local_time("%Y-%m-%dT%H:%M:%S"),
+            b"\n",
+        ]);
+        std::fs::write(path_of(&at), body).is_ok()
+    }
+
+    fn unit_stamped(&self, step: Step, unit: &[u8]) -> bool {
+        is_file(&q(&[&self.dir, b"/unit-steps/", step.id(), b"/", unit]))
+    }
+
     fn backup(&self) -> Option<Vec<u8>> {
         std::fs::read(path_of(&q(&[&self.dir, b"/backup"])))
             .ok()
@@ -1988,13 +2291,18 @@ impl Freeze {
         if !out.stderr.is_empty() {
             sink.put(To::Err, &out.stderr);
         }
-        std::env::set_var("CTX_STORAGE_MOVE", path_of(&pid));
         Ok(Freeze {
             resolver,
             root: d.root.clone(),
             pid,
             held: true,
         })
+    }
+
+    /// The freeze's pass token as a value: handed to the resolver child by the one store that
+    /// carries it, never placed in the process environment or a hook's or installer's child.
+    fn token(&self) -> &[u8] {
+        &self.pid
     }
 
     fn release(&mut self, sink: &mut Output) -> bool {
@@ -2027,7 +2335,6 @@ impl Freeze {
         };
         if ok {
             self.held = false;
-            std::env::remove_var("CTX_STORAGE_MOVE");
         }
         ok
     }
@@ -2048,7 +2355,6 @@ impl Freeze {
         ) {
             if o.status.success() {
                 self.held = false;
-                std::env::remove_var("CTX_STORAGE_MOVE");
             }
         }
     }
@@ -2139,6 +2445,13 @@ fn backup(
         manifest.extend_from_slice(&shell.version);
         manifest.extend_from_slice(b"\nruntime: ");
         manifest.extend_from_slice(shell.runtime.len().to_string().as_bytes());
+    }
+    if let Some(rec) = &p.records {
+        let (docs, rhythms) = records::backup_counts(rec);
+        manifest.extend_from_slice(b"\nrecords: ");
+        manifest.extend_from_slice(docs.to_string().as_bytes());
+        manifest.extend_from_slice(b"\nrhythms: ");
+        manifest.extend_from_slice(rhythms.to_string().as_bytes());
     }
     manifest.extend_from_slice(b"\nsteps:");
     for step in &p.steps {
@@ -2261,6 +2574,9 @@ fn backup(
             ));
         }
     }
+    if let Some(rec) = &p.records {
+        records::backup_records(d, rec, &dir, sink)?;
+    }
     state.set_backup(&dir);
     Ok(dir)
 }
@@ -2268,6 +2584,11 @@ fn backup(
 fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
     if !p.both_roots.is_empty() {
         return both_refusal(&p.both_roots, sink);
+    }
+    if let Some(rec) = &p.records {
+        if !rec.undeclared_modules.is_empty() {
+            return records::undeclared_refusal(&rec.undeclared_modules, sink);
+        }
     }
     let state = State::new(d);
     let resuming = state.exists();
@@ -2291,8 +2612,10 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             Step::RootMove,
             Step::PointerRewrite,
             Step::FormatZero,
-            Step::RecordFormat,
+            Step::Records,
             Step::ExtensionFormats,
+            Step::RecordFormat,
+            Step::Cleanup,
         ] {
             if let Some(stamp) = state.stamped(step) {
                 sink.put(
@@ -2340,6 +2663,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
     let mut freeze = if late_freeze {
         None
     } else if p.has_record_steps()
+        || p.formats.iter().any(|f| f.upgrade)
         || freeze_line
             .as_deref()
             .is_some_and(|l| l.starts_with(b"stale"))
@@ -2361,6 +2685,10 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             ]),
         );
     }
+    let frozen_store = match &freeze {
+        Some(f) => store.with_freeze(Some(f.token().to_vec())),
+        None => store.with_freeze(None),
+    };
     if p.steps.is_empty() {
         let format_zero_stamped = resuming && state.stamped(Step::FormatZero).is_some();
         if resuming {
@@ -2372,7 +2700,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
         sink.put(
             To::Out,
             &q(&[
-                b"ctx migrate: nothing left to migrate; record.format 1, written by ctx ",
+                b"ctx migrate: nothing left to migrate; record.format 2, written by ctx ",
                 VERSION.as_bytes(),
                 b"\nmigrated: 0\n",
             ]),
@@ -2401,37 +2729,49 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
         let outcome = match step {
             Step::RuntimeAnchor => match crate::anchor::write_running(&d.dir) {
                 Ok(()) => 0,
-                Err(rc) => rc,
+                Err(rc) => {
+                    sink.put(
+                        To::Err,
+                        b"ctx migrate: error: stopped at runtime-anchor; the steps stamped before it stay stamped, so a rerun resumes from it\n",
+                    );
+                    rc
+                }
             },
-            Step::RootMove => root_move(store, &p, sink),
-            Step::PointerRewrite => pointer_rewrite(d, store, &p, sink),
-            Step::FormatZero => format_zero(d, &p, &backup_dir, &state, late_freeze, sink),
-            Step::RecordFormat => record_format(d, &p, sink),
-            Step::ExtensionFormats => {
-                // The hook writes its module's data through the store, so the moving freeze is
-                // released first; the core steps it guarded are done.
-                if let Some(mut f) = freeze.take() {
-                    if f.release(sink) {
-                        sink.put(
-                            To::Out,
-                            b"ctx migrate: storage freeze released before the extension upgrade hooks\n",
+            Step::RootMove => root_move(&frozen_store, &p, sink),
+            Step::PointerRewrite => pointer_rewrite(d, &frozen_store, &p, sink),
+            Step::FormatZero => {
+                // The format 0 step's extension reinstalls write their own records through the
+                // shared store, which carries no migration freeze token; release the freeze
+                // before the step so those writes land, and nothing after this step writes under
+                // the freeze in a shell-era plan.
+                if let Some(f) = freeze.as_mut() {
+                    if !f.release(sink) {
+                        warn(
+                            b"the storage freeze could not be released; the next run clears the dead marker",
+                            sink,
                         );
-                    } else {
-                        warn(b"the storage freeze could not be released; the next run clears the dead marker", sink);
                     }
                 }
-                extension_formats(d, &p, &backup_dir, sink)
+                format_zero(d, &p, &backup_dir, &state, sink)
+            }
+            Step::Records => {
+                let token = freeze.as_ref().map(|f| f.token().to_vec());
+                match &p.records {
+                    Some(rec) => records::run_records(d, rec, &state, token.as_deref(), sink),
+                    None => 0,
+                }
+            }
+            Step::RecordFormat => record_format(d, &p, sink),
+            Step::Cleanup => {
+                let token = freeze.as_ref().map(|f| f.token().to_vec());
+                records::cleanup_old(d, token.as_deref(), sink)
+            }
+            Step::ExtensionFormats => {
+                let token = freeze.as_ref().map(|f| f.token().to_vec());
+                extension_formats(d, &p, &backup_dir, token.as_deref(), sink)
             }
         };
         if outcome != 0 {
-            sink.put(
-                To::Err,
-                &q(&[
-                    b"ctx migrate: error: stopped at ",
-                    step.id(),
-                    b"; the steps stamped before it stay stamped, so a rerun resumes from it\n",
-                ]),
-            );
             if let Some(mut f) = freeze {
                 f.release(sink);
             }
@@ -2478,7 +2818,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             done_now.to_string().as_bytes(),
             b" step",
             if done_now == 1 { b"" } else { b"s" },
-            b"; record.format 1, written by ctx ",
+            b"; record.format 2, written by ctx ",
             VERSION.as_bytes(),
             b"\n",
         ]),
@@ -2607,13 +2947,13 @@ fn record_format(d: &Drawer, p: &Plan, sink: &mut Output) -> i32 {
     if let Err(rc) = write_key(d, WRITTEN_KEY, VERSION.as_bytes(), sink) {
         return rc;
     }
-    if let Err(rc) = write_key(d, FORMAT_KEY, b"1", sink) {
+    if let Err(rc) = write_key(d, FORMAT_KEY, b"2", sink) {
         return rc;
     }
     sink.put(
         To::Out,
         &q(&[
-            b"  record-format: record.format 1 and record.written-by ctx ",
+            b"  record-format: record.format 2 and record.written-by ctx ",
             VERSION.as_bytes(),
             b" (was ",
             &written_phrase(p.written.as_deref()),
@@ -2735,7 +3075,13 @@ fn backup_namespace(root: &[u8], module: &[u8], dir: &[u8], sink: &mut Output) -
 /// up, under its own installed name and folder, and a failure stops the run before the record
 /// takes the number, so the next run repeats it. A record with no line for a declaring module
 /// only writes the number, no hook.
-fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output) -> i32 {
+fn extension_formats(
+    d: &Drawer,
+    p: &Plan,
+    backup_dir: &[u8],
+    token: Option<&[u8]>,
+    sink: &mut Output,
+) -> i32 {
     for f in &p.formats {
         if !f.upgrade {
             if let Err(rc) = stamp_record(&f.file, &f.module, &f.declared, sink) {
@@ -2771,7 +3117,7 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
             ]),
         );
         let nd = q(&[&d.dir, b"/extensions/modules/", &f.module]);
-        let rc = crate::hooks::run_upgrade(d, &f.module, &nd, sink);
+        let (rc, stdout) = crate::hooks::run_upgrade_capture(d, &f.module, &nd, sink);
         if rc != 0 {
             return refuse_now(
                 1,
@@ -2790,6 +3136,10 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
                 sink,
             );
         }
+        let lists = match upgrade::land_lists(d, &f.module, token, &stdout, sink) {
+            Ok(n) => n,
+            Err(rc) => return rc,
+        };
         if let Err(rc) = stamp_record(&f.file, &f.module, &f.declared, sink) {
             return rc;
         }
@@ -2802,7 +3152,11 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
                 &f.declared,
                 b"; the record reads ",
                 &f.declared,
-                b"\n",
+                b"; ",
+                lists.to_string().as_bytes(),
+                b" record list",
+                if lists == 1 { &b""[..] } else { &b"s"[..] },
+                b" landed\n",
             ]),
         );
     }
@@ -2813,14 +3167,7 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
 /// them in favor of the machine payload's texts and links, refresh the extension lines, reinstall
 /// the installed extensions without their old hooks, seed the LF block, stamp the format, rewrite
 /// the loaders to ctx compose, and recompose.
-fn format_zero(
-    d: &Drawer,
-    p: &Plan,
-    backup_dir: &[u8],
-    state: &State,
-    late_freeze: bool,
-    sink: &mut Output,
-) -> i32 {
+fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State, sink: &mut Output) -> i32 {
     let Some(shell) = &p.shell else {
         return refuse_now(2, UNSUPPORTED, b"the format 0 step has no plan", sink);
     };
@@ -2856,27 +3203,8 @@ fn format_zero(
             WRITE,
             b"cannot seed the machine payload's law source, modules, storage schema, onboarding text and links", sink);
     }
-    // The transplanted drawer reaches a runnable storage core only here: the freeze is taken
-    // after the reseed, before the extension lines and the reinstalls write.
-    let late = if late_freeze {
-        let configured = conf::driver(&d.dir).unwrap_or_else(|| b"posix".to_vec());
-        match Freeze::take(d, &configured, sink) {
-            Ok(f) => {
-                sink.put(
-                    To::Out,
-                    &q(&[
-                        b"ctx migrate: storage freeze taken with driver '",
-                        &configured,
-                        b"' after the reseed\n",
-                    ]),
-                );
-                Some(f)
-            }
-            Err(rc) => return rc,
-        }
-    } else {
-        None
-    };
+    // The extension reinstalls write their own records through the shared store, which carries
+    // no migration freeze token, so no freeze is held inside the format 0 step.
     let rc = (|| -> i32 {
         sink.put(
             To::Out,
@@ -3009,14 +3337,6 @@ fn format_zero(
         sink.put(To::Out, b"  format-0 recompose: the law layer is current\n");
         0
     })();
-    if let Some(mut f) = late {
-        if !f.release(sink) {
-            warn(
-                b"the storage freeze could not be released; the next run clears the dead marker",
-                sink,
-            );
-        }
-    }
     rc
 }
 
@@ -3372,9 +3692,131 @@ fn rewrite_refs(
 #[cfg(test)]
 mod tests {
     use super::{
-        extensions_promise, line_value, official_source, parse_header, path_source, record_token,
-        rewrite_text, source_at, source_token, split_source, Official, Step, USAGE,
+        configured_driver_extension, configured_driver_extension_refusal, driver_extension_refusal,
+        extensions_promise, installed_module_undeclared_documents, line_value, official_source,
+        parse_header, path_source, record_token, rewrite_text, source_at, source_token,
+        split_source, Official, Step, USAGE,
     };
+
+    #[test]
+    fn a_configured_driver_extension_refuses_migrate_naming_the_way_out() {
+        use crate::listing::Drawer;
+        use crate::stream::Output;
+        use ctx_storage::sys::{os_bytes, q};
+        use std::path::Path;
+
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-driver-off-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |rel: &str, body: &str| {
+            let at = root.join(rel);
+            if let Some(parent) = at.parent() {
+                std::fs::create_dir_all(parent).expect("parent");
+            }
+            std::fs::write(at, body).expect("write");
+        };
+        put(
+            ".contexture/config",
+            "record.format: 2\nstorage.driver: twin\n",
+        );
+        put(
+            ".contexture/extensions/.state/twin-pkg.files",
+            "package twin-pkg\nversion 1.0.0\nkind driver\ndriver twin\nformat 1\n",
+        );
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        assert_eq!(
+            configured_driver_extension(&drawer),
+            Some((b"twin-pkg".to_vec(), b"twin".to_vec()))
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&driver_extension_refusal(b"twin-pkg", b"twin")),
+            "the record is kept in the driver extension 'twin-pkg' (driver 'twin'); move it back to the file driver with the ctx that installed it (ctx extension uninstall twin-pkg), before the update"
+        );
+        let mut sink = Output::capture();
+        assert_eq!(
+            configured_driver_extension_refusal(&drawer, &mut sink),
+            Err(1)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(sink.err_text()),
+            "ctx migrate: error: the record is kept in the driver extension 'twin-pkg' (driver 'twin'); move it back to the file driver with the ctx that installed it (ctx extension uninstall twin-pkg), before the update (ERR_INVALID_TRANSITION)\n"
+        );
+        // a feature extension holding the same driver name is no driver extension
+        put(
+            ".contexture/extensions/.state/twin-pkg.files",
+            "package twin-pkg\nversion 1.0.0\nkind feature\n",
+        );
+        assert_eq!(configured_driver_extension(&drawer), None);
+        // posix is never a driver extension
+        put(
+            ".contexture/config",
+            "record.format: 2\nstorage.driver: posix\n",
+        );
+        put(
+            ".contexture/extensions/.state/twin-pkg.files",
+            "package twin-pkg\nversion 1.0.0\nkind driver\ndriver posix\n",
+        );
+        assert_eq!(configured_driver_extension(&drawer), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_guard_names_an_installed_module_holding_documents_with_no_declarations() {
+        use crate::listing::Drawer;
+        use ctx_storage::sys::{os_bytes, q};
+        use std::path::Path;
+
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-undeclared-guard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |rel: &str, body: &str| {
+            let at = root.join(rel);
+            if let Some(parent) = at.parent() {
+                std::fs::create_dir_all(parent).expect("parent");
+            }
+            std::fs::write(at, body).expect("write");
+        };
+        put(
+            ".contexture/extensions/modules/docs/data",
+            "root: .contexture/docs\nkey: <repo>/<slug>\n",
+        );
+        put(
+            ".contexture/docs/workspace/demo.md",
+            "@doc capability demo\n",
+        );
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        assert!(installed_module_undeclared_documents(&drawer, b"docs"));
+        // a declaration file shipped in the module folder passes the module over
+        put(
+            ".contexture/extensions/modules/docs/declarations/doc",
+            "module: \"docs\"\n",
+        );
+        assert!(!installed_module_undeclared_documents(&drawer, b"docs"));
+        // declarations installed in the namespace's reserved area pass it too
+        std::fs::remove_dir_all(root.join(".contexture/extensions/modules/docs/declarations"))
+            .expect("remove declarations");
+        put(".contexture/docs/_decl/doc", "module: \"docs\"\n");
+        assert!(!installed_module_undeclared_documents(&drawer, b"docs"));
+        // a module holding no whole document passes
+        std::fs::remove_dir_all(root.join(".contexture/docs/_decl")).expect("remove _decl");
+        std::fs::remove_dir_all(root.join(".contexture/docs/workspace")).expect("remove docs");
+        assert!(!installed_module_undeclared_documents(&drawer, b"docs"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn the_format_zero_plan_names_the_windows_five_before_the_run() {
@@ -3517,5 +3959,169 @@ mod tests {
                 (b"C:/sources/x".to_vec(), Vec::new())
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_freeze_stays_held_while_a_hook_like_child_runs_through_the_entry_path() {
+        use crate::hooks;
+        use crate::listing::Drawer;
+        use crate::stream::Output;
+        use ctx_storage::sys::q;
+        use std::path::PathBuf;
+
+        fn link_file(src: &std::path::Path, dest: &std::path::Path) {
+            if dest.is_file() {
+                return;
+            }
+            if std::fs::hard_link(src, dest).is_err() {
+                std::fs::copy(src, dest).expect("entry copy");
+            }
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o755))
+                .expect("entry mode");
+        }
+
+        fn ctx_binary() -> PathBuf {
+            if let Some(p) = std::env::var_os("CTX_ENGINE_CTX") {
+                return PathBuf::from(p);
+            }
+            let exe = std::env::current_exe().expect("test exe");
+            let profile = exe
+                .parent()
+                .and_then(std::path::Path::parent)
+                .expect("test profile");
+            for candidate in [
+                profile.join("ctx"),
+                profile
+                    .parent()
+                    .map(|t| t.join("release/ctx"))
+                    .unwrap_or_default(),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/release/ctx"),
+            ] {
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+            panic!("the built ctx binary is absent; build it before running this test");
+        }
+
+        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let base = workspace.join("base");
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("freeze-hook-child-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for sub in [
+            ".contexture/modules/unit/scripts",
+            ".contexture/modules/store",
+            ".contexture/units",
+            ".contexture/tmp/entry",
+            ".contexture/storage/scripts",
+            ".contexture/storage/drivers/posix",
+            ".contexture/extensions/modules/upgrader/scripts",
+        ] {
+            std::fs::create_dir_all(root.join(sub)).expect("scratch drawer");
+        }
+        for (from, to) in [
+            (
+                base.join(".contexture/modules/unit/data"),
+                root.join(".contexture/modules/unit/data"),
+            ),
+            (
+                base.join(".contexture/modules/unit/module"),
+                root.join(".contexture/modules/unit/module"),
+            ),
+            (
+                base.join(".contexture/modules/store/data"),
+                root.join(".contexture/modules/store/data"),
+            ),
+            (
+                base.join(".contexture/modules/store/module"),
+                root.join(".contexture/modules/store/module"),
+            ),
+            (
+                base.join(".contexture/storage/config"),
+                root.join(".contexture/storage/config"),
+            ),
+        ] {
+            std::fs::copy(from, to).expect("fixture copy");
+        }
+        std::fs::write(root.join(".contexture/config"), "record.format: 1\n").expect("config");
+        let bin = ctx_binary();
+        link_file(&bin, &root.join(".contexture/tmp/entry/ctx"));
+        link_file(
+            &bin,
+            &root.join(".contexture/storage/scripts/driver-resolver"),
+        );
+        link_file(&bin, &root.join(".contexture/storage/scripts/store-data"));
+        link_file(&bin, &root.join(".contexture/modules/unit/scripts/data"));
+        link_file(&bin, &root.join(".contexture/storage/drivers/posix/driver"));
+        let module_dir = root.join(".contexture/extensions/modules/upgrader");
+        std::fs::write(
+            module_dir.join("module"),
+            "# summary: the hook probe module\n# command: upgrader-ping scripts/ping\n# hook: upgrade sh {module}/scripts/upgrade\n",
+        )
+        .expect("module manifest");
+        let hook = module_dir.join("scripts/upgrade");
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\nstate=$($CTX_ROOT/.contexture/storage/scripts/driver-resolver move-state 2>/dev/null)\nprintf '%s|%s|%s\\n' \"${CTX_STORAGE_MOVE-unset}\" \"$CTX_HOOK_POINT\" \"$state\" > \"$CTX_ROOT/.contexture/tmp/hook-child\"\n",
+        )
+        .expect("hook script");
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))
+                .expect("hook mode");
+        }
+        let root_bytes = ctx_storage::sys::os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes.clone(),
+        };
+        std::env::remove_var("CTX_STORAGE_MOVE");
+        let mut sink = Output::capture();
+        let mut freeze = super::Freeze::take(&drawer, b"posix", &mut sink).expect("freeze take");
+        let resolver = root.join(".contexture/storage/scripts/driver-resolver");
+        let state = super::freeze_state(
+            &root_bytes,
+            ctx_storage::sys::os_bytes(resolver.as_os_str()).as_slice(),
+        )
+        .expect("freeze state");
+        assert_eq!(String::from_utf8_lossy(&state).trim(), "held posix");
+        let (rc, _stdout) = hooks::run_upgrade_capture(
+            &drawer,
+            b"upgrader",
+            ctx_storage::sys::os_bytes(module_dir.as_os_str()).as_slice(),
+            &mut sink,
+        );
+        assert_eq!(
+            rc,
+            0,
+            "hook child failed: {}",
+            String::from_utf8_lossy(sink.err_text())
+        );
+        let seen =
+            std::fs::read_to_string(root.join(".contexture/tmp/hook-child")).expect("hook output");
+        assert_eq!(seen.trim(), "unset|upgrade|held posix");
+        let still = super::freeze_state(
+            &root_bytes,
+            ctx_storage::sys::os_bytes(resolver.as_os_str()).as_slice(),
+        )
+        .expect("freeze state after child");
+        assert_eq!(String::from_utf8_lossy(&still).trim(), "held posix");
+        assert!(freeze.release(&mut sink), "freeze release");
+        let free = super::freeze_state(
+            &root_bytes,
+            ctx_storage::sys::os_bytes(resolver.as_os_str()).as_slice(),
+        )
+        .expect("freeze state after release");
+        assert_eq!(String::from_utf8_lossy(&free).trim(), "free");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

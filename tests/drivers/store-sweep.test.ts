@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
-import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock } from '../support/drawer';
+import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock, plantLegacyUnitData } from '../support/drawer';
 import { launch } from '../support/exec';
 import { holdLock, takeLock } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
@@ -78,6 +78,7 @@ async function until(what: string, cond: () => boolean, ms = 60_000): Promise<vo
 // own leftovers
 async function planted(label: string): Promise<string> {
   const sb = stage('posix', label);
+  plantLegacyUnitData(sb);
   const s = store(sb, 'posix');
   for (const key of ['u1/state', 'u1/journal', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
   const r = (rel: string) => join(RECORD_ROOT, rel);

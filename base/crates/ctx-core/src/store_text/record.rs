@@ -56,6 +56,9 @@ pub struct Record {
 }
 
 fn name_ok(n: &[u8]) -> bool {
+    if crate::record_write::mechanical::is_mechanical(n) {
+        return true;
+    }
     match n.first() {
         Some(c) if c.is_ascii_lowercase() => n
             .iter()
@@ -131,7 +134,7 @@ fn block_header(line: &[u8]) -> Option<&[u8]> {
 ///
 /// Returns the first malformed line as the storage carrier: its `line` set, its code
 /// `ERR_INVALID_ARGUMENT`, and either no message or the duplicate-field text;
-/// [`malformed_message`] renders the validator's full text.
+/// `malformed_message` renders the validator's full text.
 pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
     let mut rec = Record::default();
     let mut cur: Option<usize> = None;
@@ -260,6 +263,65 @@ impl Record {
             if !order.iter().any(|n| n == &f.name) {
                 put_field(&mut out, f);
             }
+        }
+        out
+    }
+
+    /// The record emitted in the shared stored order: the declaration's fields in their order,
+    /// then the built-in `ref` lines, then the four mechanical fields in their fixed order. When
+    /// the declaration itself declares a `ref` field, its first `ref` value is the declared field
+    /// and is emitted at the field's own declaration position, and the later `ref` values are
+    /// the built-in reference lines emitted after every declared field.
+    pub fn emit_stored(&self, declared: &[Vec<u8>], ref_declared: bool) -> Vec<u8> {
+        if !ref_declared {
+            let mut order = declared.to_vec();
+            if !order.iter().any(|n| n == b"ref") {
+                order.push(b"ref".to_vec());
+            }
+            for name in crate::record_write::mechanical::MECHANICAL {
+                if !order.iter().any(|n| n == name) {
+                    order.push(name.to_vec());
+                }
+            }
+            return self.emit(&order);
+        }
+        let mut out = Vec::new();
+        for name in declared {
+            let Some(f) = self.field(name) else {
+                continue;
+            };
+            if name == b"ref" && f.shape == Shape::Line {
+                if let Some(v) = f.values.first() {
+                    out.extend_from_slice(b"ref: \"");
+                    out.extend_from_slice(&esc(v));
+                    out.extend_from_slice(b"\"\n");
+                }
+            } else {
+                put_field(&mut out, f);
+            }
+        }
+        if let Some(f) = self.field(b"ref") {
+            if f.shape == Shape::Line {
+                for v in f.values.iter().skip(1) {
+                    out.extend_from_slice(b"ref: \"");
+                    out.extend_from_slice(&esc(v));
+                    out.extend_from_slice(b"\"\n");
+                }
+            }
+        }
+        for name in crate::record_write::mechanical::MECHANICAL {
+            if let Some(f) = self.field(name) {
+                put_field(&mut out, f);
+            }
+        }
+        for f in &self.fields {
+            if declared.iter().any(|n| n == &f.name)
+                || f.name == b"ref"
+                || crate::record_write::mechanical::MECHANICAL.contains(&f.name.as_slice())
+            {
+                continue;
+            }
+            put_field(&mut out, f);
         }
         out
     }

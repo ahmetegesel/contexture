@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { addFile, addModule, declareHook, extPath, install, installPkg, newPkg, recordPath, uninstall, writeManifest } from '../support/packages';
 import { twinPkg } from '../support/twin';
 import { chmodPlant, ROOT_USER } from '../support/plants';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
@@ -57,6 +57,10 @@ describe.concurrent('extension-install: the module part hooks', () => {
   });
 });
 
+// OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off
+// until the storage move is reworked; the case below stays skipped and waits with that rework.
+// Its install refuses up front at either record format and a format 2 uninstall refuses before
+// the freeze; restore it( once the storage move's rework lands.
 describe.concurrent('extension-install and extension-uninstall: package-level lifecycle hooks', () => {
   it('[modules-r13, the-engine-r22] feature extension hooks/install runs after module part hooks with /dev/null stdin and full env; stashed hooks/uninstall runs LIFO even after catalog deletion', async () => {
     const sb = sandbox();
@@ -114,8 +118,9 @@ describe.concurrent('extension-install and extension-uninstall: package-level li
     ]);
   });
 
-  it('[modules-r13, the-engine-r22] driver extension hooks/install and non-executable hooks/uninstall work cleanly', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
+  // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
+  it.skip('[modules-r13, the-engine-r22] driver extension hooks/install and non-executable hooks/uninstall work cleanly', { timeout: 900_000 }, async () => {
+    const sb = stageFormatOne('posix', 'pkg-hooks-driver');
     const p = twinPkg(sb, { name: 'pkgdrv', driver: 'drv', version: '2.0.0' });
     put(join(p, 'hooks/install'), '#!/bin/sh\nprintf "drv-install %s\\n" "$CTX_EXTENSION_NAME" > "$CTX_ROOT/drv.log"\n', 0o644);
     put(join(p, 'hooks/uninstall'), '#!/bin/sh\nprintf "drv-uninstall %s\\n" "$CTX_EXTENSION_NAME" >> "$CTX_ROOT/drv.log"\n', 0o644);
@@ -164,7 +169,7 @@ describe.concurrent('extension-install and extension-uninstall: package-level li
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrbhook');
     addModule(p, 'rbh');
-    addFile(p, 'rhythms/x.md', 'rhythm x');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     put(join(p, 'hooks/uninstall'), '#!/bin/sh\necho v1\n', 0o755);
     writeManifest(p, '1.0.0');
     mkdirSync(extPath(sb, 'rhythms'), { recursive: true });
@@ -178,7 +183,7 @@ describe.concurrent('extension-install and extension-uninstall: package-level li
     expect(readFileSync(extPath(sb, '.state/pkgrbhook.uninstall'), 'utf8')).toContain('echo v1');
 
     put(join(p, 'hooks/uninstall'), '#!/bin/sh\necho v2\n', 0o755);
-    addFile(p, 'rhythms/x.md', 'rhythm x v2');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture v2\n  activation: propose\n  1. GO: go');
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const upgFail = await installPkg(sb, p, '2.0.0');
     expect(upgFail.code).toBe(2);

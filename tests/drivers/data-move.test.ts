@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { fixtureOnly } from '../support/posix';
-import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
 
@@ -24,12 +24,17 @@ function notes(sb: string): Record<string, string> {
 
 describe('the storage move over a module drawer the doorway wrote', { concurrent: false }, () => {
   it('copies the drawer from the fixture driver to posix, and the doorway reads the same keys under the new driver', async () => {
-    const sb = stage('fixture', 'data-move');
+    const sb = stageFormatOne('fixture', 'data-move');
     const tag = notes(sb);
-    const write = (key: string, value: string) => run(sb, ['_data', 'put', key], { input: value, env: tag });
+    const write = (key: string, value: string) =>
+      exec(join(sb, '.contexture/storage/scripts/driver-resolver'), ['record.put', 'notes', key], {
+        cwd: sb,
+        input: value,
+        env: { CTX_ROOT: sb },
+      });
     expect((await write('k1', 'first note\n')).code).toBe(0);
     expect((await write('k2', 'second note\n')).code).toBe(0);
-    expect(await run(sb, ['_data', 'root'], { env: tag })).toMatchObject({ code: 0, stdout: '{"namespace":"notes","root":".contexture/fixture/.contexture/notes"}\n' });
+    expect(await run(sb, ['_data', 'root'], { env: { ...tag, CTX_HOOK_POINT: 'install' } })).toMatchObject({ code: 0, stdout: '{"namespace":"notes","root":".contexture/fixture/.contexture/notes"}\n' });
 
     // the copy runs as the installer runs it: under the move's freeze with the holder's token
     const release = holdMove(sb, 'posix', 'live', 'fixture');

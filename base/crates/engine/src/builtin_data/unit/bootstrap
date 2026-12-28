@@ -1,9 +1,8 @@
 #!/bin/sh
-# summary: create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and "next: declare the first task"
+# summary: quiet old alias of ctx unit begin: create the unit from its objective and optional repos
 # usage: ctx unit bootstrap <slug> "<objective>" [<repos>]
-# help: validates every argument before any write; refusals rc=1 with zero partial writes (existing slug, malformed slug, empty objective, embedded newline or carriage return, extra arguments)
+# help: answers as ctx unit begin <unit> --objective="...": creates the unit record at status active with its objective and prints the begin answer; the old repos argument is carried at birth into the unit's repos field as a compatibility fill, and repos later change only through ctx unit update --part=repos --set="<repos>"
+# help: validates every argument before any write; refusals rc 1 with zero partial writes (existing slug, malformed slug, empty objective, embedded newline or carriage return, extra arguments)
 # help: the objective is one line (an embedded double or single quote is text); optional repos is a comma-separated list of repository names
-# help: the unit module creates the unit whole (session.create) with the A1 attention base composes (fresh unit; objective: <objective>; git: <the branch line of git status>)
-# help: exit codes: 0 unit created at A1; 1 unit exists, missing arguments, or malformed input
+# help: exit codes: 0 unit created at status active; 1 unit exists, missing arguments, or malformed input
 # help: example: ctx unit bootstrap my-feature "Implement feature X"
-

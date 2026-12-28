@@ -745,6 +745,12 @@ impl Dl {
     /// dl_out <driver>: the move back into posix through the check; step names the step
     /// reached, line a failure's reason, out_lines the copy's lines.
     pub fn out(&mut self, driver: &[u8], sink: &mut Output) -> S<i32> {
+        if let Some(line) = super::uninstall::driver_uninstall_off(
+            ctx_storage::drawer::format(&self.drawer).unwrap_or(0),
+        ) {
+            self.line = line.to_vec();
+            return Ok(1);
+        }
         self.o_copy = false;
         self.o_switch = false;
         self.step = b"the freeze".to_vec();
@@ -781,6 +787,18 @@ impl Dl {
     /// dl_out_unwind: a failed move out undone, signals ignored.
     pub fn out_unwind(&mut self, sink: &mut Output) -> i32 {
         self.unwound.clear();
+        if super::uninstall::driver_uninstall_off(
+            ctx_storage::drawer::format(&self.drawer).unwrap_or(0),
+        )
+        .is_some()
+        {
+            if self.o_switch {
+                self.conf_revert(b"storage.driver");
+            }
+            let _ = self.release_now(sink);
+            let _ = self.conf_back(sink);
+            return 2;
+        }
         let mut rc = 0;
         if self.o_switch {
             self.conf_revert(b"storage.driver");
@@ -1283,4 +1301,49 @@ pub(crate) fn carried(sub: &[u8]) -> u64 {
         .flat_map(|f| lines(&f))
         .map(|l| num(&l))
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Dl;
+    use crate::stream::Output;
+    use ctx_storage::sys::os_bytes;
+    use std::path::Path;
+
+    #[test]
+    fn the_move_out_and_its_unwind_refuse_off_at_format_two_before_any_freeze() {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-driver-off-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(".contexture")).expect("drawer");
+        std::fs::write(root.join(".contexture/config"), "record.format: 2\n").expect("config");
+        let ws = os_bytes(root.as_os_str());
+        let mut dl = Dl::new(
+            &ws,
+            b"extension-uninstall",
+            b"",
+            b"",
+            b"twin-pkg",
+            b"",
+            b"delete",
+        );
+        let mut sink = Output::capture();
+        let out_rc = match dl.out(b"twin", &mut sink) {
+            Ok(rc) => rc,
+            Err(_) => panic!("out must refuse by its line, not stop"),
+        };
+        assert_eq!(out_rc, 1);
+        assert_eq!(
+            String::from_utf8_lossy(&dl.line),
+            "driver extensions are off until the storage move is reworked; no record move back at format 2, nothing removed, no freeze taken (ERR_INVALID_TRANSITION)"
+        );
+        assert_eq!(dl.out_unwind(&mut sink), 2);
+        assert!(dl.unwound.is_empty());
+        assert!(String::from_utf8_lossy(sink.err_text()).is_empty());
+        assert!(!root.join(".contexture/tmp").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

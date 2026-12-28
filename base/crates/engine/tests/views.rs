@@ -441,3 +441,51 @@ fn sweep_summary_and_items_name_kinds_emptied_left_and_skip_notes() {
     );
     assert_eq!(ctx_engine::views::sweep_items(&linked), 0);
 }
+
+#[test]
+fn the_record_listing_views_print_status_next_move_and_objective() {
+    let answer = br#"{"store":"present","record":true,"units":[{"unit":"alpha","status":"active","objective":"First unit","repos":["alpha-repo"],"next_move":"the unit > s1"},{"unit":"beta","status":"active","objective":"Second unit","repos":["beta-repo"],"next_move":null},{"unit":"delta","status":"closed","objective":"Closed unit","repos":[],"next_move":null}]}"#;
+    let (out, err, rc) = view("active", Inputs::default(), answer).unwrap();
+    assert_eq!((err, rc), (Vec::new(), 0));
+    assert_eq!(
+        String::from_utf8_lossy(&out),
+        "alpha\n  status: active\n  next: the unit > s1\n  objective: First unit\n\nbeta\n  status: active\n  next: no open scope\n  objective: Second unit\nclosed: 1\n"
+    );
+    let (out, err, rc) = view("list_all", Inputs::default(), answer).unwrap();
+    assert_eq!((err, rc), (Vec::new(), 0));
+    assert_eq!(
+        String::from_utf8_lossy(&out),
+        "alpha [active] the unit > s1\nbeta [active] no open scope\ndelta [closed] no open scope\n"
+    );
+    let (out, err, rc) = view(
+        "active",
+        Inputs {
+            has_repo: true,
+            repo: b"alpha-repo".to_vec(),
+            ..Inputs::default()
+        },
+        answer,
+    )
+    .unwrap();
+    assert_eq!((err, rc), (Vec::new(), 0));
+    assert_eq!(
+        String::from_utf8_lossy(&out),
+        "alpha\n  status: active\n  next: the unit > s1\n  objective: First unit\nclosed: 0\n"
+    );
+    let (out, err, rc) = view(
+        "active",
+        Inputs {
+            has_repo: true,
+            repo: b"zzz".to_vec(),
+            ..Inputs::default()
+        },
+        answer,
+    )
+    .unwrap();
+    assert_eq!(out, Vec::new());
+    assert_eq!(
+        String::from_utf8_lossy(&err),
+        "ERROR: no unit touches repo: zzz (known: alpha-repo, beta-repo)\n"
+    );
+    assert_eq!(rc, 1);
+}

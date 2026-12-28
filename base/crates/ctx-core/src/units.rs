@@ -10,8 +10,38 @@ use crate::contract::{
     ListAnswer, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit, ERR_INVALID_ARGUMENT,
 };
 use crate::job::{ListForm, Units};
-use crate::model::{jstr_list, last_event, state_json, Art, BlockKind, Kind, State};
+use crate::model::{jstr_list, last_event, state_json, str_list_json, Art, BlockKind, Kind, State};
 use crate::text::{jbool, jstr, jstr_opt, q_join};
+use crate::unit_records::{chain_display, fetch_listed, in_hand, parsed, InHand, ScopeRec};
+use crate::wire::load_text as lt;
+
+/// The derived next move's chain text: the innermost scope in hand's chain (joined when several
+/// chains are in hand), else the first waiting scope's chain, else none. The one rule the unit
+/// list and the load's `next:` line both read.
+pub(crate) fn next_move_suffix(unit: &[u8], scopes: &[ScopeRec]) -> Option<Bytes> {
+    match in_hand(scopes) {
+        InHand::None => scopes
+            .iter()
+            .find(|s| s.rec.value(b"status") == b"waiting")
+            .map(|s| chain_display(unit, &s.name, scopes)),
+        InHand::One(name) => Some(chain_display(unit, &name, scopes)),
+        InHand::Several(names) => {
+            let chains: Vec<Vec<u8>> = names
+                .iter()
+                .map(|n| chain_display(unit, n, scopes))
+                .collect();
+            Some(lt::joined(&chains))
+        }
+    }
+}
+
+/// The load's `next:` line over the derived next move: the chain text or the no-work line.
+pub(crate) fn next_line_text(unit: &[u8], scopes: &[ScopeRec]) -> Vec<u8> {
+    match next_move_suffix(unit, scopes) {
+        Some(chain) => lt::next_line(&chain),
+        None => lt::next_none(),
+    }
+}
 
 /// The listing's key of one unit part.
 fn key(unit: &[u8], part: &[u8]) -> Key {
@@ -307,30 +337,294 @@ fn gather(job: &Units, data: &Data, function: Function) -> Result<Gathered, Deci
     }
 }
 
-/// The whole listing's wire, or the read failure that stopped it: for a verb that counts the
-/// ACTIVE units but answers the failure as data, as diagnose does.
+/// The whole listing's wire, its record-shaped count, or the read failure that stopped it: for a
+/// verb that counts the ACTIVE units but answers the failure as data, as diagnose does.
 pub(crate) enum ListingOutcome {
     Wire(Bytes),
+    Count(u64),
     Failed(ReadFailed),
 }
 
+fn failed_outcome(r: Refusal) -> ListingOutcome {
+    match r.kind {
+        RefusalKind::ReadFailed { code, line, .. } => {
+            ListingOutcome::Failed(ReadFailed { code, line })
+        }
+        _ => ListingOutcome::Failed(ReadFailed {
+            code: 2,
+            line: Vec::new(),
+        }),
+    }
+}
+
+/// One unit's record as the record-shaped listing reads it.
+struct RecordUnit {
+    unit: Bytes,
+    status: Bytes,
+    objective: Bytes,
+    repos: Vec<Bytes>,
+    next_move: Option<Bytes>,
+}
+
+/// The record-shaped round: the unit records and, where a form reads next moves, their scopes.
+struct GatheredRecords {
+    units: Vec<RecordUnit>,
+}
+
+fn record_store_word(present: bool) -> &'static [u8] {
+    if present {
+        b"\"present\""
+    } else {
+        b"\"absent\""
+    }
+}
+
+/// The namespace listing's keys for a record-shaped drawer.
+fn all_keys(data: &Data, function: Function) -> Result<Vec<Bytes>, Decision> {
+    let prefix = Key::new(Vec::new());
+    match data.prefix(&prefix) {
+        None => Err(Decision::Lacked(Lacked::Prefix { prefix })),
+        Some(ListAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            ReadCall::List,
+            f.clone(),
+        ))),
+        Some(ListAnswer::Keys(keys)) => Ok(keys.clone()),
+    }
+}
+
+/// The unit names of a record-shaped listing: the bare keys of the namespace, bytewise sorted.
+fn record_unit_names(keys: &[Bytes]) -> Vec<Bytes> {
+    let mut units: Vec<Bytes> = Vec::new();
+    for k in keys {
+        if k.contains(&b'/') || k.is_empty() || k.first() == Some(&b'_') || !ident_valid(k) {
+            continue;
+        }
+        if !units.iter().any(|x| x.as_slice() == k.as_slice()) {
+            units.push(k.clone());
+        }
+    }
+    units.sort();
+    units
+}
+
+/// The scope keys of one unit's scope prefix, in the listing's order, one segment past the prefix.
+fn scope_keys_for(unit: &[u8], keys: &[Bytes]) -> Vec<Bytes> {
+    let prefix = q_join(&[unit, b"/scope/"]);
+    keys.iter()
+        .filter(|k| {
+            k.strip_prefix(prefix.as_slice())
+                .is_some_and(|rest| !rest.is_empty() && !rest.contains(&b'/'))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The record-shaped fetched round, branch on the form: List reads every unit and every unit's
+/// scopes (the --all listing carries each unit's next move); Active reads every unit's record and
+/// only active units' scopes; One reads the named unit and its scopes when active; Repo reads
+/// every unit's record for the known repos and the matching units' scopes.
+fn gather_records(
+    job: &Units,
+    data: &Data,
+    function: Function,
+) -> Result<GatheredRecords, Decision> {
+    let act: &[u8] = b"list";
+    let keys = all_keys(data, function)?;
+    let names = record_unit_names(&keys);
+    let fetched = fetch_listed(data, &names, function, act)?;
+    let mut units: Vec<RecordUnit> = Vec::new();
+    for (key, bytes) in fetched {
+        let rec = parsed(&bytes, function, act)?;
+        units.push(RecordUnit {
+            unit: key,
+            status: rec.value(b"status"),
+            objective: rec.value(b"objective"),
+            repos: rec.values(b"repos"),
+            next_move: None,
+        });
+    }
+    let targets: Vec<Bytes> = match &job.form {
+        ListForm::Active => units
+            .iter()
+            .filter(|u| u.status == b"active")
+            .map(|u| u.unit.clone())
+            .collect(),
+        ListForm::List => units.iter().map(|u| u.unit.clone()).collect(),
+        ListForm::One(unit) => units
+            .iter()
+            .filter(|u| &u.unit == unit && u.status == b"active")
+            .map(|u| u.unit.clone())
+            .collect(),
+        ListForm::Repo(repo) => units
+            .iter()
+            .filter(|u| u.repos.iter().any(|r| r == repo))
+            .map(|u| u.unit.clone())
+            .collect(),
+    };
+    if !targets.is_empty() {
+        let mut scope_keys: Vec<Bytes> = Vec::new();
+        for t in &targets {
+            scope_keys.extend(scope_keys_for(t, &keys));
+        }
+        let rows = fetch_listed(data, &scope_keys, function, act)?;
+        let mut by_unit: Vec<(Bytes, Vec<ScopeRec>)> = Vec::new();
+        for (key, bytes) in rows {
+            let unit = key
+                .split(|&c| c == b'/')
+                .next()
+                .unwrap_or_default()
+                .to_vec();
+            let name = key
+                .rsplit(|&c| c == b'/')
+                .next()
+                .unwrap_or_default()
+                .to_vec();
+            let rec = parsed(&bytes, function, act)?;
+            let scope = ScopeRec {
+                name,
+                key,
+                bytes,
+                rec,
+            };
+            if let Some((_, scopes)) = by_unit.iter_mut().find(|(u, _)| u == &unit) {
+                scopes.push(scope);
+            } else {
+                by_unit.push((unit, vec![scope]));
+            }
+        }
+        for u in units.iter_mut() {
+            if let Some((_, scopes)) = by_unit.iter().find(|(name, _)| name == &u.unit) {
+                u.next_move = next_move_suffix(&u.unit, scopes);
+            }
+        }
+    }
+    Ok(GatheredRecords { units })
+}
+
+fn record_unit_json(u: &RecordUnit) -> Bytes {
+    q_join(&[
+        b"{\"unit\":",
+        &jstr(&u.unit),
+        b",\"status\":",
+        &jstr(&u.status),
+        b",\"objective\":",
+        &jstr(&u.objective),
+        b",\"repos\":",
+        &str_list_json(&u.repos),
+        b",\"next_move\":",
+        &jstr_opt(u.next_move.as_deref()),
+        b"}",
+    ])
+}
+
+fn record_units_array(units: &[&RecordUnit]) -> Bytes {
+    let mut out = Vec::new();
+    for (i, u) in units.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(&record_unit_json(u));
+    }
+    out
+}
+
+fn record_wire(form: &ListForm, g: &GatheredRecords) -> Bytes {
+    let all = g.units.iter().collect::<Vec<_>>();
+    match form {
+        ListForm::List | ListForm::Active => q_join(&[
+            b"{\"store\":",
+            record_store_word(!g.units.is_empty()),
+            b",\"record\":true,\"units\":[",
+            &record_units_array(&all),
+            b"]}",
+        ]),
+        ListForm::One(unit) => {
+            let kept: Vec<&RecordUnit> = g.units.iter().filter(|u| &u.unit == unit).collect();
+            q_join(&[
+                b"{\"store\":",
+                record_store_word(!kept.is_empty()),
+                b",\"record\":true,\"units\":[",
+                &record_units_array(&kept),
+                b"]}",
+            ])
+        }
+        ListForm::Repo(repo) => {
+            let kept: Vec<&RecordUnit> = g
+                .units
+                .iter()
+                .filter(|u| u.repos.iter().any(|r| r == repo))
+                .collect();
+            let mut known: Vec<Bytes> = Vec::new();
+            for u in &g.units {
+                for r in &u.repos {
+                    if !known.contains(r) {
+                        known.push(r.clone());
+                    }
+                }
+            }
+            known.sort();
+            q_join(&[
+                b"{\"repo\":",
+                &jstr(repo),
+                b",\"record\":true,\"store\":",
+                record_store_word(!g.units.is_empty()),
+                b",\"units\":[",
+                &record_units_array(&kept),
+                b"],\"known_repos\":[",
+                &jstr_list(&known),
+                b"]}",
+            ])
+        }
+    }
+}
+
+/// The record-shaped active count for diagnose: the unit records' statuses alone, no scopes.
+fn record_active_count(data: &Data, function: Function) -> Result<ListingOutcome, Decision> {
+    let act: &[u8] = b"diagnose";
+    let keys = match all_keys(data, function) {
+        Ok(k) => k,
+        Err(Decision::Refused(r)) => return Ok(failed_outcome(*r)),
+        Err(d) => return Err(d),
+    };
+    let names = record_unit_names(&keys);
+    let fetched = match fetch_listed(data, &names, function, act) {
+        Ok(v) => v,
+        Err(Decision::Refused(r)) => return Ok(failed_outcome(*r)),
+        Err(d) => return Err(d),
+    };
+    let mut active: u64 = 0;
+    for (_, bytes) in fetched {
+        match parsed(&bytes, function, act) {
+            Ok(rec) => {
+                if rec.value(b"status") == b"active" {
+                    active += 1;
+                }
+            }
+            Err(Decision::Refused(r)) => return Ok(failed_outcome(*r)),
+            Err(d) => return Err(d),
+        }
+    }
+    Ok(ListingOutcome::Count(active))
+}
+
 /// The session.list wire over the fetched round, its failure carried as a value.
-pub(crate) fn listed_wire(data: &Data, function: Function) -> Result<ListingOutcome, Decision> {
+pub(crate) fn listed_wire(
+    data: &Data,
+    function: Function,
+    record: bool,
+) -> Result<ListingOutcome, Decision> {
+    if record {
+        return record_active_count(data, function);
+    }
     let job = Units {
         caller: crate::job::Caller::default(),
         form: ListForm::List,
+        record: false,
     };
     match gather(&job, data, function) {
         Ok(g) => Ok(ListingOutcome::Wire(list_wire(&g))),
-        Err(Decision::Refused(r)) => match r.kind {
-            RefusalKind::ReadFailed { code, line, .. } => {
-                Ok(ListingOutcome::Failed(ReadFailed { code, line }))
-            }
-            _ => Ok(ListingOutcome::Failed(ReadFailed {
-                code: 2,
-                line: Vec::new(),
-            })),
-        },
+        Err(Decision::Refused(r)) => Ok(failed_outcome(*r)),
         Err(d) => Err(d),
     }
 }
@@ -345,6 +639,7 @@ pub(crate) fn active_units(
     let job = Units {
         caller: crate::job::Caller::default(),
         form,
+        record: false,
     };
     let g = gather(&job, data, function)?;
     Ok(g.units
@@ -359,7 +654,12 @@ pub fn decide_units(job: &Units, data: &Data) -> Decision {
     if let Err(d) = checked(job) {
         return d;
     }
-    match gather(job, data, function) {
+    let gathered = if job.record {
+        gather_records(job, data, function).map(|_| ())
+    } else {
+        gather(job, data, function).map(|_| ())
+    };
+    match gathered {
         Ok(_) => Decision::Planned(Plan::read()),
         Err(d) => d,
     }
@@ -369,6 +669,12 @@ pub fn decide_units(job: &Units, data: &Data) -> Decision {
 pub fn answer_units(job: &Units, data: &Data, _plan: &Plan, landing: &Landing) -> Option<Answer> {
     if !landing.landed() {
         return None;
+    }
+    if job.record {
+        let g = gather_records(job, data, job.form.function()).ok()?;
+        return Some(Answer::Units {
+            wire: record_wire(&job.form, &g),
+        });
     }
     let g = gather(job, data, job.form.function()).ok()?;
     let wire = match &job.form {

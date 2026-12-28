@@ -175,6 +175,9 @@ pub enum ListForm {
 pub struct Units {
     pub caller: Caller,
     pub form: ListForm,
+    /// Whether the drawer is record-shaped: the listing reads the unit namespace's records and
+    /// scopes instead of the old state and backlog documents.
+    pub record: bool,
 }
 
 /// lane.get: one lane artifact the get verb's address names.
@@ -277,19 +280,6 @@ pub struct Search {
     pub fanout: bool,
 }
 
-/// The unit module's own search (`search.query`): the unit the data program names, the query,
-/// the entity filter, the effective mode, and the limit its flag parser read. One unit's
-/// artifacts are the loop's answer; the core reads no storage for itself.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OwnerQuery {
-    pub caller: Caller,
-    pub unit: Bytes,
-    pub query: Bytes,
-    pub entity: Bytes,
-    pub mode: Bytes,
-    pub limit: usize,
-}
-
 /// session.refs_to: the unit or full address, and the argument words after it as the caller
 /// handed them (`all` or none).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -348,6 +338,8 @@ pub struct Diagnose {
     pub env_driver: Option<Bytes>,
     pub leftovers: bool,
     pub json: bool,
+    /// Whether the drawer is record-shaped: the active count reads the unit records' statuses.
+    pub record: bool,
 }
 
 /// unit.transfer: the source and target, the dry run, the four selector lists, the date and second
@@ -376,7 +368,7 @@ pub struct StoreCheck {
     pub sweep_args: Vec<Bytes>,
 }
 
-/// store check <container>: the stored declaration the app read at its edge (absent when the
+/// store check `<container>`: the stored declaration the app read at its edge (absent when the
 /// container has none), and the --declaration file's canonical record when the flag named one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreCheckContainer {
@@ -416,6 +408,8 @@ pub struct StoreSearch {
     pub etype: Bytes,
     pub mode: Bytes,
     pub fanout: bool,
+    /// The live container names the app read from the store namespace's migrated declarations.
+    pub migrated_live: Vec<Bytes>,
 }
 
 /// store put: the namespace the job answers for, the container (or an id under it), the write
@@ -429,10 +423,15 @@ pub struct StorePut {
     pub container: Bytes,
     pub id: Bytes,
     pub actions: Vec<Action>,
+    /// The one universal clock reading the mechanical fields take.
+    pub now: Bytes,
     pub date: Bytes,
     pub seed: u64,
     pub who: u32,
     pub counter: u64,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
 /// store set: the namespace, the container and id, the write forms, and the day a default fills.
@@ -443,7 +442,12 @@ pub struct StoreSet {
     pub container: Bytes,
     pub id: Bytes,
     pub actions: Vec<Action>,
+    /// The one universal clock reading the mechanical fields take.
+    pub now: Bytes,
     pub date: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
 /// store delete: the namespace, the container path the app parsed, and the one id (or, for the
@@ -456,9 +460,16 @@ pub struct StoreDelete {
     pub namespace: Bytes,
     pub container: Bytes,
     pub id: Bytes,
+    /// The removal's reason, required non-empty: stored on each removal record and trace.
+    pub reason: Bytes,
+    /// The one universal clock reading the trace and removal record take.
+    pub now: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
-/// store put containers/<name>: the declaration to declare, its write forms, and the day a
+/// store put `containers/<name>`: the declaration to declare, its write forms, and the day a
 /// default fills. The store's kept lines are the loop's read, never the app's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreDeclare {
@@ -467,9 +478,14 @@ pub struct StoreDeclare {
     pub container: Bytes,
     pub actions: Vec<Action>,
     pub date: Bytes,
+    /// The one universal clock reading the migrated declaration record's mechanical fields take.
+    pub now: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when one stands, None for an old
+    /// `containers/<container>` declaration or an absent container.
+    pub migrated: Option<Bytes>,
 }
 
-/// store set containers/<name>: the declaration to change forward only, its write forms, and the
+/// store set `containers/<name>`: the declaration to change forward only, its write forms, and the
 /// day a default fills.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreChange {
@@ -478,6 +494,12 @@ pub struct StoreChange {
     pub container: Bytes,
     pub actions: Vec<Action>,
     pub date: Bytes,
+    /// The one universal clock reading the migrated declaration record's mechanical fields and
+    /// trace take.
+    pub now: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
 /// The private store reader's own: the container, its owning extension, and the declaration the
@@ -498,6 +520,8 @@ pub struct StoreDrop {
     pub namespace: Bytes,
     pub container: Bytes,
     pub owner: Bytes,
+    /// The removal's reason, required non-empty: the installers pass the uninstall itself.
+    pub reason: Bytes,
 }
 
 /// The private store reader's count: the container whose prefix the number counts.
@@ -799,6 +823,7 @@ pub enum DataOp {
         key: Key,
         fields: Vec<Bytes>,
         actions: Vec<Action>,
+        now: Bytes,
         date: Bytes,
     },
     /// record-set: the write forms applied to a stored record, update only; the caller's
@@ -808,6 +833,7 @@ pub enum DataOp {
         fields: Vec<Bytes>,
         actions: Vec<Action>,
         expect: Option<Fingerprint>,
+        now: Bytes,
         date: Bytes,
     },
     /// record-check: the write forms applied to a stored record with nothing written.
@@ -815,8 +841,18 @@ pub enum DataOp {
         key: Key,
         fields: Vec<Bytes>,
         actions: Vec<Action>,
+        now: Bytes,
         date: Bytes,
     },
+    /// record-write: the whole door request on stdin and the clock reading it lands with.
+    RecordWrite {
+        wire: Bytes,
+        now: Bytes,
+        date: Bytes,
+    },
+    /// record-migrate: an upgrade hook's wire list landed as migrated records with unknown times
+    /// omitted, version one, and no trace. No clock reading: the migrated plan invents no time.
+    RecordMigrate { wire: Bytes },
 }
 
 impl DataOp {
@@ -829,6 +865,8 @@ impl DataOp {
                 | DataOp::Batch { .. }
                 | DataOp::RecordPut { .. }
                 | DataOp::RecordSet { .. }
+                | DataOp::RecordWrite { .. }
+                | DataOp::RecordMigrate { .. }
         )
     }
 }
@@ -842,6 +880,88 @@ pub enum GetForm {
     Raw,
     /// One line per key: its fingerprint and value, or its absence.
     Fingerprints,
+}
+
+/// One labelled flag a record command was given: its name without leading dashes and its value
+/// when the flag takes one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordFlag {
+    pub name: Bytes,
+    pub value: Option<Bytes>,
+}
+
+/// The step-five record commands' shared job: the caller, the positional operands in command
+/// order, the flags in the order given, the standard-input body where the command reads one, the
+/// clock reading and local date of the write, and the lane and JSON switches of the load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordJob {
+    pub caller: Caller,
+    pub operands: Vec<Bytes>,
+    pub flags: Vec<RecordFlag>,
+    pub stdin: Bytes,
+    pub now: Bytes,
+    pub today: Bytes,
+    pub lane: Option<Bytes>,
+    pub json: bool,
+}
+
+impl RecordJob {
+    /// The `index`th positional operand, none when the command was given fewer.
+    pub fn operand(&self, index: usize) -> Option<&[u8]> {
+        self.operands.get(index).map(Vec::as_slice)
+    }
+
+    /// The first operand as a valid unit turn name.
+    pub fn unit(&self) -> Option<Unit> {
+        Unit::new(self.operands.first()?).ok()
+    }
+
+    /// The last value of the flag `name`, when the command carried it.
+    pub fn flag(&self, name: &[u8]) -> Option<&[u8]> {
+        self.flags
+            .iter()
+            .rev()
+            .find(|f| f.name.as_slice() == name)
+            .and_then(|f| f.value.as_deref())
+    }
+
+    /// Every value of the repeated flag `name`, in the order given.
+    pub fn flag_values(&self, name: &[u8]) -> Vec<&[u8]> {
+        self.flags
+            .iter()
+            .filter(|f| f.name.as_slice() == name)
+            .filter_map(|f| f.value.as_deref())
+            .collect()
+    }
+
+    /// Whether the command carried the flag `name`.
+    pub fn has_flag(&self, name: &[u8]) -> bool {
+        self.flags.iter().any(|f| f.name.as_slice() == name)
+    }
+}
+
+/// One act of a joined command: the core act it runs and the flags it carries. A command path
+/// with `+` joins several acts into one write that lands whole or not at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinedKind {
+    ScopeBegin,
+    ScopeUpdate,
+    FindingUpdate,
+}
+
+/// One act of a joined command with the flags that act carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedAct {
+    pub kind: JoinedKind,
+    pub flags: Vec<RecordFlag>,
+}
+
+/// A joined command's job: the shared template record job (operands, clock, stamp flag) and the
+/// acts joined into one write in command order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedRecordJob {
+    pub job: RecordJob,
+    pub acts: Vec<JoinedAct>,
 }
 
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
@@ -884,7 +1004,6 @@ pub enum Job {
     RhythmCurrent(RhythmCurrent),
     RhythmShow(RhythmShow),
     Search(Search),
-    OwnerQuery(OwnerQuery),
     RefsTo(RefsTo),
     Diagnose(Diagnose),
     ConfigLoad(ConfigLoad),
@@ -910,6 +1029,67 @@ pub enum Job {
     SweepGuard(SweepGuard),
     RefCheck(RefCheck),
     Data(DataJob),
+    /// record-write: the private door's whole record-write request through the shared loop.
+    RecordWrite(DataJob),
+    /// The step-five record commands, one variant per command over the shared record job.
+    RecordUnitBegin(RecordJob),
+    RecordUnitClose(RecordJob),
+    RecordUnitReopen(RecordJob),
+    RecordUnitUpdate(RecordJob),
+    RecordScopeBegin(RecordJob),
+    RecordScopeTurnTo(RecordJob),
+    RecordScopePark(RecordJob),
+    RecordScopeConclude(RecordJob),
+    RecordScopeDrop(RecordJob),
+    RecordScopeReopen(RecordJob),
+    RecordScopeUpdate(RecordJob),
+    /// A joined scope command (task add with description/details, task update with several
+    /// parts) landing one record write all or nothing.
+    RecordScopeJoin(JoinedRecordJob),
+    RecordPlanAdd(RecordJob),
+    RecordPlanTick(RecordJob),
+    RecordNoteAdd(RecordJob),
+    RecordNoteLetGo(RecordJob),
+    RecordNoteUpdate(RecordJob),
+    RecordWaitOn(RecordJob),
+    RecordWaitArrived(RecordJob),
+    RecordWaitLetGo(RecordJob),
+    RecordWaitUpdate(RecordJob),
+    RecordFindingSettle(RecordJob),
+    RecordFindingReplace(RecordJob),
+    RecordFindingWithdraw(RecordJob),
+    RecordFindingUpdate(RecordJob),
+    /// A joined finding update (old parts together, or old and new flags together) landing one
+    /// record write all or nothing.
+    RecordFindingUpdateJoin(JoinedRecordJob),
+    RecordLaneDelegate(RecordJob),
+    RecordLaneRecord(RecordJob),
+    RecordLaneReport(RecordJob),
+    RecordLoad(RecordJob),
+    RecordGet(RecordJob),
+    RecordHistory(RecordJob),
+    RecordRefers(RecordJob),
+    RecordEvents(RecordJob),
+    RecordSearch(RecordJob),
+    RecordCheck(RecordJob),
+    RecordRhythmWrite(RecordJob),
+    RecordRhythmRemove(RecordJob),
+}
+
+/// The unit a record job's first operand names: a bare slug, `unit#<slug>`, or a full scope
+/// address `unit#<unit>/scope/<scope>`; an address with another path names no unit turn.
+fn record_operand_bytes(job: &RecordJob) -> &[u8] {
+    let Some(op) = job.operands.first() else {
+        return &[];
+    };
+    let rest = op.strip_prefix(b"unit#").unwrap_or(op.as_slice());
+    if let Some(at) = rest.windows(7).position(|w| w == b"/scope/") {
+        return &rest[..at];
+    }
+    if rest.contains(&b'/') {
+        return &[];
+    }
+    rest
 }
 
 impl Job {
@@ -921,9 +1101,16 @@ impl Job {
             Job::RhythmList(_) | Job::RhythmCurrent(_) | Job::RhythmShow(_) => Mode::Read,
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
-            Job::Search(_) | Job::OwnerQuery(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
+            Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
             Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => Mode::Read,
             Job::RefCheck(_) => Mode::Read,
+            Job::RecordLoad(_)
+            | Job::RecordGet(_)
+            | Job::RecordHistory(_)
+            | Job::RecordRefers(_)
+            | Job::RecordEvents(_)
+            | Job::RecordSearch(_)
+            | Job::RecordCheck(_) => Mode::Read,
             Job::ConfigWrite(_) => Mode::Write,
             Job::StoreCheck(j) => match j.form {
                 StoreCheckForm::Leftovers => Mode::Read,
@@ -963,7 +1150,39 @@ impl Job {
             | Job::StoreOwn(_)
             | Job::StoreDrop(_)
             | Job::SweepCall(_)
-            | Job::SweepGuard(_) => Mode::Write,
+            | Job::SweepGuard(_)
+            | Job::RecordWrite(_)
+            | Job::RecordUnitBegin(_)
+            | Job::RecordUnitClose(_)
+            | Job::RecordUnitReopen(_)
+            | Job::RecordUnitUpdate(_)
+            | Job::RecordScopeBegin(_)
+            | Job::RecordScopeTurnTo(_)
+            | Job::RecordScopePark(_)
+            | Job::RecordScopeConclude(_)
+            | Job::RecordScopeDrop(_)
+            | Job::RecordScopeReopen(_)
+            | Job::RecordScopeUpdate(_)
+            | Job::RecordScopeJoin(_)
+            | Job::RecordPlanAdd(_)
+            | Job::RecordPlanTick(_)
+            | Job::RecordNoteAdd(_)
+            | Job::RecordNoteLetGo(_)
+            | Job::RecordNoteUpdate(_)
+            | Job::RecordWaitOn(_)
+            | Job::RecordWaitArrived(_)
+            | Job::RecordWaitLetGo(_)
+            | Job::RecordWaitUpdate(_)
+            | Job::RecordFindingSettle(_)
+            | Job::RecordFindingReplace(_)
+            | Job::RecordFindingWithdraw(_)
+            | Job::RecordFindingUpdate(_)
+            | Job::RecordFindingUpdateJoin(_)
+            | Job::RecordLaneDelegate(_)
+            | Job::RecordLaneRecord(_)
+            | Job::RecordLaneReport(_)
+            | Job::RecordRhythmWrite(_)
+            | Job::RecordRhythmRemove(_) => Mode::Write,
             Job::Data(j) if j.op.writes() => Mode::Write,
             Job::Data(_) => Mode::Read,
         }
@@ -1011,7 +1230,6 @@ impl Job {
             Job::RhythmCurrent(_) => Function::EntryList,
             Job::RhythmShow(_) => Function::RhythmShow,
             Job::Search(_) => Function::Search,
-            Job::OwnerQuery(_) => Function::SearchQuery,
             Job::RefsTo(_) => Function::SessionRefsTo,
             Job::Diagnose(_) => Function::Diagnose,
             Job::ConfigLoad(_) => Function::ConfigLoad,
@@ -1034,6 +1252,45 @@ impl Job {
             Job::StoreCount(_) => Function::StoreCount,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
             Job::RefCheck(_) => Function::RefCheck,
+            Job::RecordWrite(_) => Function::RecordWrite,
+            Job::RecordUnitBegin(_) => Function::RecordUnitBegin,
+            Job::RecordUnitClose(_) => Function::RecordUnitClose,
+            Job::RecordUnitReopen(_) => Function::RecordUnitReopen,
+            Job::RecordUnitUpdate(_) => Function::RecordUnitUpdate,
+            Job::RecordScopeBegin(_) => Function::RecordScopeBegin,
+            Job::RecordScopeTurnTo(_) => Function::RecordScopeTurnTo,
+            Job::RecordScopePark(_) => Function::RecordScopePark,
+            Job::RecordScopeConclude(_) => Function::RecordScopeConclude,
+            Job::RecordScopeDrop(_) => Function::RecordScopeDrop,
+            Job::RecordScopeReopen(_) => Function::RecordScopeReopen,
+            Job::RecordScopeUpdate(_) | Job::RecordScopeJoin(_) => Function::RecordScopeUpdate,
+            Job::RecordPlanAdd(_) => Function::RecordPlanAdd,
+            Job::RecordPlanTick(_) => Function::RecordPlanTick,
+            Job::RecordNoteAdd(_) => Function::RecordNoteAdd,
+            Job::RecordNoteLetGo(_) => Function::RecordNoteLetGo,
+            Job::RecordNoteUpdate(_) => Function::RecordNoteUpdate,
+            Job::RecordWaitOn(_) => Function::RecordWaitOn,
+            Job::RecordWaitArrived(_) => Function::RecordWaitArrived,
+            Job::RecordWaitLetGo(_) => Function::RecordWaitLetGo,
+            Job::RecordWaitUpdate(_) => Function::RecordWaitUpdate,
+            Job::RecordFindingSettle(_) => Function::RecordFindingSettle,
+            Job::RecordFindingReplace(_) => Function::RecordFindingReplace,
+            Job::RecordFindingWithdraw(_) => Function::RecordFindingWithdraw,
+            Job::RecordFindingUpdate(_) | Job::RecordFindingUpdateJoin(_) => {
+                Function::RecordFindingUpdate
+            }
+            Job::RecordLaneDelegate(_) => Function::RecordLaneDelegate,
+            Job::RecordLaneRecord(_) => Function::RecordLaneRecord,
+            Job::RecordLaneReport(_) => Function::RecordLaneReport,
+            Job::RecordLoad(_) => Function::RecordLoad,
+            Job::RecordGet(_) => Function::RecordGet,
+            Job::RecordHistory(_) => Function::RecordHistory,
+            Job::RecordRefers(_) => Function::RecordRefers,
+            Job::RecordEvents(_) => Function::RecordEvents,
+            Job::RecordSearch(_) => Function::RecordSearch,
+            Job::RecordCheck(_) => Function::RecordCheck,
+            Job::RecordRhythmWrite(_) => Function::RecordRhythmWrite,
+            Job::RecordRhythmRemove(_) => Function::RecordRhythmRemove,
             Job::Data(j) => match &j.op {
                 DataOp::Get { .. } => Function::StoreGet,
                 DataOp::List { .. } => Function::StoreList,
@@ -1054,6 +1311,8 @@ impl Job {
                 DataOp::RecordPut { .. } => Function::RecordPut,
                 DataOp::RecordSet { .. } => Function::RecordSet,
                 DataOp::RecordCheck { .. } => Function::RecordCheck,
+                DataOp::RecordWrite { .. } => Function::RecordWrite,
+                DataOp::RecordMigrate { .. } => Function::RecordMigrate,
             },
         }
     }
@@ -1083,6 +1342,9 @@ impl Job {
         if let Job::StoreDrop(j) = self {
             return TurnSet::Namespace(j.namespace.clone());
         }
+        if let Job::RecordWrite(j) = self {
+            return TurnSet::Door(j.namespace.clone());
+        }
         if let Job::Data(j) = self {
             return if j.op.writes() {
                 TurnSet::Door(j.namespace.clone())
@@ -1094,6 +1356,33 @@ impl Job {
             let mut path = j.place.drawer.clone();
             path.extend_from_slice(b"/config");
             return TurnSet::File(path);
+        }
+        if let Job::RecordUnitClose(_) = self {
+            // Provisional: the close locks the whole unit namespace until the master unit a
+            // handback wait lands in can be resolved before the lock; extend to the unit and
+            // master pair then.
+            return TurnSet::Namespace(b"unit".to_vec());
+        }
+        if matches!(self, Job::RecordRhythmWrite(_) | Job::RecordRhythmRemove(_)) {
+            return TurnSet::Namespace(b"rhythm".to_vec());
+        }
+        if let Job::RecordUnitBegin(j) = self {
+            let mut names: Vec<Vec<u8>> = Vec::new();
+            if let Some(u) = j.unit() {
+                names.push(u.as_bytes().to_vec());
+            }
+            if let Some(v) = j.flag(b"part-of") {
+                if let Some(rest) = v.strip_prefix(b"unit#") {
+                    if let Some(at) = rest.windows(7).position(|w| w == b"/scope/") {
+                        names.push(rest[..at].to_vec());
+                    }
+                }
+            }
+            let units: Vec<Unit> = names
+                .into_iter()
+                .filter_map(|n| Unit::new(&n).ok())
+                .collect();
+            return TurnSet::Units(units);
         }
         let mut set: Vec<Unit> = match self {
             Job::Transfer(j) => {
@@ -1127,6 +1416,45 @@ impl Job {
     /// loop's.
     fn unit(&self) -> Option<Unit> {
         let bytes = match self {
+            Job::RecordUnitBegin(j)
+            | Job::RecordUnitClose(j)
+            | Job::RecordUnitReopen(j)
+            | Job::RecordUnitUpdate(j)
+            | Job::RecordScopeBegin(j)
+            | Job::RecordScopeTurnTo(j)
+            | Job::RecordScopePark(j)
+            | Job::RecordScopeConclude(j)
+            | Job::RecordScopeDrop(j)
+            | Job::RecordScopeReopen(j)
+            | Job::RecordScopeUpdate(j)
+            | Job::RecordPlanAdd(j)
+            | Job::RecordPlanTick(j)
+            | Job::RecordNoteAdd(j)
+            | Job::RecordNoteLetGo(j)
+            | Job::RecordNoteUpdate(j)
+            | Job::RecordWaitOn(j)
+            | Job::RecordWaitArrived(j)
+            | Job::RecordWaitLetGo(j)
+            | Job::RecordWaitUpdate(j)
+            | Job::RecordFindingSettle(j)
+            | Job::RecordFindingReplace(j)
+            | Job::RecordFindingWithdraw(j)
+            | Job::RecordFindingUpdate(j)
+            | Job::RecordLaneDelegate(j)
+            | Job::RecordLaneRecord(j)
+            | Job::RecordLaneReport(j)
+            | Job::RecordLoad(j)
+            | Job::RecordGet(j)
+            | Job::RecordHistory(j)
+            | Job::RecordRefers(j)
+            | Job::RecordEvents(j)
+            | Job::RecordSearch(j)
+            | Job::RecordCheck(j)
+            | Job::RecordRhythmWrite(j)
+            | Job::RecordRhythmRemove(j) => record_operand_bytes(j),
+            Job::RecordScopeJoin(j) | Job::RecordFindingUpdateJoin(j) => {
+                record_operand_bytes(&j.job)
+            }
             Job::Bootstrap(j) => &j.unit,
             Job::Stamp(j) => &j.unit,
             Job::Objective(j) => &j.unit,
@@ -1167,7 +1495,6 @@ impl Job {
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => &[],
             Job::ConfigWrite(_) => &[],
-            Job::OwnerQuery(j) => &j.unit,
             Job::StoreCheckContainer(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
             Job::StorePut(_) | Job::StoreSet(_) => &[],
@@ -1179,7 +1506,7 @@ impl Job {
             | Job::StoreCount(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::RefCheck(_) => &[],
-            Job::Data(_) => &[],
+            Job::Data(_) | Job::RecordWrite(_) => &[],
             Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()
@@ -1224,7 +1551,6 @@ impl Job {
             Job::RhythmCurrent(j) => crate::rhythm::decide_rhythm_current(j, data),
             Job::RhythmShow(j) => crate::rhythm::decide_rhythm_show(j, data),
             Job::Search(j) => crate::search::decide_search(j, data),
-            Job::OwnerQuery(j) => crate::owner_query::decide_owner_query(j, data),
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
             Job::ConfigLoad(j) => crate::config::decide_load(j, data),
@@ -1249,7 +1575,59 @@ impl Job {
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
             Job::RefCheck(j) => crate::refs::decide_ref_check(j, data),
-            Job::Data(j) => crate::data::decide_data(j, data),
+            Job::Data(j) | Job::RecordWrite(j) => crate::data::decide_data(j, data),
+            Job::RecordUnitBegin(j) => crate::unit_records::unit::decide_unit_begin(j, data),
+            Job::RecordUnitClose(j) => crate::unit_records::unit::decide_unit_close(j, data),
+            Job::RecordUnitReopen(j) => crate::unit_records::unit::decide_unit_reopen(j, data),
+            Job::RecordUnitUpdate(j) => crate::unit_records::unit::decide_unit_update(j, data),
+            Job::RecordScopeBegin(j) => crate::unit_records::scope::decide_scope_begin(j, data),
+            Job::RecordScopeTurnTo(j) => crate::unit_records::scope::decide_scope_turn_to(j, data),
+            Job::RecordScopePark(j) => crate::unit_records::scope::decide_scope_park(j, data),
+            Job::RecordScopeConclude(j) => {
+                crate::unit_records::scope::decide_scope_conclude(j, data)
+            }
+            Job::RecordScopeDrop(j) => crate::unit_records::scope::decide_scope_drop(j, data),
+            Job::RecordScopeReopen(j) => crate::unit_records::scope::decide_scope_reopen(j, data),
+            Job::RecordScopeUpdate(j) => crate::unit_records::scope::decide_scope_update(j, data),
+            Job::RecordScopeJoin(j) => crate::unit_records::scope::decide_scope_join(j, data),
+            Job::RecordPlanAdd(j) => crate::unit_records::plan::decide_plan_add(j, data),
+            Job::RecordPlanTick(j) => crate::unit_records::plan::decide_plan_tick(j, data),
+            Job::RecordNoteAdd(j) => crate::unit_records::note::decide_note_add(j, data),
+            Job::RecordNoteLetGo(j) => crate::unit_records::note::decide_note_let_go(j, data),
+            Job::RecordNoteUpdate(j) => crate::unit_records::note::decide_note_update(j, data),
+            Job::RecordWaitOn(j) => crate::unit_records::wait::decide_wait_on(j, data),
+            Job::RecordWaitArrived(j) => crate::unit_records::wait::decide_wait_arrived(j, data),
+            Job::RecordWaitLetGo(j) => crate::unit_records::wait::decide_wait_let_go(j, data),
+            Job::RecordWaitUpdate(j) => crate::unit_records::wait::decide_wait_update(j, data),
+            Job::RecordFindingSettle(j) => {
+                crate::unit_records::finding::decide_finding_settle(j, data)
+            }
+            Job::RecordFindingReplace(j) => {
+                crate::unit_records::finding::decide_finding_replace(j, data)
+            }
+            Job::RecordFindingWithdraw(j) => {
+                crate::unit_records::finding::decide_finding_withdraw(j, data)
+            }
+            Job::RecordFindingUpdate(j) => {
+                crate::unit_records::finding::decide_finding_update(j, data)
+            }
+            Job::RecordFindingUpdateJoin(j) => {
+                crate::unit_records::finding::decide_finding_update_join(j, data)
+            }
+            Job::RecordLaneDelegate(j) => crate::unit_records::lane::decide_lane_delegate(j, data),
+            Job::RecordLaneRecord(j) => crate::unit_records::lane::decide_lane_record(j, data),
+            Job::RecordLaneReport(j) => crate::unit_records::lane::decide_lane_report(j, data),
+            Job::RecordLoad(j) => crate::unit_records::load::decide_load(j, data),
+            Job::RecordGet(j) => crate::unit_records::reads::decide_get(j, data),
+            Job::RecordHistory(j) => crate::unit_records::reads::decide_history(j, data),
+            Job::RecordRefers(j) => crate::unit_records::reads::decide_refers(j, data),
+            Job::RecordEvents(j) => crate::unit_records::reads::decide_events(j, data),
+            Job::RecordSearch(j) => crate::unit_records::reads::decide_search(j, data),
+            Job::RecordCheck(j) => crate::unit_records::reads::decide_check(j, data),
+            Job::RecordRhythmWrite(j) => crate::unit_records::rhythm::decide_rhythm_write(j, data),
+            Job::RecordRhythmRemove(j) => {
+                crate::unit_records::rhythm::decide_rhythm_remove(j, data)
+            }
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -1293,7 +1671,6 @@ impl Job {
             Job::RhythmCurrent(j) => crate::rhythm::answer_rhythm_current(j, data),
             Job::RhythmShow(j) => crate::rhythm::answer_rhythm_show(j, data),
             Job::Search(j) => crate::search::answer_search(j, data, plan, landing),
-            Job::OwnerQuery(j) => crate::owner_query::answer_owner_query(j, data, plan, landing),
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
             Job::ConfigLoad(j) => crate::config::answer_load(j, data),
@@ -1320,7 +1697,115 @@ impl Job {
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),
             Job::RefCheck(j) => crate::refs::answer_ref_check(j, data),
-            Job::Data(j) => crate::data::answer_data(j, data, plan, landing),
+            Job::Data(j) | Job::RecordWrite(j) => crate::data::answer_data(j, data, plan, landing),
+            Job::RecordUnitBegin(j) => {
+                crate::unit_records::unit::answer_unit_begin(j, data, plan, landing)
+            }
+            Job::RecordUnitClose(j) => {
+                crate::unit_records::unit::answer_unit_close(j, data, plan, landing)
+            }
+            Job::RecordUnitReopen(j) => {
+                crate::unit_records::unit::answer_unit_reopen(j, data, plan, landing)
+            }
+            Job::RecordUnitUpdate(j) => {
+                crate::unit_records::unit::answer_unit_update(j, data, plan, landing)
+            }
+            Job::RecordScopeBegin(j) => {
+                crate::unit_records::scope::answer_scope_begin(j, data, plan, landing)
+            }
+            Job::RecordScopeTurnTo(j) => {
+                crate::unit_records::scope::answer_scope_turn_to(j, data, plan, landing)
+            }
+            Job::RecordScopePark(j) => {
+                crate::unit_records::scope::answer_scope_park(j, data, plan, landing)
+            }
+            Job::RecordScopeConclude(j) => {
+                crate::unit_records::scope::answer_scope_conclude(j, data, plan, landing)
+            }
+            Job::RecordScopeDrop(j) => {
+                crate::unit_records::scope::answer_scope_drop(j, data, plan, landing)
+            }
+            Job::RecordScopeReopen(j) => {
+                crate::unit_records::scope::answer_scope_reopen(j, data, plan, landing)
+            }
+            Job::RecordScopeUpdate(j) => {
+                crate::unit_records::scope::answer_scope_update(j, data, plan, landing)
+            }
+            Job::RecordScopeJoin(j) => {
+                crate::unit_records::scope::answer_scope_join(j, data, plan, landing)
+            }
+            Job::RecordPlanAdd(j) => {
+                crate::unit_records::plan::answer_plan_add(j, data, plan, landing)
+            }
+            Job::RecordPlanTick(j) => {
+                crate::unit_records::plan::answer_plan_tick(j, data, plan, landing)
+            }
+            Job::RecordNoteAdd(j) => {
+                crate::unit_records::note::answer_note_add(j, data, plan, landing)
+            }
+            Job::RecordNoteLetGo(j) => {
+                crate::unit_records::note::answer_note_let_go(j, data, plan, landing)
+            }
+            Job::RecordNoteUpdate(j) => {
+                crate::unit_records::note::answer_note_update(j, data, plan, landing)
+            }
+            Job::RecordWaitOn(j) => {
+                crate::unit_records::wait::answer_wait_on(j, data, plan, landing)
+            }
+            Job::RecordWaitArrived(j) => {
+                crate::unit_records::wait::answer_wait_arrived(j, data, plan, landing)
+            }
+            Job::RecordWaitLetGo(j) => {
+                crate::unit_records::wait::answer_wait_let_go(j, data, plan, landing)
+            }
+            Job::RecordWaitUpdate(j) => {
+                crate::unit_records::wait::answer_wait_update(j, data, plan, landing)
+            }
+            Job::RecordFindingSettle(j) => {
+                crate::unit_records::finding::answer_finding_settle(j, data, plan, landing)
+            }
+            Job::RecordFindingReplace(j) => {
+                crate::unit_records::finding::answer_finding_replace(j, data, plan, landing)
+            }
+            Job::RecordFindingWithdraw(j) => {
+                crate::unit_records::finding::answer_finding_withdraw(j, data, plan, landing)
+            }
+            Job::RecordFindingUpdate(j) => {
+                crate::unit_records::finding::answer_finding_update(j, data, plan, landing)
+            }
+            Job::RecordFindingUpdateJoin(j) => {
+                crate::unit_records::finding::answer_finding_update_join(j, data, plan, landing)
+            }
+            Job::RecordLaneDelegate(j) => {
+                crate::unit_records::lane::answer_lane_delegate(j, data, plan, landing)
+            }
+            Job::RecordLaneRecord(j) => {
+                crate::unit_records::lane::answer_lane_record(j, data, plan, landing)
+            }
+            Job::RecordLaneReport(j) => {
+                crate::unit_records::lane::answer_lane_report(j, data, plan, landing)
+            }
+            Job::RecordLoad(j) => crate::unit_records::load::answer_load(j, data, plan, landing),
+            Job::RecordGet(j) => crate::unit_records::reads::answer_get(j, data, plan, landing),
+            Job::RecordHistory(j) => {
+                crate::unit_records::reads::answer_history(j, data, plan, landing)
+            }
+            Job::RecordRefers(j) => {
+                crate::unit_records::reads::answer_refers(j, data, plan, landing)
+            }
+            Job::RecordEvents(j) => {
+                crate::unit_records::reads::answer_events(j, data, plan, landing)
+            }
+            Job::RecordSearch(j) => {
+                crate::unit_records::reads::answer_search(j, data, plan, landing)
+            }
+            Job::RecordCheck(j) => crate::unit_records::reads::answer_check(j, data, plan, landing),
+            Job::RecordRhythmWrite(j) => {
+                crate::unit_records::rhythm::answer_rhythm_write(j, data, plan, landing)
+            }
+            Job::RecordRhythmRemove(j) => {
+                crate::unit_records::rhythm::answer_rhythm_remove(j, data, plan, landing)
+            }
         }
     }
 }

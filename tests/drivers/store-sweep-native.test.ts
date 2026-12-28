@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { it, describe, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
-import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock } from '../support/drawer';
+import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock, plantLegacyUnitData } from '../support/drawer';
 import { exec, launch } from '../support/exec';
 import { fileKey } from '../support/keys';
 import { holdLock, takeLock } from '../support/locks';
@@ -81,6 +81,7 @@ async function until(what: string, cond: () => boolean, ms = 60_000): Promise<vo
 // own leftovers
 async function planted(label: string): Promise<string> {
   const sb = stage('posix', label);
+    plantLegacyUnitData(sb);
   const s = store(sb, 'posix');
   for (const key of ['u1/state', 'u1/journal', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
   const r = (rel: string) => join(RECORD_ROOT, rel);
@@ -105,8 +106,10 @@ async function planted(label: string): Promise<string> {
   return sb;
 }
 
-// the dangling link and the fifo are planted on POSIX alone, so the expected kinds follow the host
-const ROOT_KINDS = kinds({ stray_files: [2, 9], nonkey_folders: [2, 6], empty_folders: [2, 0], links: WINDOWS ? [0, 0] : [1, 0], special_files: WINDOWS ? [0, 0] : [1, 0], remnants: [2, 6], outside_keys: [2, 13], refused_keys: [1, 2] });
+// the dangling link and the fifo are planted on POSIX alone, so the expected kinds follow the host;
+// key: <unit...> admits one-segment keys, so top.md is a key outside the declared documents
+// rather than a stray file, while notes.txt remains the one stray file
+const ROOT_KINDS = kinds({ stray_files: [1, 5], nonkey_folders: [2, 6], empty_folders: [2, 0], links: WINDOWS ? [0, 0] : [1, 0], special_files: WINDOWS ? [0, 0] : [1, 0], remnants: [2, 6], outside_keys: [3, 17], refused_keys: [1, 2] });
 const FALLBACK_KINDS = kinds({ nonkey_folders: [1, 4], remnants: [1, 0], shadowed_keys: [1, 7] });
 const MOVED_ROOT = [
   'gone/', 'gone/a/', 'gone/a/b/', 'top.md=top\n', 'u1/', 'u1/.lock/', 'u1/.lock/pid=123', 'u1/bad name.md=bl',
@@ -162,7 +165,8 @@ describe('the sweep on posix', { concurrent: true }, () => {
   it('[the-engine-r-swp01] --loose sweeps the entries at the top of each root that hold no key, never a key folder', async () => {
     const sb = await planted('sweep-loose');
     const run = await sweep(sb, 'unit', '--loose');
-    expect(counts(run)).toEqual({ root: { state: 'walked', kinds: kinds({ stray_files: [1, 4], empty_folders: [1, 0] }), emptied: 0, left: 0 }, fallback: { state: 'walked', kinds: kinds({ nonkey_folders: [1, 4], remnants: [1, 0] }), emptied: 0, left: 0 } });
+    // top.md is a one-segment key outside the documents under key: <unit...>, so --loose sweeps it as an outside key
+    expect(counts(run)).toEqual({ root: { state: 'walked', kinds: kinds({ outside_keys: [1, 4], empty_folders: [1, 0] }), emptied: 0, left: 0 }, fallback: { state: 'walked', kinds: kinds({ nonkey_folders: [1, 4], remnants: [1, 0] }), emptied: 0, left: 0 } });
     const left = tree(join(sb, RECORD_ROOT));
     expect(left.filter((p) => !/^u[12]\//.test(p))).toEqual([]);
     expect(left.filter((p) => /^u[12]\/$/.test(p))).toEqual(['u1/', 'u2/']);
@@ -172,6 +176,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
 
   it('[the-engine-r-swp01] a namespace declaring no document rule keeps every key, sweeping only what lies beyond them, and has no fallback root to walk', async () => {
     const sb = stage('posix', 'sweep-store');
+    plantLegacyUnitData(sb);
     dataFile(sb, 'modules', 'probe', 'root: probe-root\nkey: <c>/<id>\n');
     answer(await store(sb, 'posix').put('probe', 'c/a', 'one\n'), 'store.put');
     mkdirSync(join(sb, 'probe-root/dropped'));
@@ -193,6 +198,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
 
   it('[the-engine-r-swp01] a backup place already taken stops the run rc 2 naming the kind and the items swept before it, never a path', async () => {
     const sb = stage('posix', 'sweep-collide');
+    plantLegacyUnitData(sb);
     answer(await store(sb, 'posix').put('unit', 'u1/state', 's\n'), 'store.put');
     plant(sb, join(RECORD_ROOT, 'u1/notes.txt'), 'one');
     expect((await sweep(sb, 'unit', '--stamp=fixed')).root.kinds).toEqual(kinds({ stray_files: [1, 3] }));
@@ -211,6 +217,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
     // it; a gap the test misses (both folders moved) runs the case again
     for (let attempt = 1; ; attempt++) {
       const sb = stage('posix', `sweep-guard-${attempt}`);
+    plantLegacyUnitData(sb);
       const s = store(sb, 'posix');
       for (const key of ['u1/state', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
       heavyFolder(sb, join(RECORD_ROOT, 'u1/lanes/la'));
@@ -240,6 +247,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
 
   it('[the-engine-r-swp01] the acts run in bounded batches that release the namespace lock between them: a writer waiting during a sweep lands before the sweep ends', { timeout: 180_000 }, async () => {
     const sb = stage('posix', 'sweep-batches');
+    plantLegacyUnitData(sb);
     const s = store(sb, 'posix');
     for (const key of ['u1/state', 'u1/lanes/l1/report', 'u2/state']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
     // twenty batches: one poll of twenty milliseconds never outruns them all, whatever the load
@@ -262,6 +270,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
 
   it('[the-engine-r-swp01] a key folder holding no document below it moves as one item: its folder lands in the backup by one rename, its entries still counted by kind and its key folders as emptied', async () => {
     const sb = stage('posix', 'sweep-whole');
+    plantLegacyUnitData(sb);
     const s = store(sb, 'posix');
     for (const key of ['u1/state', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
     plant(sb, join(RECORD_ROOT, 'u1/lanes/l2/scratch/a.md'), 'aa');
@@ -282,6 +291,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
   it('[the-engine-r-swp01] a root that holds another namespace\'s root, or its fallback root, refuses rc 1 naming both, the dry run too, and nothing moves', async () => {
     for (const where of [RECORD_ROOT, FALLBACK_ROOT]) {
       const sb = stage('posix', 'sweep-nested');
+    plantLegacyUnitData(sb);
       answer(await store(sb, 'posix').put('unit', 'u1/state', 's\n'), 'store.put');
       dataFile(sb, 'modules', 'inner', `root: ${where}/inner\nkey: <c>/<id>\n`);
       answer(await store(sb, 'posix').put('inner', 'c/a', 'one\n'), 'store.put');
@@ -295,6 +305,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
 
   it('[the-engine-r-swp01] refuses a missing namespace, an unknown argument, a repeated flag, a malformed stamp or prefix, two scopes, an undeclared namespace, and a root holding the drawer\'s backups folder, writing nothing', async () => {
     const sb = stage('posix', 'sweep-refusals');
+    plantLegacyUnitData(sb);
     const op = (args: string[]) => store(sb, 'posix').op('storage.sweep', args);
     refused(await op([]), 'storage.sweep', 1, 'ERR_INVALID_ARGUMENT', 'storage.sweep takes the namespace');
     refused(await op(['unit', '--all']), 'storage.sweep', 1, 'ERR_INVALID_ARGUMENT', "unknown argument '--all'");

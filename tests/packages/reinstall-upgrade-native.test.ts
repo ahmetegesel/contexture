@@ -10,7 +10,7 @@ async function installed(): Promise<{ sb: string; pa: string }> {
   const sb = stage('posix', 'pkg-upgrade');
   const pa = newPkg(sb, 'pkga');
   addModule(pa, 'alpha', true);
-  addFile(pa, 'rhythms/alpha.md', 'the alpha rhythm');
+  addFile(pa, 'rhythms/alpha.md', '@rhythm alpha\n  use when: the alpha fixture\n  activation: propose\n  1. GO: go');
   expect((await installPkg(sb, pa)).code).toBe(0);
   return { sb, pa };
 }
@@ -36,7 +36,7 @@ describe.concurrent('extension-install: the re-install is an update', () => {
 
   it('[the-engine-r22, modules-r15] a re-install that drops a changed file preserves it, reports it, and keeps it recorded', async () => {
     const { sb, pa } = await installed();
-    addFile(pa, 'rhythms/keep.md', 'the kept rhythm');
+    addFile(pa, 'rhythms/keep.md', '@rhythm keep\n  use when: the kept fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, pa)).code).toBe(0);
     writeFileSync(extPath(sb, 'rhythms/keep.md'), 'locally edited\n');
     rmSync(join(pa, '.contexture/extensions/rhythms/keep.md'));

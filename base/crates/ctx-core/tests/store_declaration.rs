@@ -389,9 +389,9 @@ fn field_lines_name_their_data_file_line_and_kind() {
             },
         ),
         (
-            b"json: optional line",
+            b"add-x: optional line",
             StoreTextKind::FieldReserved {
-                field: b"json".to_vec(),
+                field: b"add-x".to_vec(),
             },
         ),
         (

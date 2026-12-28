@@ -1,7 +1,6 @@
 #!/bin/sh
-# summary: mark a CLOSED unit ACTIVE again; the reverse of close
-# usage: ctx unit reopen <slug>
-# help: the unit module reopens the unit (session.reopen); the unit lifecycle resumes; use when closed work needs another pass (a fix to verify, a finding to test)
-# help: exit codes: 0 unit marked ACTIVE; 1 unit not found, not CLOSED, or bad slug
-# help: example: ctx unit reopen my-unit
-
+# summary: reopen a closed unit with an optional changed or wrong reason; status active, its outcome kept in history
+# usage: ctx unit reopen <unit> [--changed="<why>" | --wrong="<why>"] [--rhythm="<name> <N> <GATE>"]
+# help: requires a closed unit; at most one of --changed or --wrong with why, optional and recorded as not said when absent; the old outcome stays stored; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate
+# help: exit codes: 0 unit reopened; 1 both reasons, an empty reason, a unit naming nothing, a unit not closed, or a bad stamp
+# help: example: ctx unit reopen garden-sensors --changed='the human: spring, the solar panel now'

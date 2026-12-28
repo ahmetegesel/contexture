@@ -6,6 +6,7 @@ mod json;
 mod record;
 mod refs;
 mod text;
+mod wire;
 
 fn main() {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();

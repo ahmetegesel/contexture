@@ -1,0 +1,103 @@
+[
+  {
+    "name": "load_p1_portable",
+    "argv": [
+      "unit",
+      "load",
+      "portable-runtime",
+      "1"
+    ],
+    "rc": 0,
+    "stdout_bytes": 39863,
+    "stdout_lines": 136,
+    "stderr_bytes": 0,
+    "out_sha256": "55cf1cd75148644ae9cf7320f5c7334053eedb01e96bc9125702efc576f8c5bd",
+    "programs": 42,
+    "by_name": {
+      "driver": 21,
+      "driver-resolver": 21
+    },
+    "storage_calls": 21,
+    "store_get_calls": 7,
+    "store_get_keys_asked": 1382,
+    "store_list_calls": 6,
+    "store_list_keys_listed": 0,
+    "record_calls": 8,
+    "program_start_ms_estimate": 109.2
+  },
+  {
+    "name": "load_p9_portable",
+    "argv": [
+      "unit",
+      "load",
+      "portable-runtime",
+      "9"
+    ],
+    "rc": 0,
+    "stdout_bytes": 28579,
+    "stdout_lines": 43,
+    "stderr_bytes": 202,
+    "out_sha256": "0821b56c3d16ab7595a6630faf4b5333eb089a51ba1ca6299471fa552b92495e",
+    "programs": 52,
+    "by_name": {
+      "driver": 26,
+      "driver-resolver": 26
+    },
+    "storage_calls": 26,
+    "store_get_calls": 10,
+    "store_get_keys_asked": 1946,
+    "store_list_calls": 7,
+    "store_list_keys_listed": 0,
+    "record_calls": 9,
+    "program_start_ms_estimate": 135.2
+  },
+  {
+    "name": "search_record",
+    "argv": [
+      "unit",
+      "search",
+      "record",
+      "--limit=20"
+    ],
+    "rc": 0,
+    "stdout_bytes": 15382,
+    "stdout_lines": 21,
+    "stderr_bytes": 0,
+    "out_sha256": "5ff38dd5c6ea659f1a05be0a0e5b0ff371e9f0c801e16da1bb3389ed02643dca",
+    "programs": 76,
+    "by_name": {
+      "driver": 38,
+      "driver-resolver": 38
+    },
+    "storage_calls": 38,
+    "store_get_calls": 36,
+    "store_get_keys_asked": 7328,
+    "store_list_calls": 1,
+    "store_list_keys_listed": 0,
+    "record_calls": 1,
+    "program_start_ms_estimate": 197.6
+  },
+  {
+    "name": "docs_query",
+    "argv": [
+      "docs",
+      "query",
+      "workspace",
+      "the-record"
+    ],
+    "rc": 112,
+    "stdout_bytes": 0,
+    "stdout_lines": 0,
+    "stderr_bytes": 136,
+    "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "programs": 0,
+    "by_name": {},
+    "storage_calls": 0,
+    "store_get_calls": 0,
+    "store_get_keys_asked": 0,
+    "store_list_calls": 0,
+    "store_list_keys_listed": 0,
+    "record_calls": 0,
+    "program_start_ms_estimate": 0.0
+  }
+]

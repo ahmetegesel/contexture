@@ -1,0 +1,77 @@
+round-two laws walk: the composed layer through boot, period end, handoff, lane, and close
+date: 2026-12-27
+branch: unit/one-wave-records-and-commands in .worktrees/one-wave-records-and-commands, working tree of round-two task I on 164456ba
+reader: lane r2-laws-and-rhythms, read only over the composed layers of two fresh scratch workspaces made under .contexture/tmp/r2-laws-and-rhythms/
+
+SCRATCH WORKSPACES AND COMPOSITION
+- walk: base payload only (base/AGENTS.md and base/.contexture, no runtime entry), record.format 2, composed by the branch ctx binary at target/release/ctx (ctx 0.96.0) with CTX_CEILING_DIRECTORIES pointed at the scratch folder; compose rc 0, 208 lines, header: # contexture v0.96.0: generated law layer; core cksum 3681341163-21988; sources 261491135-51942; never edit; compose --check rc 0. This compose is byte-equal to tests/laws/fixtures/base-only.golden (the laws compose-base case passed).
+- walk-docs: the same base payload with the docs-discipline module folder (1.16.1) under the extension root, composed the same way; compose rc 0, 230 lines, header core cksum 3681341163-21988; sources 4270565426-58505; used only to resolve the docs laws' section refs (the docs rhythms' ground lines and ONBOARDING).
+
+ADDRESS CHECK
+- check-addresses.ts over walk/AGENTS.generated.md: 3 distinct # clause refs (@subagents#lane-liveness, @laws#process-free, @laws#verify-before-close), all resolve; 14 distinct law-section refs, all 14 core sections present.
+- check-addresses.ts over walk-docs/AGENTS.generated.md: the same 3 clause refs and 14 sections, all resolve.
+- check-refs-vs-layer.ts over walk-docs/AGENTS.generated.md against ONBOARDING.md, docs-drift.md, docs-authoring.md and doc.grammar: 9 distinct refs (@laws#compact-streams, @rhythms#placement, @laws#corpus-reconcile, @laws#docs-are-code, @laws#greppable-evidence, @laws#fixed-pitfalls, @laws#section-refs), all resolve; 0 unresolved.
+- no section address names nothing.
+
+BOOT
+- Step 1: reads the workspace overlay, local amendments, ctx config load, and ctx help --all; the loader's FIRST instruction and the generated layer agree on ctx compose and reading AGENTS.generated.md whole.
+- Step 2: boot unconditional at a fresh context, whatever the first message says.
+- Step 3: ctx unit list and ctx rhythm list are current commands (help tables carry both); the unit list derives each unit's next move, and the rhythm list names triggers and activations.
+- Step 4: the proposal names unit, rhythm, and lanes in flight; the lane-liveness address is @subagents#lane-liveness (resolved above, clause under @subagents; the old @laws#lane-liveness is gone). The begin-confirmation clause matches the loader's boot-first line byte for phrase (an explicit instruction to begin a named or immediate task and proceed is the confirmation: confirm briefly and proceed, no debate), and the @interact confirm line agrees (an explicit instruction to begin a named or immediate task and proceed is itself the go; the confirm is never skipped where no such instruction was given). The proposal still precedes anything else where no such instruction was given.
+- Step 5: ctx unit load pages until complete, reading objective and status, next:, NEW FROM OUTSIDE, PART OF, IN HAND, WAITING, OPEN WAITS, ABOUT NO SCOPE, FINDINGS, CONCLUDED OR DROPPED, FROM BEFORE THE CHANGE, ref_units, and the rhythm line; matches the load law and ctx unit help load.
+- Step 6: ctx rhythm current reads rhythm_stamp and names the rhythm in force with its next gate; ctx rhythm show reads the copy in effect.
+- Step 7: ground check on workspace changes and the record's account; no conflict with the handoff lines.
+- Step 8: no period is stamped, a fresh context load is not a turn boundary; --rhythm on the first confirmed act sets rhythm_stamp and prints the next gate.
+- Step 9: the derived move (innermost scope in hand, else first waiting scope) is what ctx unit list prints and the load shows as next:; a confirmed rhythm starts at the next gate ctx rhythm current names, else its first step; the default design loop is the design loop in @rhythms.
+- Step 10: ctx unit begin <unit> --objective and ctx unit scope begin / ctx unit plan add are the new work path.
+- no two boot lines pull apart.
+
+PERIOD END
+- @refresh is one section with one clause in the composed layer (the clause lives once, from the unit module's @append @refresh; core.md keeps the empty @refresh header): no refresh sweep, a scope's conclusion answer is the last look and the plan tidied before a context ends, findings/notes/waits leave by their own acts, ctx unit check proves the records against their declarations, no harvest audit step, nothing closes here.
+- The unit module's @close period end is the check and no sweep: 1. check the open waits and the record (ctx unit check <unit> reads clean; open scopes, open waits, notes in front, findings are the status checklist; every open wait stays open until it arrives or is let go); 2. no sweep runs at a period end (a scope's conclusion answer is the last look and the plan tidied before a context ends; unit stays active; no period stored, no stamp; events and history derived from records and traces).
+- The retired four-step sweep (settle land findings, keep the scopes true, check, stays active) is gone; handoff step 1 names the period-end check, not period-end writes.
+- @rhythms contract: SETTLE closes by the findings landed and ctx unit check reading clean; the four shipped rhythms (starter-rhythms work 10, debug 6; docs-discipline docs-drift 8, docs-authoring 11) end at SETTLE with that artifact outcome; docs/rhythms.md, docs/units-and-lanes.md and docs/the-engine.md state the same period-end check and SETTLE closure.
+- no two period-end lines pull apart.
+
+HANDOFF
+- The unit module's @handoff body is composed (core @handoff is the empty header): every lane in flight is named with the wait it awaits, where its report is read, the report's address, and the time since its last journal entry; a lane without a report is unknown, never dead.
+- Step 1: run the period-end check above if not done; agrees with the period end.
+- Step 2: bounded cold read: ctx unit load <unit> read every page complete, ctx unit check <unit> exits clean, gaps close now while the context is full.
+- Step 3: no handoff entry is written; a fresh boot reads the record as it stands from ctx unit load, the rhythm in force with ctx rhythm current, and the open lanes named here.
+- Step 4: a new boot supersedes the handoff it resumed from by reading the record as it stands; the open lanes and their waits are named again.
+- Against @subagents lane-liveness: a lane is a live session, not a record; before a dispatch or re-dispatch ask the harness for the lane's session where it exposes one, read the report artifact the lane awaits, and read the time since its last journal entry; no one signal proves life or death; a live lane is left alone, one past its checkpoint is steered or stopped, a stopped lane resumes in the same lane with a fresh session, an unknown lane is asked once with a bounded wait and a recorded default then treated as stopped, and a duplicate is never dispatched.
+- no two handoff lines pull apart.
+
+LANE
+- @subagents step 1 (brief) lists the delegate parameters as ctx unit help lane delegate carries them: the goal, the branch, the write scope, the scope steps, the report sections, and the optional scope handed from (--part-of), refs, task, decisions, rhythm, facts, substrate, and replace; the brief is at unit#<unit>/lane/<lane>/brief and an old lane address ending in recipe answers with it; exact refs and one-line facts, no broad dumps, active branch/worktree named.
+- Step 2 (boot): the subagent reads the overlays, the lane load (ctx unit load <unit> --lane=<lane>: the lane brief, the scope it was handed from, and the unit's findings), the lane brief at its address, and every REF it names; the unit's own scopes, notes, waits, and findings are never subagent-written; an unresolved REF is a brief defect, pause-ask or stop and report. Matches the lane law and ctx unit help load (--lane answers the lane's brief, the scope it was handed from, and the unit's findings, not its journal).
+- Step 3: the load receipt is the child's first lane journal entry, refs as --ref lines on that entry.
+- Step 4: journal at action granularity via ctx unit lane record as things happen, never batched to the end; every state-changing action, claim, decision point, and drift notice lands as a WHAT carrying action, result, and why-next; the retired receipts-batch clause is gone; an entry awaiting an act outside the subagent carries --thread; the gate and the audit-trail line stand.
+- Step 5: report lands via ctx unit lane report, whole report on standard input in the NAME :: section grammar, refused when empty or missing a brief-named section, sections the brief names, every claim grounded, return = summary only; matches the lane law and ctx unit help lane report (keeps sections beyond the brief; a later report replaces with a trace).
+- Step 6: the dispatcher reads the report whole, never the subagent journal, re-verifies load-bearing claims by running named commands; a doubted absence claim goes to a fresh lane; a thin report re-dispatches.
+- The dispatch-journal bullet now names what is true: ctx unit lane delegate writes the lane record, the brief, and the parent's wait on the child; the child's first lane journal entry is its load receipt. The old journal every dispatch line is gone.
+- The search delegation, background, drift, no-matter-the-outcome, command-streams, lane-operations (ctx unit lane delegate, record, report, ctx unit load <unit> --lane=<lane>, ctx unit get for reads, wait on ... --child=<lane> for a resend), journal-value and lane-module boundary-warning/drift clauses agree; no line pulls apart.
+
+CLOSE
+- @close unit close steps: 1 every scope concluded or dropped and every wait about no scope arrived or let go; settle what stands; 2 re-read the unit, confirm consistency (@laws#verify-before-close resolves); 3 run every installed close gate, a red gate stops the close, the docs gate (ctx docs gate chaining ctx docs audit and ctx docs check) passes cleanly when its extension is installed; 4 close with its outcome: ctx unit close <unit> --outcome, which sets status closed, names the installed close gates in one line (or none when none is installed), and hands a handed-out unit's outcome back to its parent scope's wait; a later turn reopens with ctx unit reopen; 5 a unit is never removed, a closed unit stays readable and answers its addresses.
+- The record's unit clause now says close refuses an open scope or an open wait about no scope, matching @backlog unit completion, @close step 1, the unit close help, docs/the-record.md, docs/units-and-lanes.md and ONBOARDING.md.
+- The scopes clause now says a waiting scope concluded directly tells scope-concluded alone and does not turn in hand, matching the hook point table (docs/the-engine.md line 249, docs/modules.md line 337) and docs/the-record.md line 83; no stays-waiting phrase remains.
+- The close answer behavior matches the laws: direct core tests pin close gates none and installed gates joined in one line; the outside close case pins close gates: none without the docs module and close gates: ctx docs gate with a docs module declaring # command: gate bin/docs gate installed (both passed), and the installed-gates line is named in docs/the-record.md and docs/the-engine.md.
+- The docs gate prose remains in the unit close step and the docs module laws' @append @close clause; the close gates line stands on its own.
+
+RESOLUTIONS
+- cli-doorway: ctx lane removed as a current doorway; ctx unit and ctx rhythm remain.
+- layout: ctx lane <verb> removed from the runtime line; .contexture/rhythms/ storage path replaced by the conceptual rhythm records line.
+- boot step 4: @laws#lane-liveness corrected to @subagents#lane-liveness.
+- refresh: core @refresh body removed (empty header kept for the skeleton); the unit fragment's @append @refresh is the single clause in the composed layer.
+- @subagents: step 1 parameters, step 2 lane load and brief, step 4 journal rule, dispatch journal bullet corrected.
+- interact confirm: reworded to agree with boot step 4 and the loader boot-first; the three lines pinned together in tests/laws/loader.test.ts.
+- unit laws: waiting-scope conclusion, open-wait close clause, period end without sweep, handoff period-end check, close gates line added.
+- shipped rhythms: last gate renamed SETTLE with the contract's artifact outcome in all four; docs-discipline work reference rhythm updated too; starter-rhythms manifest 1.1.4, docs-discipline manifest and module 1.16.1.
+- close gates answer: ctx-core wire and unit answer, engine close record_run discovery seam, direct core and outside tests.
+- laws golden regenerated from the fresh scratch compose; laws suite 81 passed.
+
+LIMITS
+- Read only walk: no record act was run in the scratch workspaces beyond compose and compose --check; commands were checked against ctx help --all and the case suites named in the report.
+- The plugin's held texts stay with the human's task make-the-plugin-inert-on-the-new-record-saying-why; this walk covers the composed laws, guides and shipped rhythms.
+- The lane session handle across a compaction remains the check's later harness item, not a line contradiction in these laws.

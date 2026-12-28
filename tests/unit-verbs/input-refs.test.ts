@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { CASE_SKIP_REASONS, caseSkip } from '../support/posix';
@@ -27,6 +27,16 @@ describe.concurrent('the full address refs on every write path through the verbs
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
       cpSync(join(ROOT, 'extensions/docs-discipline/.contexture'), join(sb, '.contexture'), { recursive: true });
+      // the installer writes a module's declaration files as _decl records in its namespace; the
+      // raw copy of the extension tree leaves them out, so plant them as an install would
+      const declDir = join(ROOT, 'extensions/docs-discipline/.contexture/extensions/modules/docs/declarations');
+      for (const name of readdirSync(declDir)) {
+        const body = readFileSync(join(declDir, name));
+        const parent = /^parent: "([^"]*)"/m.exec(body.toString('utf8'))?.[1] ?? '';
+        const dest = join(sb, '.contexture/docs/_decl', ...(parent ? [parent, `${name}.md`] : [`${name}.md`]));
+        mkdirSync(join(dest, '..'), { recursive: true });
+        copyFileSync(join(declDir, name), dest);
+      }
       // the source tree carries no installed binary: place the suite's release build at the path
       // the manifest names, as the installer does
       const docsBin = join(ROOT, 'extensions/docs-discipline/rust/target/release/docs');

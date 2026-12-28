@@ -1,0 +1,13 @@
+@graph_loaded
+  DATABASE: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/master-copy/.contexture/cache/ast-doc-graph/graph.json
+  FORMAT: graph/1
+  MODE: read
+  MODULE: docs
+  SOURCES: 0
+  SYMBOLS: 0
+  EDGES: 12
+    DEFINES: 12
+  DOCS: 12
+  RULES: 281
+  PITFALLS: 26
+  INDEXED_FILES: 12

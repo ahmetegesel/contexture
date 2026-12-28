@@ -1,0 +1,14 @@
+--- git diff main...HEAD ceiling/baseline (empty means untouched)
+diff_rc=0
+--- ledger files
+    2421 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/ledger/closed-list.tsv
+      47 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/ledger/ceiling.tsv
+     207 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/ledger/baseline.tsv
+    2675 total
+ebbc8f78cec1de46a8cd5c8404da9cc6e36d776a059998e62c6f6ef319252755  /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/ledger/closed-list.tsv
+0b44c5b8d38762b5eb245192b6d26a01d3d0755d45dae1564e5bde4115dd25c3  /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/ledger/ceiling.tsv
+c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9  /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/ledger/baseline.tsv
+--- branch and worktree
+d73ba519ff5d0982d7dd7e6e5aae82846a002620
+## unit/one-wave-records-and-commands...origin/unit/one-wave-records-and-commands [ahead 13]
+126

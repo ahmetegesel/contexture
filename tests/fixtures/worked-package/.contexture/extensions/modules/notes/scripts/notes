@@ -39,13 +39,21 @@ case "$verb" in
   put)
     [ $# -eq 1 ] || notes_refuse 'usage: ctx notes put <owner>/<slug> < text'
     notes_key "$1"
-    "$ctx" _data put "$1" >/dev/null || exit $?
+    {
+      printf 'item=record\ncontainer=note\naddress=%s\ntext ::\n' "$1"
+      sed 's/^/  /'
+    } | "$ctx" _data record-write >/dev/null || exit $?
     printf 'saved %s\n' "$1"
     ;;
   show)
     [ $# -eq 1 ] || notes_refuse 'usage: ctx notes show <owner>/<slug>'
     notes_key "$1"
-    "$ctx" _data get "$1"
+    out=$("$ctx" _data record-get "$1") || exit $?
+    printf '%s\n' "$out" | awk '
+      /^text ::$/ { in_text = 1; next }
+      in_text && /^  / { print substr($0, 3); next }
+      in_text { exit }
+    '
     ;;
   keys)
     [ $# -eq 0 ] || notes_refuse 'usage: ctx notes keys'

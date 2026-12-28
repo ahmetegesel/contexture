@@ -5,10 +5,10 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    AddressOutcome, Answer, Ask, Data, Decision, Function, GroupAnswer, HookPoint, Lacked, Landing,
-    Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TaskShape, TurnSet, Unit,
-    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
-    ERR_STORAGE_CORRUPT, ERR_STORAGE_READ, ERR_UNIT_CLOSED,
+    AddressOutcome, Answer, Ask, Data, Decision, Function, GroupAnswer, Lacked, Landing, Part,
+    Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TaskShape, TurnSet, Unit, ERR_ENTITY_EXISTS,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT,
+    ERR_STORAGE_READ, ERR_UNIT_CLOSED,
 };
 use ctx_core::job::{
     Add, Caller, Complete, Drop, Job, List, Listed, Mode, Move, Refs, Show, Update,
@@ -169,9 +169,7 @@ fn add_decides_one_put_and_lands_the_full_task() {
     );
     assert_eq!(Job::Add(job.clone()).function(), Function::TaskAdd);
     assert_eq!(p.writes.len(), 1);
-    assert_eq!(p.hooks.len(), 1);
-    assert_eq!(p.hooks[0].point, HookPoint::TaskLanding);
-    assert_eq!(p.hooks[0].pairs[1], (&b"CTX_ACT"[..], b"add".to_vec()));
+    assert!(p.hooks.is_empty());
     let got = put(&p, Part::backlog());
     let want = q_join(&[
         BACKLOG.as_bytes(),
@@ -1181,7 +1179,7 @@ fn the_move_matrix_lands_every_allowed_move_and_refuses_every_other() {
                 p.writes.len(),
                 1 + usize::from(matches!(verb, "complete" | "drop"))
             );
-            assert_eq!(p.hooks.len(), 1);
+            assert!(p.hooks.is_empty());
             let backlog = put(&p, Part::backlog());
             if verb == "drop" {
                 let b = String::from_utf8_lossy(&backlog);

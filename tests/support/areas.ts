@@ -20,6 +20,7 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/fixtures/compliance/**', ['unit-record']],
   ['tests/fixtures/worked-package/**', ['packages', 'driver-smoke', 'governance']],
   ['tests/fixtures/storage-fixture/**', ['drivers', 'harness', 'packages', 'base', 'engine', 'unit-verbs', 'store-module', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'governance']],
+  ['tests/fixtures/migrate-upgrader/**', ['engine']],
   ['tests/fixtures/shell-era-five/**', ['engine']],
   ['base/AGENTS.md', ['laws', 'governance', PLUGIN]],
   ['base/.contexture/ONBOARDING.md', ['governance']],

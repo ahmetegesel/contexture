@@ -1614,6 +1614,29 @@ fn name_ok(n: &[u8]) -> bool {
             .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
+/// Contract 6's format gate: the storage move refuses a workspace at record format 2 or above
+/// until its rework, and any unreadable or malformed configuration keeps its own refusal. The
+/// drawer folder is the workspace's `.contexture`.
+///
+/// # Errors
+///
+/// Returns the refusal's exit code, contract code, and message.
+pub fn format_refusal(drawer: &[u8]) -> Result<(), (i32, &'static str, Vec<u8>)> {
+    match crate::drawer::format(drawer) {
+        Ok(format) if format >= 2 => Err((
+            1,
+            "ERR_INVALID_TRANSITION",
+            q(&[
+                b"the storage move does not move a workspace at record format ",
+                format.to_string().as_bytes(),
+                b" until its rework",
+            ]),
+        )),
+        Ok(_) => Ok(()),
+        Err(e) => Err((e.rc(), e.code(), e.message())),
+    }
+}
+
 /// The store-move entry: preflight, copy, check, unwind, or retire, each against the driver
 /// and namespace it names.
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
@@ -1776,6 +1799,12 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     std::env::set_var("PWD", path_of(&ws));
     sm.ws = ws;
     tool::arm();
+
+    // Contract 6: a workspace at record format 2 or above refuses the storage move until its
+    // rework, before any key, backup, or scratch folder is touched.
+    if let Err((rc, code, msg)) = format_refusal(&q(&[&sm.ws, b"/.contexture"])) {
+        sm.refuse(rc, code.as_bytes(), &msg);
+    }
 
     let mut run = env_bytes("CTX_SCRATCH_ROOT");
     if run.is_empty() {

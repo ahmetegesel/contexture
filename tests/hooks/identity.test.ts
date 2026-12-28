@@ -123,15 +123,15 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
     const root = realpathSync(sb);
     const p = newPkg(sb, 'pkg-hooked');
     addModule(p, 'hooked');
-    addFile(p, 'modules/hooked/hooks/10-note.sh', noting('task-landing', 'aliased-landing').files['hooks/aliased-landing.sh']!, 0o755);
-    declareHook(p, 'hooked', 'task-landing', 'hooks/10-note.sh');
+    addFile(p, 'modules/hooked/hooks/10-note.sh', noting('load-end', 'aliased-landing').files['hooks/aliased-landing.sh']!, 0o755);
+    declareHook(p, 'hooked', 'load-end', 'hooks/10-note.sh');
     writeManifest(p);
     const inst = await run(sb, ['extension', 'install', p, '--as=hooked=renamed']);
     expect(inst.code, inst.stderr).toBe(0);
     expect((await unit(sb, 'bootstrap', 'demo', 'a unit')).code).toBe(0);
-    const r = await ctx(sb, ['unit', 'task', 'add', 'demo', 'one', '--objective=o', '--desc=d', '--criteria=c', '--details=i']);
+    const r = await unit(sb, 'load', 'demo');
     expect(r.code, r.stderr).toBe(0);
-    expect(noted(sb, 'aliased-landing')).toMatchObject({ CTX_MODULE: 'renamed', CTX_MODULE_DIR: join(root, '.contexture/extensions/modules/renamed'), CTX_ACT: 'add' });
+    expect(noted(sb, 'aliased-landing')).toMatchObject({ CTX_MODULE: 'renamed', CTX_MODULE_DIR: join(root, '.contexture/extensions/modules/renamed'), CTX_HOOK_POINT: 'load-end' });
   });
 });
 

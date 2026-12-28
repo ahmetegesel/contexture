@@ -264,7 +264,7 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -> Done {
 
 /// The exact refusal line a configuration lock failure carries: a holder pid that cannot be
 /// written or a live holder that kept the lock through the missed wait; an answered take passes
-/// as it stands. The pure seam beside [`locked`] and the bytes the writer prints when the lock
+/// as it stands. The pure seam beside `locked` and the bytes the writer prints when the lock
 /// step fails.
 pub fn lock_refusal(taken: Result<(), ctx_storage::lockdir::Fail>) -> Done {
     match taken {

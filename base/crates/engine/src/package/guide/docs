@@ -15,10 +15,10 @@ docs/the-engine.md
   The engine's behavior: dispatch, help, compose, the hook runner, the storage layer, ctx run, the drawer layout, and the release pipeline.
 
 docs/the-record.md
-  The unit record: state, backlog, journal, knowledge, lanes, and the query syntax, when an extension contributes to a unit's work.
+  The unit record: the unit and its scopes and plans, notes, waits, findings, entries, lanes, and the query syntax, when an extension contributes to a unit's work.
 
 docs/rhythms.md
-  The rhythm grammar, activation, selection, the builtin authoring rhythm, and the default design loop.
+  The rhythm records: the grammar, activation, selection, the builtin authoring rhythm, and the default design loop.
 
 tests/README.md
   The test harness and the projects an extension's tests join.

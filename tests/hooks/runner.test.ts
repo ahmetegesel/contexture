@@ -72,17 +72,17 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
     expect(marker(sb)).toEqual([]);
   });
 
-  it('HK-S2 [the-engine-r13]: a failing default-mode hook warns and the remaining hooks still run, the point rc 0', async () => {
+  it('HK-S2 [the-engine-r13]: a failing default-mode hook at scope-in-hand warns and the remaining hooks still run, the point rc 0', async () => {
     const sb = hookSandbox('hooks-warn');
-    const r = await run(sb, ['_hooks', 'stamp', 'CTX_UNIT', 'zz-unit', 'CTX_ANCHOR', 'A9'], { env: { FORCE_FAIL: '1' } });
+    const r = await run(sb, ['_hooks', 'scope-in-hand', 'CTX_UNIT', 'zz-unit', 'CTX_SCOPE', 's1'], { env: { FORCE_FAIL: '1' } });
     expect(r.code).toBe(0);
-    expect(r.stderr).toContain('hook failed at stamp: zc-warn-test: hooks/10-stamp-fail.sh (rc=3); continuing');
+    expect(r.stderr).toContain('hook failed at scope-in-hand: zc-warn-test: hooks/10-stamp-fail.sh (rc=3); continuing');
     expect(marker(sb)).toEqual([
-      ctxLine('az-stamp-a', 'stamp', { anchor: 'A9' }),
-      ctxLine('az-stamp-b', 'stamp', { anchor: 'A9' }),
-      'FAIL zc-warn-fail point=stamp',
-      ctxLine('zc-after', 'stamp', { anchor: 'A9' }),
-      ctxLine('zz-stamp', 'stamp', { anchor: 'A9' }),
+      ctxLine('az-in-hand-a', 'scope-in-hand', { scope: 's1' }),
+      ctxLine('az-in-hand-b', 'scope-in-hand', { scope: 's1' }),
+      'FAIL zc-warn-fail point=scope-in-hand',
+      ctxLine('zc-after', 'scope-in-hand', { scope: 's1' }),
+      ctxLine('zz-in-hand', 'scope-in-hand', { scope: 's1' }),
     ]);
   });
 

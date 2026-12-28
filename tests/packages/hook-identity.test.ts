@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, declareHook, extPath, newPkg, writeManifest } from '../support/packages';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { hookEnv, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -45,6 +45,10 @@ function hooked(sb: string, name: string, modules: readonly string[]): string {
   return p;
 }
 
+// OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off
+// until the storage move is reworked; the case below stays skipped and waits with that rework.
+// Its install refuses up front at either record format and a format 2 uninstall refuses before
+// the freeze; restore it( once the storage move's rework lands.
 describe.concurrent('hook identity: each part hook its own module, every other hook none', () => {
   it('[the-engine-r12, modules-r5] each module part hook runs with its own installed name as CTX_MODULE and its own folder as CTX_MODULE_DIR, the roots, the engine, the C locale, and the extension variables, overwriting what the caller exported', async () => {
     const sb = sandbox();
@@ -103,8 +107,9 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(uninst).toMatchObject({ CTX_ROOT: root, CTX_EXTENSION_NAME: 'pkg-plain' });
   });
 
-  it('[the-engine-r12, the-engine-r22] a driver extension\'s readiness probe and its driver hooks carry no tag and no module folder, whatever the caller exported', async () => {
-    const sb = sandbox();
+  // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
+  it.skip('[the-engine-r12, the-engine-r22] a driver extension\'s readiness probe and its driver hooks carry no tag and no module folder, whatever the caller exported', async () => {
+    const sb = stageFormatOne('posix', 'pkg-identity-driver');
     const p = twinPkg(sb, { probe: `env | grep -E '^CTX_' | LC_ALL=C sort > "$(pwd)/.contexture/tmp/probe.env"; exit 0` });
     const r = await pkg(sb, ['install', p, '--delete-old']);
     expect(r.code, r.stderr).toBe(0);

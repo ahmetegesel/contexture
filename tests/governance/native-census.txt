@@ -40,6 +40,26 @@ write	scratch	base/crates/engine/src/helphook.rs	the computed help's stdout and 
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&io);
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&scratch);
 write	scratch	base/crates/engine/src/hooks.rs	a direct hook run's own per verb scratch root, removed after its hooks ran	remove_scratch(&o);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	if !ctx_storage::sys::mkdir_p(&preview) {
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	if !ctx_storage::sys::mkdir_p(&preview_dir) {
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	ctx_storage::sys::copy_tree(
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	|| !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"]))
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
+write	scratch	base/crates/engine/src/hooks.rs	the upgrade collision capture's pending folder under the drawer tmp, made before one removed old document's path and bytes are held	if !ctx_storage::sys::mkdir_p(&dir) {
+write	scratch	base/crates/engine/src/hooks.rs	one removed old document's path held in the upgrade collision capture under the drawer tmp, for restoration on a refused landing	std::fs::write(path_of(&path_file), at).map_err(|_| ())?;
+write	scratch	base/crates/engine/src/hooks.rs	one removed old document's bytes held in the upgrade collision capture under the drawer tmp, for restoration on a refused landing	std::fs::write(path_of(&bytes_file), bytes).map_err(|_| ())?;
+write	scratch	base/crates/engine/src/hooks.rs	the upgrade collision capture's pending folder removed once the landing landed whole	let _ = ctx_storage::sys::remove_tree(&pending_dir(d, module));
+write	overlay	base/crates/engine/src/hooks.rs	the parent folder of a restored old format-1 document put back after a refused landing	if !parent.is_empty() && !ctx_storage::sys::mkdir_p(&parent) {
+write	overlay	base/crates/engine/src/hooks.rs	a captured old format-1 document restored byte for byte after a refused landing	if std::fs::write(path_of(&at), &bytes).is_err() {
+write	scratch	base/crates/engine/src/hooks.rs	one pending capture's path file removed after restoring its old document	let _ = std::fs::remove_file(path_of(&path_file));
+write	scratch	base/crates/engine/src/hooks.rs	one pending capture's bytes file removed after restoring its old document	let _ = std::fs::remove_file(path_of(&bytes_file));
+write	scratch	base/crates/engine/src/hooks.rs	the upgrade collision capture's pending folder removed after restoring every old document	let _ = ctx_storage::sys::remove_tree(&dir);
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	if std::fs::copy(path_of(from), path_of(to)).is_err() {
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	std::fs::File::options().write(true).open(path_of(to)),
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	let _ = f.set_times(std::fs::FileTimes::new().set_accessed(a).set_modified(md));
@@ -168,6 +188,7 @@ write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: t
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree, the record, the stage, its backups, the uninstall hook stash, and the kept data	if !mkdir_p(&st)
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree, the record, the stage, its backups, the uninstall hook stash, and the kept data	|| !cp_p(
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree's files, the install record, the stashed uninstall hook, the kept data declarations, and the install stage with its backups, each undone by the rollback	if std::fs::write(path_of(&q(&[&st, b"/origin"])), origin).is_err() {
+write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the kept namespace's shipped declaration keys staged beside its kept data so a later delete-data removes them	if std::fs::write(path_of(&q(&[&st, b"/declarations"])), &body).is_err() {
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree, the record, the stage, its backups, the uninstall hook stash, and the kept data	if !mkdir_p(&self.kept_root) {
 write	store	base/crates/engine/src/package/uninstall.rs	a rename or removal through the retrying host helper	if !mkdir_p(&old)
 write	store	base/crates/engine/src/package/uninstall.rs	a rename or removal through the retrying host helper	|| ctx_storage::sys::replace(&live, &q(&[&old, b"/", ns])).is_err()
@@ -236,11 +257,13 @@ write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whos
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	crate::sys::copy_tree(from, to)
 write	scratch	base/crates/storage/src/behavior.rs	the step fixtures in the behavior test's work root (bt.XXXXXX/x)	if std::fs::create_dir(path_of(&q(&[&self.work, b"/x"]))).is_err() {
 write	scratch	base/crates/storage/src/behavior.rs	the step fixtures in the behavior test's work root (bt.XXXXXX/x)	.all(|(n, b)| std::fs::write(path_of(&self.fx(n)), b).is_ok())
-write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	if std::fs::create_dir(path_of(&d(p))).is_err() {
-write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	if !cp_r(&self.storage, &d(b"/.contexture/storage")) {
+write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the three data files, the configuration, the candidate part	if crate::sys::mkdir_p(&d(p)) {
+write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the three data files, the configuration, the candidate part	if !cp_r(&self.storage, &d(b"/.contexture/storage")) {
 write	scratch	base/crates/storage/src/behavior.rs	the scratch workspace's runtime anchor, so the copied storage core's relative entry links run (the machine drawer's one absolute link)	std::os::unix::fs::symlink(me, path_of(&d(b"/.contexture/runtime"))).is_err()
-write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	if std::fs::write(
-write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	|| std::fs::write(
+write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the three data files, the configuration, the candidate part	if std::fs::write(
+write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the three data files, the configuration, the candidate part	|| std::fs::write(
+write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the three data files, the configuration, the candidate part	|| std::fs::write(
+write	scratch	base/crates/storage/src/behavior.rs	the reserved _decl and _trace files planted under each scratch workspace root and the candidate's place	if !crate::sys::mkdir_p(dir) || std::fs::write(path_of(&p), b"reserved\n").is_err()
 write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	crate::sys::mkdir_p(&d(b"/.contexture/extensions/storage/drivers"))
 write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	&& cp_r(
 write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	if std::fs::write(path_of(&d(b"/.contexture/config")), config).is_err() {
@@ -549,7 +572,7 @@ write	scratch	base/crates/engine/src/package/authoring/check.rs	the check's scra
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the check's note folder where a bounded child's group is noted	let _ = mkdir_p(&note);
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's laws folder, made before the core law is copied	if !mkdir_p(&q(&[&dir, b"/laws"])) {
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's copy of the drawer's core law source	std::fs::write(path_of(&q(&[&dir, b"/laws/core.md"])), body).ok()?;
-write	config	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's record format, 1, so the lookup reads it as a machine drawer	std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 1\n").ok()?;
+write	config	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's record format, 2, so the check runs over a current workspace	std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 2\n").ok()?;
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's copy of the builtin module folders	if !copy_tree(&q(&[&d.dir, b"/modules"]), &q(&[&dir, b"/modules"])) {
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's copy of the workspace overlays	std::fs::copy(path_of(&from), path_of(&q(&[&ws, b"/", f]))).ok()?;
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the live run's scratch tmp folder under the check's scratch root	let _ = mkdir_p(&tmp);
@@ -636,3 +659,15 @@ literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, 
 literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	stderr: b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)\n".to_vec(),
 launch	resolver	base/crates/ctx-loop/src/store.rs	the configuration hook's resolver calls: the driver resolver and the storage data reader beside it, started as today's hook started them	let mut c = Command::new(path_of(&prog));
 launch	resolver	base/crates/ctx-loop/src/store.rs	the configuration hook's child answer read whole	match c.output() {
+write	backups	base/crates/engine/src/migrate/records.rs	the parent folder of one record or rhythm file copied into the migration backup before the format 2 step	if !mkdir_p(&parent) {
+write	backups	base/crates/engine/src/migrate/records.rs	one old unit, store, or idea record copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
+write	backups	base/crates/engine/src/migrate/records.rs	one old rhythm file copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
+write	backups	base/crates/engine/src/migrate/records.rs	one old builtin module data file copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
+write	overlay	base/crates/engine/src/migrate/records.rs	the new unit and rhythm module data declarations written before their records land	if !ensure_parent(&at) || std::fs::write(path_of(&at), bytes).is_err() {
+write	overlay	base/crates/engine/src/migrate/records.rs	an old installed rhythm file removed after the format switch, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
+write	overlay	base/crates/engine/src/migrate/records.rs	the old installed rhythm folder removed after its files, the backup holding them	let _ = remove_tree(&ext_dir);
+write	overlay	base/crates/engine/src/migrate/records.rs	an old workspace rhythm file holding no rhythm removed after the format switch, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
+write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint folder under the migration's resume state, so a killed run resumes at the next unit	if !mkdir_p(&q(&[&self.dir, b"/unit-steps/", step.id()])) {
+write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint written under the migration's resume state after its batch landed	std::fs::write(path_of(&at), body).is_ok()
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy config read as current format 2 so its hook's private read passes the format 1 gate	std::fs::write(path_of(&at), &out).is_ok()
+write	overlay	base/crates/engine/src/migrate/upgrade.rs	an old format-1 document at an incoming migrated record key removed before landing, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {

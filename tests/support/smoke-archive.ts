@@ -11,7 +11,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { RECORD_ROOT } from './drawer';
 import { ROOT } from './root';
 
@@ -163,7 +163,7 @@ async function main(): Promise<void> {
         const loader = readFileSync(join(ws, 'AGENTS.md'), 'utf8');
         if (!loader.includes('ctx compose')) throw new Error('the loader does not say ctx compose');
         const config = readFileSync(join(ws, '.contexture/config'), 'utf8');
-        if (!config.includes('record.format: 1')) throw new Error(`the configuration holds no record.format 1: ${JSON.stringify(config)}`);
+        if (!config.includes('record.format: 2')) throw new Error(`the configuration holds no record.format 2: ${JSON.stringify(config)}`);
         if (!config.includes('catalog.official: ahmetegesel/contexture/extensions@')) throw new Error('the configuration holds no official catalog pin');
         if (existsSync(join(ws, '.contexture/ctx'))) throw new Error('the machine drawer carries an engine entry');
         for (const link of [
@@ -192,14 +192,14 @@ async function main(): Promise<void> {
     steps.push([
       'bootstrap',
       () => {
-        ok(run(ctx, ['unit', 'bootstrap', 'smoke', 'the release smoke workspace'], { cwd: ws }), 'ctx unit bootstrap');
+        ok(run(ctx, ['unit', 'begin', 'smoke', '--objective=the release smoke workspace'], { cwd: ws }), 'ctx unit begin');
       },
     ]);
 
     steps.push([
       'record',
       () => {
-        ok(run(ctx, ['unit', 'record', 'smoke', '--what=the release smoke writes its first record'], { cwd: ws }), 'ctx unit record');
+        ok(run(ctx, ['unit', 'note', 'add', 'smoke', '--what=the release smoke writes its first record'], { cwd: ws }), 'ctx unit note add');
       },
     ]);
 
@@ -207,9 +207,11 @@ async function main(): Promise<void> {
       'audit',
       () => {
         if (plant === 'audit') {
-          appendFileSync(join(ws, RECORD_ROOT, 'smoke', 'journal.md'), '\n@entry 2026-12-05-event-plant\n  WHAT: "a planted closer"\n  CLOSES: no-such-entry (done: nothing)\n');
+          const planted = join(ws, RECORD_ROOT, 'smoke', 'note', 'bad.md');
+          mkdirSync(dirname(planted), { recursive: true });
+          writeFileSync(planted, 'text: "a planted bad record"\n');
         }
-        ok(run(ctx, ['unit', 'audit', 'smoke'], { cwd: ws }), 'ctx unit audit');
+        ok(run(ctx, ['unit', 'check', 'smoke'], { cwd: ws }), 'ctx unit check');
       },
     ]);
 
@@ -243,17 +245,23 @@ async function main(): Promise<void> {
         const unit = plant === 'writers' ? 'absent' : 'smoke';
         const series = (label: string): Promise<number> =>
           new Promise((done) => {
-            const script = 'i=0; while [ $i -lt 25 ]; do "$1" unit record "$2" --group=writers --what="$3 $i" || exit 1; i=$((i+1)); done';
+            const script = 'i=0; while [ $i -lt 25 ]; do "$1" unit note add "$2" --what="$3 $i" || exit 1; i=$((i+1)); done';
             const c = spawn('sh', ['-c', script, 'sh', ctx, unit, label], { cwd: ws, env: cleanEnv(), stdio: 'ignore' });
             c.on('exit', (code) => done(code ?? 1));
             c.on('error', () => done(1));
           });
         const [a, b] = await Promise.all([series('writer-a'), series('writer-b')]);
         if (a !== 0 || b !== 0) throw new Error(`a writer pair ended rc ${a} and ${b}`);
-        const list = ok(run(ctx, ['unit', 'entry', 'list', 'smoke', '--group=writers', '--json'], { cwd: ws }), 'ctx unit entry list');
-        const held = (JSON.parse(list.stdout) as { entries?: unknown[] }).entries?.length ?? 0;
-        if (held !== 50) throw new Error(`the concurrent writers left ${held} of 50 records`);
-        ok(run(ctx, ['unit', 'audit', 'smoke'], { cwd: ws }), 'ctx unit audit after the writers');
+        let load = '';
+        for (let page = 1; page <= 10; page++) {
+          const r = ok(run(ctx, ['unit', 'load', 'smoke', ...(page === 1 ? [] : [String(page)])], { cwd: ws }), 'ctx unit load');
+          load += r.stdout;
+          if (load.includes('LOAD COMPLETE')) break;
+        }
+        if (!load.includes('LOAD COMPLETE')) throw new Error('the load after the writers did not complete');
+        const held = load.match(/^  note n/gm)?.length ?? 0;
+        if (held !== 51) throw new Error(`the concurrent writers left ${held} of 51 notes`);
+        ok(run(ctx, ['unit', 'check', 'smoke'], { cwd: ws }), 'ctx unit check after the writers');
       },
     ]);
 

@@ -131,10 +131,8 @@ pub fn wire() {
     });
 }
 
-/// The record format the minimal drawer writes. The storage gate reads an absent or 1
-/// `record.format` as the current format and refuses anything higher, so 1 is the only shape
-/// this binary serves.
-const RECORD_FORMAT: u64 = 1;
+/// The record format the minimal drawer writes: the current format 2.
+const RECORD_FORMAT: u64 = 2;
 
 /// The tests share one process folder and one storage resolver seam, and the engine's module
 /// dispatch enters the workspace root, so a case holds the serial guard from start to finish.
@@ -169,7 +167,24 @@ pub fn case(label: &str) -> Case {
     ] {
         fs::create_dir_all(dir.join(sub)).expect("the scratch drawer");
     }
-    fs::copy(unit_data(), dir.join(".contexture/modules/unit/data"))
+    // The minimal drawer stands at the format-1 record shape: the shipped declaration no longer
+    // carries the old document unsearched lines, so the fixture adds them for the old verbs.
+    let mut unit_decl = fs::read(unit_data()).expect("the unit module's data declaration");
+    if !unit_decl
+        .windows(b"unsearched:".len())
+        .any(|w| w == b"unsearched:")
+    {
+        unit_decl.extend_from_slice(
+            b"unsearched: <unit>/state\n\
+              unsearched: <unit>/backlog\n\
+              unsearched: <unit>/knowledge\n\
+              unsearched: <unit>/journal\n\
+              unsearched: <unit>/lanes/<lane>/recipe\n\
+              unsearched: <unit>/lanes/<lane>/journal\n\
+              unsearched: <unit>/lanes/<lane>/report\n",
+        );
+    }
+    fs::write(dir.join(".contexture/modules/unit/data"), unit_decl)
         .expect("the unit module's data declaration");
     fs::copy(
         workspace().join("base/.contexture/modules/unit/module"),
@@ -349,6 +364,7 @@ impl Case {
         Inputs {
             root: self.root_bytes.clone(),
             drawer: q(&[&self.drawer.dir, b"/tmp/entry"]),
+            now: b"2026-09-27T00:00:00.000000Z".to_vec(),
             date: b"2026-09-27".to_vec(),
             epoch: b"1790467200".to_vec(),
             datetime: b"20260927-000000".to_vec(),
@@ -780,9 +796,17 @@ impl Case {
         self.plant_module("lane");
     }
 
-    /// Plant the rhythm module manifest: the board and a stamped write read their line with it.
+    /// Plant the rhythm module manifest and its data declaration: the board, a stamped write,
+    /// and the rhythm verbs read their records with them.
     pub fn plant_rhythm_module(&self) {
         self.plant_module("rhythm");
+        let dir = self.root.join(".contexture/modules/rhythm");
+        fs::create_dir_all(&dir).expect("the rhythm module folder");
+        fs::copy(
+            workspace().join("base/.contexture/modules/rhythm/data"),
+            dir.join("data"),
+        )
+        .expect("the rhythm module's data declaration");
     }
 
     /// Remove the rhythm module manifest and folder, leaving the board and writes without it.
@@ -888,7 +912,9 @@ fn rhythm_verb(verb: &str) -> fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 {
     match verb {
         "current" => ctx_engine::rhythm_verbs::current::run,
         "list" => ctx_engine::rhythm_verbs::list::run,
+        "remove" => ctx_engine::rhythm_verbs::remove::run,
         "show" => ctx_engine::rhythm_verbs::show::run,
+        "write" => ctx_engine::rhythm_verbs::write::run,
         other => panic!("unknown rhythm verb: {other}"),
     }
 }
@@ -1025,7 +1051,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let method = args.get(1).map(String::as_str).unwrap_or("");
     if method == "capability" {
-        println!("{{\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{{\"name\":\"exact\",\"description\":\"exact match\"}}]}}");
+        println!("{{\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{{\"name\":\"exact\",\"description\":\"exact match\"}}]}}");
         return;
     }
     if method == "store.list" {

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx, ctxIn } from '../support/ctx';
@@ -35,7 +35,7 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
     expect(existsSync(join(sb, '.contexture/docs/workspace/conventions.md'))).toBe(false);
     expect(existsSync(join(sb, 'docs/workspace'))).toBe(false);
     const sd = (await exec('./.contexture/storage/scripts/store-data', ['docs'], { cwd: sb })).stdout.split('\n');
-    expect(sd.slice(0, 4)).toEqual(['docs', '.contexture/docs', '.md', '<repo>/<slug>']);
+    expect(sd.slice(0, 4)).toEqual(['docs', '.contexture/docs', '.md', '<repo>/<path...>']);
     expect(sd[4]).toBe(join(realpathSync(sb), '.contexture/extensions/modules/docs/data'));
     expect((await ctx(sb, 'docs', 'query', 'workspace', 'conventions')).code).toBe(1);
     const written = await ctxIn(sb, readFileSync(join(ROOT, 'extensions/docs-discipline/tests/sample/docs/workspace/conventions.md'), 'utf8'), 'docs', 'write', 'workspace', 'conventions');
@@ -48,11 +48,11 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
     expect(existsSync(extPath(sb, 'rhythms/work.md'))).toBe(false);
     const asked = await uninstall(sb, docs);
     expect([asked.code, asked.stdout]).toEqual([1, '']);
-    expect(asked.stderr).toBe("extension-uninstall: uninstalling 'docs-discipline' leaves its data: docs (1 key); this needs the human's answer, keep (--keep-data) or delete (--delete-data): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)\n");
+    expect(asked.stderr).toBe("extension-uninstall: uninstalling 'docs-discipline' leaves its data: docs (14 keys); this needs the human's answer, keep (--keep-data) or delete (--delete-data): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)\n");
     expect(existsSync(extPath(sb, 'modules/docs/module'))).toBe(true);
     const kept = await uninstall(sb, docs, '--keep-data');
     expect(kept.code).toBe(0);
-    expect(kept.stdout).toContain('extension-uninstall: kept the data of docs (1 key); install docs-discipline again to use it\n');
+    expect(kept.stdout).toContain('extension-uninstall: kept the data of docs (14 keys); install docs-discipline again to use it\n');
     expect(existsSync(extPath(sb, 'modules/docs/module'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/docs/workspace/conventions.md'))).toBe(true);
     const back = await install(sb, docs);
@@ -61,8 +61,24 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
     expect((await ctx(sb, 'docs', 'query', 'workspace', 'conventions')).stdout).toContain('conventions: conventions');
     const deleted = await uninstall(sb, docs, '--delete-data');
     expect(deleted.code).toBe(0);
-    expect(deleted.stdout).toContain('extension-uninstall: deleted 1 key of docs\n');
+    expect(deleted.stdout).toContain('extension-uninstall: deleted 14 keys of docs\n');
     expect(existsSync(join(sb, '.contexture/docs/workspace/conventions.md'))).toBe(false);
+  });
+
+  extCase.it('[plugins-r6] docs-discipline installs on a pre-rhythm drawer without rhythm records, leaving its rhythm files for migrate, and uninstalls cleanly', async () => {
+    const sb = sandbox();
+    rmSync(join(sb, '.contexture/modules/rhythm/data'));
+    const docs = catalogCopy(sb, 'docs-discipline');
+    const installed = await install(sb, docs);
+    expect(installed.code, installed.stderr).toBe(0);
+    expect(existsSync(extPath(sb, 'rhythms/docs-authoring.md'))).toBe(true);
+    expect(existsSync(extPath(sb, 'rhythms/docs-drift.md'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/rhythms/docs-discipline'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/docs/_decl/doc.md'))).toBe(true);
+    const removed = await uninstall(sb, docs, '--keep-data');
+    expect(removed.code, removed.stderr).toBe(0);
+    expect(existsSync(extPath(sb, 'rhythms/docs-authoring.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/rhythms/docs-discipline'))).toBe(false);
   });
 
   it('[plugins-r6, modules-r20] starter-rhythms puts work and debug in the rhythm list with their use-when and activation', async () => {
@@ -194,7 +210,7 @@ describe.concurrent('the real package manifests', () => {
     expect([catLive.code, catLive.stderr]).toEqual([0, '']);
     const parsedLive = JSON.parse(catLive.stdout);
     const starter = parsedLive.extensions.find((p: any) => p.name === 'starter-rhythms');
-    expect(starter.version).toBe('1.1.2');
+    expect(starter.version).toBe('1.1.4');
     expect(starter.probe).toEqual({ status: 'ready', code: 0, detail: '' });
     expect(starter.needs).toEqual([]);
     const ast = parsedLive.extensions.find((p: any) => p.name === 'ast-doc-graph');

@@ -11,7 +11,6 @@ pub mod entries_door;
 pub mod findings_door;
 pub mod lanes_door;
 pub mod refusal;
-pub mod search_door;
 pub mod sessions_door;
 pub mod store;
 pub mod tasks_door;
@@ -222,11 +221,6 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         // taken in name order and none on a dry run
         return finish(transfer_door::transfer_call(store, &unit, &cargs, &payload));
     }
-    if cmd == b"search.query" {
-        // the unit module's own search answers from the same core and loop as the command line,
-        // the unit's artifacts fetched by the loop and the query's rule the core's
-        return finish(search_door::query_call(store, &unit, &cargs, &payload));
-    }
     // every known function above answers; a name reached here is none of the record's
     eprintln!(
         "{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)",
@@ -303,7 +297,6 @@ fn known(c: &[u8]) -> bool {
             | b"lane.record"
             | b"lane.write_report"
             | b"lane.get"
-            | b"search.query"
             | b"unit.transfer"
     )
 }

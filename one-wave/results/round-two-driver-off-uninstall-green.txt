@@ -1,0 +1,23 @@
+$ ./node_modules/.bin/vitest run --project engine engine/driver-extensions-off.test.ts -t "a configured driver extension"
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests
+
+ ✓ |engine| engine/driver-extensions-off.test.ts (5 tests | 4 skipped) 351ms
+   ✓ driver extensions are off until the storage move is reworked (5)
+     ✓ a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder 350ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  20:59:06
+   Duration  813ms (tests 95%, setup 2%, transform 2%, import 1%, worker 1%)
+
+
+timing: 1 tests in 1 projects, 0.4 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.4 s (0.0 s to 0.4 s) 1 files 1 tests
+timing: slowest tests:
+  0.4 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/last.json
+rc=0

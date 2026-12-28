@@ -5,8 +5,11 @@
 
 #![cfg(test)]
 
-use ctx_core::contract::{Function, Refusal, RefusalKind, ERR_INVALID_ARGUMENT};
-use ctx_core::store_text::{StoreTextKind as K, StoreViolation as V};
+use ctx_core::contract::{
+    Code, Function, Refusal, RefusalKind, ERR_CONFLICT, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
+    ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+};
+use ctx_core::store_text::{StoreTextKind as K, StoreViolation as V, ERR_SCHEMA_VIOLATION};
 use ctx_record::refusal::{self, Form};
 
 fn text(b: Vec<u8>) -> String {
@@ -44,7 +47,8 @@ fn f(s: &str) -> Vec<u8> {
 #[test]
 fn store_grammar_arms_read_todays_sentences_through_body_and_line() {
     let grammar = "a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]";
-    let reserved = "the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)";
+    let reserved =
+        "the name is reserved (any name starting with add-, any name starting with remove-)";
     let cases: Vec<(K, usize, String)> = vec![
         (K::DeclarationCarriageReturn, 3, "declaration line 3 holds a carriage return".into()),
         (K::DeclarationNotUtf8, 3, "declaration line 3 is not valid UTF-8".into()),
@@ -204,6 +208,225 @@ fn the_broken_reference_shape_sentence_reads_todays_bytes_with_its_escapes() {
         assert_eq!(
             text(refusal::line(&r, Form::Door)),
             format!("store.put: error: {want_body} (ERR_INVALID_ARGUMENT)\n")
+        );
+    }
+}
+
+#[test]
+fn declaration_grammar_and_rule_refusals_render_their_sentences() {
+    let cases: Vec<(K, Code, String, bool)> = vec![
+        (
+            K::DeclarationRemove { value: f("sometimes") },
+            ERR_INVALID_ARGUMENT,
+            "remove takes never, not 'sometimes'".into(),
+            false,
+        ),
+        (
+            K::MoveGrammar { line: 2 },
+            ERR_INVALID_ARGUMENT,
+            "declaration move line 2 is malformed (act from <statuses|none> to <statuses> [needs a, b])".into(),
+            false,
+        ),
+        (
+            K::DeclarationMissing { field: f("name") },
+            ERR_SCHEMA_VIOLATION,
+            "declaration lacks field 'name'".into(),
+            false,
+        ),
+        (
+            K::DeclarationUnknown { field: f("colour") },
+            ERR_SCHEMA_VIOLATION,
+            "declaration holds unknown field 'colour'".into(),
+            false,
+        ),
+        (
+            K::DeclarationMinting { value: f("drawn") },
+            ERR_SCHEMA_VIOLATION,
+            "minting takes given or generated, not 'drawn'".into(),
+            false,
+        ),
+        (
+            K::DeclarationModuleShape { module: f("-ideas") },
+            ERR_SCHEMA_VIOLATION,
+            "malformed module '-ideas' (lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit)".into(),
+            false,
+        ),
+        (
+            K::DeclarationShape { field: f("module") },
+            ERR_SCHEMA_VIOLATION,
+            "declaration field 'module' takes one line".into(),
+            false,
+        ),
+        (
+            K::DeclarationPathShape { value: f("_bad") },
+            ERR_SCHEMA_VIOLATION,
+            "malformed declaration path '_bad' (lowercase letters, digits, dot, underscore, and dash per segment, starting with a letter or digit)".into(),
+            false,
+        ),
+        (
+            K::DeclarationMechanicalMissing { field: f("_born") },
+            ERR_SCHEMA_VIOLATION,
+            "declaration lacks mechanical field '_born'".into(),
+            false,
+        ),
+        (
+            K::DeclarationMechanicalValue { field: f("_version"), value: f("zero") },
+            ERR_SCHEMA_VIOLATION,
+            "declaration mechanical field '_version' reads 'zero'".into(),
+            false,
+        ),
+        (
+            K::DeclarationDuplicate { module: f("ideas"), parent: f(""), name: f("idea") },
+            ERR_ENTITY_EXISTS,
+            "container 'idea' of module 'ideas' is declared twice under parent ''".into(),
+            false,
+        ),
+        (
+            K::NeverFieldChanged { field: f("dumped"), container: f("idea") },
+            ERR_SCHEMA_VIOLATION,
+            "field 'dumped' never changes in container 'idea'".into(),
+            true,
+        ),
+        (
+            K::MoveRefused { from: f("PICKED"), to: f("DROPPED"), container: f("idea") },
+            ERR_INVALID_TRANSITION,
+            "status 'PICKED' changes to 'DROPPED' only along a listed move; container 'idea' lists none".into(),
+            true,
+        ),
+        (
+            K::MoveNeedsField { move_name: f("drop"), field: f("reason") },
+            ERR_INVALID_TRANSITION,
+            "move 'drop' needs 'reason'".into(),
+            true,
+        ),
+        (
+            K::KindNeverRemoved { container: f("unit/note") },
+            ERR_INVALID_TRANSITION,
+            "container 'unit/note' is never removed".into(),
+            true,
+        ),
+        (
+            K::ContainerNotDeclared { container: f("unit/scope") },
+            ERR_SCHEMA_VIOLATION,
+            "container 'unit/scope' is not declared".into(),
+            true,
+        ),
+        (
+            K::FieldNotDeclaredInContainer { field: f("colour"), container: f("unit/scope") },
+            ERR_SCHEMA_VIOLATION,
+            "field 'colour' is not declared in container 'unit/scope'".into(),
+            true,
+        ),
+    ];
+    for (kind, code, want, record_write) in cases {
+        let sentence = text(refusal::store_text_body(&kind, 0));
+        assert_eq!(sentence, want, "store_text_body for {kind:?}");
+        let r = Refusal::new(
+            Function::StorePut,
+            code,
+            RefusalKind::StoreGrammar {
+                kind: kind.clone(),
+                line: 0,
+            },
+        );
+        assert_eq!(text(refusal::body(&r)), want, "body for {kind:?}");
+        let label = if record_write {
+            "record.write"
+        } else {
+            "store put"
+        };
+        let door_label = if record_write {
+            "record.write"
+        } else {
+            "store.put"
+        };
+        let code_str = String::from_utf8(code.as_bytes().to_vec()).expect("code utf8");
+        assert_eq!(
+            text(refusal::line(&r, Form::Line)),
+            format!("{label}: error: {want} ({code_str})\n"),
+            "line for {kind:?}"
+        );
+        assert_eq!(
+            text(refusal::line(&r, Form::Door)),
+            format!("{door_label}: error: {want} ({code_str})\n"),
+            "door line for {kind:?}"
+        );
+    }
+}
+
+#[test]
+fn record_write_refusal_kinds_render_the_pinned_door_lines() {
+    let cases: Vec<(RefusalKind, Code, &str)> = vec![
+        (
+            RefusalKind::RecordMechanicalField {
+                field: f("_version"),
+            },
+            ERR_INVALID_ARGUMENT,
+            "field '_version' is filled by the shared logic",
+        ),
+        (
+            RefusalKind::RecordMalformedCondition { value: f("two") },
+            ERR_INVALID_ARGUMENT,
+            "malformed if-version 'two' (name a version or absent)",
+        ),
+        (
+            RefusalKind::RecordVersionConflict {
+                record: f("alpha/scope/begin-the-work"),
+                expected: 1,
+                found: 2,
+            },
+            ERR_CONFLICT,
+            "'alpha/scope/begin-the-work' stands at version 2, not 1",
+        ),
+        (
+            RefusalKind::RecordNotFound {
+                record: f("alpha/scope/begin-the-work"),
+            },
+            ERR_ENTITY_NOT_FOUND,
+            "record 'alpha/scope/begin-the-work' not found",
+        ),
+        (
+            RefusalKind::RecordAlreadyExists {
+                record: f("alpha/scope/ship-the-door"),
+                version: 2,
+            },
+            ERR_ENTITY_EXISTS,
+            "record 'alpha/scope/ship-the-door' already exists at version 2",
+        ),
+        (
+            RefusalKind::RecordRemovedNameReused {
+                record: f("memo/m1"),
+                why: f("the memo was let go"),
+            },
+            ERR_ENTITY_EXISTS,
+            "'memo/m1' was removed: the memo was let go; a removed name is never reused",
+        ),
+        (
+            RefusalKind::RecordRemovalNoReason,
+            ERR_INVALID_ARGUMENT,
+            "a removal carries its reason",
+        ),
+        (
+            RefusalKind::RecordStretchMissing {
+                part: f("objective"),
+            },
+            ERR_INVALID_ARGUMENT,
+            "the text to replace is not in objective",
+        ),
+    ];
+    for (kind, code, want) in cases {
+        let r = Refusal::new(Function::RecordWrite, code, kind.clone());
+        assert_eq!(text(refusal::body(&r)), want, "body for {kind:?}");
+        let code_str = String::from_utf8(code.as_bytes().to_vec()).expect("code utf8");
+        assert_eq!(
+            text(refusal::line(&r, Form::Door)),
+            format!("record.write: error: {want} ({code_str})\n"),
+            "door line for {kind:?}"
+        );
+        assert_eq!(
+            text(refusal::line(&r, Form::Line)),
+            format!("record.write: error: {want} ({code_str})\n"),
+            "line for {kind:?}"
         );
     }
 }

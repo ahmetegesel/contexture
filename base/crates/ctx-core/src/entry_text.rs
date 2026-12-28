@@ -38,6 +38,16 @@ pub fn fresh_unit_attention(objective: &[u8], branch: &[u8]) -> Vec<u8> {
     q_join(&[b"fresh unit; objective: ", objective, b"; git: ", branch])
 }
 
+/// A replaced stretch's part label: `<part> (exact stretch)`.
+pub fn replace_part_label(part: &[u8]) -> Vec<u8> {
+    q_join(&[part, b" (exact stretch)"])
+}
+
+/// Added text's part label: `<part> (text added at the end)`.
+pub fn add_part_label(part: &[u8]) -> Vec<u8> {
+    q_join(&[part, b" (text added at the end)"])
+}
+
 /// A transfer pointer's WHAT: `moved to unit <target>: <the selector parts, joined by '; '>`.
 pub fn transfer_what(target: &[u8], parts: &[Vec<u8>]) -> Vec<u8> {
     q_join(&[
@@ -103,7 +113,7 @@ pub fn lane_recipe(brief: &LaneBrief, unit: &[u8], lane: &[u8]) -> Vec<u8> {
         lane,
         b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach\n",
     ]));
-    o.extend_from_slice(b"  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n");
+    o.extend_from_slice(b"  2. every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n");
     o.extend_from_slice(&q_join(&[
         b"  3. the record only through ctx: your record writes are your lane journal (ctx lane record ",
         unit,

@@ -13,7 +13,7 @@ async function installed(): Promise<{ sb: string; pa: string }> {
   const sb = stage('posix', 'pkg-upgrade');
   const pa = newPkg(sb, 'pkga');
   addModule(pa, 'alpha', true);
-  addFile(pa, 'rhythms/alpha.md', 'the alpha rhythm');
+  addFile(pa, 'rhythms/alpha.md', '@rhythm alpha\n  use when: the alpha fixture\n  activation: propose\n  1. GO: go');
   expect((await installPkg(sb, pa)).code).toBe(0);
   return { sb, pa };
 }
@@ -25,7 +25,7 @@ describe.concurrent('extension-install: the re-install is an update', () => {
     put(join(alpha, 'module'), '# summary: the alpha fixture module, updated\n# version: 9.9.9\n# command: bye scripts/bye\n# description:\n# The updated fixture module.\n');
     put(join(alpha, 'scripts/bye'), '#!/bin/sh\necho "bye from alpha"\n', 0o755);
     rmSync(join(pa, '.contexture/extensions/rhythms/alpha.md'));
-    addFile(pa, 'rhythms/beta.md', 'the beta rhythm');
+    addFile(pa, 'rhythms/beta.md', '@rhythm beta\n  use when: the beta fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, pa, '1.1.0')).code).toBe(0);
     expect((await ctx(sb, 'help')).stdout).toContain('the alpha fixture module, updated');
     expect(out(await ctx(sb, 'alpha', 'bye'))).toBe('bye from alpha');

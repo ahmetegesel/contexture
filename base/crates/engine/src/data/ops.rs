@@ -1,11 +1,9 @@
-//! The private doorway's plain operations: get, put, list, delete, batch, scan, search, root, and
-//! fields, each decided by the pure core and carried by the shared loop as the store contract's
-//! own call over the caller's namespace, so every gate and every driver answer reaches the program
-//! unchanged. The app keeps the flags and makes today's bytes from the answer as data.
+//! The private doorway's plain reads: get, list, scan, search, and root, each decided by the pure
+//! core and carried by the shared loop as the store contract's own call over the caller's
+//! namespace, so every gate and every driver answer reaches the program unchanged. The app keeps
+//! the flags and makes today's bytes from the answer as data.
 
-use std::io::Read;
-
-use ctx_core::contract::{Answer, DataAnswer, Fingerprint, Key};
+use ctx_core::contract::{Answer, DataAnswer, Key};
 use ctx_core::job::{Caller, DataJob, DataOp, GetForm, Job};
 use ctx_loop::store::Store;
 use ctx_record::data_door;
@@ -14,7 +12,7 @@ use ctx_storage::sys::q;
 
 use crate::stream::Output;
 
-use super::{cond, fail, out, Call};
+use super::{fail, out, Call};
 
 /// One operation through the pure core and the shared loop, its answer as data; a refusal prints
 /// byte for byte as the storage worded it.
@@ -25,7 +23,7 @@ fn run(c: &Call, op: DataOp, sink: &mut Output) -> Result<DataAnswer, i32> {
         op,
     });
     let store = Store::open(&c.inputs.root, &c.ns);
-    match data_door::run(store, c.inputs.who, &job) {
+    match data_door::run(store, c.inputs.who, &[], &job) {
         Ok(done) => match done.answer {
             Answer::Data(data) => Ok(data),
             _ => Err(2),
@@ -141,13 +139,6 @@ fn render(data: &DataAnswer, sink: &mut Output) -> i32 {
     }
 }
 
-/// This program's whole stdin, held by the app as the write's value or the batch's wire.
-fn stdin_bytes() -> (Vec<u8>, bool) {
-    let mut body = Vec::new();
-    let ok = std::io::stdin().read_to_end(&mut body).is_ok();
-    (body, ok)
-}
-
 pub fn get(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let (mut fingerprint, mut raw, mut keys) = (false, false, Vec::new());
     const FLAGS: &[flags::Flag] = &[flags::word(b"fingerprint"), flags::word(b"raw")];
@@ -248,82 +239,6 @@ pub fn get(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     )
 }
 
-/// The condition a write carries: none, a fingerprint it was read at, or `absent` for a create
-/// only write.
-fn condition(args: &[Vec<u8>], sink: &mut Output) -> Result<(Vec<u8>, Option<Vec<u8>>), i32> {
-    let mut key: Option<Vec<u8>> = None;
-    let mut expect: Option<Vec<u8>> = None;
-    const FLAGS: &[flags::Flag] = &[flags::value(b"if-match")];
-    let mut rd = flags::Reader::new(FLAGS, args);
-    while let Some(item) = rd.next_item() {
-        match item {
-            Ok(flags::Item::Flag {
-                name: b"if-match",
-                value: Some(m),
-                ..
-            }) => {
-                if expect.is_some() {
-                    return Err(fail(1, b"the write takes one --if-match", sink));
-                }
-                expect = Some(m.to_vec());
-            }
-            Ok(flags::Item::Word(w)) => {
-                if key.is_some() {
-                    return Err(fail(1, b"the write names one key", sink));
-                }
-                key = Some(w.to_vec());
-            }
-            Ok(flags::Item::Short(s)) => {
-                return Err(fail(
-                    1,
-                    &q(&[
-                        b"unknown argument '",
-                        s,
-                        b"' (--if-match=<fingerprint>|absent)",
-                    ]),
-                    sink,
-                ));
-            }
-            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
-                return Err(fail(
-                    1,
-                    &q(&[
-                        b"unknown argument '",
-                        raw,
-                        b"' (--if-match=<fingerprint>|absent)",
-                    ]),
-                    sink,
-                ));
-            }
-        }
-    }
-    match key {
-        Some(k) => Ok((k, expect)),
-        None => Err(fail(1, b"the write names the key", sink)),
-    }
-}
-
-fn fingerprint(expect: Option<Vec<u8>>) -> Option<Fingerprint> {
-    expect.map(Fingerprint::new)
-}
-
-pub fn put(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let (key, expect) = match condition(args, sink) {
-        Ok(v) => v,
-        Err(rc) => return rc,
-    };
-    let (value, _) = stdin_bytes();
-    done(
-        c,
-        DataOp::Put {
-            key: Key::new(key),
-            expect: fingerprint(expect),
-            value,
-        },
-        sink,
-    )
-}
-
 pub fn list(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if args.len() > 1 {
         return fail(1, b"list takes at most one key prefix", sink);
@@ -336,44 +251,6 @@ pub fn list(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         },
         sink,
     )
-}
-
-pub fn delete(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let (key, expect) = match condition(args, sink) {
-        Ok(v) => v,
-        Err(rc) => return rc,
-    };
-    done(
-        c,
-        DataOp::Delete {
-            key: Key::new(key),
-            expect: fingerprint(expect),
-        },
-        sink,
-    )
-}
-
-/// The batch wire read whole: the actions land together, and each action's `if-match` line
-/// carries the fingerprint it was read at. The core checks the condition lines' shape above the
-/// driver for every driver, so one line answers alike; the driver checks every condition under
-/// its namespace lock, and a driver that serves no condition refuses the line instead of landing
-/// the batch without it.
-pub fn batch(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    if !args.is_empty() {
-        return fail(
-            1,
-            b"batch takes no argument (the actions are on stdin)",
-            sink,
-        );
-    }
-    let (wire, ok) = stdin_bytes();
-    if !ok {
-        return fail(2, b"batch cannot read the actions on stdin", sink);
-    }
-    if let Err(f) = cond::wire_conditions(&wire) {
-        return super::printed(f, sink);
-    }
-    done(c, DataOp::Batch { wire }, sink)
 }
 
 pub fn scan(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
@@ -403,18 +280,4 @@ pub fn root(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         return fail(1, b"root takes no argument", sink);
     }
     done(c, DataOp::Root, sink)
-}
-
-/// The declared field lines, the shape record-put, record-set, and record-check check against.
-pub fn fields(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    if !args.is_empty() {
-        return fail(1, b"fields takes no argument", sink);
-    }
-    done(
-        c,
-        DataOp::Fields {
-            fields: c.fields.clone(),
-        },
-        sink,
-    )
 }

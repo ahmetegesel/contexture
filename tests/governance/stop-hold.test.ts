@@ -56,7 +56,7 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
     const r = scan(ROOT);
     expect(r.files).toEqual(r.scanned);
     expect(r.floor).toBe(FLOOR);
-    expect(FLOOR).toBe(210);
+    expect(FLOOR).toBe(209);
     expect(r.files.length).toBeGreaterThanOrEqual(FLOOR);
     expect(r.short).toEqual([]);
     expect(r.defs.scanned.length).toBeGreaterThanOrEqual(FLOOR);

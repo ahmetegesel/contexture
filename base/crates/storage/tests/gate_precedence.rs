@@ -322,6 +322,40 @@ fn batch_extra_argument_checks_its_payload_before_the_driver_argument_count() {
 }
 
 #[test]
+fn the_resolver_gate_checks_a_batch_conditions_shape_before_the_key_rule_and_the_driver() {
+    let sb = gate_scratch("batch-condition-shape");
+    for (wire, line) in [
+        (
+            &b"action=put\nkey=u\nvalue_b64=QQ==\nif-match=\n"[..],
+            "store.batch: error: action 1 (put 'u'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)",
+        ),
+        (
+            &b"action=put\nkey=u\nvalue_b64=QQ==\nif-match=absent\nif-match=absent\n"[..],
+            "store.batch: error: action 1 (put 'u'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)",
+        ),
+        (
+            &b"if-match=absent\naction=put\nkey=u\n"[..],
+            "store.batch: error: action 1 (? '?'): a payload line outside an action (ERR_INVALID_ARGUMENT)",
+        ),
+        (
+            &b"action=put\nkey=bad key\nvalue_b64=QQ==\nif-match=\n"[..],
+            "store.batch: error: action 1 (put 'bad key'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)",
+        ),
+        (
+            &b"action=put\nkey=a\nif-match=absent\naction=put\nkey=b\nif-match=x\nif-match=y\n"[..],
+            "store.batch: error: action 2 (put 'b'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)",
+        ),
+    ] {
+        refused(&sb, &["store.batch", "unit"], wire, line);
+    }
+    assert!(
+        !sb.join(".contexture/units/u").exists() && !sb.join(".contexture/units/u.md").exists(),
+        "a malformed condition lands nothing"
+    );
+    let _ = std::fs::remove_dir_all(&sb);
+}
+
+#[test]
 fn value_cap_keeps_its_place_before_the_declaration_and_the_pattern() {
     let sb = gate_scratch("value-cap");
     let big = vec![b'A'; 16 * 1024 * 1024 + 1];
@@ -335,7 +369,7 @@ fn value_cap_keeps_its_place_before_the_declaration_and_the_pattern() {
 fn registered_faster_mode_forwards_raw_stdin_and_answer_bytes() {
     let sb = scratch("search-faster");
     data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
-    let card = b"{\"driver\":\"posix\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"},{\"name\":\"hybrid\",\"description\":\"faster\"}],\"optional\":[\"store\"]}\n";
+    let card = b"{\"driver\":\"posix\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"},{\"name\":\"hybrid\",\"description\":\"faster\"}],\"optional\":[\"store\"]}\n";
     let answer = b"{\"namespace\":\"docs\",\"query\":\"needle\",\"mode\":\"hybrid\",\"total_matches\":1,\"results\":[]}\n";
     let notice = b"store.search: notice: faster mode answered\n";
     fake_posix(
@@ -385,7 +419,7 @@ fn registered_faster_mode_forwards_raw_stdin_and_answer_bytes() {
 fn unregistered_mode_refuses_with_stdin_held_open() {
     let sb = scratch("search-held-open");
     data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
-    let card = b"{\"driver\":\"posix\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"}],\"optional\":[\"store\"]}\n";
+    let card = b"{\"driver\":\"posix\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"}],\"optional\":[\"store\"]}\n";
     fake_posix(&sb, &[("capability.out", card)]);
     let (rc, out, err) = resolver_with_held_stdin(
         &sb,

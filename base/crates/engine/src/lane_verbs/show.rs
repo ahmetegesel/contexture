@@ -55,6 +55,26 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             _ => return wire::unknown(&lbl, a, sink),
         }
     }
+    if crate::unit_verbs::records_wire::unit_takes_records(inputs, &unit) {
+        let mapped: &[u8] = if artifact == b"recipe" {
+            b"brief"
+        } else {
+            artifact
+        };
+        let address = cat(&[b"unit#", &unit, b"/lane/", &lane, b"/", mapped]);
+        let f = if json {
+            vec![crate::unit_verbs::alias::word_flag(b"json")]
+        } else {
+            Vec::new()
+        };
+        let job = Job::RecordGet(crate::unit_verbs::alias::job(
+            inputs,
+            vec![address],
+            f,
+            json,
+        ));
+        return crate::unit_verbs::alias::run(inputs, &job, sink);
+    }
     let job = Job::LaneGet(LaneGet {
         caller: Caller::default(),
         unit: unit.clone(),

@@ -7,9 +7,10 @@
 //! refuses rather than answers.
 //!
 //! The format gate reads the drawer's shape: a `.contexture/ctx` or `.contexture/ctx.exe`
-//! entry marks format 0 whatever `record.format` says, an absent or 1 `record.format` reads
-//! current, and a number above 1 is newer than this binary. The engine serves format 0 to
-//! `ctx migrate` alone; the storage tools read the same drawer and answer format 0.
+//! entry marks format 0 whatever `record.format` says, an absent `record.format` reads current
+//! (format 2, the one-wave record format this binary reads), an explicit 1 reads format 1, and a
+//! number above 2 is newer than this binary. The engine serves format 0 to `ctx migrate` alone;
+//! the storage tools read the same drawer and answer format 0.
 
 use crate::conf;
 use crate::sys::{dirname, enter, env_bytes, is_file, is_root, os_bytes, q, same_dir, shell_pwd};
@@ -22,7 +23,7 @@ const ENTRIES: [&[u8]; 2] = [b"/ctx", b"/ctx.exe"];
 pub struct Found {
     /// the drawer folder, `<workspace>/.contexture`
     pub dir: Vec<u8>,
-    /// `record.format`, with an engine entry reading 0 and an absent value reading 1
+    /// `record.format`, with an engine entry reading 0 and an absent value reading the current 2
     pub format: u64,
 }
 
@@ -70,6 +71,8 @@ pub enum LookupError {
         format: u64,
         /// the ctx version that stamped it, when the drawer records one
         written_by: Option<Vec<u8>>,
+        /// the highest record format the reading ctx knows
+        reads: u64,
     },
 }
 
@@ -141,20 +144,29 @@ impl LookupError {
                 value,
                 b"'; set it to 1 or run ctx init in a fresh workspace",
             ]),
-            LookupError::Newer { format, written_by } => {
+            LookupError::Newer {
+                format,
+                written_by,
+                reads,
+            } => {
                 let n = format.to_string();
+                let r = reads.to_string();
                 match written_by {
                     Some(ctx) => q(&[
                         b"this drawer's record.format is ",
                         n.as_bytes(),
                         b", written by ctx ",
                         ctx,
-                        b", newer than this ctx reads (1); update ctx to a version that reads it",
+                        b", newer than this ctx reads (",
+                        r.as_bytes(),
+                        b"); update ctx to a version that reads it",
                     ]),
                     None => q(&[
                         b"this drawer's record.format is ",
                         n.as_bytes(),
-                        b", newer than this ctx reads (1); update ctx to a version that reads it",
+                        b", newer than this ctx reads (",
+                        r.as_bytes(),
+                        b"); update ctx to a version that reads it",
                     ]),
                 }
             }
@@ -264,26 +276,39 @@ pub fn find(start: &[u8]) -> Result<Vec<u8>, LookupError> {
     Ok(dir)
 }
 
+/// The highest record format this ctx reads.
+const READS_FORMAT: u64 = 2;
+
 /// The drawer and its record format, refusing a format newer than this binary reads.
 ///
 /// # Errors
 ///
 /// [`LookupError`] from [`find`] and [`format()`].
 pub fn lookup(start: &[u8]) -> Result<Found, LookupError> {
+    lookup_reads(start, READS_FORMAT)
+}
+
+/// The drawer lookup with the highest format a caller reads made explicit, so a direct test can
+/// pin what an older ctx reads on a newer drawer.
+fn lookup_reads(start: &[u8], reads: u64) -> Result<Found, LookupError> {
     let dir = find(start)?;
     let format = format(&dir)?;
-    if format > 1 {
+    if format > reads {
         let written_by = conf::get_file(&q(&[&dir, b"/config"]), b"record.written-by")
             .ok()
             .flatten()
             .filter(|v| !v.is_empty());
-        return Err(LookupError::Newer { format, written_by });
+        return Err(LookupError::Newer {
+            format,
+            written_by,
+            reads,
+        });
     }
     Ok(Found { dir, format })
 }
 
-/// The drawer's record format: an engine entry reads 0, an absent `record.format` reads 1, and
-/// a stored number reads itself.
+/// The drawer's record format: an engine entry reads 0, an absent `record.format` reads the
+/// current format 2, and a stored number reads itself.
 ///
 /// # Errors
 ///
@@ -295,7 +320,7 @@ pub fn format(dir: &[u8]) -> Result<u64, LookupError> {
     }
     let config = q(&[dir, b"/config"]);
     match conf::get_file(&config, b"record.format") {
-        Ok(None) => Ok(1),
+        Ok(None) => Ok(READS_FORMAT),
         Ok(Some(value)) => {
             let Ok(text) = std::str::from_utf8(&value) else {
                 return Err(LookupError::BadFormat { config, value });
@@ -636,23 +661,66 @@ mod tests {
         let _env = Env::take();
         let s = scratch("newer");
         let dir = drawer(&s.0, b"", Some(b""));
-        assert_eq!(format(&dir), Ok(1));
+        assert_eq!(format(&dir), Ok(2));
         assert_eq!(
             lookup(&s.0),
             Ok(Found {
                 dir: dir.clone(),
-                format: 1
+                format: 2
             })
         );
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 1\n")
+            .expect("the configuration is writable");
+        assert_eq!(format(&dir), Ok(1));
         std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 2\n")
             .expect("the configuration is writable");
         assert_eq!(
             lookup(&s.0),
-            Err(LookupError::Newer {
-                format: 2,
-                written_by: None
+            Ok(Found {
+                dir: dir.clone(),
+                format: 2
             })
         );
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 3\n")
+            .expect("the configuration is writable");
+        assert_eq!(
+            lookup(&s.0),
+            Err(LookupError::Newer {
+                format: 3,
+                written_by: None,
+                reads: 2,
+            })
+        );
+        let line = text(&lookup(&s.0).expect_err("format 3 is newer").line());
+        assert_eq!(
+            format!("ctx: {line}\n"),
+            "ctx: this drawer's record.format is 3, newer than this ctx reads (2); update ctx to a version that reads it (ERR_INVALID_TRANSITION)\n"
+        );
+    }
+
+    #[test]
+    fn an_older_ctx_reading_one_meets_format_two_with_the_pinned_line() {
+        let _env = Env::take();
+        let s = scratch("legacy-one");
+        let dir = drawer(
+            &s.0,
+            b"",
+            Some(b"record.format: 2\nrecord.written-by: 0.96.0\n"),
+        );
+        let err = lookup_reads(&s.0, 1).expect_err("an older reader refuses format 2");
+        assert_eq!(
+            err,
+            LookupError::Newer {
+                format: 2,
+                written_by: Some(b"0.96.0".to_vec()),
+                reads: 1,
+            }
+        );
+        assert_eq!(
+            format!("ctx: {}\n", text(&err.line())),
+            "ctx: this drawer's record.format is 2, written by ctx 0.96.0, newer than this ctx reads (1); update ctx to a version that reads it (ERR_INVALID_TRANSITION)\n"
+        );
+        assert_eq!(lookup(&s.0), Ok(Found { dir, format: 2 }));
     }
 
     #[test]

@@ -176,7 +176,7 @@ describe('a declared folder holding a dollar sign and glob brackets', () => {
       const pkg = join(sandbox('docs-literal-root'), 'docs-discipline');
       copyExtensionTree(PLUGIN, pkg, (src) => src !== join(PLUGIN, 'tests'));
       placeHostBinary(PLUGIN, pkg);
-      writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<slug>\n`);
+      writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<path...>\n`);
       await must(exec(CTX, ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
       mkdirSync(join(s, 'src'));
       writeFileSync(join(s, 'src/gw.sh'), 'echo gw\n');
@@ -211,7 +211,7 @@ describe('a declared folder holding a double quote, which git quotes in every pa
       const pkg = join(sandbox('docs-quote-root'), 'docs-discipline');
       copyExtensionTree(PLUGIN, pkg, (src) => src !== join(PLUGIN, 'tests'));
       placeHostBinary(PLUGIN, pkg);
-      writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<slug>\n`);
+      writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<path...>\n`);
       await must(exec(CTX, ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
       mkdirSync(join(s, 'src'));
       writeFileSync(join(s, 'src/notes.sh'), 'echo notes\n');

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, newPkg, recordText, writeManifest } from '../support/packages';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -296,6 +296,8 @@ describe.concurrent('extension-install: the collision classes', () => {
 
 });
 
+// driver extensions are off until the storage move's rework: the install refuses up front,
+// before any driver name or place is looked at, and writes nothing
 describe.concurrent('extension-install: the one driver name ahead of the extension root is posix (N16)', () => {
   it('N16 [modules-r15]: a driver named posix refuses rc1 naming the core posix driver and writes nothing', async () => {
     const sb = sandbox();
@@ -304,14 +306,15 @@ describe.concurrent('extension-install: the one driver name ahead of the extensi
     const before = treeState(extPath(sb));
     const r = await installPkg(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("driver name 'posix' collides with the core posix driver");
+    expect(r.stderr).toBe('extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n');
     expect(treeState(extPath(sb))).toBe(before);
   });
 
   it('N16 [modules-r15, the-engine-r19]: a driver of the same name in a retired place (the storage core, the workspace drivers, a module) stands ahead of nothing, so the driver extension installs', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
+    const sb = stageFormatOne('posix', 'pkg-refuse-driver');
     for (const ahead of ['.contexture/storage/drivers/fakedrv/driver', '.contexture/drivers/fakedrv/driver', '.contexture/modules/m/drivers/fakedrv']) put(join(sb, ahead), '#!/bin/sh\nexit 0\n', 0o755);
     const p = twinPkg(sb, { name: 'pkgahead', driver: 'fakedrv' });
-    expect((await install(sb, p)).code).toBe(0);
+    const r = await install(sb, p);
+    expect([r.code, r.stderr]).toEqual([1, 'extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n']);
   });
 });

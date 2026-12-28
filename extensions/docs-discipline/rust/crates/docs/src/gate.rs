@@ -186,7 +186,8 @@ fn prepare(
     required: env::Required,
 ) -> Result<(env::Env, Vec<Item>, Vec<u8>), i32> {
     let state = required.open()?;
-    let items = match corpus::scan(&state.doorway) {
+    let grammar = env::grammar(verb_name, &state.module)?;
+    let items = match corpus::scan(&state.doorway, &grammar) {
         Ok(items) => items,
         Err(e) => return Err(env::load_error(verb_name, &e)),
     };

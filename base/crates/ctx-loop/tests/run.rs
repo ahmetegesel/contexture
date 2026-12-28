@@ -8,7 +8,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use ctx_core::contract::{HookOutcome, HookPoint, Landed, RefusalKind};
+use ctx_core::contract::{Landed, RefusalKind};
 use ctx_core::job::{Add, Caller, Job, Refs};
 use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::Store;
@@ -179,26 +179,19 @@ fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() 
 }
 
 #[test]
-fn a_landed_plan_gives_the_turn_back_then_tells_the_hook() {
+fn a_landed_plan_gives_the_turn_back_and_tells_no_hook_it_does_not_name() {
     let (root, bin) = drawer("landed");
     let run = Loop::new(
         Store::open(&root, b"unit"),
         4242,
-        bin.clone(),
+        bin,
         ctx_storage::LOCK_WAIT,
     );
     let out = run.run(&add(&[b"has#x", b"has#y"]));
     match out {
         Outcome::Answered { landing, tells, .. } => {
             assert_eq!(landing.writes, Landed::All);
-            assert_eq!(tells.len(), 1);
-            assert_eq!(
-                ctx_loop::hooks::tell(&bin, &root, &tells),
-                vec![HookOutcome {
-                    point: HookPoint::TaskLanding,
-                    told: true,
-                }]
-            );
+            assert!(tells.is_empty());
         }
         other => panic!("expected the answered run, got {other:?}"),
     }
@@ -212,10 +205,9 @@ fn a_landed_plan_gives_the_turn_back_then_tells_the_hook() {
             "ctx _owner has",
             "ctx has get y",
             "storage store.batch",
-            "ctx _hooks task-landing CTX_UNIT u CTX_ACT add CTX_SLUGS t1",
-            "lock gone",
         ]
     );
+    assert!(!path_of(&q(&[&root, b"/.contexture/tmp/locks/unit/u.lock"])).exists());
     remove_tree(&root);
 }
 

@@ -8,10 +8,12 @@ use std::fs;
 
 use super::walk::entries;
 use super::{done, esc, q, Drv, INVALID, READ, WRITE};
-use crate::keyrule::{admits, key_ok, multi, pattern_admits, segments, whole_prefix_ok};
+use crate::keyrule::{admits, pattern_admits, segments, whole_prefix_ok};
 use crate::sys::{
     exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable,
 };
+use ctx_core::store_rule::key::{key_admits_for, reserved_area};
+use ctx_core::store_rule::KeyFacts;
 
 /// The shadowed-folder counts: the ancestor folders and their byte totals.
 type Counts<'a> = (HashMap<&'a [u8], u64>, HashMap<&'a [u8], u64>);
@@ -69,10 +71,11 @@ struct Listing {
 }
 
 /// find <start> from inside <dir>, depth first in read order, symbolic links never followed: a
-/// name holding a newline pruned and its parent noted, every other entry typed, each regular
-/// file sized when it can be read. The start "." itself is not listed.
+/// name holding a newline pruned and its parent noted, the reserved `_decl` and `_trace` top
+/// folders of a root skipped whole, every other entry typed, each regular file sized when it can
+/// be read. The start "." itself is not listed.
 fn walk(dir: &[u8], starts: &[Vec<u8>], l: &mut Listing) {
-    fn visit(dir: &[u8], rel: &[u8], t: fs::FileType, l: &mut Listing) {
+    fn visit(dir: &[u8], rel: &[u8], top: bool, t: fs::FileType, l: &mut Listing) {
         let full = if rel.is_empty() {
             dir.to_vec()
         } else {
@@ -98,6 +101,9 @@ fn walk(dir: &[u8], starts: &[Vec<u8>], l: &mut Listing) {
             return;
         }
         for (n, ct) in entries(&full) {
+            if top && reserved_area(&n).is_some() {
+                continue;
+            }
             let r = if rel.is_empty() {
                 n.clone()
             } else {
@@ -107,7 +113,7 @@ fn walk(dir: &[u8], starts: &[Vec<u8>], l: &mut Listing) {
                 l.np.push(rel.to_vec());
                 continue;
             }
-            visit(dir, &r, ct, l);
+            visit(dir, &r, false, ct, l);
         }
     }
     for s in starts {
@@ -117,14 +123,15 @@ fn walk(dir: &[u8], starts: &[Vec<u8>], l: &mut Listing) {
             q(&[dir, b"/", s])
         };
         if let Some(m) = lstat(&full) {
-            visit(dir, s, m.file_type(), l);
+            visit(dir, s, s.is_empty(), m.file_type(), l);
         }
     }
 }
 
-/// The bytes of the regular files at or below the start whose path holds a newline.
+/// The bytes of the regular files at or below the start whose path holds a newline, the
+/// reserved top folders of a root skipped whole.
 fn newline_bytes(dir: &[u8], start: &[u8]) -> u64 {
-    fn visit(full: &[u8], nl: bool, sum: &mut u64) {
+    fn visit(full: &[u8], nl: bool, top: bool, sum: &mut u64) {
         let Some(m) = lstat(full) else { return };
         if m.file_type().is_file() {
             if nl && readable(full) {
@@ -134,7 +141,10 @@ fn newline_bytes(dir: &[u8], start: &[u8]) -> u64 {
         }
         if m.file_type().is_dir() {
             for (n, _) in entries(full) {
-                visit(&q(&[full, b"/", &n]), nl || n.contains(&b'\n'), sum);
+                if top && reserved_area(&n).is_some() {
+                    continue;
+                }
+                visit(&q(&[full, b"/", &n]), nl || n.contains(&b'\n'), false, sum);
             }
         }
     }
@@ -146,24 +156,36 @@ fn newline_bytes(dir: &[u8], start: &[u8]) -> u64 {
             q(&[dir, b"/", start])
         },
         false,
+        start.is_empty(),
         &mut sum,
     );
     sum
 }
 
 /// The pattern reading a walk shares with the guard: whether the namespace's pattern admits a
-/// path as a key, whether the key rule refuses a path the pattern's shape admits, and whether a
-/// key is a document (a pattern of the document rules or the unsearched lines names it; a
-/// namespace declaring none counts every key a document). The posix-only leftovers and sweep
-/// methods name their shared pure key classifier exception here.
-struct Pat<'a> {
-    sfx: &'a [u8],
-    keypat: &'a [u8],
+/// path as a key through the core key predicate, whether the key rule refuses a path the
+/// pattern's shape admits, and whether a key is a document (a pattern of the document rules or
+/// the unsearched lines names it; a namespace declaring none counts every key a document). The
+/// posix-only leftovers and sweep methods name the reserved-aware core predicate call and the
+/// document-pattern and prefix reads as their shared classifier exception here.
+struct Pat {
+    facts: KeyFacts,
     docs: Vec<Vec<Vec<u8>>>,
 }
 
-impl<'a> Pat<'a> {
-    fn new(d: &'a Drv) -> Self {
+/// A stored path stripped of the namespace's suffix: the raw key, or none when no suffix ends it.
+fn strip_suffix<'a>(rel: &'a [u8], sfx: &[u8]) -> Option<&'a [u8]> {
+    if sfx.is_empty() {
+        Some(rel)
+    } else if rel.len() < sfx.len() || !rel.ends_with(sfx) {
+        None
+    } else {
+        Some(&rel[..rel.len() - sfx.len()])
+    }
+}
+
+impl Pat {
+    fn new(d: &Drv) -> Self {
         let mut docs = Vec::new();
         for line in d.sd.docs.split(|&c| c == b'\n') {
             let f: Vec<&[u8]> = line.split(|&c| c == b'\t').collect();
@@ -179,39 +201,36 @@ impl<'a> Pat<'a> {
             }
         }
         Pat {
-            sfx: &d.sd.suffix,
-            keypat: &d.sd.keypat,
+            facts: KeyFacts {
+                suffix: d.sd.suffix.clone(),
+                pattern: d.sd.keypat.clone(),
+            },
             docs,
         }
     }
 
     fn admit(&self, p: &[u8]) -> Option<Vec<u8>> {
-        pat_key(p, self.sfx, self.keypat)
+        let key = strip_suffix(p, &self.facts.suffix)?;
+        key_admits_for(&self.facts, key, false)
+            .is_ok()
+            .then(|| key.to_vec())
     }
 
     fn refused(&self, p: &[u8]) -> bool {
-        let key = if self.sfx.is_empty() {
-            p
-        } else {
-            if p.len() < self.sfx.len() || !p.ends_with(self.sfx) {
-                return false;
-            }
-            &p[..p.len() - self.sfx.len()]
+        let Some(key) = strip_suffix(p, &self.facts.suffix) else {
+            return false;
         };
-        let pp = segments(self.keypat);
-        let m = pp.len();
-        if key.is_empty() || m < 1 {
+        if key.is_empty() || self.facts.pattern.is_empty() {
             return false;
         }
         let k = segments(key);
-        let ml = multi(self.keypat);
-        if (ml && k.len() < m) || (!ml && k.len() != m) {
-            return false;
-        }
         if k.iter().any(|s| s.is_empty() || s[0] == b'.') {
             return false;
         }
-        !key_ok(key, self.sfx, ml)
+        if !pattern_admits(&self.facts.pattern, key) {
+            return false;
+        }
+        key_admits_for(&self.facts, key, false).is_err()
     }
 
     fn isdoc(&self, key: &[u8]) -> bool {
@@ -221,20 +240,6 @@ impl<'a> Pat<'a> {
         let ks = segments(key);
         self.docs.iter().any(|ds| admits(ds, &ks))
     }
-}
-
-/// The shared pure key classifier for the posix-only sweep walk: a stored path stripped of the
-/// suffix is a key when the key rule and the namespace pattern admit it.
-fn pat_key(rel: &[u8], sfx: &[u8], keypat: &[u8]) -> Option<Vec<u8>> {
-    let key = if sfx.is_empty() {
-        rel
-    } else {
-        if rel.len() < sfx.len() || !rel.ends_with(sfx) {
-            return None;
-        }
-        &rel[..rel.len() - sfx.len()]
-    };
-    (key_ok(key, sfx, multi(keypat)) && pattern_admits(keypat, key)).then(|| key.to_vec())
 }
 
 fn lockname(nm: &[u8]) -> bool {
@@ -387,6 +392,10 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
     let shadowed = |k: &[u8]| o.shadow.is_some_and(|s| s.contains(k));
     for (i, p) in l.tp.iter().enumerate() {
         let t = l.tt[i];
+        let top = p.split(|&c| c == b'/').next().unwrap_or(p);
+        if reserved_area(top).is_some() {
+            continue;
+        }
         let up = ancestors(p);
         for a in &up {
             *desc.entry(a).or_insert(0) += 1;
@@ -475,6 +484,9 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
     for (i, p) in l.tp.iter().enumerate() {
         let (t, p) = (l.tt[i], p.as_slice());
         let pa = parent(p);
+        if reserved_area(p.split(|&c| c == b'/').next().unwrap_or(p)).is_some() {
+            continue;
+        }
         if !pa.is_empty() && !hk.contains(pa) && !uc.contains(pa) {
             continue;
         }
@@ -516,7 +528,7 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
             continue;
         } else if sh.contains(p) {
             ("shadowed_keys", size)
-        } else if lockname(nm) || tempname(nm, pat.sfx) {
+        } else if lockname(nm) || tempname(nm, &pat.facts.suffix) {
             ("remnants", size)
         } else if rk.contains(p) {
             ("refused_keys", size)

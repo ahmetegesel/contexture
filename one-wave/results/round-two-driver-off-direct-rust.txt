@@ -1,0 +1,13 @@
+$ CARGO_TARGET_DIR=target cargo test --manifest-path base/Cargo.toml -p ctx-engine --lib -- driver_off driver_uninstall configured_driver_extension refused_off the_move_out_and_its_unwind
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 4 tests
+test package::uninstall::tests::a_driver_extension_uninstall_is_refused_off_at_format_two ... ok
+test package::install::tests::a_driver_extension_install_is_refused_off_before_any_write ... ok
+test package::driver::tests::the_move_out_and_its_unwind_refuse_off_at_format_two_before_any_freeze ... ok
+test migrate::tests::a_configured_driver_extension_refuses_migrate_naming_the_way_out ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 160 filtered out; finished in 0.01s
+
+rc=0

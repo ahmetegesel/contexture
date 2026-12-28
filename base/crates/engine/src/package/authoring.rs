@@ -69,6 +69,11 @@ const SH: &[Template] = &[
         exec: false,
     },
     Template {
+        path: ".contexture/extensions/modules/@@NAME@@/declarations/greeting",
+        body: include_str!("../extension_templates/shared/declaration"),
+        exec: false,
+    },
+    Template {
         path: ".contexture/extensions/modules/@@NAME@@/help/hello",
         body: include_str!("../extension_templates/shared/help"),
         exec: false,
@@ -102,6 +107,11 @@ const PYTHON: &[Template] = &[
         exec: false,
     },
     Template {
+        path: ".contexture/extensions/modules/@@NAME@@/declarations/greeting",
+        body: include_str!("../extension_templates/shared/declaration"),
+        exec: false,
+    },
+    Template {
         path: ".contexture/extensions/modules/@@NAME@@/help/hello",
         body: include_str!("../extension_templates/shared/help"),
         exec: false,
@@ -132,6 +142,11 @@ const GO: &[Template] = &[
     Template {
         path: ".contexture/extensions/modules/@@NAME@@/data",
         body: include_str!("../extension_templates/shared/data"),
+        exec: false,
+    },
+    Template {
+        path: ".contexture/extensions/modules/@@NAME@@/declarations/greeting",
+        body: include_str!("../extension_templates/shared/declaration"),
         exec: false,
     },
     Template {

@@ -20,12 +20,12 @@ const SCRIPT = '.contexture/storage/scripts/driver-behavior';
 const RESOLVER = '.contexture/storage/scripts/driver-resolver';
 const POSIX_PART = join(ROOT, 'base/.contexture/storage/drivers/posix');
 const FIXTURE_PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
-const STEPS = 99;
-const UNCONDITIONAL_STEPS = 91;
+const STEPS = 104;
+const UNCONDITIONAL_STEPS = 96;
 const SKIP_SUFFIX = ' (skipped d01-d08: store.cond not declared)';
 const BOUND_MS = 60_000;
 const RUN_MS = 180_000;
-const CARD = '{"driver":"plant","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a planted driver"}],"optional":["store"]}';
+const CARD = '{"driver":"plant","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a planted driver"}],"optional":["store"]}';
 const CARD_LINE = `case "$1" in capability) printf '%s\\n' '${CARD}'; exit 0 ;; esac`;
 const REFUSER = ['#!/bin/sh', CARD_LINE, "printf '%s: error: a planted refusal (ERR_STORAGE_READ)\\n' \"$1\" >&2", 'exit 2', ''].join('\n');
 
@@ -84,7 +84,7 @@ describe('the driver behavior test: a candidate the same as posix', () => {
     expect(treeState(scratch(sb))).toBe(before);
   });
 
-  // the fixture is the suite's thin second driver, so its 99 steps cost one spawn each; the
+  // the fixture is the suite's thin second driver, so its 104 steps cost one spawn each; the
   // run's own timeout bounds a hang
   it('[the-engine-r-bhv01] the fixture driver part, carrying its own storage core helpers, reads same', async () => {
     const sb = stage('posix', 'behavior-fixture');
@@ -106,7 +106,7 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     expect(r.stdout).not.toContain(sb);
   });
 
-  it('[the-engine-r-bhv01] a candidate whose card does not declare store.cond skips d01-d08 by name and reads same on the 91 unconditional steps', async () => {
+  it('[the-engine-r-bhv01] a candidate whose card does not declare store.cond skips d01-d08 by name and reads same on the 96 unconditional steps', async () => {
     const sb = stage('posix', 'behavior-nocond');
     const r = await behavior(sb, [wrapped('nocond', 'if [ "$1" = capability ]; then "$0.real" "$@" | sed \'s/,"store.cond"//\'; exit 0; fi')]);
     expect(r.stderr).toBe('');

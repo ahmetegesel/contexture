@@ -31,6 +31,7 @@ fn drop(container: &[u8], owner: &[u8]) -> StoreDrop {
         namespace: b"store".to_vec(),
         container: container.to_vec(),
         owner: owner.to_vec(),
+        reason: b"test reason".to_vec(),
     }
 }
 

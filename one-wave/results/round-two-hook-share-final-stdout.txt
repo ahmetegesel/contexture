@@ -1,0 +1,12 @@
+unit portable-runtime: page 1 of 9, rc=0
+full load portable-runtime: pages=9 bytes=348078 lines=612 rc=0 stderr_bytes=0
+portable-runtime page1_active median_ms 200.037 lines 136 stderr_lines 0 bytes 39863 nudges 0 sha 55cf1cd75148
+portable-runtime page1_off median_ms 199.262 lines 136 stderr_lines 0 bytes 39863 nudges 0 sha 55cf1cd75148
+portable-runtime last_active median_ms 591.245 lines 43 stderr_lines 0 bytes 28579 nudges 0 sha 0821b56c3d16
+portable-runtime last_off median_ms 390.709 lines 43 stderr_lines 0 bytes 28579 nudges 0 sha 0821b56c3d16
+unit unified-ecosystem: page 1 of 9, rc=0
+full load unified-ecosystem: pages=9 bytes=336816 lines=405 rc=0 stderr_bytes=949
+unified-ecosystem page1_active median_ms 207.447 lines 71 stderr_lines 0 bytes 40872 nudges 0 sha eb15946d1b55
+unified-ecosystem page1_off median_ms 214.065 lines 71 stderr_lines 0 bytes 40872 nudges 0 sha eb15946d1b55
+unified-ecosystem last_active median_ms 3754.765 lines 35 stderr_lines 11 bytes 24491 nudges 2 sha 45a0443c69af
+unified-ecosystem last_off median_ms 3306.463 lines 20 stderr_lines 11 bytes 22613 nudges 0 sha acac0b4347db

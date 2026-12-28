@@ -74,6 +74,45 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     if !wire::slug_ok(&lane) {
         return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]), sink);
     }
+    if crate::unit_verbs::records_wire::unit_takes_records(inputs, &unit) {
+        const FLAGS: &[flags::Flag] = &[
+            flags::value(b"goal"),
+            flags::value(b"branch"),
+            flags::value(b"writes"),
+            flags::value(b"scope"),
+            flags::value(b"report"),
+            flags::value(b"part-of"),
+            flags::value(b"ref"),
+            flags::value(b"task"),
+            flags::value(b"decision"),
+            flags::value(b"rhythm"),
+            flags::value(b"fact"),
+            flags::value(b"substrate"),
+            flags::word(b"replace"),
+        ];
+        let parsed = match crate::unit_verbs::records_wire::parse(
+            &args[2..],
+            FLAGS,
+            b"lane delegate",
+            b"lane",
+            sink,
+        ) {
+            Ok(p) => p,
+            Err(rc) => return rc,
+        };
+        let mut operands = vec![unit, lane];
+        operands.extend(parsed.operands);
+        let mut flags = parsed.flags;
+        if !flags.iter().any(|f| f.name == b"part-of") {
+            flags.push(crate::unit_verbs::alias::word_flag(
+                ctx_core::unit_records::ALIAS_FILL_UNIT_FLAG,
+            ));
+        }
+        let job = Job::RecordLaneDelegate(crate::unit_verbs::alias::job(
+            inputs, operands, flags, false,
+        ));
+        return crate::unit_verbs::alias::run(inputs, &job, sink);
+    }
     let mut b = Brief::new();
     let mut i = 2;
     while i < args.len() {
@@ -349,7 +388,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 &lane,
                 b" recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
                 &lane,
-                b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
+                b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
             ]);
             if prompt.last() != Some(&b'\n') {
                 prompt.push(b'\n');

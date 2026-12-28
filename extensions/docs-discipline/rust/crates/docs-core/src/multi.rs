@@ -1,20 +1,21 @@
-//! The multi-doc write pipeline and the one-doc removal: `replace` and `ids` sweep a scope,
-//! edit every doc from the docs and fingerprints read, audit every touched repo, check the
-//! replace count, and commit one conditioned batch putting every doc of every touched repo; a
-//! conflict or a repo key set changed since the read retries the whole attempt, bounded. The
-//! removal deletes one doc under the fingerprint read, retried bounded on a conflict. A refusal
-//! writes nothing, and no lock spans calls.
+//! The multi-doc write pipeline and the one-doc removal over declared records: `replace` and
+//! `ids` sweep a scope, edit every doc from its assembled markdown, audit every touched repo,
+//! check the replace count, split each edited doc back into whole changed records, and land one
+//! `ctx _data record-write` list with the repo version conditions; a conflict retries the whole
+//! attempt, bounded. The removal lands the doc's and its pieces' removal items with the reason.
 
+use std::collections::BTreeMap;
 use std::fs;
 
 use crate::audit;
-use crate::corpus;
+use crate::corpus::{self, LoadError, RepoSnapshot};
 use crate::edit::{self, Outcome, Request};
 use crate::grammar::Grammar;
 use crate::model::key_valid;
 use crate::scratch::Scratch;
-use crate::wire::{self, Action, Doorway};
-use crate::write::{self, Failure, RepoRead};
+use crate::split;
+use crate::wire::{self, Doorway};
+use crate::write::{self, Failure};
 
 const RETRIES: usize = 5;
 
@@ -34,7 +35,7 @@ pub struct Sweep<'a> {
     pub count: u64,
     /// The count as the caller spelled it, for the refusal line.
     pub count_text: &'a str,
-    /// Stop before the batch and print the changed lines.
+    /// Stop before the landing and print the changed lines.
     pub dry: bool,
 }
 
@@ -44,23 +45,27 @@ pub struct Removal<'a> {
     pub repo: &'a str,
     /// The doc's slug.
     pub slug: &'a str,
-    /// Stop before the delete and print the stored doc.
+    /// The required removal reason.
+    pub reason: &'a str,
+    /// Stop before the removal and print the doc.
     pub dry: bool,
 }
 
 /// One doc the sweep changed, with the engine's outcome and count.
 struct ChangedDoc {
-    key: Vec<u8>,
+    repo: usize,
+    doc: usize,
     count: u64,
     outcome: Outcome,
+    split: split::SplitDoc,
 }
 
-/// Run a sweep, retried bounded on a conflict or a repo key set changed since the read.
+/// Run a sweep, retried bounded on a conflict.
 ///
 /// # Errors
 ///
-/// A refusal at any step: the read, the edit, the audit, the count check, the re-list, or the
-/// batch; the five-attempt bound ends as the corpus-kept-changing refusal.
+/// A refusal at any step: the read, the edit, the audit, the count check, or the landing; the
+/// five-attempt bound ends as the corpus-kept-changing refusal.
 pub fn run_sweep(
     grammar: &Grammar,
     doorway: &Doorway,
@@ -87,6 +92,66 @@ pub fn run_sweep(
     }
 }
 
+fn load_failure(error: LoadError) -> Failure {
+    write::load_failure(error)
+}
+
+fn snapshot_repos(
+    grammar: &Grammar,
+    doorway: &Doorway,
+    sweep: &Sweep<'_>,
+) -> Result<Vec<RepoSnapshot>, Failure> {
+    if !sweep.repo.is_empty() {
+        if !key_valid(sweep.repo.as_bytes()) {
+            return Err(write::fail(
+                1,
+                format!("malformed repo: {} (ERR_INVALID_ARGUMENT)", sweep.repo),
+            ));
+        }
+        let snapshot = corpus::load_repo(doorway, grammar, sweep.repo).map_err(load_failure)?;
+        return Ok(vec![snapshot]);
+    }
+    // one listing of the whole store groups keys by repo, then one batched read answers every
+    // repo's docs, pieces, and repo_version record in one program start
+    let all_keys = corpus::list_prefix(doorway, None).map_err(load_failure)?;
+    let mut repos: Vec<String> = Vec::new();
+    let mut keys_by_repo: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for key in all_keys {
+        let Some((repo, _)) = key.split_once('/') else {
+            continue;
+        };
+        if repo == "repo_version" || !key_valid(repo.as_bytes()) {
+            continue;
+        }
+        let repo = repo.to_string();
+        if !keys_by_repo.contains_key(&repo) {
+            repos.push(repo.clone());
+        }
+        keys_by_repo.entry(repo).or_default().push(key);
+    }
+    let mut wanted: Vec<String> = Vec::new();
+    for repo in &repos {
+        if let Some(keys) = keys_by_repo.get_mut(repo) {
+            let version_key = corpus::repo_version_key_of(repo);
+            if !keys.contains(&version_key) {
+                keys.push(version_key);
+            }
+            wanted.extend(keys.iter().cloned());
+        }
+    }
+    let values = corpus::get_many(doorway, &wanted).map_err(load_failure)?;
+    let mut snapshots = Vec::new();
+    for repo in repos {
+        let Some(keys) = keys_by_repo.get(&repo) else {
+            continue;
+        };
+        let snapshot =
+            corpus::snapshot_from(&repo, keys, &values, grammar).map_err(load_failure)?;
+        snapshots.push(snapshot);
+    }
+    Ok(snapshots)
+}
+
 fn sweep_once(
     grammar: &Grammar,
     doorway: &Doorway,
@@ -95,32 +160,24 @@ fn sweep_once(
     label: &str,
     sweep: &Sweep<'_>,
 ) -> Result<Option<Vec<u8>>, Failure> {
-    let all = list_all(doorway)?;
-    let mut keys = all;
-    if !sweep.repo.is_empty() {
-        if !key_valid(sweep.repo.as_bytes()) {
-            return Err(write::fail(
-                1,
-                format!("malformed repo: {} (ERR_INVALID_ARGUMENT)", sweep.repo),
-            ));
-        }
-        keys.retain(|key| corpus::in_repo(key, sweep.repo.as_bytes()));
-        if keys.is_empty() {
-            return Err(write::fail(
-                1,
-                format!("no such repo: {} (ERR_ENTITY_NOT_FOUND)", sweep.repo),
-            ));
-        }
+    let snapshots = snapshot_repos(grammar, doorway, sweep)?;
+    if !sweep.repo.is_empty() && snapshots.iter().all(|s| s.docs.is_empty()) {
+        return Err(write::fail(
+            1,
+            format!("no such repo: {} (ERR_ENTITY_NOT_FOUND)", sweep.repo),
+        ));
+    }
+    if !sweep.slug.is_empty() && !key_valid(sweep.slug.as_bytes()) {
+        return Err(write::fail(
+            1,
+            format!("malformed slug: {} (ERR_INVALID_ARGUMENT)", sweep.slug),
+        ));
     }
     if !sweep.slug.is_empty() {
-        if !key_valid(sweep.slug.as_bytes()) {
-            return Err(write::fail(
-                1,
-                format!("malformed slug: {} (ERR_INVALID_ARGUMENT)", sweep.slug),
-            ));
-        }
-        let wanted = format!("{}/{}", sweep.repo, sweep.slug).into_bytes();
-        if !keys.contains(&wanted) {
+        let found = snapshots
+            .iter()
+            .any(|s| s.docs.iter().any(|d| d.slug == sweep.slug));
+        if !found {
             return Err(write::fail(
                 1,
                 format!(
@@ -129,86 +186,81 @@ fn sweep_once(
                 ),
             ));
         }
-        keys = vec![wanted];
     }
-    if keys.is_empty() {
+    let total_docs: usize = snapshots
+        .iter()
+        .map(|s| {
+            if sweep.slug.is_empty() {
+                s.docs.len()
+            } else {
+                s.docs.iter().filter(|d| d.slug == sweep.slug).count()
+            }
+        })
+        .sum();
+    if total_docs == 0 {
         return Err(write::fail(1, "the corpus is empty"));
     }
-    let repos = repos_of(&keys);
     let mut changed: Vec<ChangedDoc> = Vec::new();
-    let mut touched: Vec<Vec<u8>> = Vec::new();
-    let mut read_keys: Vec<Vec<Vec<u8>>> = Vec::with_capacity(repos.len());
-    let mut wire_bytes = Vec::new();
+    let mut touched: Vec<usize> = Vec::new();
     let mut total: u64 = 0;
-    for repo in &repos {
-        let read = write::read_repo(doorway, scratch, repo)?;
-        let mut changed_here: Vec<ChangedDoc> = Vec::new();
-        for key in &keys {
-            if !corpus::in_repo(key, repo) {
+    for (repo_at, snapshot) in snapshots.iter().enumerate() {
+        for (doc_at, doc) in snapshot.docs.iter().enumerate() {
+            if !sweep.slug.is_empty() && doc.slug != sweep.slug {
                 continue;
             }
-            let old = fs::read(read.tree.join(corpus::address(key)))
-                .map_err(|_| write::fail(2, "cannot read the staged doc (ERR_STORAGE_READ)"))?;
-            let Some((_, slug)) = corpus::split_key(key) else {
-                return Err(write::fail(2, "cannot stage the repo (ERR_STORAGE_WRITE)"));
-            };
             let mut request = Request {
                 op: sweep.op.to_string(),
-                repo: String::from_utf8_lossy(repo).into_owned(),
-                slug: String::from_utf8_lossy(slug).into_owned(),
+                repo: doc.repo.clone(),
+                slug: doc.slug.clone(),
                 old: sweep.old.to_vec(),
                 new: sweep.new.to_vec(),
                 dry: sweep.dry,
                 ..Request::default()
             };
-            if sweep.op == "ids" {
-                request.seed = Some(write::id_seed());
-            }
-            request.no_eol = old.last().is_some_and(|&b| b != b'\n');
-            let outcome = edit::run(&request, grammar, &old)
+            let seed = if sweep.op == "ids" {
+                Some(write::id_seed())
+            } else {
+                None
+            };
+            request.seed = seed.clone();
+            request.no_eol = doc.markdown.last().is_some_and(|&b| b != b'\n');
+            let outcome = edit::run(&request, grammar, &doc.markdown)
                 .map_err(|error| write::fail(1, error.message))?;
             let count = note_count(&outcome.note);
             if count > 0 {
                 total += count;
-                changed_here.push(ChangedDoc {
-                    key: key.clone(),
+                let split_doc = split::parse_doc(
+                    &doc.repo,
+                    &doc.slug,
+                    &outcome.stdout,
+                    grammar,
+                    &doc.pieces,
+                    seed.as_deref(),
+                    false,
+                )
+                .map_err(|message| write::fail(1, message))?;
+                changed.push(ChangedDoc {
+                    repo: repo_at,
+                    doc: doc_at,
                     count,
                     outcome,
+                    split: split_doc,
                 });
+                if !touched.contains(&repo_at) {
+                    touched.push(repo_at);
+                }
             }
         }
-        if !changed_here.is_empty() {
-            touched.push(repo.clone());
-            for doc in &changed_here {
-                let path = read.tree.join(corpus::address(&doc.key));
-                fs::write(&path, &doc.outcome.stdout).map_err(|_| {
-                    write::fail(2, "cannot stage the edited doc (ERR_STORAGE_WRITE)")
-                })?;
-            }
-            let files = write::audit_paths(&read.tree, &read.keys, repo);
-            let report = audit::audit_named(&files, grammar);
-            if !report.clean() {
-                return Err(Failure {
-                    rc: 1,
-                    raw: report.stderr,
-                    line: Some(format!(
-                        "the result fails the grammar audit of repo {}; nothing written (ERR_SCHEMA_VIOLATION)",
-                        String::from_utf8_lossy(repo)
-                    )),
-                });
-            }
-            let actions = plan(&read)?;
-            wire_bytes.extend_from_slice(&wire::batch_wire(&actions));
-        }
-        read_keys.push(read.keys);
-        changed.extend(changed_here);
     }
     if sweep.op == "replace" && total != sweep.count {
         let mut raw = Vec::new();
         for doc in &changed {
-            raw.extend_from_slice(
-                format!("  {}: {}\n", String::from_utf8_lossy(&doc.key), doc.count).as_bytes(),
-            );
+            let snapshot = snapshots.get(doc.repo);
+            let key = snapshot
+                .and_then(|s| s.docs.get(doc.doc))
+                .map(|d| d.key.clone())
+                .unwrap_or_default();
+            raw.extend_from_slice(format!("  {key}: {}\n", doc.count).as_bytes());
         }
         return Err(Failure {
             rc: 1,
@@ -219,11 +271,28 @@ fn sweep_once(
             )),
         });
     }
+    if sweep.op != "ids" {
+        for doc in &changed {
+            if let Some(snapshot) = snapshots.get(doc.repo) {
+                if let Some(old) = snapshot.docs.get(doc.doc) {
+                    if !split::diff(Some(&old.record), &old.pieces, &doc.split)
+                        .removed_pieces
+                        .is_empty()
+                    {
+                        return Err(write::fail(
+                            1,
+                            "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+                        ));
+                    }
+                }
+            }
+        }
+    }
     let docs = changed.len();
     if sweep.dry {
         let mut answer = Vec::new();
         for doc in &changed {
-            answer.extend_from_slice(&say_doc(label, doc));
+            answer.extend_from_slice(&say_doc(label, &snapshots, doc));
         }
         answer.extend_from_slice(
             format!("{verb_name}: dry run: {total} in {docs} docs, nothing written\n").as_bytes(),
@@ -233,23 +302,83 @@ fn sweep_once(
     if docs == 0 {
         return Ok(Some(summary(label, sweep.op, total, docs)));
     }
-    for repo in &repos {
-        if !touched.iter().any(|t| t == repo) {
+    // stage every touched repo's docs with the edited ones and audit them
+    let tree = scratch.path().join("write");
+    let _ = fs::remove_dir_all(&tree);
+    for &repo_at in &touched {
+        let Some(snapshot) = snapshots.get(repo_at) else {
             continue;
+        };
+        let dir = tree.join("docs").join(&snapshot.repo);
+        fs::create_dir_all(&dir)
+            .map_err(|_| write::fail(2, "cannot stage the repo (ERR_STORAGE_WRITE)"))?;
+        for doc in &snapshot.docs {
+            let edited = changed
+                .iter()
+                .find(|c| {
+                    c.repo == repo_at && {
+                        snapshot.docs.get(c.doc).is_some_and(|d| d.slug == doc.slug)
+                    }
+                })
+                .map(|c| c.outcome.stdout.as_slice());
+            let bytes = edited.unwrap_or(&doc.markdown);
+            fs::write(dir.join(format!("{}.md", doc.slug)), bytes)
+                .map_err(|_| write::fail(2, "cannot stage the edited doc (ERR_STORAGE_WRITE)"))?;
         }
-        let now = write::list_repo(doorway, &String::from_utf8_lossy(repo))?;
-        let saved = read_keys
-            .get(repos.iter().position(|r| r == repo).unwrap_or(usize::MAX))
-            .ok_or_else(|| write::fail(2, "cannot read the corpus answer (ERR_STORAGE_READ)"))?;
-        if now != *saved {
-            return Ok(None);
+        let keys: Vec<Vec<u8>> = snapshot
+            .docs
+            .iter()
+            .map(|d| d.key.clone().into_bytes())
+            .collect();
+        let files = write::audit_paths(&tree, &keys, snapshot.repo.as_bytes());
+        let report = audit::audit_named(&files, grammar);
+        if !report.clean() {
+            return Err(Failure {
+                rc: 1,
+                raw: report.stderr,
+                line: Some(format!(
+                    "the result fails the grammar audit of repo {}; nothing written (ERR_SCHEMA_VIOLATION)",
+                    snapshot.repo
+                )),
+            });
         }
     }
-    match doorway.call(&[b"batch"], &wire_bytes) {
+    let reason = if sweep.op == "ids" {
+        "keyed by ctx docs ids".to_string()
+    } else {
+        String::new()
+    };
+    let mut wire_bytes = Vec::new();
+    for doc in &changed {
+        let Some(snapshot) = snapshots.get(doc.repo) else {
+            continue;
+        };
+        let Some(old) = snapshot.docs.get(doc.doc) else {
+            continue;
+        };
+        let (bytes, _) = write::build_diff_wire(
+            Some(&old.record),
+            &old.pieces,
+            &doc.split,
+            &old.key,
+            &reason,
+        )?;
+        wire_bytes.extend_from_slice(&bytes);
+    }
+    for &repo_at in &touched {
+        let Some(snapshot) = snapshots.get(repo_at) else {
+            continue;
+        };
+        wire_bytes.extend_from_slice(&write::repo_version_item(
+            &snapshot.repo,
+            &snapshot.repo_version,
+        )?);
+    }
+    match corpus::write_records(doorway, &wire_bytes) {
         Ok(_) => {
             let mut answer = Vec::new();
             for doc in &changed {
-                answer.extend_from_slice(first_line(&say_doc(label, doc)));
+                answer.extend_from_slice(first_line(&say_doc(label, &snapshots, doc)));
                 answer.push(b'\n');
             }
             answer.extend_from_slice(&summary(label, sweep.op, total, docs));
@@ -260,9 +389,14 @@ fn sweep_once(
                 .map(|l| String::from_utf8_lossy(&l).into_owned());
             match line {
                 Some(line) if line.contains("(ERR_CONFLICT)") => Ok(None),
+                Some(line)
+                    if line.contains("(ERR_ENTITY_EXISTS)") && line.contains("repo_version/") =>
+                {
+                    Ok(None)
+                }
                 Some(line) if line.contains("(ERR_ENTITY_EXISTS)") => Err(write::fail(
                     1,
-                    "a doc was created while the batch was forming; retry (ERR_CONFLICT)",
+                    "a doc was created while the write list was forming; retry (ERR_CONFLICT)",
                 )),
                 Some(line) if !line.is_empty() => Err(write::fail(refusal.rc, line)),
                 _ => Err(Failure {
@@ -279,18 +413,17 @@ fn sweep_once(
 ///
 /// # Errors
 ///
-/// The doc is absent, the delete refuses, or the five-attempt bound ends as the
-/// corpus-kept-changing refusal.
+/// The doc is absent, its reason missing, the landing refuses, or the bound ends.
 pub fn run_remove(
+    grammar: &Grammar,
     doorway: &Doorway,
-    scratch: &Scratch,
     verb_name: &str,
     removal: &Removal<'_>,
 ) -> Result<Vec<u8>, Failure> {
     let mut attempt = 0;
     loop {
         attempt += 1;
-        match remove_once(doorway, scratch, verb_name, removal) {
+        match remove_once(grammar, doorway, verb_name, removal) {
             Ok(Some(answer)) => return Ok(answer),
             Ok(None) => {
                 if attempt >= RETRIES {
@@ -306,14 +439,14 @@ pub fn run_remove(
 }
 
 fn remove_once(
+    grammar: &Grammar,
     doorway: &Doorway,
-    scratch: &Scratch,
     verb_name: &str,
     removal: &Removal<'_>,
 ) -> Result<Option<Vec<u8>>, Failure> {
-    let key = format!("{}/{}", removal.repo, removal.slug).into_bytes();
-    let read = write::read_repo(doorway, scratch, removal.repo.as_bytes())?;
-    if !read.keys.contains(&key) {
+    let key = format!("{}/{}", removal.repo, removal.slug);
+    let snapshot = corpus::load_repo(doorway, grammar, removal.repo).map_err(load_failure)?;
+    let Some(doc) = snapshot.docs.iter().find(|d| d.key == key) else {
         return Err(write::fail(
             1,
             format!(
@@ -321,20 +454,35 @@ fn remove_once(
                 removal.repo, removal.slug
             ),
         ));
-    }
+    };
     if removal.dry {
-        let bytes = fs::read(read.tree.join(corpus::address(&key)))
-            .map_err(|_| write::fail(2, "cannot read the staged doc (ERR_STORAGE_READ)"))?;
         let mut answer =
             format!("docs remove: {}/{} removed\n", removal.repo, removal.slug).into_bytes();
-        answer.extend_from_slice(&bytes);
+        answer.extend_from_slice(&doc.markdown);
         answer.extend_from_slice(format!("{verb_name}: dry run, nothing written\n").as_bytes());
         return Ok(Some(answer));
     }
-    let fingerprint = write::fingerprint(&read, &key)?;
-    let mut condition = b"--if-match=".to_vec();
-    condition.extend_from_slice(&fingerprint);
-    match doorway.call(&[b"delete", &key, &condition], b"") {
+    if removal.reason.trim().is_empty() {
+        return Err(write::fail(
+            1,
+            "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+        ));
+    }
+    let mut wire_bytes = Vec::new();
+    write::emit_remove_item(&mut wire_bytes, "doc", &key, removal.reason);
+    for piece in &doc.pieces {
+        write::emit_remove_item(
+            &mut wire_bytes,
+            &write::wire_container(&piece.container),
+            &piece.key,
+            removal.reason,
+        );
+    }
+    wire_bytes.extend_from_slice(&write::repo_version_item(
+        removal.repo,
+        &snapshot.repo_version,
+    )?);
+    match corpus::write_records(doorway, &wire_bytes) {
         Ok(_) => Ok(Some(
             format!("docs remove: {}/{} removed\n", removal.repo, removal.slug).into_bytes(),
         )),
@@ -343,6 +491,11 @@ fn remove_once(
                 .map(|l| String::from_utf8_lossy(&l).into_owned());
             match line {
                 Some(line) if line.contains("(ERR_CONFLICT)") => Ok(None),
+                Some(line)
+                    if line.contains("(ERR_ENTITY_EXISTS)") && line.contains("repo_version/") =>
+                {
+                    Ok(None)
+                }
                 Some(line) if !line.is_empty() => Err(write::fail(refusal.rc, line)),
                 _ => Err(Failure {
                     rc: refusal.rc,
@@ -354,42 +507,6 @@ fn remove_once(
     }
 }
 
-fn list_all(doorway: &Doorway) -> Result<Vec<Vec<u8>>, Failure> {
-    let answer = doorway
-        .call(&[b"list"], b"")
-        .map_err(|refusal| write::refusal_failure(&refusal))?;
-    wire::list_keys(&answer)
-        .map_err(|_| write::fail(2, "cannot read the corpus answer (ERR_STORAGE_READ)"))
-}
-
-fn repos_of(keys: &[Vec<u8>]) -> Vec<Vec<u8>> {
-    let mut repos: Vec<Vec<u8>> = Vec::new();
-    for key in keys {
-        let Some((repo, _)) = corpus::split_key(key) else {
-            continue;
-        };
-        if !repos.iter().any(|r| r == repo) {
-            repos.push(repo.to_vec());
-        }
-    }
-    repos
-}
-
-fn plan(read: &RepoRead) -> Result<Vec<Action>, Failure> {
-    let mut actions = Vec::with_capacity(read.keys.len());
-    for key in &read.keys {
-        let value = fs::read(read.tree.join(corpus::address(key)))
-            .map_err(|_| write::fail(2, "cannot read the staged doc (ERR_STORAGE_READ)"))?;
-        actions.push(Action::Put {
-            key: key.clone(),
-            condition: write::fingerprint(read, key)?,
-            value,
-        });
-    }
-    Ok(actions)
-}
-
-/// The count an engine note's first line's last field names, read as awk's `$NF + 0` read it.
 fn note_count(note: &[u8]) -> u64 {
     let first = note.split(|&b| b == b'\n').next().unwrap_or_default();
     let last = first
@@ -408,16 +525,14 @@ fn note_count(note: &[u8]) -> u64 {
     value
 }
 
-fn say_doc(label: &str, doc: &ChangedDoc) -> Vec<u8> {
-    let Some((repo, slug)) = corpus::split_key(&doc.key) else {
+fn say_doc(label: &str, snapshots: &[RepoSnapshot], doc: &ChangedDoc) -> Vec<u8> {
+    let Some(snapshot) = snapshots.get(doc.repo) else {
         return Vec::new();
     };
-    write::say(
-        label,
-        &String::from_utf8_lossy(repo),
-        &String::from_utf8_lossy(slug),
-        &doc.outcome,
-    )
+    let Some(stored) = snapshot.docs.get(doc.doc) else {
+        return Vec::new();
+    };
+    write::say(label, &stored.repo, &stored.slug, &doc.outcome)
 }
 
 fn first_line(bytes: &[u8]) -> &[u8] {
@@ -454,12 +569,6 @@ mod tests {
     fn the_count_value_saturates_a_number_past_u64() {
         assert_eq!(count_value("7"), 7);
         assert_eq!(count_value("99999999999999999999999"), u64::MAX);
-    }
-
-    #[test]
-    fn repos_keep_the_corpus_order_once() {
-        let keys = vec![b"a/one".to_vec(), b"b/two".to_vec(), b"a/three".to_vec()];
-        assert_eq!(repos_of(&keys), vec![b"a".to_vec(), b"b".to_vec()]);
     }
 
     #[test]

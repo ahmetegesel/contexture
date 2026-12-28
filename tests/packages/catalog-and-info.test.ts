@@ -294,7 +294,7 @@ describe.concurrent('ctx extension info', () => {
     const multiPkg = makePkg(multiDir, 'multi', {
       extraManifest: ['part: rhythms rhythms'],
     });
-    addFile(multiPkg, 'rhythms/work.md', '# work\nuse when: always\nactivation: auto\n1. DO: work\n');
+    addFile(multiPkg, 'rhythms/work.md', '@rhythm work\n  use when: always\n  activation: auto\n  1. DO: work');
     const multiR = await ctx(sb, 'extension', 'info', multiPkg);
     expect([multiR.code, multiR.stderr]).toEqual([0, '']);
     expect(multiR.stdout).toContain(`root: ${multiPkg}`);

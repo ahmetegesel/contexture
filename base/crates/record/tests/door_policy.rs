@@ -1,5 +1,5 @@
 //! The data door's own no-hook policy, held in process on every platform: a door run tells no
-//! hook, and an installed task-landing hook writes no marker when a data-door write lands. The
+//! hook, and an installed scope-in-hand hook writes no marker when a data-door write lands. The
 //! hook module's program is this test binary itself, so no shell script or unix-only mode is used.
 
 #![cfg(test)]
@@ -17,11 +17,11 @@ use ctx_loop::store::Store;
 use ctx_storage::sys::os_bytes;
 
 const U: &str = "dp";
-const HOOK_MODULE: &str = "zz-task-hook";
-const MARKER: &str = "door-policy-task-landing-marker";
+const HOOK_MODULE: &str = "zz-scope-hook";
+const MARKER: &str = "door-policy-scope-in-hand-marker";
 
 /// The door policy's no-hook rule: a run under `Loop::door` answers with an empty tells list even
-/// when the plan landed and named a task-landing hook point.
+/// when the plan landed and named a hook point (old task verbs emit none after the point is gone).
 #[test]
 fn a_door_run_tells_no_hook() {
     let sb = support::root("door-policy-tells");
@@ -62,12 +62,12 @@ fn a_door_run_tells_no_hook() {
     }
 }
 
-/// The installed hook's absence proof: the task-landing hook module is installed in the drawer,
+/// The installed hook's absence proof: the scope-in-hand hook module is installed in the drawer,
 /// a data-door `task.add` lands, and the hook writes no marker. The positive control then tells
 /// the same installed hook through the real `_hooks` runner and reads its marker, proving the
 /// installation and the marker path work.
 #[test]
-fn an_installed_task_landing_hook_writes_no_marker_on_a_door_write() {
+fn an_installed_scope_in_hand_hook_writes_no_marker_on_a_door_write() {
     let sb = support::root("door-policy-hook");
     support::ok(
         &sb,
@@ -79,7 +79,7 @@ fn an_installed_task_landing_hook_writes_no_marker_on_a_door_write() {
             ("attention", "door policy hook test"),
         ],
     );
-    install_task_landing_hook(&sb);
+    install_scope_in_hand_hook(&sb);
     let marker = sb.join(MARKER);
     assert!(!marker.exists(), "the marker starts absent");
 
@@ -90,19 +90,17 @@ fn an_installed_task_landing_hook_writes_no_marker_on_a_door_write() {
     );
     assert!(
         !marker.exists(),
-        "the data door told the installed task-landing hook and wrote its marker"
+        "the data door told the installed scope-in-hand hook and wrote its marker"
     );
 
     // Positive control: the same installed hook told through the real runner writes the marker.
     let out = Command::new(ctx_entry())
         .arg("_hooks")
-        .arg("task-landing")
+        .arg("scope-in-hand")
         .arg("CTX_UNIT")
         .arg(U)
-        .arg("CTX_ACT")
-        .arg("add")
-        .arg("CTX_SLUGS")
-        .arg("t1")
+        .arg("CTX_SCOPE")
+        .arg("s1")
         .current_dir(&sb)
         .output()
         .expect("the hook runner starts");
@@ -114,12 +112,12 @@ fn an_installed_task_landing_hook_writes_no_marker_on_a_door_write() {
     );
     assert_eq!(
         fs::read_to_string(&marker).expect("the hooked marker"),
-        "task-landing dp add t1\n",
+        "scope-in-hand dp s1\n",
         "the installed hook writes the marker only when told"
     );
 }
 
-/// The hook program: when the ctx hook runner starts this test binary on the task-landing hook,
+/// The hook program: when the ctx hook runner starts this test binary on the scope-in-hand hook,
 /// it writes the marker under the drawer root the runner names. A normal test run starts without
 /// `CTX_HOOK_POINT` and writes nothing.
 #[test]
@@ -130,21 +128,15 @@ fn door_policy_hook_program_writes_marker_only_when_told() {
     let Ok(root) = std::env::var("CTX_ROOT") else {
         return;
     };
-    if point != "task-landing" {
+    if point != "scope-in-hand" {
         return;
     }
     let field = |name: &str| std::env::var(name).unwrap_or_default();
-    let line = format!(
-        "{} {} {} {}\n",
-        point,
-        field("CTX_UNIT"),
-        field("CTX_ACT"),
-        field("CTX_SLUGS")
-    );
+    let line = format!("{} {} {}\n", point, field("CTX_UNIT"), field("CTX_SCOPE"));
     fs::write(PathBuf::from(root).join(MARKER), line).expect("the hook marker");
 }
 
-fn install_task_landing_hook(root: &Path) {
+fn install_scope_in_hand_hook(root: &Path) {
     let dir = root.join(".contexture/modules").join(HOOK_MODULE);
     let hooks = dir.join("hooks");
     fs::create_dir_all(&hooks).expect("the hook module folder");
@@ -154,7 +146,7 @@ fn install_task_landing_hook(root: &Path) {
         "hooks/10-marker"
     };
     let manifest = format!(
-        "# summary: a task-landing hook for the door policy test\n# hook: task-landing {program} --exact door_policy_hook_program_writes_marker_only_when_told\n"
+        "# summary: a scope-in-hand hook for the door policy test\n# hook: scope-in-hand {program} --exact door_policy_hook_program_writes_marker_only_when_told\n"
     );
     fs::write(dir.join("module"), manifest).expect("the hook module manifest");
     let dest = dir.join(program);

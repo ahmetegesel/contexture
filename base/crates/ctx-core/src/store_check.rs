@@ -140,6 +140,9 @@ fn evaluate(job: &StoreCheckContainer, data: &Data) -> Result<Vec<StoreCheckRow>
         let raw = values.get(i).cloned().flatten().unwrap_or_default();
         let mut rec = store_text::parse(&raw).map_err(grammar)?;
         rec.remove(b"ref");
+        for name in crate::record_write::mechanical::MECHANICAL {
+            rec.remove(name);
+        }
         let core = rec.emit(&[]);
         let violations = store_text::conforms(&decl, &core).map_err(grammar)?;
         if !violations.is_empty() {
@@ -152,7 +155,7 @@ fn evaluate(job: &StoreCheckContainer, data: &Data) -> Result<Vec<StoreCheckRow>
     Ok(rows)
 }
 
-/// ctx store check <container>'s decision: the declaration's state and lines, the container's
+/// ctx store check `<container>`'s decision: the declaration's state and lines, the container's
 /// keys and their read, and every record's conformance; a read's plan, no write and no turn.
 pub fn decide_store_check_container(job: &StoreCheckContainer, data: &Data) -> Decision {
     match evaluate(job, data) {

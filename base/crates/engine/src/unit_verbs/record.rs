@@ -13,6 +13,8 @@ use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::text::trimb as trim;
 
+use super::alias;
+use super::records_wire;
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire;
@@ -45,6 +47,9 @@ pub fn run_waiting(
     };
     if !wire::slug_ok(unit) {
         return usage(sink);
+    }
+    if records_wire::unit_takes_records(inputs, unit) {
+        return record_alias(inputs, unit, &args[1..], sink);
     }
     let mut what: Vec<u8> = Vec::new();
     let mut has_what = false;
@@ -381,6 +386,182 @@ pub fn run_waiting(
         }
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
+}
+
+/// The quiet alias on a record-shaped drawer: `ctx unit note add <unit> --what="..." --about=none`
+/// with `--ref` passed through and `--rhythm` passing as the note-add act's stamp; every other old
+/// flag refuses naming its new act.
+fn record_alias(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+    rest: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    let mut what: Vec<u8> = Vec::new();
+    let mut has_what = false;
+    let mut rhythm: Option<Vec<u8>> = None;
+    let mut refs: Vec<Vec<u8>> = Vec::new();
+    let mut thread_none = false;
+    let mut group_ignored = false;
+    let mut slug_ignored = false;
+    let mut i = 0;
+    let thread_gone = |sink: &mut Output| -> i32 {
+        alias::refused_line(
+            sink,
+            &cat(&[
+                b"record: --thread is gone; open a wait instead (ctx unit wait on ",
+                unit,
+                b" --on=<whom> --for=<what> --about=<scope>)",
+            ]),
+        )
+    };
+    while i < rest.len() {
+        let a = rest[i].as_slice();
+        let named = a.split(|&c| c == b'=').next().unwrap_or_default();
+        let inline = |lead: &[u8]| a.strip_prefix(lead).map(<[u8]>::to_vec);
+        match a {
+            b"--thread" | b"-t" => {
+                let Some(v) = rest.get(i + 1) else {
+                    return need(a, sink);
+                };
+                if v.as_slice() != b"none" {
+                    return thread_gone(sink);
+                }
+                thread_none = true;
+                i += 1;
+            }
+            b"--closes" => {
+                return alias::refused_line(
+                    sink,
+                    b"record: --closes is gone; let a note go or settle a finding that digests it (ctx unit note let-go, ctx unit finding settle --digests=<note|address>)",
+                );
+            }
+            b"--group" | b"-g" => {
+                if rest.get(i + 1).is_none() {
+                    return need(a, sink);
+                }
+                group_ignored = true;
+                i += 1;
+            }
+            b"--knowledge" | b"-k" => {
+                return alias::refused_line(
+                    sink,
+                    b"record: --knowledge is gone; settle a finding (ctx unit finding settle)",
+                );
+            }
+            b"--supersedes" => {
+                return alias::refused_line(
+                    sink,
+                    b"record: --supersedes is gone; replace the finding (ctx unit finding replace)",
+                );
+            }
+            b"--slug" => {
+                if rest.get(i + 1).is_none() {
+                    return need(a, sink);
+                }
+                slug_ignored = true;
+                i += 1;
+            }
+            b"--what" | b"-w" => {
+                let Some(v) = rest.get(i + 1) else {
+                    return need(a, sink);
+                };
+                what = v.clone();
+                has_what = true;
+                i += 1;
+            }
+            b"--rhythm" => {
+                let Some(v) = rest.get(i + 1) else {
+                    return need(a, sink);
+                };
+                rhythm = Some(v.clone());
+                i += 1;
+            }
+            b"--ref" | b"-r" => {
+                let Some(v) = rest.get(i + 1) else {
+                    return need(a, sink);
+                };
+                refs.push(v.clone());
+                i += 1;
+            }
+            _ => match named {
+                b"--what" => {
+                    what = inline(b"--what=").unwrap_or_default();
+                    has_what = true;
+                }
+                b"--rhythm" => rhythm = Some(inline(b"--rhythm=").unwrap_or_default()),
+                b"--ref" => refs.push(inline(b"--ref=").unwrap_or_default()),
+                b"--thread" => {
+                    let v = inline(b"--thread=").unwrap_or_default();
+                    if v != b"none" {
+                        return thread_gone(sink);
+                    }
+                    thread_none = true;
+                }
+                b"--group" => group_ignored = true,
+                b"--slug" => slug_ignored = true,
+                b"--closes" => {
+                    return alias::refused_line(
+                        sink,
+                        b"record: --closes is gone; let a note go or settle a finding that digests it (ctx unit note let-go, ctx unit finding settle --digests=<note|address>)",
+                    );
+                }
+                b"--knowledge" => {
+                    return alias::refused_line(
+                        sink,
+                        b"record: --knowledge is gone; settle a finding (ctx unit finding settle)",
+                    );
+                }
+                b"--supersedes" => {
+                    return alias::refused_line(
+                        sink,
+                        b"record: --supersedes is gone; replace the finding (ctx unit finding replace)",
+                    );
+                }
+                _ => return unknown(b"record", a, sink),
+            },
+        }
+        i += 1;
+    }
+    if !has_what || what.is_empty() {
+        line(
+            b"record: error: missing required --what parameter (ERR_INVALID_ARGUMENT)",
+            sink,
+        );
+        return 1;
+    }
+    let mut flags = vec![
+        alias::value_flag(b"what", &what),
+        alias::value_flag(b"about", b"none"),
+    ];
+    for r in &refs {
+        flags.push(alias::value_flag(b"ref", r));
+    }
+    if let Some(r) = &rhythm {
+        flags.push(alias::value_flag(b"rhythm", r));
+    }
+    let job = Job::RecordNoteAdd(alias::job(inputs, vec![unit.to_vec()], flags, false));
+    let rc = alias::run(inputs, &job, sink);
+    if rc == 0 && (thread_none || group_ignored || slug_ignored) {
+        let mut msg = b"accepted and not carried: ".to_vec();
+        let mut first = true;
+        for (present, name) in [
+            (thread_none, b"--thread=none".as_slice()),
+            (group_ignored, b"--group".as_slice()),
+            (slug_ignored, b"--slug".as_slice()),
+        ] {
+            if present {
+                if !first {
+                    msg.extend_from_slice(b", ");
+                }
+                msg.extend_from_slice(name);
+                first = false;
+            }
+        }
+        msg.push(b'\n');
+        out(&msg, sink);
+    }
+    rc
 }
 
 fn usage(sink: &mut Output) -> i32 {

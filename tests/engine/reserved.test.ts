@@ -8,13 +8,13 @@ describe.concurrent('the ctx _reserved reader', () => {
     sb = stage('posix', 'reserved');
   });
 
-  it.for(['refresh', 'record', 'run', 'hooks', 'compose', 'extension', 'package', 'search', 'config', 'get', 'help', 'next', 'flip'])('MD-RS [the-engine-r2, modules-r6]: %s is reserved rc 0', async (name) => {
+  it.for(['refresh', 'record', 'run', 'hooks', 'compose', 'extension', 'package', 'search', 'config', 'get', 'help', 'next', 'flip', 'lane'])('MD-RS [the-engine-r2, modules-r6]: %s is reserved rc 0', async (name) => {
     const r = await run(sb, ['_reserved', name]);
     expect(r.code).toBe(0);
     expect(r.stdout + r.stderr).toBe('');
   });
 
-  it.for(['unit', 'lane', 'zzz'])('MD-RS [the-engine-r2, modules-r6]: %s is free rc 1 (a builtin, the lane module, a free name)', async (name) => {
+  it.for(['unit', 'zzz'])('MD-RS [the-engine-r2, modules-r6]: %s is free rc 1 (a builtin, a free name)', async (name) => {
     expect((await run(sb, ['_reserved', name])).code).toBe(1);
   });
 

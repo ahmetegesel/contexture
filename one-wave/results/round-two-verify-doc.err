@@ -1,0 +1,8 @@
+ Documenting ctx-storage v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/base/crates/storage)
+ Documenting ctx-loop v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/base/crates/ctx-loop)
+ Documenting ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/base/crates/ctx-core)
+ Documenting ctx-record v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/base/crates/record)
+ Documenting ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/base/crates/engine)
+ Documenting ctx v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/base/crates/ctx)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.91s
+   Generated /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/base/target/doc/ctx/index.html and 5 other files

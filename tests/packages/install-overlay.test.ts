@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { chmodPlant, ROOT_USER } from '../support/plants';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 import { posixOnly } from '../support/posix';
@@ -18,7 +18,7 @@ describe.concurrent('extension-install: the overlay, the record, and the modes',
     const sb = sandbox();
     const pa = newPkg(sb, 'pkga');
     addModule(pa, 'alpha', true);
-    addFile(pa, 'rhythms/alpha.md', 'the alpha rhythm');
+    addFile(pa, 'rhythms/alpha.md', '@rhythm alpha\n  use when: the alpha fixture\n  activation: propose\n  1. GO: go');
     const r = await installPkg(sb, pa);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('installed pkga');
@@ -102,13 +102,15 @@ describe.concurrent('extension-install: the six package shapes', () => {
 
 
 
+  // driver extensions are off until the storage move's rework: the install refuses up front and
+  // leaves no record and no driver executable
   it('[modules-r16, plugins-r9, the-engine-r23] a driver extension records its kind, driver name, and storage format and lands the driver executable', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
+    const sb = stageFormatOne('posix', 'pkg-overlay-driver');
     const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv', format: 4 });
-    expect((await install(sb, p)).code).toBe(0);
-    const rec = recordText(sb, 'shape-driver');
-    expect(rec).toContain('kind driver\ndriver shapedrv\nformat 4\n');
-    expect(isExec(extPath(sb, 'storage/drivers/shapedrv/driver'))).toBe(true);
+    const r = await install(sb, p);
+    expect([r.code, r.stderr]).toEqual([1, 'extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n']);
+    expect(existsSync(recordPath(sb, 'shape-driver'))).toBe(false);
+    expect(existsSync(extPath(sb, 'storage/drivers/shapedrv/driver'))).toBe(false);
   });
 
   it('[modules-r16, plugins-r9] a filters-only package lands its filter part', async () => {
@@ -144,10 +146,10 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, p)).code).toBe(0);
     put(join(p, '.contexture/extensions/modules/alpha/module'), '# summary: the alpha fixture module, updated\n# version: 2.0.0\n');
-    addFile(p, 'rhythms/x.md', 'the x rhythm, updated');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture updated\n  activation: propose\n  1. GO: go');
     writeManifest(p, '2.0.0');
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const before = treeState(extPath(sb));
@@ -162,7 +164,7 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     mkdirSync(extPath(sb, 'rhythms'), { recursive: true });
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const before = treeState(extPath(sb));
@@ -177,7 +179,7 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     mkdirSync(extPath(sb, 'rhythms'), { recursive: true });
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const before = treeState(extPath(sb));
@@ -193,7 +195,7 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     writeManifest(p);
     chmodPlant(join(p, '.contexture/extensions/rhythms/x.md'), 0o000, 0o644, onTestFinished);
     const before = treeState(extPath(sb));

@@ -79,6 +79,67 @@ pub enum StoreTextKind {
         default: Bytes,
         set: Bytes,
     },
+    DeclarationRemove {
+        value: Bytes,
+    },
+    MoveGrammar {
+        line: usize,
+    },
+    // the declaration record
+    DeclarationMissing {
+        field: Bytes,
+    },
+    DeclarationUnknown {
+        field: Bytes,
+    },
+    DeclarationMinting {
+        value: Bytes,
+    },
+    DeclarationModuleShape {
+        module: Bytes,
+    },
+    DeclarationShape {
+        field: Bytes,
+    },
+    DeclarationPathShape {
+        value: Bytes,
+    },
+    DeclarationMechanicalMissing {
+        field: Bytes,
+    },
+    DeclarationMechanicalValue {
+        field: Bytes,
+        value: Bytes,
+    },
+    DeclarationDuplicate {
+        module: Bytes,
+        parent: Bytes,
+        name: Bytes,
+    },
+    // the three declaration rules
+    NeverFieldChanged {
+        field: Bytes,
+        container: Bytes,
+    },
+    MoveRefused {
+        from: Bytes,
+        to: Bytes,
+        container: Bytes,
+    },
+    MoveNeedsField {
+        move_name: Bytes,
+        field: Bytes,
+    },
+    KindNeverRemoved {
+        container: Bytes,
+    },
+    ContainerNotDeclared {
+        container: Bytes,
+    },
+    FieldNotDeclaredInContainer {
+        field: Bytes,
+        container: Bytes,
+    },
     // the write forms
     ActionMalformed {
         line: usize,

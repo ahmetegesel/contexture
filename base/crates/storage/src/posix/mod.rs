@@ -1,11 +1,14 @@
-//! The posix driver: the zero dependency storage driver of contract 5, store only, answering
+//! The posix driver: the zero dependency storage driver of contract 6, store only, answering
 //! the shell driver's calling convention byte for byte: capability, storage.health,
 //! storage.healths, storage.place, storage.leftovers, and storage.sweep as its own methods, the
 //! six store functions (store.list, store.get, store.put, store.delete, store.batch, store.scan),
 //! and the optional store.promote and store.cond, over each namespace's declared data file, root,
 //! and fallback root. The resolver's front door validates declarations and keys, filters listed
 //! and scanned keys, answers the exact search over scan values, and turns the plain health facts
-//! here into the verdict.
+//! here into the verdict. Contract 6 names `storage.healths` a contract method beside
+//! `storage.health` and `storage.place`, and knows the reserved `_decl` and `_trace` areas as
+//! storage's own: the walk hides them from list, scan, and health presence, and the sweep and
+//! leftovers probe never count or move them.
 //!
 //! A key's file is `<workspace>/<root>/<key><suffix>`; a namespace's fallback root is read after
 //! its root and never written, and a put, a delete, or a batch first lifts the key's top folder
@@ -384,7 +387,7 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
             let card = q(&[
                 b"{\"driver\":\"",
                 &esc(&d.name),
-                b"\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}",
+                b"\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}",
             ]);
             d.answer(&card);
             d.answer(b"\n");

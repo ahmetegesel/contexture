@@ -14,10 +14,10 @@
 use std::ffi::OsString;
 use std::process::Command;
 
-use ctx_storage::sys::{env_bytes, is_file, os_bytes, path_of, q, remove_scratch};
+use ctx_storage::sys::{env_bytes, is_dir, is_file, os_bytes, path_of, q, remove_scratch};
 
 use crate::listing::{module_dir, scan, Drawer};
-use crate::stream::Output;
+use crate::stream::{Output, To};
 
 /// The variables no point hook holds: the drawer a caller named, the extension hooks' identity
 /// and ctx extension's private answers, the driver hooks' own.
@@ -34,6 +34,7 @@ const NOT_A_POINT_HOOKS: &[&str] = &[
     "CTX_DRIVER_DIRECTION",
     "CTX_DRIVER_OLD_COPY",
     "CTX_DRIVER_BACKUP",
+    "CTX_STORAGE_MOVE",
 ];
 
 fn say(line: &[u8], sink: &mut Output) {
@@ -155,18 +156,269 @@ fn failed(
     None
 }
 
-/// One module's own upgrade hook lines, run in manifest line order for ctx migrate: the module's
-/// installed name and folder in the environment as every module part hook carries them, the first
-/// nonzero answer returned so the migration stops before it stamps the new data format.
-pub(crate) fn run_upgrade(d: &Drawer, n: &[u8], nd: &[u8], sink: &mut Output) -> i32 {
-    for h in crate::program::lifecycle(nd, b"upgrade") {
-        let setup = |c: &mut Command| hook_env(c, d, n, nd, b"upgrade", &[], b"");
-        let rc = crate::program::run_sink(nd, &h.program, &h.args, true, &setup, sink);
-        if rc != 0 {
-            return rc;
+/// The preview copy's own config reads as the current record format 2 so a format-1 workspace's
+/// gate does not refuse the hook's private read of the copy: the copy is scratch (never the live
+/// drawer), and the hook's read sees the same old documents at the same paths.
+fn promote_preview_config(preview_dir: &[u8]) -> bool {
+    let at = q(&[preview_dir, b"/config"]);
+    let Ok(body) = std::fs::read(path_of(&at)) else {
+        return false;
+    };
+    let mut out = Vec::new();
+    let mut wrote = false;
+    for raw in body.split_inclusive(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\n").unwrap_or(raw);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.starts_with(b"record.format:") {
+            out.extend_from_slice(b"record.format: 2\n");
+            wrote = true;
+        } else {
+            out.extend_from_slice(raw);
         }
     }
-    0
+    if !wrote {
+        out.extend_from_slice(b"record.format: 2\n");
+    }
+    std::fs::write(path_of(&at), &out).is_ok()
+}
+
+/// One module's own upgrade hooks run for a dry-run preview in a scratch copy of the drawer's
+/// `.contexture`: each hook gets `CTX_MIGRATE_DRY_RUN=1`, its standard output is discarded
+/// (nothing lands), and its standard error is relayed to the sink, so a hook that names what it
+/// would convert or fix shows those names in the dry run. The copy is removed before return, so
+/// the live drawer writes nothing even when a hook ignores the dry-run setting.
+pub(crate) fn run_upgrade_preview(d: &Drawer, n: &[u8], nd: &[u8], sink: &mut Output) -> i32 {
+    let _ = nd;
+    let parent = q(&[&d.root, b"/.contexture/tmp"]);
+    let parent_existed = ctx_storage::sys::lstat(&parent).is_some();
+    let preview = q(&[
+        &parent,
+        b"/migrate-preview-",
+        std::process::id().to_string().as_bytes(),
+        b"-",
+        n,
+    ]);
+    let _ = ctx_storage::sys::remove_tree(&preview);
+    if !ctx_storage::sys::mkdir_p(&preview) {
+        return 0;
+    }
+    let preview_dir = q(&[&preview, b"/.contexture"]);
+    if !ctx_storage::sys::mkdir_p(&preview_dir) {
+        let _ = ctx_storage::sys::remove_tree(&preview);
+        if !parent_existed {
+            let _ = ctx_storage::sys::remove_tree(&parent);
+        }
+        return 0;
+    }
+    let copy_ok = ctx_storage::sys::names(&d.dir).is_some_and(|list| {
+        list.into_iter()
+            .filter(|name| name.as_slice() != b"tmp" && name.as_slice() != b"backups")
+            .all(|name| {
+                ctx_storage::sys::copy_tree(
+                    &q(&[&d.dir, b"/", &name]),
+                    &q(&[&preview_dir, b"/", &name]),
+                )
+            })
+    });
+    if !copy_ok
+        || !promote_preview_config(&preview_dir)
+        || !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"]))
+    {
+        let _ = ctx_storage::sys::remove_tree(&preview);
+        if !parent_existed {
+            let _ = ctx_storage::sys::remove_tree(&parent);
+        }
+        return 0;
+    }
+    let preview_nd = q(&[&preview_dir, b"/extensions/modules/", n]);
+    let mut failed_rc = 0;
+    for h in crate::program::lifecycle(nd, b"upgrade") {
+        let setup = |c: &mut Command| {
+            for v in NOT_A_POINT_HOOKS {
+                c.env_remove(v);
+            }
+            c.env("CTX_HOOK_POINT", path_of(b"upgrade"))
+                .current_dir(path_of(&preview))
+                .env("PWD", path_of(&preview))
+                .env("CTX_ROOT", path_of(&preview))
+                .env("CTX_BIN", path_of(&d.ctx_bin()))
+                .env("LC_ALL", "C")
+                .env("CTX_MODULE", path_of(n))
+                .env("CTX_MODULE_DIR", path_of(&preview_nd))
+                .env("CTX_MIGRATE_DRY_RUN", "1");
+            c.env_remove("CTX_SCRATCH_ROOT");
+        };
+        let (rc, _stdout) =
+            crate::program::run_capture(nd, &h.program, &h.args, true, &setup, sink);
+        if rc != 0 && failed_rc == 0 {
+            failed_rc = rc;
+        }
+    }
+    let _ = ctx_storage::sys::remove_tree(&preview);
+    if !parent_existed {
+        let _ = ctx_storage::sys::remove_tree(&parent);
+    }
+    failed_rc
+}
+
+/// Whether stored bytes are a migrated record: structurally the record grammar parses them and
+/// they carry the mechanical `_change` word and a positive `_version` line. An old format-1
+/// document that merely holds a line beginning `_version:` or `_change:` (for example inside a
+/// code block) does not parse as a record, or lacks the mechanical lines, so it is never
+/// misclassified as already migrated.
+pub(crate) fn is_migrated_record(bytes: &[u8]) -> bool {
+    let Ok(record) = ctx_core::store_text::parse(bytes) else {
+        return false;
+    };
+    let change_ok = record
+        .field(ctx_core::record_write::mechanical::CHANGE)
+        .is_some_and(|f| {
+            f.shape == ctx_core::store_text::Shape::Line
+                && f.values.len() == 1
+                && ctx_core::record_write::mechanical::Change::parse(&f.values[0]).is_some()
+        });
+    let version_ok = record
+        .field(ctx_core::record_write::mechanical::VERSION)
+        .is_some_and(|f| {
+            f.shape == ctx_core::store_text::Shape::Line
+                && f.values.len() == 1
+                && std::str::from_utf8(&f.values[0])
+                    .ok()
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .is_some_and(|n| n >= 1)
+        });
+    change_ok && version_ok
+}
+
+/// The workspace scratch folder holding one module's captured old documents while their replacement
+/// landing is in flight: each capture is kept as `<index>.path` and `<index>.bytes` before the old
+/// document is removed, so a refusal or a crash restores it byte for byte.
+fn pending_dir(d: &Drawer, module: &[u8]) -> Vec<u8> {
+    q(&[&d.tmp(), b"/upgrade-pending/", module])
+}
+
+/// Persist one removed old document's path and bytes under the module's pending folder before it
+/// leaves the live drawer; a failure leaves the caller's old document in place.
+pub(crate) fn hold_upgrade_capture(
+    d: &Drawer,
+    module: &[u8],
+    index: usize,
+    at: &[u8],
+    bytes: &[u8],
+) -> Result<(), ()> {
+    let dir = pending_dir(d, module);
+    if !ctx_storage::sys::mkdir_p(&dir) {
+        return Err(());
+    }
+    let base = q(&[&dir, b"/", index.to_string().as_bytes()]);
+    let path_file = q(&[&base, b".path"]);
+    let bytes_file = q(&[&base, b".bytes"]);
+    std::fs::write(path_of(&path_file), at).map_err(|_| ())?;
+    std::fs::write(path_of(&bytes_file), bytes).map_err(|_| ())?;
+    Ok(())
+}
+
+/// Drop every pending capture for one module after its landing landed whole.
+pub(crate) fn drop_upgrade_pending(d: &Drawer, module: &[u8]) {
+    let _ = ctx_storage::sys::remove_tree(&pending_dir(d, module));
+}
+
+fn parent_of(at: &[u8]) -> Vec<u8> {
+    match at.iter().rposition(|&c| c == b'/') {
+        Some(pos) => at[..pos].to_vec(),
+        None => Vec::new(),
+    }
+}
+
+/// Restore every pending captured old document byte for byte unless a migrated record already
+/// stands at its path (a crash after landing landed whole never overwrites the new record). Runs
+/// before a module's upgrade hooks on a rerun, and on a refusal before the migration returns, so
+/// the old document is never lost from the live drawer and a rerun re-detects it as a collision.
+pub(crate) fn restore_upgrade_pending(d: &Drawer, module: &[u8]) -> Result<(), Vec<u8>> {
+    let dir = pending_dir(d, module);
+    if !is_dir(&dir) {
+        return Ok(());
+    }
+    let mut list = ctx_storage::sys::names(&dir).unwrap_or_default();
+    list.sort();
+    for name in &list {
+        let Some(base) = name.strip_suffix(b".path") else {
+            continue;
+        };
+        let path_file = q(&[&dir, b"/", name]);
+        let bytes_file = q(&[&dir, b"/", base, b".bytes"]);
+        let Ok(at) = std::fs::read(path_of(&path_file)) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(path_of(&bytes_file)) else {
+            continue;
+        };
+        let live = if is_file(&at) {
+            std::fs::read(path_of(&at)).ok()
+        } else {
+            None
+        };
+        if !live.as_deref().is_some_and(is_migrated_record) {
+            let parent = parent_of(&at);
+            if !parent.is_empty() && !ctx_storage::sys::mkdir_p(&parent) {
+                return Err(q(&[
+                    b"cannot restore the old document '",
+                    &at,
+                    b"' after a refused landing",
+                ]));
+            }
+            if std::fs::write(path_of(&at), &bytes).is_err() {
+                return Err(q(&[
+                    b"cannot restore the old document '",
+                    &at,
+                    b"' after a refused landing",
+                ]));
+            }
+        }
+        let _ = std::fs::remove_file(path_of(&path_file));
+        let _ = std::fs::remove_file(path_of(&bytes_file));
+    }
+    let _ = ctx_storage::sys::remove_tree(&dir);
+    Ok(())
+}
+
+/// One module's own upgrade hook lines, run in manifest line order for ctx migrate: the module's
+/// installed name and folder in the environment as every module part hook carries them, standard
+/// input closed, standard error relayed unchanged, and each hook's standard output collected as
+/// the record-write wire lists the migration lands. Non-empty outputs are separated by a blank
+/// line so split_lists never merges the last list of one hook with the first list of the next. A
+/// pending collision capture left by a crashed run is restored before any hook runs, so the hook
+/// sees the old document again. The first nonzero answer returns its code and the output so far,
+/// so the migration stops before it stamps the new data format.
+pub(crate) fn run_upgrade_capture(
+    d: &Drawer,
+    n: &[u8],
+    nd: &[u8],
+    sink: &mut Output,
+) -> (i32, Vec<u8>) {
+    if let Err(line) = restore_upgrade_pending(d, n) {
+        sink.put(To::Err, &q(&[&line, b"\n"]));
+        return (1, Vec::new());
+    }
+    let mut out = Vec::new();
+    for h in crate::program::lifecycle(nd, b"upgrade") {
+        let setup = |c: &mut Command| hook_env(c, d, n, nd, b"upgrade", &[], b"");
+        let (rc, stdout) = crate::program::run_capture(nd, &h.program, &h.args, true, &setup, sink);
+        if !stdout.is_empty() {
+            if !out.is_empty() && !out.ends_with(b"\n\n") {
+                if out.ends_with(b"\n") {
+                    out.push(b'\n');
+                } else {
+                    out.extend_from_slice(b"\n\n");
+                }
+            }
+            out.extend_from_slice(&stdout);
+        }
+        if rc != 0 {
+            return (rc, out);
+        }
+    }
+    (0, out)
 }
 
 fn run(
@@ -197,4 +449,22 @@ fn run(
         }
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_migrated_record;
+
+    #[test]
+    fn old_doc_with_mechanical_lines_in_a_code_block_is_not_a_migrated_record() {
+        let old_doc = b"@doc capability demo\n  repo: r\n  description: \"A demo\"\n  sources: [src/**]\n\n@contract\n  - rule: \"A\"\n    evidence: \"a\"\n\n```text\n_version: \"1\"\n_change: \"not_said\"\n```\n";
+        assert!(!is_migrated_record(old_doc));
+        assert!(!is_migrated_record(b"_version: \"1\"\n"));
+        assert!(!is_migrated_record(b"text ::\n  new\n"));
+        assert!(!is_migrated_record(
+            b"_change: \"not_said\"\n_version: \"not-a-number\"\n"
+        ));
+        let migrated = b"text ::\n  new\n_change: \"not_said\"\n_version: \"1\"\n";
+        assert!(is_migrated_record(migrated));
+    }
 }

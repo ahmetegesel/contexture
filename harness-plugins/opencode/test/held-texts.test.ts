@@ -55,12 +55,12 @@ describe("the held texts against this tree", () => {
     expect(section).toContain(HELD_BOOT_STAMP.text)
   })
 
-  test("the handoff copy is the load step, base/.contexture/modules/unit/laws line 88", () => {
+  test("the handoff copy is the load step, base/.contexture/modules/unit/laws line 74", () => {
     const unit = tree("base/.contexture/modules/unit/laws")
     const start = unit.indexOf("    2. verify with the bounded cold read")
     expect(start).toBeGreaterThanOrEqual(0)
     const end = unit.indexOf("\n", start) + 1
     expect(HELD_HANDOFF.text).toBe(unit.slice(start, end))
-    expect(HELD_HANDOFF.text).toBe(span(unit, 88, 88))
+    expect(HELD_HANDOFF.text).toBe(span(unit, 74, 74))
   })
 })

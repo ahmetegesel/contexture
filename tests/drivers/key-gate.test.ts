@@ -33,7 +33,7 @@ function recorder(label: string): { sb: string; log: () => string[]; stdin: () =
   dataFile(sb, 'modules', 'flat', 'key: <c>/<id>\n');
   const dir = join(sb, '.contexture/extensions/storage/drivers/rec');
   mkdirSync(dir, { recursive: true });
-  const card = '{"driver":"rec","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a substring"}],"optional":["store"]}';
+  const card = '{"driver":"rec","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a substring"}],"optional":["store"]}';
   writeFileSync(join(dir, 'driver'), [
     '#!/bin/sh',
     `case "$1" in capability) printf '%s\\n' '${card}'; exit 0 ;; esac`,
@@ -166,11 +166,11 @@ describe('the key and value gate at the resolver\'s dispatch', { concurrent: tru
         input,
         env: { CTX_ROOT: r.sb, CTX_MODULE: 'deep', CTX_MODULE_DIR: moduleDir(r.sb, 'modules', 'deep'), CTX_BIN: CTX },
       });
-    refused(await call(['put', 'a/.b']), 'store.batch', 1, 'ERR_INVALID_ARGUMENT', "action 1 (put 'a/.b'): malformed key 'a/.b'");
+    refused(await call(['get', 'a/.b']), 'store.get', 1, 'ERR_INVALID_ARGUMENT', "malformed key 'a/.b'");
     refused(await call(['list', 'Bad prefix']), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'Bad prefix'");
     expect(r.log()).toEqual([]);
-    answer(await call(['put', 'a/b']), 'store.batch');
-    expect(r.log()).toEqual(['store.batch deep']);
+    answer(await call(['list']), 'store.list');
+    expect(r.log()).toEqual(['store.list deep ']);
   });
 });
 

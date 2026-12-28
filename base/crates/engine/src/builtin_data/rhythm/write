@@ -1,0 +1,9 @@
+#!/bin/sh
+# summary: write the workspace's rhythm copy whole on standard input
+# usage: ctx rhythm write <name> < rhythm.txt
+# help: reads the workspace's own copy whole on standard input in the layout ctx rhythm show prints: @rhythm <name> at column 0 matching the operand, use when, activation propose or auto, numbered steps with unique uppercase gates and outcomes, optional standing lines, and the generated stamp hint line accepted and ignored
+# help: makes a new workspace copy at version 1 or replaces the standing one at version + 1 with one trace; a write onto an out-of-use workspace copy brings the same record back to in_use; a malformed standing workspace record is repaired as version 1, its old raw bytes kept in the trace; no command writes an extension's or the builtin's copy; no flags beyond the name
+# help: the text is no rhythm or the header names another name refuses rc 1 (ERR_INVALID_ARGUMENT); a malformed name refuses rc 1
+# help: answers: wrote rhythm <name> (workspace), version <V>: <M> steps; an out-of-use record adds it is back in use; then next: ctx rhythm show <name> reads it and how to stamp it
+# help: exit codes: 0 the rhythm written; 1 a refusal or bad argument; 2 a storage failure
+# help: example: ctx rhythm show work | ctx rhythm write work

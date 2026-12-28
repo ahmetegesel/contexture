@@ -6,7 +6,7 @@ import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, namespaceLock } from '../s
 import { launch } from '../support/exec';
 import { takeLock } from '../support/locks';
 import { fresh, seed } from '../support/snapshot';
-import { must, run, seedUnit, unit, waitFor } from '../support/unit';
+import { must, plantLegacyUnitData, run, seedUnit, unit, waitFor } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
@@ -77,6 +77,7 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
   let clean: string;
   beforeAll(async () => {
     snap = await seed(async (sb) => {
+      plantLegacyUnitData(sb);
       await seedUnit(sb, 'ln-a', 'the nudge unit');
       await seedUnit(sb, 'ln-b', 'the clean unit');
     }, 'posix', 'list-nudge');

@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy/.contexture/modules/detail/bin/detail", line 534, in <module>
+    main()
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy/.contexture/modules/detail/bin/detail", line 507, in main
+    reading(a.unit, a.task)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy/.contexture/modules/detail/bin/detail", line 311, in reading
+    tasks, findings = holdings(unit)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy/.contexture/modules/detail/bin/detail", line 185, in holdings
+    tasks = json.loads(must(["unit", "task", "list", unit, "--status=all", "--json"]))["tasks"]
+KeyError: 'tasks'

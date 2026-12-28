@@ -1,14 +1,18 @@
-//! The ideas module's seven verbs over the doorway: list, get, add, pick, drop, set, search.
-//! Each refusal is one stderr line under the verb's name, its code last; a write refusal writes
-//! nothing. The module keeps the pairing rules (picked_by with PICKED, reason with DROPPED), the
-//! OPEN-only moves, the ref checks, and no delete.
+//! The ideas module's seven verbs over the private record door and the record reads: list, get,
+//! add, pick, drop, set, search. Each refusal is one stderr line under the verb's name, its code
+//! last; a write refusal writes nothing. The module embeds the idea field schema and pick and
+//! drop's OPEN-only and pairing pre-checks (set is the free edit, with no status gate and no
+//! pairing check; the idea declaration lists no moves), writes whole records through
+//! `ctx _data record-write`, reads through `record-get`, `list`, and batched `get`, and keeps no
+//! delete verb.
 
 use crate::data::{self, Door, Reframed};
-use crate::record::{self, Decl, Record};
+use crate::record::{self, Record};
 use crate::refs;
 use crate::text::{
     blank, date_ok, env_bytes, esc, jesc, one_line, os_bytes, q, status_ok, word_ok,
 };
+use crate::wire;
 use std::ffi::OsString;
 
 pub struct Fail {
@@ -36,6 +40,24 @@ fn from_reframed(r: Reframed) -> Fail {
         code: r.code.unwrap_or_else(|| b"ERR_INVALID_ARGUMENT".to_vec()),
         msg,
     }
+}
+
+/// What one write through the door answered: landed, a version conflict that may be retried, or
+/// a refusal to surface under the verb.
+enum Wrote {
+    Ok,
+    Conflict(Fail),
+    Stop(Fail),
+}
+
+/// One change `set` applies to a record before the whole record goes through the door.
+enum Op {
+    Line(Vec<u8>, Vec<u8>),
+    Block(Vec<u8>, Vec<u8>),
+    Unset(Vec<u8>),
+    UnsetRef,
+    AddRef(Vec<u8>),
+    RemoveRef(Vec<u8>),
 }
 
 pub struct Ctx {
@@ -73,85 +95,119 @@ impl Ctx {
         )
     }
 
+    fn spawn_fail(e: std::io::Error) -> Fail {
+        f(
+            2,
+            b"ERR_STORAGE_READ",
+            q(&[b"cannot run ctx _data: ", e.to_string().as_bytes()]),
+        )
+    }
+
     fn data(&self, args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Fail> {
         match self.door.call(args, input) {
             Ok(raw) if raw.rc == 0 => Ok(raw.out),
             Ok(raw) => Err(from_reframed(data::reframe(&raw))),
-            Err(e) => Err(f(
-                2,
-                b"ERR_STORAGE_READ",
-                q(&[b"cannot run ctx _data: ", e.to_string().as_bytes()]),
-            )),
+            Err(e) => Err(Self::spawn_fail(e)),
         }
     }
 
-    fn fields(&self) -> Result<Vec<Decl>, Fail> {
-        match self.door.call(&[b"fields"], b"") {
+    fn raw(&self, id: &[u8]) -> Result<Vec<u8>, Fail> {
+        match self.door.call(&[b"record-get", id], b"") {
             Ok(raw) if raw.rc == 0 => {
-                let Some(v) = crate::json::parse(&raw.out) else {
-                    return Err(f(
-                        2,
-                        b"ERR_STORAGE_READ",
-                        b"the storage layer answered malformed fields".to_vec(),
-                    ));
-                };
-                let Some(arr) = v.get(b"fields").and_then(crate::json::Value::as_arr) else {
-                    return Err(f(
-                        2,
-                        b"ERR_STORAGE_READ",
-                        b"the storage layer answered malformed fields".to_vec(),
-                    ));
-                };
-                let mut lines = Vec::new();
-                for x in arr {
-                    let Some(s) = x.as_str() else {
+                if let Some(v) = crate::json::parse(&raw.out) {
+                    if v.get(b"state").and_then(crate::json::Value::as_str)
+                        == Some(b"removed".as_slice())
+                    {
                         return Err(f(
-                            2,
-                            b"ERR_STORAGE_READ",
-                            b"the storage layer answered malformed fields".to_vec(),
+                            1,
+                            b"ERR_ENTITY_NOT_FOUND",
+                            q(&[b"idea '", &esc(id), b"' not found"]),
                         ));
-                    };
-                    lines.push(s.to_vec());
+                    }
                 }
-                Ok(record::decl(&lines))
+                Ok(raw.out)
             }
-            Ok(raw) => Err(from_reframed(data::reframe(&raw))),
-            Err(e) => Err(f(
-                2,
-                b"ERR_STORAGE_READ",
-                q(&[b"cannot run ctx _data: ", e.to_string().as_bytes()]),
-            )),
-        }
-    }
-
-    fn raw(&self, id: &[u8]) -> Result<data::Got, Fail> {
-        match self.door.call(&[b"get", b"--raw", id], b"") {
-            Ok(raw) if raw.rc == 0 => match data::split_raw(&raw.out) {
-                Some(g) => Ok(g),
-                None => Err(f(
-                    2,
-                    b"ERR_STORAGE_READ",
-                    b"the storage layer answered no fingerprint".to_vec(),
-                )),
-            },
             Ok(raw) => {
-                let first = raw.err.split(|&c| c == b'\n').next().unwrap_or_default();
-                if first.windows(22).any(|w| w == b"(ERR_ENTITY_NOT_FOUND)") {
+                let r = data::reframe(&raw);
+                if r.code.as_deref() == Some(b"ERR_ENTITY_NOT_FOUND".as_slice()) {
                     Err(f(
                         1,
                         b"ERR_ENTITY_NOT_FOUND",
                         q(&[b"idea '", &esc(id), b"' not found"]),
                     ))
                 } else {
-                    Err(from_reframed(data::reframe(&raw)))
+                    Err(from_reframed(r))
                 }
             }
-            Err(e) => Err(f(
+            Err(e) => Err(Self::spawn_fail(e)),
+        }
+    }
+
+    fn send_record(&self, id: &[u8], condition: &[u8], rec: &Record, part: Option<&[u8]>) -> Wrote {
+        let request = wire::record_item(id, condition, rec, part);
+        match self.door.call(&[b"record-write"], &request) {
+            Ok(raw) if raw.rc == 0 => Wrote::Ok,
+            Ok(raw) => {
+                let r = data::reframe(&raw);
+                let conflict = r.code.as_deref() == Some(b"ERR_CONFLICT".as_slice());
+                let e = from_reframed(r);
+                if conflict {
+                    Wrote::Conflict(e)
+                } else {
+                    Wrote::Stop(e)
+                }
+            }
+            Err(e) => Wrote::Stop(Self::spawn_fail(e)),
+        }
+    }
+
+    fn all_records(&self) -> Result<Vec<data::Row>, Fail> {
+        let listed = self.data(&[b"list"], b"")?;
+        let Some(keys) = data::list_keys(&listed) else {
+            return Err(f(
                 2,
                 b"ERR_STORAGE_READ",
-                q(&[b"cannot run ctx _data: ", e.to_string().as_bytes()]),
-            )),
+                b"the storage layer answered a malformed listing".to_vec(),
+            ));
+        };
+        let mut keys: Vec<Vec<u8>> = keys
+            .into_iter()
+            .filter(|k| !k.is_empty() && k.first() != Some(&b'_') && !k.contains(&b'/'))
+            .collect();
+        keys.sort();
+        keys.dedup();
+        let mut rows = Vec::new();
+        for chunk in keys.chunks(32) {
+            if chunk.len() == 1 {
+                // a lone get answers the raw value, not the batched JSON items form
+                if let Some(key) = chunk.first() {
+                    if let Ok(raw) = self.raw(key) {
+                        rows.push((key.clone(), raw));
+                    }
+                }
+                continue;
+            }
+            let mut call: Vec<Vec<u8>> = vec![b"get".to_vec()];
+            for k in chunk {
+                call.push(k.clone());
+            }
+            let argv: Vec<&[u8]> = call.iter().map(Vec::as_slice).collect();
+            let out = self.data(&argv, b"")?;
+            let Some(items) = data::get_many(&out) else {
+                return Err(f(
+                    2,
+                    b"ERR_STORAGE_READ",
+                    b"the storage layer answered a malformed batched read".to_vec(),
+                ));
+            };
+            for (key, value) in items {
+                if let Some(v) = value {
+                    rows.push((key, v));
+                }
+            }
         }
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(rows)
     }
 
     fn id_arg(&self, id: &[u8]) -> Result<(), Fail> {
@@ -224,6 +280,19 @@ fn module_name() -> Vec<u8> {
         return d;
     }
     b"ideas".to_vec()
+}
+
+/// The part a `set` changed: the one field its single operation names, or none when the call
+/// changes several fields or none; the trace carries it as the table 3 4.4 example reads.
+fn single_part(ops: &[Op]) -> Option<&[u8]> {
+    if ops.len() != 1 {
+        return None;
+    }
+    match ops.first() {
+        Some(Op::Line(field, _) | Op::Block(field, _) | Op::Unset(field)) => Some(field.as_slice()),
+        Some(Op::UnsetRef | Op::AddRef(_) | Op::RemoveRef(_)) => Some(b"ref"),
+        None => None,
+    }
 }
 
 /// The mailbox: the verb's fixed argument the manifest names, then the caller's arguments.
@@ -330,9 +399,9 @@ impl Ctx {
             return Err(self.usage(b"get <id> [--json]"));
         };
         self.id_arg(id)?;
-        let decl = self.fields()?;
-        let got = self.raw(id)?;
-        let rec = record::parse(&got.record).effective(&decl);
+        let decl = record::schema();
+        let raw = self.raw(id)?;
+        let rec = record::parse(&raw).effective(&decl);
         print_record(self, id, &rec, json);
         Ok(())
     }
@@ -387,15 +456,8 @@ impl Ctx {
                 ));
             }
         }
-        let decl = self.fields()?;
-        let scan = self.data(&[b"scan"], b"")?;
-        let Some(rows) = data::scan(&scan) else {
-            return Err(f(
-                2,
-                b"ERR_STORAGE_READ",
-                b"the storage layer answered a malformed scan".to_vec(),
-            ));
-        };
+        let decl = record::schema();
+        let rows = self.all_records()?;
         let mut out = if json {
             b"{\"container\":\"ideas\",\"records\":[".to_vec()
         } else {
@@ -445,8 +507,8 @@ impl Ctx {
         self.stdin_used = Some(field.to_vec());
         match data::stdin_bytes() {
             Ok(b) => {
-                // the shell's block_in: a block of only spaces, tabs, and newlines is empty,
-                // so the doorway refuses it as the empty value it is
+                // a block of only spaces, tabs, and newlines is empty, so the doorway refuses it
+                // as the empty value it is
                 if b.iter().all(|&c| c == b' ' || c == b'\t' || c == b'\n') {
                     Ok(Vec::new())
                 } else {
@@ -482,7 +544,7 @@ impl Ctx {
         let flags = &args[1..];
         let mut what: Option<Vec<u8>> = None;
         let mut why: Option<Vec<u8>> = None;
-        let mut vals: Vec<Vec<u8>> = Vec::new();
+        let mut dumped: Option<Vec<u8>> = None;
         let mut refs: Vec<Vec<u8>> = Vec::new();
         let mut given: Vec<Vec<u8>> = Vec::new();
         for a in flags {
@@ -525,15 +587,19 @@ impl Ctx {
                         ]),
                     ));
                 }
-                vals.push(q(&[b"--dumped=", v]));
+                dumped = Some(v.to_vec());
             } else if let Some(v) = a.strip_prefix(b"--ref=") {
                 if !refs::shape_ok(v) {
                     return Err(f(1, b"ERR_INVALID_ARGUMENT", refs::shape_fail(v)));
                 }
-                if !refs.iter().any(|r| r == v) {
-                    refs.push(v.to_vec());
+                if refs.iter().any(|r| r == v) {
+                    return Err(f(
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        q(&[b"field 'ref' already holds '", &esc(v), b"'"]),
+                    ));
                 }
-                vals.push(q(&[b"--add-ref=", v]));
+                refs.push(v.to_vec());
             } else {
                 return Err(f(
                     1,
@@ -548,32 +614,31 @@ impl Ctx {
         }
         self.id_arg(id)?;
         self.check_refs(&refs)?;
-        let mut call: Vec<Vec<u8>> = vec![b"record-put".to_vec(), id.to_vec()];
-        call.extend(vals);
-        let has_what = what.is_some();
-        let input = what.unwrap_or_default();
-        if has_what {
-            call.push(b"--stdin=what".to_vec());
+        if what.is_none() {
+            return Err(f(
+                1,
+                b"ERR_SCHEMA_VIOLATION",
+                b"field 'what' is required and absent".to_vec(),
+            ));
         }
-        let argv: Vec<&[u8]> = call.iter().map(Vec::as_slice).collect();
-        let answer = self.data(&argv, &input)?;
-        if let Some(why) = why {
-            let Some(fp) = data::answer_fp(&answer) else {
-                return Err(f(
-                    2,
-                    b"ERR_STORAGE_READ",
-                    b"the storage layer answered no fingerprint".to_vec(),
-                ));
-            };
-            let opts = q(&[b"--if-match=", &fp]);
-            let argv2: Vec<&[u8]> = vec![b"record-set", id, &opts, b"--stdin=why"];
-            if let Err(e) = self.data(&argv2, &why) {
-                let _ = self.door.call(&[b"delete", id, &opts], b"");
-                return Err(e);
+        let mut rec = Record::default();
+        if let Some(w) = &what {
+            rec.put_block(b"what", w);
+        }
+        if let Some(w) = &why {
+            rec.put_block(b"why", w);
+        }
+        if let Some(d) = &dumped {
+            rec.put_line(b"dumped", d);
+        }
+        rec.set_refs(&refs);
+        match self.send_record(id, b"absent", &rec, None) {
+            Wrote::Ok => {
+                data::out(&q(&[id, b"\n"]));
+                Ok(())
             }
+            Wrote::Conflict(e) | Wrote::Stop(e) => Err(e),
         }
-        data::out(&q(&[id, b"\n"]));
-        Ok(())
     }
 
     fn given_flag(&self, given: &mut Vec<Vec<u8>>, field: &[u8]) -> Result<(), Fail> {
@@ -704,7 +769,7 @@ impl Ctx {
     }
 
     fn move_to(&self, id: &[u8], to: &[u8], field: &[u8], val: &[u8]) -> Result<(), Fail> {
-        let decl = self.fields()?;
+        let decl = record::schema();
         let other: &[u8] = if field == b"picked_by" {
             b"reason"
         } else {
@@ -717,8 +782,9 @@ impl Ctx {
         };
         let mut last: Option<Fail> = None;
         for _ in 0..5 {
-            let got = self.raw(id)?;
-            let eff = record::parse(&got.record).effective(&decl);
+            let raw = self.raw(id)?;
+            let parsed = record::parse(&raw);
+            let eff = parsed.effective(&decl);
             let st = eff.value(b"status");
             if st != b"OPEN" {
                 return Err(f(
@@ -753,31 +819,23 @@ impl Ctx {
                     ]),
                 ));
             }
-            let ifm = q(&[b"--if-match=", &got.fingerprint]);
-            let status = q(&[b"--status=", to]);
-            let pair = q(&[b"--", field, b"=", val]);
-            let argv: Vec<&[u8]> = vec![b"record-set", id, &ifm, &status, &pair];
-            match self.door.call(&argv, b"") {
-                Ok(raw) if raw.rc == 0 => {
+            let version = parsed.version();
+            let mut rec = parsed;
+            rec.put_line(b"status", to);
+            rec.put_line(field, val);
+            let payload = rec.ordered_present(&decl);
+            let condition = version.to_string().into_bytes();
+            // both moves change the status field, the part the trace carries
+            match self.send_record(id, &condition, &payload, Some(b"status")) {
+                Wrote::Ok => {
                     data::out(&q(&[id, b"\n"]));
                     return Ok(());
                 }
-                Ok(raw) => {
-                    let conflict = raw.err.windows(14).any(|w| w == b"(ERR_CONFLICT)");
-                    let e = from_reframed(data::reframe(&raw));
-                    if conflict {
-                        last = Some(e);
-                        continue;
-                    }
-                    return Err(e);
+                Wrote::Conflict(e) => {
+                    last = Some(e);
+                    continue;
                 }
-                Err(e) => {
-                    return Err(f(
-                        2,
-                        b"ERR_STORAGE_READ",
-                        q(&[b"cannot run ctx _data: ", e.to_string().as_bytes()]),
-                    ))
-                }
+                Wrote::Stop(e) => return Err(e),
             }
         }
         Err(last.unwrap_or_else(|| {
@@ -808,19 +866,16 @@ impl Ctx {
         }
         let id = first.as_slice();
         let flags = &args[1..];
-        let mut vals: Vec<Vec<u8>> = Vec::new();
-        let mut refs: Vec<Vec<u8>> = Vec::new();
-        let mut blocks: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut ops: Vec<Op> = Vec::new();
+        let mut added_refs: Vec<Vec<u8>> = Vec::new();
         let mut given: Vec<Vec<u8>> = Vec::new();
         for a in flags {
             if let Some(v) = a.strip_prefix(b"--add-ref=") {
                 if !refs::shape_ok(v) {
                     return Err(f(1, b"ERR_INVALID_ARGUMENT", refs::shape_fail(v)));
                 }
-                if !refs.iter().any(|r| r == v) {
-                    refs.push(v.to_vec());
-                }
-                vals.push(q(&[b"--add-ref=", v]));
+                added_refs.push(v.to_vec());
+                ops.push(Op::AddRef(v.to_vec()));
                 continue;
             }
             if let Some(v) = a.strip_prefix(b"--remove-ref=") {
@@ -832,11 +887,11 @@ impl Ctx {
                         b"field 'ref': an empty value (unset removes a field)".to_vec(),
                     ));
                 }
-                vals.push(q(&[b"--remove-ref=", v]));
+                ops.push(Op::RemoveRef(v.to_vec()));
                 continue;
             }
             if a == b"--unset=ref" {
-                vals.push(b"--unset=ref".to_vec());
+                ops.push(Op::UnsetRef);
                 continue;
             }
             if let Some(v) = a.strip_prefix(b"--unset=") {
@@ -848,7 +903,7 @@ impl Ctx {
                     return Err(self.set_unknown(a));
                 }
                 self.given_flag(&mut given, field)?;
-                vals.push(q(&[b"--unset=", field]));
+                ops.push(Op::Unset(field.to_vec()));
                 continue;
             }
             if let Some(v) = a.strip_prefix(b"--stdin=") {
@@ -866,28 +921,28 @@ impl Ctx {
                 }
                 self.given_flag(&mut given, field)?;
                 let body = self.read_stdin_once(field)?;
-                blocks.push((field.to_vec(), body));
+                ops.push(Op::Block(field.to_vec(), body));
                 continue;
             }
             if let Some(v) = a.strip_prefix(b"--what=") {
                 self.given_flag(&mut given, b"what")?;
                 self.one_line(b"--what", v, b" (a block comes on stdin: --stdin=what)")?;
                 self.nonblank(b"what", v)?;
-                blocks.push((b"what".to_vec(), v.to_vec()));
+                ops.push(Op::Block(b"what".to_vec(), v.to_vec()));
                 continue;
             }
             if let Some(v) = a.strip_prefix(b"--why=") {
                 self.given_flag(&mut given, b"why")?;
                 self.one_line(b"--why", v, b" (a block comes on stdin: --stdin=why)")?;
                 self.nonblank(b"why", v)?;
-                blocks.push((b"why".to_vec(), v.to_vec()));
+                ops.push(Op::Block(b"why".to_vec(), v.to_vec()));
                 continue;
             }
             if let Some(v) = a.strip_prefix(b"--note=") {
                 self.given_flag(&mut given, b"note")?;
                 self.one_line(b"--note", v, b" (a block comes on stdin: --stdin=note)")?;
                 self.nonblank(b"note", v)?;
-                blocks.push((b"note".to_vec(), v.to_vec()));
+                ops.push(Op::Block(b"note".to_vec(), v.to_vec()));
                 continue;
             }
             let (field, v) = if let Some(v) = a.strip_prefix(b"--status=") {
@@ -921,9 +976,9 @@ impl Ctx {
                     ]),
                 ));
             }
-            vals.push(q(&[b"--", field, b"=", v]));
+            ops.push(Op::Line(field.to_vec(), v.to_vec()));
         }
-        if vals.is_empty() && blocks.is_empty() {
+        if ops.is_empty() {
             return Err(f(
                 1,
                 b"ERR_INVALID_ARGUMENT",
@@ -931,111 +986,76 @@ impl Ctx {
             ));
         }
         self.id_arg(id)?;
-        self.check_refs(&refs)?;
-        if blocks.len() <= 1 {
-            let block = blocks.first();
-            let mut last: Option<Fail> = None;
-            for _ in 0..5 {
-                let got = self.raw(id)?;
-                let ifm = q(&[b"--if-match=", &got.fingerprint]);
-                let mut call: Vec<Vec<u8>> = vec![b"record-set".to_vec(), id.to_vec(), ifm];
-                call.extend(vals.iter().cloned());
-                let input = if let Some((name, body)) = block {
-                    call.push(q(&[b"--stdin=", name]));
-                    body.clone()
-                } else {
-                    Vec::new()
-                };
-                let argv: Vec<&[u8]> = call.iter().map(Vec::as_slice).collect();
-                match self.door.call(&argv, &input) {
-                    Ok(raw) if raw.rc == 0 => {
-                        data::out(&q(&[id, b"\n"]));
-                        return Ok(());
-                    }
-                    Ok(raw) => {
-                        let conflict = raw.err.windows(14).any(|w| w == b"(ERR_CONFLICT)");
-                        let e = from_reframed(data::reframe(&raw));
-                        if conflict {
-                            last = Some(e);
-                            continue;
-                        }
-                        return Err(e);
-                    }
-                    Err(e) => {
-                        return Err(f(
-                            2,
-                            b"ERR_STORAGE_READ",
-                            q(&[b"cannot run ctx _data: ", e.to_string().as_bytes()]),
-                        ))
-                    }
-                }
-            }
-            return Err(last.unwrap_or_else(|| {
-                f(
-                    1,
-                    b"ERR_CONFLICT",
-                    b"the storage layer kept the idea changed through every retry".to_vec(),
-                )
-            }));
-        }
-        // more than one block: write them in order under the create's fingerprint, restoring
-        // the record read before the run when a later block refuses
-        let mut tries = 0;
-        loop {
-            tries += 1;
-            let got = self.raw(id)?;
-            let orig = got.record.clone();
-            let mut cur = q(&[b"--if-match=", &got.fingerprint]);
-            let mut failed: Option<Fail> = None;
-            let mut restart = false;
-            for (i, (name, body)) in blocks.iter().enumerate() {
-                let mut call: Vec<Vec<u8>> = vec![b"record-set".to_vec(), id.to_vec(), cur.clone()];
-                if i == 0 {
-                    call.extend(vals.iter().cloned());
-                }
-                call.push(q(&[b"--stdin=", name]));
-                let argv: Vec<&[u8]> = call.iter().map(Vec::as_slice).collect();
-                match self.door.call(&argv, body) {
-                    Ok(raw) if raw.rc == 0 => {
-                        let Some(fp) = data::answer_fp(&raw.out) else {
+        self.check_refs(&added_refs)?;
+        let decl = record::schema();
+        let part = single_part(&ops);
+        let mut last: Option<Fail> = None;
+        for _ in 0..5 {
+            let raw = self.raw(id)?;
+            let parsed = record::parse(&raw);
+            let version = parsed.version();
+            let mut rec = parsed;
+            for op in &ops {
+                match op {
+                    Op::Line(field, value) => rec.put_line(field, value),
+                    Op::Block(field, body) => rec.put_block(field, body),
+                    Op::Unset(field) => rec.unset(field),
+                    Op::UnsetRef => rec.set_refs(&[]),
+                    Op::AddRef(r) => {
+                        let mut cur = rec.ref_values();
+                        if cur.iter().any(|x| x == r) {
                             return Err(f(
-                                2,
-                                b"ERR_STORAGE_READ",
-                                b"the storage layer answered no fingerprint".to_vec(),
+                                1,
+                                b"ERR_INVALID_ARGUMENT",
+                                q(&[b"field 'ref' already holds '", &esc(r), b"'"]),
                             ));
-                        };
-                        cur = q(&[b"--if-match=", &fp]);
-                    }
-                    Ok(raw) => {
-                        let conflict = raw.err.windows(14).any(|w| w == b"(ERR_CONFLICT)");
-                        if i == 0 && conflict && tries < 5 {
-                            restart = true;
-                            break;
                         }
-                        failed = Some(from_reframed(data::reframe(&raw)));
-                        if !conflict {
-                            let _ = self.door.call(&[b"put", id, &cur], &orig);
-                        }
-                        break;
+                        cur.push(r.clone());
+                        rec.set_refs(&cur);
                     }
-                    Err(e) => {
-                        return Err(f(
-                            2,
-                            b"ERR_STORAGE_READ",
-                            q(&[b"cannot run ctx _data: ", e.to_string().as_bytes()]),
-                        ))
+                    Op::RemoveRef(r) => {
+                        let mut cur = rec.ref_values();
+                        if let Some(i) = cur.iter().position(|x| x == r) {
+                            cur.remove(i);
+                            rec.set_refs(&cur);
+                        } else {
+                            return Err(f(
+                                1,
+                                b"ERR_INVALID_ARGUMENT",
+                                q(&[b"field 'ref' holds no item '", &esc(r), b"'"]),
+                            ));
+                        }
                     }
                 }
             }
-            if restart {
-                continue;
+            if rec.field(b"what").is_none() {
+                return Err(f(
+                    1,
+                    b"ERR_SCHEMA_VIOLATION",
+                    b"field 'what' is required: unset would leave it absent".to_vec(),
+                ));
             }
-            if let Some(e) = failed {
-                return Err(e);
+            let payload = rec.ordered_present(&decl);
+            let condition = version.to_string().into_bytes();
+            match self.send_record(id, &condition, &payload, part) {
+                Wrote::Ok => {
+                    data::out(&q(&[id, b"\n"]));
+                    return Ok(());
+                }
+                Wrote::Conflict(e) => {
+                    last = Some(e);
+                    continue;
+                }
+                Wrote::Stop(e) => return Err(e),
             }
-            data::out(&q(&[id, b"\n"]));
-            return Ok(());
         }
+        Err(last.unwrap_or_else(|| {
+            f(
+                1,
+                b"ERR_CONFLICT",
+                b"the storage layer kept the idea changed through every retry".to_vec(),
+            )
+        }))
     }
 
     fn set_unknown(&self, a: &[u8]) -> Fail {
@@ -1149,35 +1169,39 @@ impl Ctx {
                 hit = false;
             }
         }
-        let found = if hit {
-            let raw = self.data(&[b"search", query], b"")?;
-            match data::search(&raw) {
-                Some(v) => v,
-                None => {
-                    return Err(f(
-                        2,
-                        b"ERR_STORAGE_READ",
-                        b"the storage layer answered a malformed search".to_vec(),
-                    ))
+        let mut total: i64 = 0;
+        let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        if hit {
+            let found = self.all_records()?;
+            let folded = query.to_ascii_lowercase();
+            for (key, raw) in &found {
+                if key.contains(&b'/') {
+                    continue;
+                }
+                for rawline in raw.split(|&c| c == b'\n') {
+                    let line = rawline.strip_suffix(b"\r").unwrap_or(rawline);
+                    if line.is_empty() || line.first() == Some(&b'_') || line.first() == Some(&b'#')
+                    {
+                        continue;
+                    }
+                    if find_folded(line, &folded) {
+                        total += 1;
+                        rows.push((key.clone(), exact_snippet(line)));
+                    }
                 }
             }
-        } else {
-            data::Found {
-                total: 0,
-                rows: Vec::new(),
-            }
-        };
+        }
         let shown_max = usize::try_from(limit).unwrap_or(usize::MAX);
         let mut out = Vec::new();
         if json {
             out.extend_from_slice(b"{\"query\":");
             out.extend_from_slice(&jesc(query));
             out.extend_from_slice(b",\"mode\":\"exact\",\"total\":");
-            out.extend_from_slice(found.total.to_string().as_bytes());
+            out.extend_from_slice(total.to_string().as_bytes());
             out.extend_from_slice(b",\"rows\":[");
             let mut first = true;
             let mut shown = 0usize;
-            for (key, snippet) in &found.rows {
+            for (key, snippet) in &rows {
                 if key.contains(&b'/') || shown >= shown_max {
                     continue;
                 }
@@ -1203,7 +1227,7 @@ impl Ctx {
         } else {
             let mut shown = 0usize;
             let mut body = Vec::new();
-            for (key, snippet) in &found.rows {
+            for (key, snippet) in &rows {
                 if key.contains(&b'/') || shown >= shown_max {
                     continue;
                 }
@@ -1220,8 +1244,8 @@ impl Ctx {
             out.extend_from_slice(b"search \"");
             out.extend_from_slice(query);
             out.extend_from_slice(b"\": ");
-            out.extend_from_slice(found.total.to_string().as_bytes());
-            out.extend_from_slice(if found.total == 1 {
+            out.extend_from_slice(total.to_string().as_bytes());
+            out.extend_from_slice(if total == 1 {
                 b" match, ".as_slice()
             } else {
                 b" matches, ".as_slice()
@@ -1246,4 +1270,54 @@ fn strip_leading_spaces(s: &[u8]) -> Vec<u8> {
         i += 1;
     }
     s[i..].to_vec()
+}
+
+fn trim_line(b: &[u8]) -> &[u8] {
+    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n');
+    let s = b.iter().position(|c| !ws(c)).unwrap_or(b.len());
+    let e = b.iter().rposition(|c| !ws(c)).map_or(s, |i| i + 1);
+    &b[s..e]
+}
+
+fn find_folded(hay: &[u8], folded: &[u8]) -> bool {
+    !folded.is_empty()
+        && hay.len() >= folded.len()
+        && hay.windows(folded.len()).any(|w| {
+            w.iter()
+                .map(|c| c.to_ascii_lowercase())
+                .eq(folded.iter().copied())
+        })
+}
+
+/// The snippet of a matching line, as the shared search engine words it: the line trimmed of
+/// blanks, then a leading `[A-Z_]+` label and its colon with the blanks after it, then one outer
+/// quote pair with the blanks beside it.
+fn exact_snippet(line: &[u8]) -> Vec<u8> {
+    let mut sn = trim_line(line);
+    let label = sn
+        .iter()
+        .take_while(|c| c.is_ascii_uppercase() || **c == b'_')
+        .count();
+    if label > 0 && sn.get(label) == Some(&b':') {
+        sn = &sn[label + 1..];
+        let sp = sn.iter().take_while(|&&c| c == b' ').count();
+        sn = &sn[sp..];
+    }
+    let mut s = sn.to_vec();
+    if s.len() >= 2 && s[0] == b'"' && s[s.len() - 1] == b'"' {
+        let mut t: &[u8] = &s[1..];
+        let ws = |c: &u8| matches!(c, b' ' | b'\t');
+        let a = t.iter().take_while(|c| ws(c)).count();
+        t = &t[a..];
+        let e = t.iter().rev().take_while(|c| ws(c)).count();
+        t = &t[..t.len().saturating_sub(e)];
+        if t.is_empty() {
+            return Vec::new();
+        }
+        t = &t[..t.len() - 1];
+        let e = t.iter().rev().take_while(|c| ws(c)).count();
+        t = &t[..t.len().saturating_sub(e)];
+        s = t.to_vec();
+    }
+    s
 }

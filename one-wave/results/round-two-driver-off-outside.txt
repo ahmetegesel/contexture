@@ -1,0 +1,28 @@
+$ ./node_modules/.bin/vitest run --project engine engine/driver-extensions-off.test.ts
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests
+
+ ✓ |engine| engine/driver-extensions-off.test.ts (5 tests) 960ms
+   ✓ driver extensions are off until the storage move is reworked (5)
+     ✓ a driver extension install refuses up front at record format 1 before any file lands 386ms
+     ✓ a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder 352ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  21:07:29
+   Duration  1.45s (tests 98%, transform 1%, setup 1%)
+
+
+timing: 5 tests in 1 projects, 1.0 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 1.0 s (0.0 s to 1.0 s) 1 files 5 tests
+timing: slowest tests:
+  0.4 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 1 before any file lands
+  0.4 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 1 when the configured driver is a driver extension's
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 2 before any file lands
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/last.json
+rc=0

@@ -1,22 +1,26 @@
 # The OpenCode plugin
 
 The contexture plugin for OpenCode v2.4.1, ours and experimental: nothing is
-promised to others. It puts the workspace's law layer, existing overlays, the
-configuration, the help, and the workspace's boot commands in the system prompt
-as one block; holds the three texts it intercepts and acts only on an identical
-match; takes over at the agent's own first load in a new session; replays the
-unit's load pages, the rhythm in force, the tree's status, and the stamp as
-calls the agent did not make; orders the handoff from the workspace's own law,
-the word followed by the @handoff, @close, and @refresh sections and the overlay
-blocks addressed to them; offers /handoff as the same handoff by hand; hands off
-at a hash of the record pages or an unchanged record that cannot move; compacts
-with no model call; and keeps the stretch from the order. A watch-only mode does none of that: it places neither
-the block nor the replay, sends no synthetic, requests no compaction, and
-stamps nothing; it builds the period's replay read-only and logs what it would
-have done. The one exception is the /handoff command's single refusal line: a
-person asked, and it says why it acts on nothing. The activation instructions
-below start in watch-only mode, which is the default the guide gives others;
-this workspace's committed configuration is the one acting configuration.
+promised to others. On the old record it puts the workspace's law layer,
+existing overlays, the configuration, the help, and the workspace's boot
+commands in the system prompt as one block; holds the three texts it intercepts
+and acts only on an identical match; takes over at the agent's own first load
+in a new session; replays the unit's load pages, the rhythm in force, the
+tree's status, and the stamp step when the stamp config is on, as calls the
+agent did not make; orders the handoff from the workspace's own law, the word
+followed by the @handoff, @close, and @refresh sections and the overlay blocks
+addressed to them; offers /handoff as the same handoff by hand; hands off at a
+hash of the record pages or an unchanged record that cannot move; compacts with
+no model call; and keeps the stretch from the order. A watch-only mode does
+none of that: it places neither the block nor the replay, sends no synthetic,
+requests no compaction, and stamps nothing; it builds the period's replay
+read-only and logs what it would have done. The one exception is the /handoff
+command's single refusal line: a person asked, and it says why it acts on
+nothing. On the new record the plugin is inert: it registers nothing that takes
+over and says why in one plain line, the switch and its one line under Inert on
+the new record below. The activation instructions below start in watch-only
+mode, which is the default the guide gives others; this workspace's committed
+configuration is the one acting configuration.
 
 The plugin is built and proven inside the units opencode-replay-plugin,
 replay-plugin-fixes, opencode-plugin-rework, and opencode-plugin-handoff. The
@@ -26,6 +30,31 @@ it. The model proof is from the rework's order and is partial: the agent still
 ran boot steps after a compaction in both arm-two runs, and the no-boot claim is
 not proven (Tests and the model proof). This unit made no model run; the human's
 trial after the release is the proof of the new handoff.
+
+## Inert on the new record
+
+The plugin is inert on the new record until it is reworked, because its replay,
+stamp, and handoff were built around the old record's periods and anchors, which
+the new record no longer stores; the rework is the human's own plugin unit's.
+The switch is the workspace's record format, read
+once at setup from `.contexture/config`: at record format 2 (an absent,
+malformed, or unreadable value reads as the current format 2, and a shell-era
+engine entry reads format 0) the plugin registers nothing that takes over. On a
+workspace still at record format 1 under this ctx, the format gate refuses the
+unit commands, so the plugin asks `ctx unit list` once for its exit code and,
+when refused, goes inert with the same line; a format 1 workspace under the old
+ctx keeps the old-record behaviour unchanged.
+
+While inert the plugin registers no command, no tool, no law block, no replay,
+no stamp, no handoff order, no idle carry-on, and no compaction hook, so
+OpenCode's own compaction runs as without the plugin. It registers only one
+context hook that sends, once per session, one plain synthetic line that the
+user and the agent see, leaving the request itself untouched:
+
+> The contexture plugin is inert on the new record until it is reworked: it takes over nothing in this workspace, and OpenCode's own compaction runs as without the plugin.
+
+`src/inert.ts` holds the switch and that one hook; `test/inert.test.ts` holds
+the inert behaviour with planted breaks.
 
 ```
 harness-plugins/opencode/
@@ -48,6 +77,7 @@ harness-plugins/opencode/
   src/tui.tsx        the TUI half: the footer meter
   src/state.ts       the per-session state
   src/config.ts      the config file and its defaults
+  src/inert.ts       the record-format switch and the one inert line
   src/ctx.ts         the bounded ctx, cat, and git spawn
   src/boot.ts        execute.after, handing a completed call to observeLoad
   src/ids.ts         the synthetic and order ids
@@ -85,7 +115,7 @@ held session returns before the block is placed, so nothing follows.
 the boot's order, each output whole under its label: `ctx compose`, the composed
 law layer `AGENTS.generated.md`, the overlays `AGENTS.workspace.md` and
 `AGENTS.local.md` when they exist, each omitted when absent, `ctx config load`,
-`ctx help --all`, the unit usage card `ctx unit help --usage bootstrap stamp board audit load list record task finding close`,
+`ctx help --all`, the unit usage card `ctx unit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate`,
 and each `bootCommands` entry in its order. The three boot
 steps the plugin runs are replaced in place by `core/src/lines.ts#bootSetupLine`,
 `#bootLoadLine`, and `#bootStampLine`, and the handoff's one load step by
@@ -120,11 +150,11 @@ block's bytes are part of the non-replay prefix: `metering.ts` computes the room
 as `recordRoom(g, config.prefixBytes + blockBytes())`. The rework's proof
 workspace measured 53,046 bytes in the no-unit form and 52,969 in the unit form;
 the sandbox, which carries neither a local overlay nor a boot command, measured
-49,007 and 48,930. The added `[ctx unit help --usage bootstrap stamp board audit load list record task finding close]` section
-measured 1,634 bytes on both forms in a staged workspace build against the
-prior block: 1,544 bytes of usage output, an 87-byte label, one newline, and
-the two-byte section separator. This head's order carries the handoff law whole;
-the meter still reads the placed block's bytes at run time.
+49,007 and 48,930. The usage card section carries the declared usage lines of
+the twenty top-level new unit verbs, `begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate`,
+under its label; its bytes change with ctx's help output, and the meter still
+reads the placed block's bytes at run time. This head's order carries the
+handoff law whole.
 
 ## The held texts
 
@@ -133,16 +163,18 @@ byte from this tree's sources:
 
 | file | bytes | source |
 | --- | --- | --- |
-| `hold/loader.txt` | 1,603 | `base/AGENTS.md` lines 2-6, the loader after its version line |
+| `hold/loader.txt` | 1,740 | `base/AGENTS.md` lines 2-6, the loader after its version line |
 | `hold/boot-setup.txt` | 393 | `base/.contexture/laws/core.md` line 30, the setup step |
-| `hold/boot-load.txt` | 197 | `base/.contexture/laws/core.md` line 34, the load step |
-| `hold/boot-stamp.txt` | 239 | `base/.contexture/laws/core.md` line 37, the stamp step |
-| `hold/handoff.txt` | 686 | `base/.contexture/modules/unit/laws` line 88, the handoff's load step |
+| `hold/boot-load.txt` | 253 | `base/.contexture/laws/core.md` line 34, the load step |
+| `hold/boot-stamp.txt` | 281 | `base/.contexture/laws/core.md` line 37, the no-period-stamp step |
+| `hold/handoff.txt` | 499 | `base/.contexture/modules/unit/laws` line 74, the handoff's load step |
 
 The held boot is the three steps the plugin runs: the setup the block carries,
-the load the takeover and the replay answer, and the stamp the replay writes.
-The agent's other seven steps are not held: they ride the composed layer, and a
-change to them needs no plugin move. The held handoff is one step, the load step
+the load the takeover and the replay answer, and the no-period-stamp step the
+plugin's own line states (the first confirmed act writing into the unit sets
+the rhythm stamp). The agent's other seven steps are not held: they ride the
+composed layer, and a change to them needs no plugin move. The held handoff is
+one step, the load step
 that reads the record again, from the unit module's law fragment because the
 core law source's `@handoff` is empty. The plugin swaps that one step for its
 own and leaves every other line of the @handoff, @close, and @refresh sections
@@ -176,8 +208,10 @@ the composed layer.
 A period's replay is built once, from the steps the agent itself would run, and
 stored as one exact JSON string with one sha256 in OpenCode's plugin storage
 under `replay:<sessionID>`. The steps are the unit's load page by page until ctx
-refuses the next page, `ctx rhythm current <unit>`, `git status -sb`, and
-`ctx unit stamp <unit>` last; a lane leaves out the stamp. Compose, the law
+refuses the next page, `ctx rhythm current <unit>`, `git status -sb`, and the
+stamp config's step `ctx unit stamp <unit>` last on the old record (the plugin
+is inert on the new record, so this replay never runs there); a lane leaves out
+the stamp step. Compose, the law
 layer, the overlays, the configuration, the help, `ctx unit list`, `ctx rhythm
 list`, and the boot commands are not replayed: the block carries them from ctx's
 current output.
@@ -247,8 +281,8 @@ of those three, unmerged. The sections are cut from the layer when the period's
 block is built and kept for the period (`core/src/sections.ts`). The plugin
 holds exactly one step of the @handoff section, the load step, and swaps it for
 its own: call the handoff tool once when the handoff's writes are done; do not
-load the record again to check it; the harness stamps the period, compacts, and
-reloads the record. Every other line of the three sections stays word for word. The body ends with
+load the record again to check it; the harness compacts and reloads the record
+as it stands, with no period stamp. Every other line of the three sections stays word for word. The body ends with
 one plugin line naming its origin: served by the plugin because a handoff
 started, not written by the human, and it stands on its own.
 A workspace's `handoffOrder` replaces the body whole; the committed
@@ -425,7 +459,7 @@ reads this file for a setting.
 | `handoffSteps` | model steps allowed between the order and the handoff tool (default 24) |
 | `handoffTries` | idle retries of the order before the native fallback |
 | `handoffOutputTokens` | the handoff request's output bound |
-| `stamp` | run `ctx unit stamp` last in a period's replay (a lane's replay is never stamped) |
+| `stamp` | run `ctx unit stamp` last in a period's replay on the old record (a lane's replay is never stamped) |
 | `bootCommands` | command lines beginning with `ctx`, placed in the block after the help |
 | `evidenceDir` | copies each period's replay row for a proof; empty in the product |
 | `logPath` | the JSONL event log |
@@ -481,8 +515,9 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 228 pass, 0 fail, 1328 expect calls, 28 files. It
-includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
+At this head the suite reads 254 pass, 0 fail, 1553 expect calls, 29 files. It
+includes `test/held-texts.test.ts` (5 tests, 11 expect calls), `test/inert.test.ts`
+(8 tests, the inert switch and the inert plugin on the new record), and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart
 and no-act drills and the watch checks need no model. The landing wiring is

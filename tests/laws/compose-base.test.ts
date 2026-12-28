@@ -40,7 +40,7 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
     expect(moduleBlock(g, 'lane')).toContain('The lane module is the subagent dispatch surface');
     expect(count(g, /^@module rhythm$/)).toBe(1);
     expect(moduleBlock(g, 'rhythm')).toContain('The rhythm module is the process surface');
-    expect(moduleBlock(g, 'rhythm')).toContain('installed, and the builtin rhythms');
+    expect(moduleBlock(g, 'rhythm')).toContain("workspace's copies keyed <name>");
     expect(moduleBlock(g, 'rhythm')).toContain('help: ctx rhythm help');
     expect(count(g, /^@module store$/)).toBe(1);
     expect(moduleBlock(g, 'store')).toContain('The store module is the free container module');
@@ -76,8 +76,8 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
   it('[modules-r12, modules-r19] composes the unit record clause and the lane subagent and boundary-warning clauses, and no git section', () => {
     const g = layer(base);
     expect(count(g, /^ {2}unit of work = the unit/)).toBe(1);
-    expect(count(g, /^ {2}branch\/worktree: the recipe names/)).toBe(1);
-    expect(count(g, /^ {2}boundary-warning: every lane recipe/)).toBe(1);
+    expect(count(g, /^ {2}branch\/worktree: the brief names/)).toBe(1);
+    expect(count(g, /^ {2}boundary-warning: every lane brief/)).toBe(1);
     expect(count(g, /^@git$/)).toBe(0);
     expect(count(g, /^ {2}branch\/worktree on demand/)).toBe(0);
   });
@@ -85,24 +85,37 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
   it("[modules-r19] composes the search delegation bullet bounded against unbounded: an unbounded lookup runs in a lane, a bounded one (the docs map, a default ctx search) is the dispatcher's own read, and no corpus search sits among the delegated lookups", () => {
     const bullets = layer(base).split('\n').filter((l) => l.startsWith('  - search delegation: '));
     expect(bullets).toHaveLength(1);
-    expect(bullets[0]).toContain('the dispatcher never runs raw exploration: a lookup with unbounded output whose target it does not already hold (grep, find, a read to locate, an unbounded record sweep such as a search over every unit or with a high limit, a census, an earlier recipe read to learn a brief) runs in a lane');
+    expect(bullets[0]).toContain('the dispatcher never runs raw exploration: a lookup with unbounded output whose target it does not already hold (grep, find, a read to locate, an unbounded record sweep such as a search over every unit or with a high limit, a census, an earlier brief read to learn a lane) runs in a lane');
     expect(bullets[0]).toContain("a bounded lookup is the dispatcher's own read, never delegated, since it gives the whole picture compactly: the docs map (the index, an owning doc, a ranked ctx docs query) and a default ctx search");
     expect(bullets[0]).not.toContain('corpus search');
   });
 
-  it('[modules-r19] composes @boot 9 with a start gate for a newly confirmed rhythm: the next gate ctx rhythm current names when that rhythm is in force, else its first step', () => {
+  it('[modules-r19] composes @boot 9 with the record\'s derived move and a start gate for a newly confirmed rhythm: the next gate ctx rhythm current names when that rhythm is in force, else its first step', () => {
     const g = layer(base);
-    const nine = g.split('\n').filter((l) => l.startsWith('  9. continue from the backlog'));
+    const nine = g.split('\n').filter((l) => l.startsWith('  9. continue from the record'));
     expect(nine).toHaveLength(1);
     expect(count(g, /else at its first step \(ctx rhythm show <name>\)/)).toBe(1);
-    expect(nine[0]).toContain('ctx unit list prints it) in the confirmed rhythm: at the next gate ctx rhythm current names when that rhythm is the one in force, else at its first step (ctx rhythm show <name>); or in the default design loop when no rhythm is confirmed (@rhythms)');
+    expect(nine[0]).toContain('the innermost scope in hand, else the first waiting scope');
+    expect(nine[0]).toContain('ctx unit list prints each unit\'s next move');
+    expect(nine[0]).toContain('in the confirmed rhythm: at the next gate ctx rhythm current names when that rhythm is the one in force, else at its first step (ctx rhythm show <name>); or in the default design loop when no rhythm is confirmed (@rhythms)');
   });
 
-  it('[modules-r19] composes @laws#cli-doorway naming every ctx verb the record is reached through, ctx rhythm current beside ctx unit and ctx lane, as @boot 6 uses it', () => {
+  it('[modules-r19] composes @laws#cli-doorway naming the record reached through ctx unit and ctx rhythm, and no ctx lane doorway', () => {
     const doorway = layer(base).split('\n').filter((l) => l.startsWith('  cli-doorway: '));
     expect(doorway).toHaveLength(1);
-    expect(doorway[0]).toContain('interact with the record strictly through its ctx verbs (ctx unit, ctx lane, ctx rhythm current);');
-    expect(doorway[0]).not.toContain('strictly through ctx unit and ctx lane;');
+    expect(doorway[0]).toContain('interact with the record strictly through its ctx verbs (ctx unit, ctx rhythm);');
+    expect(doorway[0]).not.toContain('ctx lane');
+  });
+
+  it('[modules-r19] composes @layout with ctx lane off the runtime verbs and no rhythm storage path, and the retired refresh clause once from the unit module', () => {
+    const g = layer(base);
+    const runtime = g.split('\n').find((l) => l.startsWith('  ctx '));
+    expect(runtime).toBeDefined();
+    expect(runtime).toContain('ctx unit <verb>, ctx rhythm <verb>, ctx store <verb>, ctx docs <verb>');
+    expect(runtime).not.toContain('ctx lane');
+    expect(g).not.toContain('.contexture/rhythms/');
+    expect(g.split('\n').filter((l) => l.startsWith('  rhythm records = '))).toHaveLength(1);
+    expect(count(g, /^  no refresh sweep: /)).toBe(1);
   });
 
   it('[modules-r19] opens no custom section and seats the preambles between @layout and @record', () => {

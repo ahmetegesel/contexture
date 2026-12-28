@@ -386,6 +386,10 @@ pub enum DataAnswer {
         key: Key,
         record: Bytes,
     },
+    /// record-get: the removed address's answer line from its fixed removal record.
+    RecordRemoved { line: Bytes },
+    /// record-write: the door's answer lines in request order.
+    RecordWrote { lines: Bytes },
     /// record-put and record-set: the record the conditional write landed.
     RecordWritten {
         namespace: Bytes,
@@ -468,22 +472,10 @@ pub struct RhythmLine {
     pub defects: Vec<Bytes>,
 }
 
-/// A file the rhythm list passes over: its name, the root it sits under, and why. A file holding
-/// no `@rhythm` line carries `holds_rhythm` false; a name the rhythm rule refuses though its file
-/// holds one carries it true.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RhythmSkip {
-    pub name: Bytes,
-    pub origin: RhythmOrigin,
-    pub holds_rhythm: bool,
-}
-
-/// The rhythm list's answer: every effective rhythm in list order, then every file passed over in
-/// file order.
+/// The rhythm list's answer: every effective rhythm in list order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RhythmCatalog {
     pub rhythms: Vec<RhythmLine>,
-    pub skipped: Vec<RhythmSkip>,
 }
 
 /// The effective copy of a rhythm as the loop read it: its text, absent when no rhythm of that
@@ -1122,7 +1114,9 @@ pub enum Function {
     RhythmCurrent,
     RhythmShow,
     Search,
-    /// The unit module's own search over one unit: the data program's `search.query`.
+    /// The unit module's own search over one unit: `ctx unit search`'s refusals under the
+    /// `search.query` label. The private record data program's `search.query` function and the
+    /// `owner_query` module were removed; the shared helpers live in `search.rs`.
     SearchQuery,
     SessionRefsTo,
     Diagnose,
@@ -1147,6 +1141,12 @@ pub enum Function {
     RecordPut,
     RecordSet,
     RecordCheck,
+    /// The shared logic's record write plan: the door's record path refusing a record write.
+    RecordWrite,
+    /// The migrated record landing mode: an upgrade hook's wire list landed as migrated records
+    /// (unknown times omitted, version one, no trace). Its refusals keep the door's `record.write`
+    /// label so every refusal of the migrated path renders under the private door's own words.
+    RecordMigrate,
     ConfigLoad,
     ConfigGet,
     ConfigSchema,
@@ -1155,6 +1155,41 @@ pub enum Function {
     /// The reference check the app asks before a write: the suggestion, the shape, and the
     /// target walk for one verb's ref values.
     RefCheck,
+    /// The step-five record commands, one function each, refusals under their own act labels.
+    RecordUnitBegin,
+    RecordUnitClose,
+    RecordUnitReopen,
+    RecordUnitUpdate,
+    RecordScopeBegin,
+    RecordScopeTurnTo,
+    RecordScopePark,
+    RecordScopeConclude,
+    RecordScopeDrop,
+    RecordScopeReopen,
+    RecordScopeUpdate,
+    RecordPlanAdd,
+    RecordPlanTick,
+    RecordNoteAdd,
+    RecordNoteLetGo,
+    RecordNoteUpdate,
+    RecordWaitOn,
+    RecordWaitArrived,
+    RecordWaitLetGo,
+    RecordWaitUpdate,
+    RecordFindingSettle,
+    RecordFindingReplace,
+    RecordFindingWithdraw,
+    RecordFindingUpdate,
+    RecordLaneDelegate,
+    RecordLaneRecord,
+    RecordLaneReport,
+    RecordLoad,
+    RecordHistory,
+    RecordRefers,
+    RecordEvents,
+    RecordSearch,
+    RecordRhythmWrite,
+    RecordRhythmRemove,
 }
 
 impl Function {
@@ -1222,12 +1257,50 @@ impl Function {
             Function::RecordPut => b"record.put",
             Function::RecordSet => b"record.set",
             Function::RecordCheck => b"record.check",
+            Function::RecordWrite => b"record.write",
+            // The migrated landing mode keeps the door's own label: a caller may discern it by
+            // the Function variant, while every refusal line the door renders reads record.write.
+            Function::RecordMigrate => b"record.write",
             Function::ConfigLoad => b"config.load",
             Function::ConfigGet => b"config.get",
             Function::ConfigSchema => b"config.schema",
             Function::ConfigSet => b"config.set",
             Function::ConfigUnset => b"config.unset",
             Function::RefCheck => b"ref.check",
+            Function::RecordUnitBegin => b"unit.begin",
+            Function::RecordUnitClose => b"unit.close",
+            Function::RecordUnitReopen => b"unit.reopen",
+            Function::RecordUnitUpdate => b"unit.update",
+            Function::RecordScopeBegin => b"scope.begin",
+            Function::RecordScopeTurnTo => b"scope.turn_to",
+            Function::RecordScopePark => b"scope.park",
+            Function::RecordScopeConclude => b"scope.conclude",
+            Function::RecordScopeDrop => b"scope.drop",
+            Function::RecordScopeReopen => b"scope.reopen",
+            Function::RecordScopeUpdate => b"scope.update",
+            Function::RecordPlanAdd => b"plan.add",
+            Function::RecordPlanTick => b"plan.tick",
+            Function::RecordNoteAdd => b"note.add",
+            Function::RecordNoteLetGo => b"note.let_go",
+            Function::RecordNoteUpdate => b"note.update",
+            Function::RecordWaitOn => b"wait.on",
+            Function::RecordWaitArrived => b"wait.arrived",
+            Function::RecordWaitLetGo => b"wait.let_go",
+            Function::RecordWaitUpdate => b"wait.update",
+            Function::RecordFindingSettle => b"finding.settle",
+            Function::RecordFindingReplace => b"finding.replace",
+            Function::RecordFindingWithdraw => b"finding.withdraw",
+            Function::RecordFindingUpdate => b"finding.update",
+            Function::RecordLaneDelegate => b"lane.delegate",
+            Function::RecordLaneRecord => b"lane.entry_record",
+            Function::RecordLaneReport => b"lane.report",
+            Function::RecordLoad => b"load",
+            Function::RecordHistory => b"history",
+            Function::RecordRefers => b"refers",
+            Function::RecordEvents => b"events",
+            Function::RecordSearch => b"record.search",
+            Function::RecordRhythmWrite => b"rhythm.write",
+            Function::RecordRhythmRemove => b"rhythm.remove",
         }
     }
 }
@@ -1249,6 +1322,7 @@ pub const ERR_INVALID_ARGUMENT: Code = Code::new(b"ERR_INVALID_ARGUMENT");
 pub const ERR_ENTITY_NOT_FOUND: Code = Code::new(b"ERR_ENTITY_NOT_FOUND");
 pub const ERR_ENTITY_EXISTS: Code = Code::new(b"ERR_ENTITY_EXISTS");
 pub const ERR_INVALID_TRANSITION: Code = Code::new(b"ERR_INVALID_TRANSITION");
+pub const ERR_CONFLICT: Code = Code::new(b"ERR_CONFLICT");
 pub const ERR_UNIT_CLOSED: Code = Code::new(b"ERR_UNIT_CLOSED");
 pub const ERR_STORAGE_READ: Code = Code::new(b"ERR_STORAGE_READ");
 pub const ERR_STORAGE_WRITE: Code = Code::new(b"ERR_STORAGE_WRITE");
@@ -1315,6 +1389,29 @@ pub enum SelectorWord {
 pub enum StoreOwnedWrite {
     Change,
     Delete,
+}
+
+/// One record-write wire problem the parser refuses under the `record.write` label: the empty
+/// request, an unknown item kind, a missing item piece, a malformed field line, a stray or
+/// duplicate header, a header outside its item kind, a malformed condition or how word, a
+/// removal without its reason, or an address another item already named. The renderer makes the
+/// sentence and prefixes the item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecordWireProblem {
+    EmptyRequest,
+    UnknownItem { word: Bytes },
+    RecordMissingPiece,
+    RemovalMissingPiece,
+    MalformedField { line: usize },
+    DuplicateHeader { raw: Bytes },
+    StrayHeader { raw: Bytes },
+    StrayLine { raw: Bytes },
+    UnexpectedHeader { raw: Bytes, removal: bool },
+    UnexpectedLine { raw: Bytes, removal: bool },
+    MalformedCondition { value: Bytes },
+    MalformedHow { value: Bytes },
+    RemovalNoReason,
+    RepeatedAddress { address: Bytes, first_item: usize },
 }
 
 /// The kind of a refusal, with its named values copied from the job, from the data the core was
@@ -1700,6 +1797,35 @@ pub enum RefusalKind {
         kind: crate::store_text::StoreTextKind,
         line: usize,
     },
+    /// A malformed record-write wire: the item position (0 for a request with no item) and the
+    /// problem the parser names, rendered under the `record.write` label.
+    RecordWire {
+        item: usize,
+        problem: RecordWireProblem,
+    },
+    /// `field '<field>' is filled by the shared logic`: a record write supplied a mechanical field.
+    RecordMechanicalField { field: Bytes },
+    /// `malformed if-version '<value>' (name a version or absent)`.
+    RecordMalformedCondition { value: Bytes },
+    /// `'<record>' stands at version <found>, not <expected>`.
+    RecordVersionConflict {
+        record: Bytes,
+        expected: u64,
+        found: u64,
+    },
+    /// `record '<record>' not found`.
+    RecordNotFound { record: Bytes },
+    /// `record '<record>' already exists at version <version>`.
+    RecordAlreadyExists { record: Bytes, version: u64 },
+    /// `'<record>' was removed: <why>; a removed name is never reused`.
+    RecordRemovedNameReused { record: Bytes, why: Bytes },
+    /// `a removal carries its reason`.
+    RecordRemovalNoReason,
+    /// `the text to replace is not in <part>`.
+    RecordStretchMissing { part: Bytes },
+    /// A step-five record command's refusal: the act label, the why sentence, and the next
+    /// command hint, rendered `refused: <act>: <why>; <next>` with no code suffix.
+    RecordCommand { act: Bytes, why: Bytes, next: Bytes },
     /// The configuration family's refusal: the kind with its values, the renderer's sentence.
     Config { kind: crate::config::ConfigKind },
 }
@@ -1782,6 +1908,24 @@ impl Decision {
     }
 }
 
+/// A conditional action's expectation: the key must stand absent, or hold the exact bytes the
+/// fingerprint names. The driver reads it as `if-match=absent` or `if-match=<hex>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Expect {
+    Absent,
+    Fingerprint(Fingerprint),
+}
+
+impl Expect {
+    /// The wire's `if-match` value: `absent` or the bare fingerprint bytes.
+    pub fn as_bytes(&self) -> &[u8] {
+        match self {
+            Expect::Absent => b"absent",
+            Expect::Fingerprint(f) => f.as_bytes(),
+        }
+    }
+}
+
 /// The writes a decision means, in today's store contract's words: whole documents, one batch
 /// per module namespace, all or nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1792,6 +1936,19 @@ pub enum Write {
     },
     Delete {
         key: Key,
+    },
+    /// A conditional put: the key must stand absent or at these exact bytes before it lands; the
+    /// shared record write plan builds every create, change, and trace put with it.
+    PutIf {
+        key: Key,
+        value: Bytes,
+        expect: Expect,
+    },
+    /// A conditional delete: the key must stand at these exact bytes before it lands; the shared
+    /// record write plan builds a removal with it.
+    DeleteIf {
+        key: Key,
+        expect: Expect,
     },
     Cond {
         key: Key,
@@ -1867,17 +2024,27 @@ pub struct HookTell {
 /// A hook point of the record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HookPoint {
-    TaskLanding,
-    Stamp,
+    ScopeInHand,
+    ScopeConcluded,
+    ScopeDropped,
+    ScopeReopened,
     Close,
+    LoadPre,
+    LoadPost,
+    LoadEnd,
 }
 
 impl HookPoint {
     pub fn name(&self) -> &'static [u8] {
         match self {
-            HookPoint::TaskLanding => b"task-landing",
-            HookPoint::Stamp => b"stamp",
+            HookPoint::ScopeInHand => b"scope-in-hand",
+            HookPoint::ScopeConcluded => b"scope-concluded",
+            HookPoint::ScopeDropped => b"scope-dropped",
+            HookPoint::ScopeReopened => b"scope-reopened",
             HookPoint::Close => b"close",
+            HookPoint::LoadPre => b"load-pre",
+            HookPoint::LoadPost => b"load-post",
+            HookPoint::LoadEnd => b"load-end",
         }
     }
 }
@@ -1910,6 +2077,7 @@ impl Plan {
         for w in &self.writes {
             match w {
                 Write::Put { key: k, value } if k == key => return Some(value),
+                Write::PutIf { key: k, value, .. } if k == key => return Some(value),
                 Write::Cond { key: k, value, .. } if k == key => return Some(value),
                 _ => {}
             }
@@ -2316,10 +2484,6 @@ pub enum Answer {
         wire: Option<Bytes>,
         failure: Option<ReadFailed>,
     },
-    /// The unit module's own search: the data protocol's bytes for `search.query`.
-    OwnerQueried {
-        wire: Bytes,
-    },
     /// session.refs_to: the referrers' data protocol bytes.
     RefsTo {
         wire: Bytes,
@@ -2346,7 +2510,7 @@ pub enum Answer {
     UpkeepRefused {
         refusal: Refusal,
     },
-    /// store check <container>: every record breaking the declaration, its key and the typed
+    /// store check `<container>`: every record breaking the declaration, its key and the typed
     /// violations the app's renderer makes today's lines of, in the listing's order.
     StoreChecked {
         container: Bytes,
@@ -2436,7 +2600,7 @@ pub enum Answer {
         wire: Bytes,
         selection: crate::load::Selection,
     },
-    /// session.stamp: the anchor moved from A<n> to A<n+1>, its dated anchor item the receipt.
+    /// session.stamp: the anchor moved from `A<n>` to `A<n+1>`, its dated anchor item the receipt.
     Stamped {
         unit: Unit,
         previous_anchor: Bytes,
@@ -2573,4 +2737,11 @@ pub enum Answer {
     /// A module's own data operation: the doorway's whole answer as data, its text and exit code
     /// the app's.
     Data(DataAnswer),
+    /// A step-five record command's answer: the command's function and the exact printed output
+    /// and stderr bytes the engine writes.
+    RecordVerb {
+        function: Function,
+        out: Bytes,
+        err: Bytes,
+    },
 }

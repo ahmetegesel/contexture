@@ -1,0 +1,19 @@
+#!/bin/sh
+# summary: scope operations (begin, turn-to, park, conclude, drop, reopen, update)
+# usage: ctx unit scope <subcommand> <unit> [args...]
+# help: the scope is the optional operand on every act but begin and turn-to and fills the innermost scope in hand when omitted, saying so; a scope is waiting, in hand, concluded, or dropped; a plan line is a step of the scope; --rhythm stamps the unit checked against the rhythm copy in effect
+# subcommand: begin begin a scope of work in the unit, in hand or for later
+# usage: ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# subcommand: turn-to turn a waiting scope in hand
+# usage: ctx unit scope turn-to <unit> <scope> [--rhythm="<name> <N> <GATE>"]
+# subcommand: park make a scope in hand waiting again
+# usage: ctx unit scope park <unit> [<scope>] [--rhythm="<name> <N> <GATE>"]
+# subcommand: conclude conclude a scope with its outcome
+# usage: ctx unit scope conclude <unit> [<scope>] --outcome="..." [--met="..."] [--digests=<address>...] [--rhythm="<name> <N> <GATE>"]
+# subcommand: drop drop a scope with its why
+# usage: ctx unit scope drop <unit> [<scope>] --why="..." [--rhythm="<name> <N> <GATE>"]
+# subcommand: reopen reopen a concluded or dropped scope with its changed or wrong reason
+# usage: ctx unit scope reopen <unit> [<scope>] (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+# subcommand: update update one labelled part of a scope
+# usage: ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+# help: parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; a concluded or dropped scope takes the same parts without reopening, its status moving only by its own acts; refusals name the act and the pinned wording

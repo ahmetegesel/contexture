@@ -22,6 +22,9 @@ fn delete(container: &[u8], id: &[u8]) -> StoreDelete {
         namespace: b"store".to_vec(),
         container: container.to_vec(),
         id: id.to_vec(),
+        reason: b"test reason".to_vec(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
+        migrated: None,
     }
 }
 
@@ -32,6 +35,8 @@ fn declare(container: &[u8], actions: Vec<Action>) -> StoreDeclare {
         container: container.to_vec(),
         actions,
         date: b"1999-12-31".to_vec(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
+        migrated: None,
     }
 }
 
@@ -42,6 +47,8 @@ fn change(container: &[u8], actions: Vec<Action>) -> StoreChange {
         container: container.to_vec(),
         actions,
         date: b"1999-12-31".to_vec(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
+        migrated: None,
     }
 }
 
@@ -681,17 +688,7 @@ fn declare_refuses_every_malformed_or_kept_declaration_form() {
             line: 0,
         }
     );
-    // a reserved field name and a reserved prefix
-    let r = declare_refusal(with_base(vec![field(b"json: optional line")]));
-    assert_eq!(
-        r.kind,
-        RefusalKind::StoreGrammar {
-            kind: StoreTextKind::FieldReserved {
-                field: b"json".to_vec(),
-            },
-            line: 1,
-        }
-    );
+    // a reserved prefix stays refused; the old command-line words are ordinary field names now
     let r = declare_refusal(with_base(vec![field(b"add-x: optional line")]));
     assert_eq!(
         r.kind,

@@ -76,6 +76,8 @@ pub struct Request {
     pub no_eol: bool,
     /// The id draw's seed (a whole number, or anything else read as 0).
     pub seed: Option<String>,
+    /// The removal reason a removal or dropping rewrite carries.
+    pub reason: String,
 }
 
 impl Request {
@@ -1908,7 +1910,7 @@ fn trim_edges(value: &mut Vec<u8>) {
     }
 }
 
-fn split_items(value: &[u8], field: &[u8]) -> Result<Vec<Vec<u8>>, EditError> {
+pub(crate) fn split_items(value: &[u8], field: &[u8]) -> Result<Vec<Vec<u8>>, EditError> {
     let mut items = Vec::new();
     let mut depth = 0i32;
     let mut current: Vec<u8> = Vec::new();

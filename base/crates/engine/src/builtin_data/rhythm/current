@@ -1,10 +1,9 @@
 #!/bin/sh
-# summary: name the rhythm in force in a unit and its next gate, read from the unit's last stamp
+# summary: name the rhythm in force in a unit and its next gate, read from the unit's rhythm_stamp field
 # usage: ctx rhythm current <unit>
-# help: prints one line, read from the unit's last stamped entry in record order, open or closed: rhythm in force: <name> at <N> <GATE> (entry <slug>); next gate: <N+1> <GATE>: <outcome>
-# help: the other lines: rhythm completed: <name> at its last gate <N> <GATE> (entry <slug>); rhythm stale: <stamp> (entry <slug>) matches no step of the effective rhythm; read it: ctx rhythm show <name>; rhythm none in force in <unit>: the design loop runs until the human confirms a rhythm (ctx rhythm list)
-# help: the board ends with the same line; a stamped ctx unit record prints the next gate when it writes
-# help: a malformed unit refuses rc 1 before any read; a unit the storage layer does not hold refuses rc 1 with the entry listing's own line; a unit served from the deprecated root prints its line, then the listing's one warning after it
+# help: prints one line read from the unit record's rhythm_stamp field (name, step, gate): rhythm in force: <name> at <N> <GATE>; next gate: <N+1> <GATE>: <outcome>, or at its last gate rhythm completed: <name> at its last gate <N> <GATE>
+# help: a stamp whose step or gate matches no step of the effective rhythm prints rhythm stale: <name> <N> <GATE> matches no step of the effective rhythm; read it: ctx rhythm show <name>; one naming no copy in effect now prints the same line ending no copy of <name> is in effect now: write it again (ctx rhythm write <name>)
+# help: with no stamp it prints rhythm none in force in <unit>: the design loop runs until the human confirms a rhythm (ctx rhythm list)
+# help: a malformed unit refuses rc 1 before any read; a unit that names nothing refuses rc 1: refused: current: unit <unit> names nothing; check the name (ctx unit list) (ERR_ENTITY_NOT_FOUND)
 # help: exit codes: 0 the line printed; 1 a malformed or missing unit
 # help: example: ctx rhythm current my-unit
-
