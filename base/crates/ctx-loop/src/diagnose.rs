@@ -6,6 +6,7 @@
 use std::process::{Command, Stdio};
 
 use ctx_core::contract::ResolverAnswer;
+use ctx_storage::posix::Answer;
 use ctx_storage::sys::{path_of, placed, q, searchable};
 
 /// The resolver's path under the drawer, or in the base mirror.
@@ -63,5 +64,52 @@ pub fn modes(root: &[u8]) -> Vec<u8> {
         r.out
     } else {
         Vec::new()
+    }
+}
+
+/// A front door answer as the diagnose contract's resolver answer: its exit code, answer bytes,
+/// and error bytes.
+pub fn map_answer(answer: Answer) -> ResolverAnswer {
+    ResolverAnswer {
+        code: answer.rc,
+        out: answer.stdout,
+        err: answer.stderr,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::map_answer;
+    use ctx_core::contract::ResolverAnswer;
+    use ctx_storage::posix::Answer;
+
+    #[test]
+    fn a_front_answer_maps_its_code_out_and_err_in_order() {
+        let mapped = map_answer(Answer {
+            rc: 2,
+            stdout: b"answer bytes\n".to_vec(),
+            stderr: b"error bytes\n".to_vec(),
+        });
+        assert_eq!(
+            mapped,
+            ResolverAnswer {
+                code: 2,
+                out: b"answer bytes\n".to_vec(),
+                err: b"error bytes\n".to_vec(),
+            }
+        );
+        let zero = map_answer(Answer {
+            rc: 0,
+            stdout: b"ok\n".to_vec(),
+            stderr: Vec::new(),
+        });
+        assert_eq!(
+            zero,
+            ResolverAnswer {
+                code: 0,
+                out: b"ok\n".to_vec(),
+                err: Vec::new(),
+            }
+        );
     }
 }
