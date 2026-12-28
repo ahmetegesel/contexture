@@ -46,6 +46,19 @@ pub(crate) fn driver_off_install_msg(kind: &[u8]) -> Option<&'static [u8]> {
     }
 }
 
+/// The refusal when --driver-config names a setting on an extension that is not a driver kind.
+fn driver_config_kind_refusal(kind: &[u8], pkg: &[u8], driver_config: &[u8]) -> Option<Vec<u8>> {
+    if kind != b"driver" && !driver_config.is_empty() {
+        Some(q(&[
+            b"--driver-config sets a driver extension's setting, and '",
+            pkg,
+            b"' is a feature extension",
+        ]))
+    } else {
+        None
+    }
+}
+
 /// The kept origin's data-format line for a module, when the kept record carries one.
 fn kept_origin_format(origin: &[Rec], ns: &[u8]) -> Option<Vec<u8>> {
     origin
@@ -566,17 +579,12 @@ impl In {
                 sink,
             ));
         }
-        if self.m.kind != b"driver" && !env_bytes("CTX_PACKAGE_DRIVER_CONFIG").is_empty() {
-            return Err(die(
-                L,
-                1,
-                &q(&[
-                    b"--driver-config sets a driver extension's setting, and '",
-                    &self.pkg,
-                    b"' is a feature extension",
-                ]),
-                sink,
-            ));
+        if let Some(line) = driver_config_kind_refusal(
+            &self.m.kind,
+            &self.pkg,
+            &env_bytes("CTX_PACKAGE_DRIVER_CONFIG"),
+        ) {
+            return Err(die(L, 1, &line, sink));
         }
         if !self.m.probe.is_empty() {
             if self.m.probe.contains(&b'/') {
@@ -4221,17 +4229,8 @@ impl In {
 
     fn driver_pre(&mut self, sink: &mut Output) -> S<()> {
         let v = self.dl().env_vars();
-        if !v.is_empty() {
-            return Err(die(
-                L,
-                1,
-                &q(&[
-                    b"the environment sets ",
-                    &v,
-                    b"; a storage variable can point a driver elsewhere, so unset it and run again",
-                ]),
-                sink,
-            ));
+        if let Some(line) = super::storage_env_refusal(&v) {
+            return Err(die(L, 1, &line, sink));
         }
         if let Some((o, _, _)) = self
             .dl()
@@ -4727,7 +4726,10 @@ impl FilterSeg for Vec<&[u8]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{driver_off_install_msg, kept_origin_format, restored_data_format};
+    use super::{
+        driver_config_kind_refusal, driver_off_install_msg, kept_origin_format,
+        restored_data_format,
+    };
     use crate::install_state::rec_lines;
 
     #[test]
@@ -4737,6 +4739,25 @@ mod tests {
             Some(&b"driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)"[..])
         );
         assert_eq!(driver_off_install_msg(b"feature"), None);
+    }
+
+    #[test]
+    fn a_feature_extension_refuses_driver_config_naming_itself() {
+        assert_eq!(
+            driver_config_kind_refusal(b"feature", b"pkg-feature", b"limit=2\n"),
+            Some(
+                b"--driver-config sets a driver extension's setting, and 'pkg-feature' is a feature extension"
+                    .to_vec()
+            )
+        );
+        assert_eq!(
+            driver_config_kind_refusal(b"feature", b"pkg-feature", b""),
+            None
+        );
+        assert_eq!(
+            driver_config_kind_refusal(b"driver", b"twin-pkg", b"limit=2\n"),
+            None
+        );
     }
 
     #[test]

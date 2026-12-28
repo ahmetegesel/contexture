@@ -1,0 +1,26 @@
+$ CARGO_TARGET_DIR=target cargo test --manifest-path base/Cargo.toml -p ctx-engine --lib -- a_feature_extension_refuses_driver_config_naming_itself
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.68s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 1 test
+test package::install::tests::a_feature_extension_refuses_driver_config_naming_itself ... FAILED
+
+failures:
+
+---- package::install::tests::a_feature_extension_refuses_driver_config_naming_itself stdout ----
+
+thread 'package::install::tests::a_feature_extension_refuses_driver_config_naming_itself' (1009023751) panicked at crates/engine/src/package/install.rs:4746:9:
+assertion `left == right` failed
+  left: None
+ right: Some([45, 45, 100, 114, 105, 118, 101, 114, 45, 99, 111, 110, 102, 105, 103, 32, 115, 101, 116, 115, 32, 97, 32, 100, 114, 105, 118, 101, 114, 32, 101, 120, 116, 101, 110, 115, 105, 111, 110, 39, 115, 32, 115, 101, 116, 116, 105, 110, 103, 44, 32, 97, 110, 100, 32, 39, 112, 107, 103, 45, 102, 101, 97, 116, 117, 114, 101, 39, 32, 105, 115, 32, 97, 32, 102, 101, 97, 116, 117, 114, 101, 32, 101, 120, 116, 101, 110, 115, 105, 111, 110])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    package::install::tests::a_feature_extension_refuses_driver_config_naming_itself
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 175 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
+rc=101

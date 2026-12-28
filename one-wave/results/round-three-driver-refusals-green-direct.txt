@@ -1,0 +1,15 @@
+$ CARGO_TARGET_DIR=target cargo test --manifest-path base/Cargo.toml -p ctx-engine --lib -- a_driver_extension_install_is_refused_off_before_any_write a_feature_extension_refuses_driver_config_naming_itself the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together a_bare_driver_config_refuses_naming_the_extension_to_name the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 5 tests
+test package::verbs::tests::a_bare_driver_config_refuses_naming_the_extension_to_name ... ok
+test package::install::tests::a_driver_extension_install_is_refused_off_before_any_write ... ok
+test package::verbs::tests::the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together ... ok
+test package::install::tests::a_feature_extension_refuses_driver_config_naming_itself ... ok
+test package::tests::the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 171 filtered out; finished in 0.00s
+
+rc=0

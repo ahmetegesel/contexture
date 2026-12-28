@@ -1,0 +1,82 @@
+$ bunx vitest run --project engine engine/driver-extensions-off.test.ts
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |engine| engine/driver-extensions-off.test.ts (5 tests | 2 failed) 808ms
+   ❯ driver extensions are off until the storage move is reworked (5)
+     × a driver extension install refuses up front at record format 1 before any file lands 303ms
+     × a driver extension install refuses up front at record format 2 before any file lands 65ms
+     ✓ ctx migrate and its dry run refuse at record format 1 when the configured driver is a driver extension's 74ms
+     ✓ ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's 70ms
+     ✓ a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder 295ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |engine| engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 1 before any file lands
+AssertionError: expected [ 2, …(1) ] to deeply equal [ 1, …(1) ]
+
+- Expected
++ Received
+
+  [
+-   1,
+-   "extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)
++   2,
++   "extension-install: the storage moving state cannot be read (it gave no reason)
+  ",
+  ]
+
+ ❯ engine/driver-extensions-off.test.ts:57:32
+     55|     const before = tree(sb);
+     56|     const r = await run(sb, ['extension', 'install', `./catalog/${base…
+     57|     expect([r.code, r.stderr]).toEqual([1, INSTALL_OFF]);
+       |                                ^
+     58|     expect(r.stdout).toContain('extension install: preview of scratch-…
+     59|     expect(tree(sb)).toBe(before);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |engine| engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 2 before any file lands
+AssertionError: expected [ 2, …(1) ] to deeply equal [ 1, …(1) ]
+
+- Expected
++ Received
+
+  [
+-   1,
+-   "extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)
++   2,
++   "extension-install: the storage moving state cannot be read (it gave no reason)
+  ",
+  ]
+
+ ❯ engine/driver-extensions-off.test.ts:72:32
+     70|     const before = tree(sb);
+     71|     const r = await run(sb, ['extension', 'install', `./catalog/${base…
+     72|     expect([r.code, r.stderr]).toEqual([1, INSTALL_OFF]);
+       |                                ^
+     73|     expect(r.stdout).toContain('extension install: preview of scratch-…
+     74|     expect(tree(sb)).toBe(before);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 3 passed (5)
+   Start at  14:30:46
+   Duration  8.32s (tests 98%, transform 1%, setup 1%)
+
+
+timing: 5 tests in 1 projects, 0.8 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.8 s (0.0 s to 0.8 s) 1 files 5 tests
+timing: slowest tests:
+  0.3 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 1 before any file lands
+  0.3 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 1 when the configured driver is a driver extension's
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 2 before any file lands
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=1

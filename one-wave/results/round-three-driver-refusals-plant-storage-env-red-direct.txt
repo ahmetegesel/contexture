@@ -1,0 +1,24 @@
+$ CARGO_TARGET_DIR=target cargo test --manifest-path base/Cargo.toml -p ctx-engine --lib -- the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 1 test
+test package::tests::the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name ... FAILED
+
+failures:
+
+---- package::tests::the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name stdout ----
+
+thread 'package::tests::the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name' (1009025104) panicked at crates/engine/src/package/mod.rs:622:9:
+assertion failed: storage_var_key(b"CTX_STORAGE_DRIVER")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    package::tests::the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 175 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
+rc=101

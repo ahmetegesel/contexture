@@ -1456,17 +1456,8 @@ impl Un {
         ));
         self.part = q(&[&self.ext, b"/storage/drivers/", &self.driver]);
         let v = self.dl().env_vars();
-        if !v.is_empty() {
-            return Err(die(
-                L,
-                1,
-                &q(&[
-                    b"the environment sets ",
-                    &v,
-                    b"; a storage variable can point a driver elsewhere, so unset it and run again",
-                ]),
-                sink,
-            ));
+        if let Some(line) = super::storage_env_refusal(&v) {
+            return Err(die(L, 1, &line, sink));
         }
         if !self.dl().run_make() {
             return Err(die(L, 2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing removed)", sink));

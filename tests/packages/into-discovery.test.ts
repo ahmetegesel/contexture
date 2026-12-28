@@ -21,9 +21,9 @@ const AUTHORING = 'authoring | builtin | use when: a human wants a new extension
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
 // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off
-// until the storage move is reworked; the case below stays skipped and waits with that rework.
-// Its install refuses up front at either record format and a format 2 uninstall refuses before
-// the freeze; restore it( once the storage move's rework lands.
+// until the storage move is reworked; the driver cases below stay skipped and wait with that
+// rework. Their installs refuse up front at either record format and a format 2 uninstall refuses
+// before the freeze; restore it( once the storage move's rework lands.
 describe.concurrent('extension-install into discovery: the engine, the resolver, and the rhythm list see the overlay', () => {
   it('[the-engine-r1, modules-r14] the installed module lists beside the base lane module and its verb dispatches', async () => {
     const sb = sandbox();
@@ -44,13 +44,12 @@ describe.concurrent('extension-install into discovery: the engine, the resolver,
 
 
 
-  // driver extensions are off until the storage move's rework: the install refuses up front and
-  // no driver lands or lists
-  it('[the-engine-r19, the-engine-r23] a driver extension resolves by its name from the extension root and never lists as a module', { timeout: 900_000 }, async () => {
+  // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
+  it.skip('[the-engine-r19, the-engine-r23] a driver extension resolves by its name from the extension root and never lists as a module', { timeout: 900_000 }, async () => {
     const sb = stageFormatOne('posix', 'pkg-discovery-driver');
     const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv' });
-    const r = await install(sb, p);
-    expect([r.code, r.stderr]).toEqual([1, 'extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n']);
+    expect((await install(sb, p)).code).toBe(0);
+    expect(out(await resolve(sb, 'shapedrv'))).toBe(join(realpathSync(sb), '.contexture/extensions/storage/drivers/shapedrv/driver'));
     expect((await ctx(sb, 'help', '--all')).stdout).not.toContain('shapedrv');
   });
 
