@@ -34,7 +34,7 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | `testing-r13` | Sandbox: stage, never borrow; each case copies a snapshot into its own sandbox under the run root, with no fixed name and no live drawer; concurrent by default. The stage and fresh helpers default to hard links to the one built binary (copies where a link cannot be made), staging excludes the engine entry, snapshot copies preserve the links, and explicit link mode is pinned by placed-links; on macOS the Vitest configuration sets `CTX_TEST_PLACE_MODE=copy` so the suite's default sandboxes hold the seven placed storage and data tools as plain private copies during concurrent runs, because AppleSystemPolicy intermittently denies an exec when the shared inode has its link count or timestamps changed. A test that removes, renames, replaces, or retimes a placed tool stages in copy mode with the seven as plain private copies, and the planting helpers refuse a hard link to the shared binary. | harness helpers; review | task activation |
 | `testing-r14` | No timing luck: wait for a condition, hold a lock with a plant, signal only after the waiter reads the pid, and kill the process group; no sleep decides a test. | harness helpers; review | task activation |
 | `testing-r15` | Run alone: run a new case alone first, then its project, then typecheck; read `.reports/last.json` when the console is compacted. | review | task activation |
-| `testing-r18` | Ceiling on program starts: the number of program starts (`product_calls`, every launch-log call line) and storage calls of a logged run is held under a tracked ceiling that only goes down; a count above it fails naming the breach and the new closed-list cases; lowering is one command, raising is a visible hand edit with a reason, and time is printed and gates nothing. | `tests/governance/ceiling.test.ts`; ceiling check on logged runs | logged run and release |
+| `testing-r18` | Ceiling on program starts: the number of program starts (`product_calls`, every launch-log call line) and storage calls of a logged run is held under a tracked ceiling that only goes down; `storage` is the library's own standing counter (`CTX_TEST_STORAGE_LOG`) on every platform for a covered call, each call line also carrying `storage_shim` (the POSIX shim reference) and `children` (the child starts the call made), and `tests/support/counter-check.ts` proves the counter against the shim; a count above it fails naming the breach and the new closed-list cases; lowering is one command, raising is a visible hand edit with a reason, and time is printed and gates nothing. | `tests/governance/ceiling.test.ts`; ceiling check on logged runs | logged run and release |
 
 ## What deserves a test
 
@@ -375,7 +375,9 @@ closed list and the frozen baseline, with the exact tab-separated header `set`, 
 records. `everyday` is the fast set's 16 projects and `release` the heavy set's five projects
 (`driver-smoke`, `drivers`, `engine`, `packages`, `unit-verbs`); `product_calls` counts every
 launch-log call line (one program start) and `storage_calls` sums a call's storage entries
-(POSIX only), each for `(all)` and every project of its set, 46 rows. `lowest` is the recorded
+(`storage`, the library's standing counter for a covered call on every platform; `storage_shim`
+holds the POSIX shim's reference lines and `children` the child starts), each for `(all)` and
+every project of its set, 46 rows. `lowest` is the recorded
 floor; `ceiling` starts equal to it and only goes down by command; `reason` is `-` when the two
 are equal and a non-placeholder sentence when a hand raise puts the ceiling above the floor. The
 static validation refuses a ceiling below its lowest, a reason other than `-` on a floor-locked
@@ -417,9 +419,16 @@ where each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/rel
 cleans its log layout, runs the set, and runs the ceiling check for `everyday` (fast) or `release`
 (heavy), a red stage keeping its own exit code over a green check. `tests/governance/ship-gate.test.ts` pins that chain and `tests/package.json` carries
 it. Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no logging, since
-logging is an overlay. Limits: the launch log covers only `tests/support/exec.ts` launch calls,
-not direct child processes or cargo crates (the closed list covers static starts), the storage
-channel is POSIX only so Windows logs carry null storage and print a notice with the POSIX ceiling
+logging is an overlay. `bun tests/support/counter-check.ts <log>` reads a logged run's worker
+files and exits 0 with `counter: ok (<N> calls, <C> calls with shim, <M> storage entries equal, <H>
+child starts)` only when every call whose `storage_shim` is an array has `storage` deep-equal to
+it, at least one such call exists, and their entries total more than zero; a mismatch names the
+worker line and both arrays rc 1, a blind counter rc 1, and a missing, unreadable, or malformed
+log rc 2. Limits: the launch log covers only `tests/support/exec.ts` launch calls, not direct
+child processes or cargo crates (the closed list covers static starts), the storage channel rides
+the library counter on every platform for covered calls while `storage_shim` is the POSIX shim
+reference and `children` counts child starts, an uncovered call carries null storage and
+storage_shim, a log whose every call carries null storage prints a notice with the POSIX ceiling
 governing, and `tests/ledger/baseline.tsv` stays frozen from cut `de8ffb61` (sha256
 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`) with its raw-logs-absent
 `--check` fallback and the recorded ruling of 2026-12-19 that it is no longer regenerable from its

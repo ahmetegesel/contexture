@@ -5,7 +5,7 @@ import { constants } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { expect, inject } from 'vitest';
-import { hostCommand, NATIVE_BINARY, PRODUCT_COMMIT, PRODUCT_COMMIT_VAR } from './native';
+import { exeName, hostCommand, NATIVE_BINARY, PRODUCT_COMMIT, PRODUCT_COMMIT_VAR } from './native';
 import { ROOT } from './root';
 
 export interface Run {
@@ -197,16 +197,26 @@ function binarySha256(): string {
 // covered in the comparison; the data helper names the drawer's own resolver and the sandbox as
 // its root, which is what the product would find by itself, so those calls are covered.
 const STORAGE_LOG = 'STORAGE_SHIM_LOG';
+// the library's own test-only counters, handed to the child through its environment only when the
+// log is on: CTX_TEST_STORAGE_LOG names the per-call standing storage-call file and
+// CTX_TEST_CHILD_LOG the per-call child-start file. With no value the product opens or creates
+// nothing.
+export const CTX_TEST_STORAGE_LOG = 'CTX_TEST_STORAGE_LOG';
+export const CTX_TEST_CHILD_LOG = 'CTX_TEST_CHILD_LOG';
 const STORAGE_SHIM_SOURCE = join(ROOT, 'tests', 'support', 'storage-shim.sh');
 const STORAGE_DATA_SHIM_SOURCE = join(ROOT, 'tests', 'support', 'storage-data-shim.sh');
 
-interface StorageShim {
+interface CallChannel {
   env: Record<string, string>;
-  file: string;
+  covered: boolean;
+  counter: string | null;
+  shim: string | null;
+  child: string;
 }
 
 let shimDir: string | null | undefined;
-let storageCalls = 0;
+let loggedCalls = 0;
+const RESOLVER_NAME = exeName('driver-resolver');
 
 function executable(p: string): boolean {
   try {
@@ -229,7 +239,7 @@ function drawerResolver(cwd: string): string | null {
   if (!inside(at, root)) return null;
   for (;;) {
     if (existsSync(join(at, '.contexture'))) {
-      for (const candidate of [join(at, '.contexture', 'storage', 'scripts', 'driver-resolver'), join(at, 'base', '.contexture', 'storage', 'scripts', 'driver-resolver')]) {
+      for (const candidate of [join(at, '.contexture', 'storage', 'scripts', RESOLVER_NAME), join(at, 'base', '.contexture', 'storage', 'scripts', RESOLVER_NAME)]) {
         if (executable(candidate)) return candidate;
       }
       return null;
@@ -242,7 +252,7 @@ function drawerResolver(cwd: string): string | null {
 // the resolver directly under one root: the same two places the shim looks under the CTX_ROOT the
 // product sets, so a call the shim covers delegates to the very resolver it named
 function resolverUnder(root: string): string | null {
-  for (const candidate of [join(root, '.contexture', 'storage', 'scripts', 'driver-resolver'), join(root, 'base', '.contexture', 'storage', 'scripts', 'driver-resolver')]) {
+  for (const candidate of [join(root, '.contexture', 'storage', 'scripts', RESOLVER_NAME), join(root, 'base', '.contexture', 'storage', 'scripts', RESOLVER_NAME)]) {
     if (executable(candidate)) return candidate;
   }
   return null;
@@ -306,24 +316,44 @@ function placeShim(): string | null {
   return dir;
 }
 
-// the value a logged call's child carries: the fixed shim as its resolver and the per-call file
-// the shim writes its lines to. The shim's folder also carries a store-data wrapper, so the
-// configuration hook and the store client that look beside the resolver answer from the
-// workspace's own program
-function storageShim(cwd: string, extra: Record<string, string>, log: CallLog): StorageShim | null {
-  if (WINDOWS) return null;
-  if (!namesOnlyTheDrawer(cwd, extra, log)) return null;
-  const dir = placeShim();
-  if (dir === null) return null;
-  const file = join(log.dir, 'storage', `call-${process.pid}-${++storageCalls}.log`);
-  return { env: { CTX_STORE_RESOLVER: join(dir, 'driver-resolver'), [STORAGE_LOG]: file }, file };
+// the values a logged call's child carries: the child-start file every logged call names, the
+// library's standing storage-call file for a covered call on every platform, and on POSIX the
+// fixed shim as its resolver with the per-call file the shim writes its lines to. The shim's
+// folder also carries a store-data wrapper, so the configuration hook and the store client that
+// look beside the resolver answer from the workspace's own program. The ordinal n is the
+// worker's 1-based call ordinal, the same one the shim file and the child file use
+function callChannel(cwd: string, extra: Record<string, string>, log: CallLog, ordinal: number): CallChannel {
+  const covered = namesOnlyTheDrawer(cwd, extra, log);
+  const child = join(log.dir, 'children', `call-${process.pid}-${ordinal}.log`);
+  const env: Record<string, string> = { [CTX_TEST_CHILD_LOG]: child };
+  let counter: string | null = null;
+  let shim: string | null = null;
+  if (covered) {
+    counter = join(log.dir, 'storage-counter', `call-${process.pid}-${ordinal}.log`);
+    env[CTX_TEST_STORAGE_LOG] = counter;
+    if (!WINDOWS) {
+      const dir = placeShim();
+      if (dir !== null) {
+        shim = join(log.dir, 'storage', `call-${process.pid}-${ordinal}.log`);
+        env.CTX_STORE_RESOLVER = join(dir, 'driver-resolver');
+        env[STORAGE_LOG] = shim;
+      }
+    }
+  }
+  return { env, covered, counter, shim, child };
 }
 
-// the lines a call's shim wrote, in the order it wrote them, or an empty list when the call made
-// no storage call at all
-function readStorage(file: string): string[] {
+// the non-empty lines of a file in the order they were written, or an empty list when the file
+// is absent: the library counter's standing lines, the shim's lines, and the child-start lines
+export function readLines(file: string): string[] {
   if (!existsSync(file)) return [];
   return readFileSync(file, 'utf8').split('\n').filter((line) => line !== '');
+}
+
+// the number of child starts a call made: the non-empty lines of its child-start file, 0 when
+// the file is absent
+export function readChildren(file: string): number {
+  return readLines(file).length;
 }
 
 // the product stamps the local date through its own libc call under the child's TZ, and the
@@ -335,18 +365,21 @@ function localDate(): string {
 }
 
 function logOf(): CallLog | null {
-  if (callLog !== undefined) return callLog;
   const dir = process.env[LOG_VAR];
   if (dir === undefined || dir === '') {
     callLog = null;
     return null;
   }
+  if (callLog !== undefined && callLog !== null && callLog.dir === dir) return callLog;
   mkdirSync(dir, { recursive: true });
   const root = sandboxRoot() ?? '';
   const blobs = join(dir, 'blobs');
   mkdirSync(blobs, { recursive: true });
-  // the shim's per-call line files stand in their own folder of the log
+  // the shim's, the library counter's, and the child-start per-call files stand in their own
+  // folders of the log
   mkdirSync(join(dir, 'storage'), { recursive: true });
+  mkdirSync(join(dir, 'storage-counter'), { recursive: true });
+  mkdirSync(join(dir, 'children'), { recursive: true });
   const log: CallLog = { dir, lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate(), binary: NATIVE_BINARY, binarySha256: binarySha256(), commit: productCommit() };
   appendFileSync(log.lines, `${JSON.stringify({ kind: 'run', root, worktree: ROOT, today: log.today, tz: process.env.TZ ?? '', pid: process.pid, binary: log.binary, binarySha256: log.binarySha256, commit: log.commit })}\n`);
   callLog = log;
@@ -536,9 +569,13 @@ interface CallRecord {
   stderr: Buffer;
   pid: number | undefined;
   timedOut: boolean;
-  // the shim's lines in order, or null when the call is not covered: the test named a resolver of
-  // its own, no drawer resolver stood under its folder, or the channel is not placed on this host
+  // the library counter's standing lines in order, or null when the call is not covered: the test
+  // named a resolver of its own, or no drawer resolver stood under its folder
   storage: readonly string[] | null;
+  // the shim's lines in order, or null where the shim was not placed: not POSIX, or not covered
+  storage_shim: readonly string[] | null;
+  // the number of child starts the call made
+  children: number;
 }
 
 function logCall(log: CallLog, at: Place, call: CallRecord): void {
@@ -572,6 +609,8 @@ function logCall(log: CallLog, at: Place, call: CallRecord): void {
     tb: overlap ? null : (at.before?.id ?? null),
     ta: after?.id ?? null,
     storage: call.storage,
+    storage_shim: call.storage_shim,
+    children: call.children,
   };
   if (before?.text !== undefined) line.tbt = before.text;
   if (after?.text !== undefined) line.tat = after.text;
@@ -655,10 +694,21 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
   censusLine(cmd);
   const log = logOf();
   const at = log === null ? null : currentPlace(log, cwd);
-  // the storage shim is placed before the child starts, and only when the log is on: its own
-  // variables ride the child's environment, never the test's recorded extra environment
-  const storage = log === null ? null : storageShim(cwd, env, log);
-  const childEnv = storage === null ? env : { ...env, ...storage.env };
+  // the channel files and the shim are placed before the child starts, and only when the log is
+  // on: the channel's variables ride the child's environment, never the test's recorded extra
+  // environment. The shim's variables win over the test's as before; a test that explicitly names
+  // its own counter or child file keeps that path so a probe can read the product's files itself
+  const ordinal = log === null ? 0 : ++loggedCalls;
+  const channel = log === null ? null : callChannel(cwd, env, log, ordinal);
+  const childEnv =
+    channel === null
+      ? env
+      : {
+          ...env,
+          ...channel.env,
+          ...(env[CTX_TEST_STORAGE_LOG] === undefined ? {} : { [CTX_TEST_STORAGE_LOG]: env[CTX_TEST_STORAGE_LOG] }),
+          ...(env[CTX_TEST_CHILD_LOG] === undefined ? {} : { [CTX_TEST_CHILD_LOG]: env[CTX_TEST_CHILD_LOG] }),
+        };
   // detached gives a unix call its own group, the unit the timeout kills; on Windows the tree
   // kill follows the live tree from the leader, so the call still starts detached and tracked
   const started = performance.now();
@@ -698,7 +748,21 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
       const bytes = Buffer.concat(out);
       const errBytes = Buffer.concat(err);
       if (log !== null && at !== null) {
-        logCall(log, at, { cmd, args, input, env, code: code ?? null, signal, stdout: bytes, stderr: errBytes, pid, timedOut, storage: storage === null ? null : readStorage(storage.file) });
+        logCall(log, at, {
+          cmd,
+          args,
+          input,
+          env,
+          code: code ?? null,
+          signal,
+          stdout: bytes,
+          stderr: errBytes,
+          pid,
+          timedOut,
+          storage: channel === null || !channel.covered || channel.counter === null ? null : readLines(channel.counter),
+          storage_shim: channel === null || channel.shim === null ? null : readLines(channel.shim),
+          children: channel === null ? 0 : readChildren(channel.child),
+        });
       }
       if (timedOut) {
         const killed = WINDOWS ? 'process tree' : 'process group';

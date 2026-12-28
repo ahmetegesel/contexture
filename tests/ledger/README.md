@@ -439,8 +439,16 @@ gated cost.
   `unit-verbs`); each set has `(all)` plus one row per project of the set, two metrics each, 46
   rows live. The metrics: `product_calls` counts every launch-log call line (one program start
   through `tests/support/exec.ts`), and `storage_calls` sums `storage.length` over calls whose
-  storage is a non-null array (an empty array adds 0 and counts null-storage); the storage shim is
-  POSIX only, so a log whose every call carries null storage prints a notice and the POSIX ceiling
+  storage is a non-null array (an empty array adds 0 and counts null-storage); `storage` is the
+  library counter's standing lines (`CTX_TEST_STORAGE_LOG`) for a covered call on every platform,
+  `storage_shim` is the POSIX shim's reference lines (or null where the shim was not placed), and
+  `children` counts the child starts the call made. `bun tests/support/counter-check.ts <log>`
+  proves the counter reads what the shim reads, printing `counter: ok (<N> calls, <C> calls with
+  shim, <M> storage entries equal, <H> child starts)` rc 0 only when every shim-covered call's
+  `storage` deep-equals its `storage_shim`, at least one such call exists, and their entries total
+  more than zero; a mismatch names the worker line and both arrays rc 1, a blind counter rc 1, and
+  a missing, unreadable, or malformed log rc 2. A log whose every call carries null storage prints
+  a notice and the POSIX ceiling
   governs. The live rows were first set at the cut with `lowest=ceiling` and reason `-`; four
   everyday rows were then hand-raised for PR #39's RS5c docs nudge test (three ctx launches in
   `extensions/docs-discipline/tests/integration/read-verbs.test.ts`): everyday (all) ceiling 7,771
@@ -516,8 +524,10 @@ gated cost.
   Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no slowdown, since
   logging is an overlay. Limits: the launch log covers only `tests/support/exec.ts` launch calls,
   not direct child processes in tests or the cargo and extension crates (the closed list covers
-  static starts separately); the storage channel is POSIX only (on Windows all calls carry null
-  storage and the notice prints, the POSIX ceiling governing); project mapping assumes call files
+  static starts separately); the storage channel rides the library counter on every platform for
+  covered calls, `storage_shim` is the POSIX shim reference, `children` counts child starts, and
+  an uncovered call carries null storage and storage_shim (a log whose every call carries null
+  storage prints the notice, the POSIX ceiling governing); project mapping assumes call files
   sit under `tests/<project>/`, `extensions/<ext>/tests/`, or the worked-package fixture; the
   new-case diff needs git and falls back to naming every current row; and `tests/ledger/baseline.tsv`
   stays frozen at cut `de8ffb61` (sha256
