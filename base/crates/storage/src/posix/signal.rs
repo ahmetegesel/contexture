@@ -39,13 +39,27 @@ pub(crate) fn arm_hook() {
     ARMED.call_once(|| crate::sys::on_signals(shell_on_signal));
 }
 
-fn shell_on_signal(code: i32) -> ! {
+fn settle_registered() -> bool {
     let registry = match REGISTRY.lock() {
         Ok(g) => g,
         Err(poisoned) => poisoned.into_inner(),
     };
+    let any = !registry.is_empty();
     for cell in registry.iter() {
         held::settle_cell(cell);
     }
+    any
+}
+
+impl super::call::Call<'_> {
+    /// Drains the started shell's registered posix guard cells under the registry's hold, answering
+    /// whether one stood.
+    pub(crate) fn settle_signal_cells() -> bool {
+        settle_registered()
+    }
+}
+
+fn shell_on_signal(code: i32) -> ! {
+    settle_registered();
     crate::sys::exit_now(code)
 }

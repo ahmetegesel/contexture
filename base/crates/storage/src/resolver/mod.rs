@@ -83,24 +83,69 @@ fn find_ctx_dir(pwd: &[u8]) -> Result<Vec<u8>, crate::drawer::LookupError> {
     crate::drawer::find(pwd)
 }
 
+/// Whether a driver file at the placed posix path is a shebang script rather than the shipped
+/// driver binary; such a replaced file runs as a child as before.
+fn starts_with_shebang(path: &[u8]) -> bool {
+    let Ok(mut f) = std::fs::File::open(path_of(path)) else {
+        return false;
+    };
+    let mut b = [0u8; 2];
+    f.read_exact(&mut b).is_ok() && &b == b"#!"
+}
+
 impl<'a> Front<'a> {
-    /// A child started and marked as the one in flight under one hold of the call's held state.
+    /// A child started and marked among those in flight under one hold of the call's held state.
     fn start_child(&mut self, c: &mut Command) -> std::io::Result<std::process::Child> {
+        self.arm();
         let mut h = self.held();
         let child = c.spawn()?;
-        h.child = child.id() as i32;
+        h.remember_child(child.id() as i32);
         Ok(child)
     }
 
-    /// The child in flight has ended and been reaped.
-    fn ended(&mut self) {
-        self.held().child = 0;
+    /// The child for a pid has ended and been reaped.
+    fn ended(&mut self, pid: i32) {
+        self.held().forget_child(pid);
+    }
+
+    /// Starts a child with its stdin piped for a payload or null, and its streams inherited for a
+    /// live sink or piped for a capture one.
+    fn spawn_child(
+        &mut self,
+        mut c: Command,
+        piped_in: bool,
+        live_out: bool,
+        live_err: bool,
+    ) -> std::io::Result<std::process::Child> {
+        c.stdin(if piped_in {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(if live_out {
+            Stdio::inherit()
+        } else {
+            Stdio::piped()
+        })
+        .stderr(if live_err {
+            Stdio::inherit()
+        } else {
+            Stdio::piped()
+        });
+        self.start_child(&mut c)
     }
 
     /// A command for a driver: the file itself, or sh reading it as a script when the file is
-    /// no binary and has no #! line (a shell runs such a file so); on Windows the file's own
-    /// first line picks the program, the Git for Windows root first.
-    fn command(&self, prog: &[u8], args: &[&[u8]], as_script: bool) -> Result<Command, Vec<u8>> {
+    /// no binary and has no #! line (a shell runs such a file so); on Windows the values read at
+    /// the shell edge pick the program, the Git for Windows root first.
+    pub(crate) fn command(
+        &self,
+        prog: &[u8],
+        args: &[&[u8]],
+        as_script: bool,
+    ) -> Result<Command, Vec<u8>> {
+        #[cfg(not(windows))]
+        let _ = &self.env_paths;
         #[cfg(unix)]
         let mut c = if as_script {
             let mut c = Command::new("/bin/sh");
@@ -111,17 +156,17 @@ impl<'a> Front<'a> {
         };
         #[cfg(windows)]
         let mut c = if as_script {
-            let Some(sh) = crate::sys::which(b"sh") else {
+            let Some(sh) = crate::sys::which_with(&self.env_paths, crate::sys::shell_name()) else {
                 return Err(b"sh".to_vec());
             };
             let mut c = Command::new(path_of(&sh.path));
             if let Some(root) = &sh.root {
-                crate::sys::child_path(&mut c, root);
+                crate::sys::child_path_with(&mut c, root, self.env_paths.path.as_deref());
             }
             c.arg(path_of(prog));
             c
         } else {
-            crate::sys::program(prog)?
+            crate::sys::program_with(&self.env_paths, prog)?
         };
         #[cfg(not(any(unix, windows)))]
         let mut c = Command::new(path_of(prog));
@@ -129,8 +174,8 @@ impl<'a> Front<'a> {
         Ok(c)
     }
 
-    /// The arguments, working folder, child environment values, and entry state every child
-    /// start takes.
+    /// The arguments, working folder, explicit environment values, and entry state every child
+    /// start takes; the child inherits the rest of the environment.
     fn tune(&self, c: &mut Command, args: &[&[u8]]) {
         c.args(args.iter().map(|a| path_of(a).into_os_string()));
         if let Some(cwd) = &self.cwd {
@@ -140,15 +185,6 @@ impl<'a> Front<'a> {
         }
         for (k, v) in &self.env {
             c.env(path_of(k), path_of(v));
-        }
-        if let Some(path) = &self.env_paths.path {
-            c.env("PATH", path_of(path));
-        }
-        if let Some(ext) = &self.env_paths.pathext {
-            c.env("PATHEXT", path_of(ext));
-        }
-        if let Some(root) = &self.env_paths.system_root {
-            c.env("SystemRoot", path_of(root));
         }
         crate::entry::child(c);
     }
@@ -171,7 +207,7 @@ impl<'a> Front<'a> {
             });
             return (ans.rc, ans.stdout, ans.stderr);
         }
-        if self.target == b"posix" {
+        if self.target == b"posix" && !starts_with_shebang(path) {
             let owned: Vec<Vec<u8>> = args.iter().map(|a| a.to_vec()).collect();
             let mut slice: &[u8] = input.unwrap_or(&[]);
             let c = PosixCall {
@@ -213,11 +249,12 @@ impl<'a> Front<'a> {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
             let mut child = f.start_child(&mut c)?;
+            let pid = child.id() as i32;
             if let (Some(inp), Some(mut s)) = (input, child.stdin.take()) {
                 let _ = s.write_all(inp);
             }
             let out = child.wait_with_output();
-            f.ended();
+            f.ended(pid);
             out
         };
         let r = match finish(self, first) {
@@ -253,7 +290,7 @@ impl<'a> Front<'a> {
             let _ = answer.write_all(&ans.stdout);
             return ans.rc;
         }
-        if self.target == b"posix" {
+        if self.target == b"posix" && !starts_with_shebang(src) {
             let mut owned = vec![b"storage.healths".to_vec()];
             owned.extend(names.iter().cloned());
             let mut slice: &[u8] = &[];
@@ -320,8 +357,9 @@ impl<'a> Front<'a> {
             Ok(c) => c,
             Err(e) => return spawn_rc(&e),
         };
+        let pid = child.id() as i32;
         let rc = child.wait().map(status_rc).unwrap_or(1);
-        self.ended();
+        self.ended(pid);
         rc
     }
 
@@ -451,7 +489,7 @@ impl<'a> Front<'a> {
                 Ok(())
             };
         }
-        if self.target == b"posix" {
+        if self.target == b"posix" && !starts_with_shebang(path) {
             let (out, err) = self.take_sinks();
             let mut slice: &[u8] = payload.as_deref().unwrap_or(&[]);
             let c = PosixCall {
@@ -483,7 +521,10 @@ impl<'a> Front<'a> {
             return if rc != 0 { Err(End(rc)) } else { Ok(()) };
         }
         let argrefs: Vec<&[u8]> = owned.iter().map(Vec::as_slice).collect();
-        let mut c = match self.command(path, &argrefs, false) {
+        let live_out = self.out.is_live();
+        let live_err = self.err.is_live();
+        let piped_in = payload.is_some();
+        let c = match self.command(path, &argrefs, false) {
             Ok(c) => c,
             Err(name) => {
                 let line = missing_line(path, &name);
@@ -491,12 +532,7 @@ impl<'a> Front<'a> {
                 return Err(End(127));
             }
         };
-        c.stdin(if payload.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        });
-        let mut child = match self.start_child(&mut c) {
+        let mut child = match self.spawn_child(c, piped_in, live_out, live_err) {
             Ok(child) => child,
             Err(e) if e.raw_os_error() == Some(ENOEXEC) => {
                 #[cfg(unix)]
@@ -504,23 +540,11 @@ impl<'a> Front<'a> {
                     let mut c = Command::new("/bin/sh");
                     c.arg(path_of(path));
                     self.tune(&mut c, &argrefs);
-                    c.stdin(if payload.is_some() {
-                        Stdio::piped()
-                    } else {
-                        Stdio::null()
-                    });
-                    self.start_child(&mut c)
+                    self.spawn_child(c, piped_in, live_out, live_err)
                 };
                 #[cfg(not(unix))]
                 let script = match self.command(path, &argrefs, true) {
-                    Ok(mut c) => {
-                        c.stdin(if payload.is_some() {
-                            Stdio::piped()
-                        } else {
-                            Stdio::null()
-                        });
-                        self.start_child(&mut c)
-                    }
+                    Ok(c) => self.spawn_child(c, piped_in, live_out, live_err),
                     Err(name) => {
                         let line = missing_line(path, &name);
                         self.err_raw(&line);
@@ -542,12 +566,29 @@ impl<'a> Front<'a> {
                 return Err(End(spawn_rc(&e)));
             }
         };
+        let pid = child.id() as i32;
         if let (Some(inp), Some(mut s)) = (payload.as_deref(), child.stdin.take()) {
             let _ = s.write_all(inp);
         }
-        let status = child.wait();
-        self.ended();
-        let rc = status.map(status_rc).unwrap_or(1);
+        let out = child.wait_with_output();
+        self.ended(pid);
+        let rc = match out {
+            Ok(o) => {
+                if !live_out && self.out.write_all(&o.stdout).is_err() {
+                    let line = q(&[
+                        &self.method,
+                        b": error: the answer cannot be written (ERR_STORAGE_WRITE)",
+                    ]);
+                    self.err_line(&line);
+                    return Err(End(2));
+                }
+                if !live_err {
+                    self.err_raw(&o.stderr);
+                }
+                status_rc(o.status)
+            }
+            Err(_) => 1,
+        };
         if rc != 0 {
             Err(End(rc))
         } else {

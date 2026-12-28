@@ -100,6 +100,11 @@ impl Sink {
     pub(crate) fn bytes(self) -> Vec<u8> {
         self.bytes
     }
+
+    /// Whether this sink stands for a live stream, even one whose descriptor is closed.
+    pub(crate) fn is_live(&self) -> bool {
+        self.live.is_some()
+    }
 }
 
 /// The temp-name value: six letters and digits from a plain xorshift step, no clock and no

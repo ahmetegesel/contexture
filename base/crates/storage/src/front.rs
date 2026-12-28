@@ -2,6 +2,7 @@
 //! format re-read, the exact gate order, the file driver called in process, an extension driver
 //! started as a child, and the record path's admission as a value of the call.
 
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::Duration;
@@ -79,20 +80,32 @@ pub struct FrontCall<'a> {
 }
 
 /// What one call holds for a hangup, interrupt, or termination: the armed flag, the staged file,
-/// the child in flight, the handshake's scratch file, and the take's own marker.
+/// the children in flight, the handshake's scratch file, and the take's own marker.
 #[derive(Default)]
 pub(crate) struct Held {
     pub(crate) armed: bool,
     pub(crate) stage: Option<Vec<u8>>,
-    pub(crate) child: i32,
+    pub(crate) children: BTreeSet<i32>,
     pub(crate) errf: Option<Vec<u8>>,
     pub(crate) marker: Option<Vec<u8>>,
 }
 
+impl Held {
+    pub(crate) fn remember_child(&mut self, pid: i32) {
+        if pid > 0 {
+            self.children.insert(pid);
+        }
+    }
+
+    pub(crate) fn forget_child(&mut self, pid: i32) {
+        self.children.remove(&pid);
+    }
+}
+
 pub(crate) fn release_held(h: &mut Held) {
-    if h.child > 0 {
-        stop_child(h.child);
-        h.child = 0;
+    let children: Vec<i32> = std::mem::take(&mut h.children).into_iter().collect();
+    for pid in children {
+        stop_child(pid);
     }
     if let Some(f) = h.errf.take() {
         let _ = std::fs::remove_file(path_of(&f));
@@ -109,8 +122,8 @@ static SHELL_CELLS: Mutex<Vec<Arc<Mutex<Held>>>> = Mutex::new(Vec::new());
 static SHELL_ARMED: Once = Once::new();
 
 fn shell_on_signal(code: i32) -> ! {
+    let mut any = crate::posix::Call::settle_signal_cells();
     let cells = crate::lock::held(&SHELL_CELLS);
-    let mut any = false;
     for cell in cells.iter() {
         let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
         if h.armed {
@@ -407,5 +420,189 @@ pub fn call(call: FrontCall<'_>) -> Answer {
     match crate::resolver::run(&mut f, &a) {
         Ok(end) => f.finish(end),
         Err(end) => f.finish(end),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(unix)]
+    mod unix {
+        use super::super::*;
+        use std::process::{Command, Stdio};
+        use std::time::Instant;
+
+        extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+
+        fn alive(pid: i32) -> bool {
+            // SAFETY: signal 0 probes the pid without sending a signal
+            unsafe { kill(pid, 0) == 0 }
+        }
+
+        fn stop(pid: i32) {
+            // SAFETY: the pid names a child this test spawned
+            unsafe {
+                kill(pid, 15);
+            }
+        }
+
+        #[test]
+        #[expect(
+            clippy::zombie_processes,
+            reason = "the signal handler stops and reaps both children through stop_child"
+        )]
+        fn signal_child_helper() {
+            let Some(path) = std::env::var_os("CTX_FRONT_SIGNAL_HELPER") else {
+                return;
+            };
+            let path = std::path::PathBuf::from(path);
+            let a = Command::new("sleep")
+                .arg("30")
+                .spawn()
+                .expect("first slow child");
+            let b = Command::new("sleep")
+                .arg("30")
+                .spawn()
+                .expect("second slow child");
+            let mut held = Held {
+                armed: true,
+                ..Default::default()
+            };
+            held.remember_child(a.id() as i32);
+            held.remember_child(b.id() as i32);
+            let cell = Arc::new(Mutex::new(held));
+            let _registration = ShellRegistration::register(Arc::clone(&cell));
+            std::fs::write(&path, format!("{} {}\n", a.id(), b.id())).expect("pids file");
+            shell_on_signal(143);
+        }
+
+        #[test]
+        fn command_wraps_a_driver_script_with_bin_sh_when_asked() {
+            let root =
+                std::env::temp_dir().join(format!("ctx-front-command-{}", std::process::id()));
+            let root_bytes = root.to_string_lossy().as_bytes().to_vec();
+            let ws = FrontWorkspace {
+                root: root_bytes.clone(),
+                drawer: append_bytes(&root_bytes, b"/.contexture"),
+                fallback_tmp: append_bytes(&root_bytes, b"/.contexture/tmp"),
+                waits: Waits::product(),
+                place: Vec::new(),
+            };
+            let mut input: &[u8] = b"";
+            let call = FrontCall {
+                workspace: Ok(ws.clone()),
+                pwd: root_bytes.clone(),
+                me: b"resolver".to_vec(),
+                admission: Admission::Module,
+                args: &[],
+                input: &mut input,
+                help: false,
+                move_token: Vec::new(),
+                env_driver: Vec::new(),
+                scratch_root: Vec::new(),
+                test_stop: None,
+                pid: b"1".to_vec(),
+                start_token: None,
+                nonce: Nonce::fixed(1),
+                local_time: crate::sys::local_time,
+                env_paths: EnvPaths::default(),
+                arm: None,
+                driver: None,
+                out: Sink::capture(),
+                err: Sink::capture(),
+            };
+            let front = Front::new(call, ws);
+            let driver = append_bytes(&root_bytes, b"/driver");
+            let direct = front
+                .command(&driver, &[b"capability"], false)
+                .expect("the direct command");
+            assert_eq!(direct.get_program().as_encoded_bytes(), driver.as_slice());
+            let script = front
+                .command(&driver, &[], true)
+                .expect("the script command");
+            assert_eq!(script.get_program().as_encoded_bytes(), b"/bin/sh");
+            let args: Vec<Vec<u8>> = script
+                .get_args()
+                .map(|a| a.as_encoded_bytes().to_vec())
+                .collect();
+            assert_eq!(args, vec![driver]);
+        }
+
+        fn append_bytes(a: &[u8], b: &[u8]) -> Vec<u8> {
+            let mut v = a.to_vec();
+            v.extend_from_slice(b);
+            v
+        }
+
+        #[test]
+        fn shell_signal_stops_every_child_in_flight() {
+            if std::env::var_os("CTX_FRONT_SIGNAL_HELPER").is_some() {
+                return;
+            }
+            let pids =
+                std::env::temp_dir().join(format!("ctx-front-signal-{}.pids", std::process::id()));
+            let _ = std::fs::remove_file(&pids);
+            let exe = std::env::current_exe().expect("the test executable");
+            let mut helper = Command::new(exe)
+                .args([
+                    "--exact",
+                    "front::tests::unix::signal_child_helper",
+                    "--quiet",
+                    "--nocapture",
+                ])
+                .env("CTX_FRONT_SIGNAL_HELPER", &pids)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("the helper starts");
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let text = loop {
+                if let Ok(t) = std::fs::read_to_string(&pids) {
+                    if !t.trim().is_empty() {
+                        break t;
+                    }
+                }
+                assert!(Instant::now() < deadline, "the helper wrote its child pids");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            let ids: Vec<i32> = text
+                .split_whitespace()
+                .filter_map(|w| w.parse().ok())
+                .collect();
+            assert_eq!(ids.len(), 2, "two slow children were in flight: {text}");
+            let status = loop {
+                if let Some(status) = helper.try_wait().expect("the helper status") {
+                    break status;
+                }
+                if Instant::now() >= deadline {
+                    stop(helper.id() as i32);
+                    let _ = helper.kill();
+                    panic!("the helper did not end by the shell signal handler");
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut alive_any = true;
+            while Instant::now() < deadline {
+                alive_any = ids.iter().any(|&pid| alive(pid));
+                if !alive_any {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            if alive_any {
+                for &pid in &ids {
+                    stop(pid);
+                }
+            }
+            let _ = std::fs::remove_file(&pids);
+            assert_eq!(status.code(), Some(143), "the handler exits 143");
+            assert!(
+                !alive_any,
+                "both slow children stopped by the shell signal handler"
+            );
+        }
     }
 }

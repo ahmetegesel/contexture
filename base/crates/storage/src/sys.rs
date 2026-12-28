@@ -1987,6 +1987,12 @@ pub struct Found {
 #[cfg(windows)]
 const POSIX_TOOLS: &[&[u8]] = &[b"sh", b"bash", b"awk", b"gawk", b"sed", b"env"];
 
+/// The shell's program name for a script with no `#!` line.
+#[cfg(windows)]
+pub fn shell_name() -> &'static [u8] {
+    POSIX_TOOLS[0]
+}
+
 #[cfg(any(windows, test))]
 fn eq_ci(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y))
@@ -1995,6 +2001,14 @@ fn eq_ci(a: &[u8], b: &[u8]) -> bool {
 /// bare name on PATH.
 #[cfg(unix)]
 pub fn which(name: &[u8]) -> Option<Found> {
+    which_with(&crate::front::EnvPaths::default(), name)
+}
+
+/// The unix twin of the value-taking Windows program lookup: the name itself, no environment
+/// value read.
+#[cfg(unix)]
+pub fn which_with(env: &crate::front::EnvPaths, name: &[u8]) -> Option<Found> {
+    let _ = env;
     (!name.is_empty()).then(|| Found {
         path: name.to_vec(),
         root: None,
@@ -2006,11 +2020,17 @@ pub fn which(name: &[u8]) -> Option<Found> {
 /// WSL launchers.
 #[cfg(windows)]
 pub fn which(name: &[u8]) -> Option<Found> {
+    which_with(&edge_env_paths(), name)
+}
+
+/// The value-taking Windows program lookup over the edge paths handed in.
+#[cfg(windows)]
+pub fn which_with(env: &crate::front::EnvPaths, name: &[u8]) -> Option<Found> {
     if name.is_empty() {
         return None;
     }
     if POSIX_TOOLS.contains(&name) {
-        if let Some(root) = git_root() {
+        if let Some(root) = git_root(env) {
             let p = q(&[&root, b"/usr/bin/", name, b".exe"]);
             if is_file(&p) {
                 return Some(Found {
@@ -2020,10 +2040,12 @@ pub fn which(name: &[u8]) -> Option<Found> {
             }
         }
     }
-    let exts = pathext();
-    for dir in env_bytes("PATH").split(|&c| c == b';') {
+    let exts = pathext(env.pathext.as_deref());
+    for dir in env.path.as_deref().unwrap_or(&[]).split(|&c| c == b';') {
         let dir = strip_quotes(dir);
-        if dir.is_empty() || (POSIX_TOOLS.contains(&name) && is_system32(dir)) {
+        if dir.is_empty()
+            || (POSIX_TOOLS.contains(&name) && is_system32_with(dir, env.system_root.as_deref()))
+        {
             continue;
         }
         if let Some(p) = find_in(dir, name, &exts) {
@@ -2043,6 +2065,25 @@ pub fn which(_name: &[u8]) -> Option<Found> {
     None
 }
 
+#[cfg(not(any(unix, windows)))]
+pub fn which_with(env: &crate::front::EnvPaths, name: &[u8]) -> Option<Found> {
+    let _ = (env, name);
+    None
+}
+
+#[cfg(windows)]
+fn edge_env_paths() -> crate::front::EnvPaths {
+    let opt = |name: &str| {
+        let v = env_bytes(name);
+        (!v.is_empty()).then_some(v)
+    };
+    crate::front::EnvPaths {
+        path: opt("PATH"),
+        pathext: opt("PATHEXT"),
+        system_root: opt("SystemRoot"),
+    }
+}
+
 #[cfg(windows)]
 fn strip_quotes(d: &[u8]) -> &[u8] {
     let d = d.strip_prefix(b"\"").unwrap_or(d);
@@ -2050,9 +2091,9 @@ fn strip_quotes(d: &[u8]) -> &[u8] {
 }
 
 #[cfg(windows)]
-fn pathext() -> Vec<Vec<u8>> {
-    let raw = env_bytes("PATHEXT");
+fn pathext(raw: Option<&[u8]>) -> Vec<Vec<u8>> {
     let v: Vec<Vec<u8>> = raw
+        .unwrap_or(&[])
         .split(|&c| c == b';')
         .filter(|e| !e.is_empty())
         .map(|e| e.to_vec())
@@ -2111,9 +2152,15 @@ fn same_folder_path(dir: &[u8], want: &[u8]) -> bool {
 }
 
 /// The folder Windows keeps its own tools in, whose bash.exe is the WSL launcher.
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 fn is_system32(dir: &[u8]) -> bool {
-    let root = slashed(&env_bytes("SystemRoot"));
+    let root = env_bytes("SystemRoot");
+    is_system32_with(dir, Some(&root))
+}
+
+#[cfg(windows)]
+fn is_system32_with(dir: &[u8], root: Option<&[u8]>) -> bool {
+    let root = slashed(root.unwrap_or(&[]));
     if root.is_empty() {
         return false;
     }
@@ -2124,10 +2171,13 @@ fn is_system32(dir: &[u8]) -> bool {
 /// git.exe on PATH under cmd, bin, usr/bin or mingw64/bin; a git elsewhere (a shim) is passed
 /// over so the next PATH entry is tried.
 #[cfg(windows)]
-fn git_root() -> Option<Vec<u8>> {
-    let exts = pathext();
+fn git_root(env: &crate::front::EnvPaths) -> Option<Vec<u8>> {
+    let exts = pathext(env.pathext.as_deref());
     let base = |p: &[u8]| p.rsplit(|&c| c == b'/').next().unwrap_or(p).to_vec();
-    for dir in env_bytes("PATH")
+    for dir in env
+        .path
+        .as_deref()
+        .unwrap_or(&[])
         .split(|&c| c == b';')
         .map(strip_quotes)
         .filter(|d| !d.is_empty())
@@ -2155,39 +2205,50 @@ fn git_root() -> Option<Vec<u8>> {
 
 /// The child's PATH with the Git for Windows root's usr/bin first, the caller's form kept; a
 /// PATH already opening there stays as it is.
+#[cfg(windows)]
 pub fn child_path(c: &mut Command, root: &[u8]) {
-    #[cfg(windows)]
-    {
-        let old = env_bytes("PATH");
-        let want = q(&[root, b"/usr/bin"]);
-        let first = slashed(
-            old.split(|&b| b == b';' || b == b':')
-                .next()
-                .unwrap_or_default(),
-        );
-        if eq_ci(&first, &slashed(&want)) || eq_ci(&first, b"/usr/bin") {
-            return;
-        }
-        let win: Vec<u8> = want
-            .iter()
-            .map(|&b| if b == b'/' { b'\\' } else { b })
-            .collect();
-        let sep = if old.contains(&b';') || !old.starts_with(b"/") {
-            b';'
-        } else {
-            b':'
-        };
-        let mut v = win;
-        if !old.is_empty() {
-            v.push(sep);
-            v.extend_from_slice(&old);
-        }
-        c.env("PATH", path_of(&v));
+    let path = env_bytes("PATH");
+    child_path_with(c, root, Some(&path));
+}
+
+/// The value-taking child_path over the PATH handed in.
+#[cfg(windows)]
+pub fn child_path_with(c: &mut Command, root: &[u8], path: Option<&[u8]>) {
+    let old = path.unwrap_or(&[]);
+    let want = q(&[root, b"/usr/bin"]);
+    let first = slashed(
+        old.split(|&b| b == b';' || b == b':')
+            .next()
+            .unwrap_or_default(),
+    );
+    if eq_ci(&first, &slashed(&want)) || eq_ci(&first, b"/usr/bin") {
+        return;
     }
-    #[cfg(not(windows))]
-    {
-        let _ = (c, root);
+    let win: Vec<u8> = want
+        .iter()
+        .map(|&b| if b == b'/' { b'\\' } else { b })
+        .collect();
+    let sep = if old.contains(&b';') || !old.starts_with(b"/") {
+        b';'
+    } else {
+        b':'
+    };
+    let mut v = win;
+    if !old.is_empty() {
+        v.push(sep);
+        v.extend_from_slice(old);
     }
+    c.env("PATH", path_of(&v));
+}
+
+#[cfg(not(windows))]
+pub fn child_path(c: &mut Command, root: &[u8]) {
+    let _ = (c, root);
+}
+
+#[cfg(not(windows))]
+pub fn child_path_with(c: &mut Command, root: &[u8], path: Option<&[u8]>) {
+    let _ = (c, root, path);
 }
 
 /// The first line of a file, at most 512 bytes, empty when it cannot be read.
@@ -2226,8 +2287,26 @@ fn first_line(file: &[u8]) -> Vec<u8> {
 /// Off unix, returns the missing interpreter's name bytes when a shebang names a program that
 /// is nowhere; on unix the command is always built and the error is never returned.
 pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
+    #[cfg(windows)]
+    {
+        program_with(&edge_env_paths(), file)
+    }
+    #[cfg(not(windows))]
+    {
+        program_with(&crate::front::EnvPaths::default(), file)
+    }
+}
+
+/// The value-taking program resolution over the edge paths handed in.
+///
+/// # Errors
+///
+/// Off unix, returns the missing interpreter's name bytes when a shebang names a program that
+/// is nowhere; on unix the command is always built and the error is never returned.
+pub fn program_with(env: &crate::front::EnvPaths, file: &[u8]) -> Result<Command, Vec<u8>> {
     #[cfg(unix)]
     {
+        let _ = env;
         Ok(Command::new(path_of(file)))
     }
     #[cfg(windows)]
@@ -2249,21 +2328,21 @@ pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
         if let Some((interp, arg)) = shebang(&head) {
             if program_name(&interp) == b"env" {
                 return match env_program(&arg) {
-                    Some(p) => run_with(&p, &[], file),
-                    None => run_through_sh(file),
+                    Some(p) => run_with(env, &p, &[], file),
+                    None => run_through_sh(env, file),
                 };
             }
             return if arg.is_empty() {
-                run_with(&interp, &[], file)
+                run_with(env, &interp, &[], file)
             } else {
-                run_with(&interp, &[arg], file)
+                run_with(env, &interp, &[arg], file)
             };
         }
-        run_through_sh(file)
+        run_through_sh(env, file)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = file;
+        let _ = (env, file);
         Err(b"sh".to_vec())
     }
 }
@@ -2271,9 +2350,14 @@ pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
 /// The interpreter run with its one argument and the file, through `which`; a path of its own
 /// when the PATH lacks it and the file stands there.
 #[cfg(windows)]
-fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Vec<u8>> {
+fn run_with(
+    env: &crate::front::EnvPaths,
+    interp: &[u8],
+    extra: &[Vec<u8>],
+    file: &[u8],
+) -> Result<Command, Vec<u8>> {
     let name = program_name(interp);
-    let found = which(&name).or_else(|| {
+    let found = which_with(env, &name).or_else(|| {
         let p = interp.to_vec();
         is_file(&p).then_some(Found {
             path: p,
@@ -2283,7 +2367,7 @@ fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Ve
     let Some(f) = found else { return Err(name) };
     let mut c = Command::new(path_of(&f.path));
     if let Some(root) = &f.root {
-        child_path(&mut c, root);
+        child_path_with(&mut c, root, env.path.as_deref());
     }
     for a in extra {
         c.arg(path_of(a));
@@ -2294,13 +2378,13 @@ fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Ve
 
 /// The file read by sh, from the Git for Windows root first.
 #[cfg(windows)]
-fn run_through_sh(file: &[u8]) -> Result<Command, Vec<u8>> {
-    let Some(f) = which(b"sh") else {
+fn run_through_sh(env: &crate::front::EnvPaths, file: &[u8]) -> Result<Command, Vec<u8>> {
+    let Some(f) = which_with(env, POSIX_TOOLS[0]) else {
         return Err(b"sh".to_vec());
     };
     let mut c = Command::new(path_of(&f.path));
     if let Some(root) = &f.root {
-        child_path(&mut c, root);
+        child_path_with(&mut c, root, env.path.as_deref());
     }
     c.arg(path_of(file));
     Ok(c)
