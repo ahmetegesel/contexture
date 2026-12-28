@@ -497,6 +497,10 @@ fn scope_block_lines(
             lines.push(lt::note_line(&last_segment(nkey), &nrec.value(b"text")));
         }
     }
+    let refs = rec_refs(&scope.rec);
+    if !refs.is_empty() {
+        lines.push(lt::refs_line(&refs));
+    }
     lines
 }
 
@@ -527,6 +531,10 @@ pub(crate) fn finding_lines(name: &[u8], rec: &Record) -> Vec<Vec<u8>> {
     let said_by = rec.value(b"said_by");
     if !said_by.is_empty() {
         lines.push(lt::finding_said_by_line(&said_by));
+    }
+    let refs = rec_refs(rec);
+    if !refs.is_empty() {
+        lines.push(lt::refs_line(&refs));
     }
     lines
 }

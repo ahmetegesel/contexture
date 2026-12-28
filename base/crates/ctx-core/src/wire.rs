@@ -3745,6 +3745,48 @@ pub mod load_text {
         out
     }
 
+    /// The legend line that ends the record load's map block, naming the viewed unit's prefix
+    /// that `~/` stands for, with the blank line after the block.
+    pub fn legend_line(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"legend: ~/ stands for unit#",
+            unit,
+            b"/ (ctx unit get prints the full address)\n\n",
+        ])
+    }
+
+    /// The compressed text view's rule: every `unit#<unit>/` of the viewed unit prints as `~/`;
+    /// another unit's address and file#, store#, docs# addresses stay full, and a literal `~/`
+    /// in the text prints unchanged.
+    pub fn shorten_own_addresses(unit: &[u8], text: &[u8]) -> Vec<u8> {
+        if unit.is_empty() {
+            return text.to_vec();
+        }
+        let mut needle = b"unit#".to_vec();
+        needle.extend_from_slice(unit);
+        needle.push(b'/');
+        let mut out: Vec<u8> = Vec::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(pos) = rest
+            .windows(needle.len())
+            .position(|w| w == needle.as_slice())
+        {
+            if let Some(before) = rest.get(..pos) {
+                out.extend_from_slice(before);
+            }
+            out.extend_from_slice(b"~/");
+            rest = rest.get(pos + needle.len()..).unwrap_or_default();
+        }
+        out.extend_from_slice(rest);
+        out
+    }
+
+    /// The load's refs line of a finding or an in-hand scope: four spaces, the references joined
+    /// by comma space, as ctx unit get prints them.
+    pub fn refs_line(items: &[Vec<u8>]) -> Vec<u8> {
+        cat(&[b"    refs: ", &join(items)])
+    }
+
     /// The opening heading of one named unit in the kept refs form.
     pub fn ref_unit_head(unit: &[u8]) -> Vec<u8> {
         cat(&[b"# === REF UNIT: ", unit, b" (READ-ONLY) ==="])

@@ -83,7 +83,10 @@ describe.concurrent('the module law fragments', () => {
   it('names the REFERENCED heading for a referenced unit in the load law as the binary prints it', () => {
     const load = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  load: ctx unit load <unit> '));
     expect(load).toHaveLength(1);
-    expect(load[0]).toContain("sections in order: the unit's objective and status, next:, NEW FROM OUTSIDE shown until you act there, REFERENCED <unit> (read only) for a referenced unit, IN HAND");
+    expect(load[0]).toContain("sections in order: the unit's objective and status, next:, NEW FROM OUTSIDE shown until you act there, REFERENCED <unit> (read only) for a referenced unit (its scopes' lines and the first line of each standing finding, full addresses, no references), IN HAND");
+    expect(load[0]).toContain("FINDINGS all and whole (each standing finding's references as one refs: line after its said by line when any, never what it digested)");
+    expect(load[0]).toContain("every page's map block ends with the legend line legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address)");
+    expect(load[0]).toContain("the record text load (main and lane) prints the viewed unit's own unit#<unit>/ addresses as ~/ under it");
     expect(load[0]).not.toContain('PART OF for a referenced unit');
   });
 

@@ -36,3 +36,81 @@ describe('the round four waiting scope line in the load', () => {
     );
   });
 });
+
+describe('the round four load references, legend, and shortening', () => {
+  it('prints finding and in-hand scope refs shortened under the legend, keeps digests out, and leaves the ride full and bare', async () => {
+    const sb = stage('posix', 'round-four-load-refs');
+    plantUnitDeclarations(sb);
+    plantUnitRecord(
+      sb,
+      'signup-city',
+      `title: "signup-city"\nobjective: "Ship the signup form"\nstatus: "active"\nref_units: "unit#team-handbook"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/scope/find-the-drop',
+      `objective: "Find where the city is lost"\nplan ::\n  [ ] find where the city is dropped\nstatus: "in_hand"\npart_of: "unit#signup-city"\ntitle: "find-the-drop"\nref: "unit#signup-city/entry/2026-12-20-decision"\nref: "file#web/src/signup.ts"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/note/n1',
+      `text: "The form posts city"\nabout: "unit#signup-city/scope/find-the-drop"\nstatus: "in_front"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/entry/2026-12-20-old',
+      `what: "An old entry kept apart"\nstatus: "in_front"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/PLAIN',
+      `statement: "A plain finding"\nsettled_in: "unit#signup-city/scope/find-the-drop"\nstatus: "stands"\n_born: "2026-12-25T09:01:00.000000Z"\n_changed: "2026-12-25T09:01:00.000000Z"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/CITY_OPTIONAL',
+      `statement: "The city is optional"\nreason: "the form lets a reader leave it empty"\nsettled_in: "unit#signup-city/scope/find-the-drop"\nsaid_by: "human"\ndigests: "unit#signup-city/note/n1"\nstatus: "stands"\nref: "unit#signup-city/finding/CITY_OPTIONAL"\nref: "file#web/src/signup.ts"\n_born: "2026-12-25T09:02:00.000000Z"\n_changed: "2026-12-25T09:02:00.000000Z"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'team-handbook',
+      `title: "team-handbook"\nobjective: "The house handbook"\nstatus: "active"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'team-handbook/finding/STYLE',
+      `statement: "The style guide is settled"\nstatus: "stands"\nref: "unit#team-handbook/entry/2026-12-20-style"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    const r = await unit(sb, 'load', 'signup-city');
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const out = r.stdout;
+    const legend = 'legend: ~/ stands for unit#signup-city/ (ctx unit get prints the full address)';
+    expect(out).toContain(
+      `WRITE SCOPE: unit signup-city + repos: []; referenced units: team-handbook (READ-ONLY)\n${legend}\n\n[load signup-city | state | page 1/1 | from state]\n`,
+    );
+    expect(out).toContain(
+      'IN HAND\n  find-the-drop (part of the unit): Find where the city is lost\n    plan:\n      1. [ ] find where the city is dropped\n    note n1: The form posts city\n    refs: ~/entry/2026-12-20-decision, file#web/src/signup.ts\n',
+    );
+    const lines = out.split('\n');
+    const plainAt = lines.findIndex((l) => l === '  PLAIN: A plain finding');
+    const cityAt = lines.findIndex((l) => l === '  CITY_OPTIONAL: The city is optional');
+    expect(plainAt).toBeGreaterThan(-1);
+    expect(cityAt).toBeGreaterThan(plainAt);
+    expect(lines.slice(plainAt, cityAt).join('\n')).not.toContain('refs:');
+    expect(lines.slice(cityAt, cityAt + 6).join('\n')).toBe(
+      '  CITY_OPTIONAL: The city is optional\n    status: stands\n    why: the form lets a reader leave it empty\n    settled in: find-the-drop\n    said by: human\n    refs: ~/finding/CITY_OPTIONAL, file#web/src/signup.ts',
+    );
+    expect(out).not.toContain('digests');
+    expect(out).not.toContain('unit#signup-city/note/n1');
+    expect(out).toContain(
+      'REFERENCED team-handbook (read only)\n  unit#team-handbook/finding/STYLE: The style guide is settled\n',
+    );
+    expect(out).not.toContain('entry/2026-12-20-style');
+    expect(out).toContain(
+      '  read one of the 1 old entries whole: ctx unit get ~/entry/2026-12-20-old\n',
+    );
+    expect(out.split('\n').filter((l) => l !== legend).join('\n')).not.toContain(
+      'unit#signup-city/',
+    );
+  });
+});

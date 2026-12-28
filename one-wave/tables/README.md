@@ -399,7 +399,11 @@ that answer; the remaining ones stand on the provisional answer.
   answered by the ruling of 2026-12-28: a waiting scope's line prints its objective always,
   then `; next: <its first unticked plan line>` when one stands unticked, then `; 1 note` or
   `; N notes` when notes in front are about it; old entries never count and notes about no
-  scope show in `ABOUT NO SCOPE`. Q6 finding's
+  scope show in `ABOUT NO SCOPE`. Round four task 2 adds: an in-hand scope prints its
+  references as one `refs:` line last after its notes and a standing finding prints its
+  references after its `said by` line, never what a finding digested, with the viewed unit's
+  own addresses shortened as `~/` under the legend line that follows `WRITE SCOPE` on every
+  page while the refs form and `--json` keep full addresses. Q6 finding's
   scope. Q9 no `--from`; into a closed unit only `--wrong` (CORR verdict 11, not
   provisional). Q10 first note is `--note`. Q11 optional `--ref` on scope begin, note add,
   finding settle and replace, lane record. Q12 `--read-at` filled by the command, optional on
@@ -667,16 +671,22 @@ form resolve alike, and the dry run validates planned record names), and on 2026
 round four task 1's waiting scope line in `commands.md` (the load's `WAITING` line shows the
 objective, next: and the note count, with pinned waiting, ride, and lane handed-from examples;
 park's answer and note add's answer and their pinned examples; question 5 answered by the
-ruling of 2026-12-28) and this README's Q5 note.
+ruling of 2026-12-28) and this README's Q5 note, and on 2026-12-28 for round four task 2's
+load references, legend, and compression in `commands.md` and `unit-containers.md` (an
+in-hand scope and a standing finding print `refs:` lines and a finding never prints what it
+digested, the legend line after WRITE SCOPE on every page and the viewed unit's own
+addresses shortened to `~/` in the record text load while the refs form and `--json` keep
+full addresses, with pinned examples in commands 1.6 and the reference-lines row of
+unit-containers section 1.2).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 865 | 144,272 | `ed08e1fb9316d0cf820bd495602826eff4b5f6155fb216c438ba05ddf0005ed1` |
-| `commands.md` | 1,861 | 314,612 | `8ad580abdd3ce18e0f4880c974a1b2fba37ada2742fc52d98d59ac1b75fe00d9` |
+| `unit-containers.md` | 865 | 145,005 | `c73413c697a3ebdf964fd351401bcde34cec6238e45e2ca93ce34594e31da4a3` |
+| `commands.md` | 1,883 | 317,908 | `cf3b0d6b04bb4165508b34033aeb0498315f9297d25c375bbfda9d0105ac4eec` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,777** | **802,202** | |
+| **Total (five tables)** | **5,799** | **806,231** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.
