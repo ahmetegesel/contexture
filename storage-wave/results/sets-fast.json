@@ -1,12 +1,12 @@
 {
   "set": "everyday",
-  "wall_s": 131.07,
+  "wall_s": 231.44,
   "ceiling_summary_line": null,
-  "counter_summary_line": "counter: ok (9179 calls, 8545 calls with shim, 15693 storage entries equal, 37605 child starts)",
+  "counter_summary_line": null,
   "product_calls": 9179,
   "storage_calls": 16723,
-  "child_starts": 37605,
-  "total_program_starts": 46784,
+  "child_starts": 37552,
+  "total_program_starts": 46731,
   "calls_with_shim": 8545,
   "storage_entries_equal": 15693,
   "mismatch_calls": 0,
@@ -14,7 +14,7 @@
     "ast-doc-graph": {
       "product_calls": 237,
       "storage_calls": 845,
-      "child_starts": 1782,
+      "child_starts": 1779,
       "files": 14
     },
     "base": {
@@ -32,13 +32,13 @@
     "drivers": {
       "product_calls": 1473,
       "storage_calls": 781,
-      "child_starts": 1920,
+      "child_starts": 1866,
       "files": 28
     },
     "engine": {
       "product_calls": 1488,
       "storage_calls": 2507,
-      "child_starts": 6187,
+      "child_starts": 6186,
       "files": 39
     },
     "filters": {
@@ -56,7 +56,7 @@
     "harness": {
       "product_calls": 260,
       "storage_calls": 498,
-      "child_starts": 1026,
+      "child_starts": 1037,
       "files": 12
     },
     "hooks": {
@@ -68,7 +68,7 @@
     "integration": {
       "product_calls": 61,
       "storage_calls": 155,
-      "child_starts": 319,
+      "child_starts": 315,
       "files": 2
     },
     "laws": {
@@ -86,7 +86,7 @@
     "store-module": {
       "product_calls": 130,
       "storage_calls": 339,
-      "child_starts": 678,
+      "child_starts": 676,
       "files": 10
     },
     "toolchain-filters": {
