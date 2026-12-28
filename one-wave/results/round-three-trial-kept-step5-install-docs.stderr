@@ -1,0 +1,2 @@
+docs install: the docs corpus is at its old data format; ctx migrate is owed to convert it
+compose: composed AGENTS.generated.md
