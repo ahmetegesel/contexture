@@ -2,15 +2,22 @@
 // library's own standing counter reads on today's started path what the shim in front of the
 // resolver reads. Parity is ordered subsequence: every line of storage_shim must appear in
 // storage in the same order, while extra storage lines are calls the shim could not front (such
-// as diagnose's direct resolver spawn). A missing or reordered shim line reads red, as does a
-// null storage beside a shim array. At least one call must carry a shim array, and their matched
-// shim entries must total more than zero, so a blind counter or a missing shim cannot pass. The
-// summary line is one line on standard output:
+// as diagnose's direct resolver spawn). A missing or reordered shim line on a normal call reads
+// red, as does a null storage beside a shim array. When a call has a non-null signal (killed) and
+// the unmatched shim lines form a trailing suffix after the matched prefix (no later shim line
+// appears in the remaining counter), the call passes as killed shim-only and contributes to
+// killed_shim_only_calls and killed_shim_only_lines instead of mismatch_calls; an unmatched shim
+// line on a non-killed call, or a non-trailing unmatched line on a killed call, stays a mismatch.
+// At least one call must carry a shim array, and their matched shim entries must total more than
+// zero, so a blind counter or a missing shim cannot pass. The summary line is one line on
+// standard output:
 //
-//   counter: ok (<N> calls, <C> calls with shim, <M> storage entries equal, <H> child starts)
+//   counter: ok (<N> calls, <C> calls with shim, <M> storage entries equal, <H> child starts, <K> killed shim-only calls, <L> killed shim-only lines)
 //
 // N counts every call line, C the calls whose storage_shim is an array, M the shim entries
-// matched in order, and H the child starts summed over every call's children.
+// matched in order on passing calls (killed shim-only calls excluded), H the child starts summed
+// over every call's children, K the killed shim-only calls, and L their unmatched trailing shim
+// lines.
 //
 // Exit codes: 0 matched and non-blind; 1 a mismatch (one line naming the worker line and both
 // arrays) or a blind instrument (no shim-covered call, or no matched entries); 2 usage, a missing
@@ -38,6 +45,40 @@ export const isOrderedSubsequence = (storage: readonly unknown[], shim: readonly
   return true;
 };
 
+export interface ShimClassification {
+  readonly kind: 'equal' | 'killed_trailing' | 'mismatch';
+  readonly unmatched: number;
+}
+
+// Classify one shim-covered call: equal when every shim line matches in order; killed_trailing
+// when the call was killed and the unmatched shim lines are a trailing suffix after the matched
+// prefix (none of them appears in the remaining counter); otherwise mismatch.
+export const classifyShim = (
+  storage: readonly unknown[],
+  shim: readonly unknown[],
+  killed: boolean,
+): ShimClassification => {
+  let at = 0;
+  let matched = 0;
+  let afterMatched = 0;
+  while (matched < shim.length) {
+    let scan = at;
+    while (scan < storage.length && storage[scan] !== shim[matched]) scan += 1;
+    if (scan >= storage.length) break;
+    matched += 1;
+    at = scan + 1;
+    afterMatched = at;
+  }
+  if (matched === shim.length) return { kind: 'equal', unmatched: 0 };
+  const unmatched = shim.slice(matched);
+  if (!killed) return { kind: 'mismatch', unmatched: unmatched.length };
+  const rest = storage.slice(afterMatched);
+  if (unmatched.some((line) => rest.includes(line))) {
+    return { kind: 'mismatch', unmatched: unmatched.length };
+  }
+  return { kind: 'killed_trailing', unmatched: unmatched.length };
+};
+
 export function checkCounterLog(logDir: string): CounterCheckResult {
   const dir = resolve(logDir);
   let names: string[];
@@ -53,6 +94,8 @@ export function checkCounterLog(logDir: string): CounterCheckResult {
   let withShim = 0;
   let equalEntries = 0;
   let childStarts = 0;
+  let killedCalls = 0;
+  let killedLines = 0;
   const mismatches: string[] = [];
   for (const name of names) {
     let content: string;
@@ -87,11 +130,17 @@ export function checkCounterLog(logDir: string): CounterCheckResult {
       withShim += 1;
       const shim = line.storage_shim as unknown[];
       const storage = Array.isArray(line.storage) ? (line.storage as unknown[]) : null;
-      const equal = storage !== null && isOrderedSubsequence(storage, shim);
-      if (!equal) {
+      const killed = typeof line.signal === 'string' && line.signal !== '';
+      const verdict = storage === null ? null : classifyShim(storage, shim, killed);
+      if (verdict === null || verdict.kind === 'mismatch') {
         mismatches.push(
           `counter-check: mismatch ${name}:${i + 1}: storage ${JSON.stringify(line.storage ?? null)} storage_shim ${JSON.stringify(shim)}\n`,
         );
+        continue;
+      }
+      if (verdict.kind === 'killed_trailing') {
+        killedCalls += 1;
+        killedLines += verdict.unmatched;
         continue;
       }
       equalEntries += shim.length;
@@ -106,7 +155,7 @@ export function checkCounterLog(logDir: string): CounterCheckResult {
   }
   return {
     exitCode: 0,
-    summary: `counter: ok (${calls} calls, ${withShim} calls with shim, ${equalEntries} storage entries equal, ${childStarts} child starts)\n`,
+    summary: `counter: ok (${calls} calls, ${withShim} calls with shim, ${equalEntries} storage entries equal, ${childStarts} child starts, ${killedCalls} killed shim-only calls, ${killedLines} killed shim-only lines)\n`,
     stderr: '',
   };
 }

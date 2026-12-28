@@ -421,12 +421,23 @@ cleans its log layout, runs the set, and runs the ceiling check for `everyday` (
 it. Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no logging, since
 logging is an overlay. `bun tests/support/counter-check.ts <log>` reads a logged run's worker
 files and exits 0 with `counter: ok (<N> calls, <C> calls with shim, <M> storage entries equal, <H>
-child starts)` only when every call whose `storage_shim` is an array has every line of
-`storage_shim` in `storage` in the same order (ordered subsequence: extra `storage` lines are
-calls the shim could not front, such as diagnose's direct resolver spawn), at least one such call
-exists, and their matched shim entries total more than zero; a missing or reordered shim line is
-a mismatch naming the worker line and both arrays rc 1, a blind counter rc 1, and a missing,
-unreadable, or malformed log rc 2. Limits: the launch log covers only `tests/support/exec.ts`
+child starts, <K> killed shim-only calls, <L> killed shim-only lines)` only when every call whose
+`storage_shim` is an array has every line of `storage_shim` in `storage` in the same order
+(ordered subsequence: extra `storage` lines are calls the shim could not front, such as diagnose's
+direct resolver spawn) or, when the call was killed (non-null `signal`), its unmatched shim lines
+are a trailing suffix after the matched prefix (none appears in the remaining counter), counted in
+`killed_shim_only_calls` and `killed_shim_only_lines` and not in `mismatch_calls` or
+`storage_entries_equal`; at least one such call exists, and their matched shim entries total more
+than zero; an unmatched shim line on a non-killed call, a non-trailing unmatched line on a killed
+call, or a missing or reordered normal shim line is a mismatch naming the worker line and both
+arrays rc 1, a blind counter rc 1, and a missing, unreadable, or malformed log rc 2. The step-one
+census tools in `storage-wave/` follow the same rule: they validate `raw/trial.json` as tracked
+(top-level `ties` objects with `id`, `file`, `symbol`, `cases`, `observed`, plus `hidden_ties`,
+`withdrawn`, `added`, and `get`/`batch` legs with `exit_code: 0`, `returned: false`, BEFORE
+present and AFTER absent markers, stdout/stderr, and control) and take
+`storage-wave/results/raw/machine-case.json` as the machine-case raw role
+(`storage-wave/results/machine-case.json` may stay as a copy). Limits: the launch log covers only
+`tests/support/exec.ts`
 launch calls, not direct child processes or cargo crates (the closed list covers static starts),
 the storage channel rides
 the library counter on every platform for covered calls while `storage_shim` is the POSIX shim

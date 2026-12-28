@@ -444,12 +444,22 @@ gated cost.
   `storage_shim` is the POSIX shim's reference lines (or null where the shim was not placed), and
   `children` counts the child starts the call made. `bun tests/support/counter-check.ts <log>`
   proves the counter reads what the shim reads, printing `counter: ok (<N> calls, <C> calls with
-  shim, <M> storage entries equal, <H> child starts)` rc 0 only when every shim-covered call has
-  every line of `storage_shim` in `storage` in the same order (ordered subsequence: extra `storage`
-  lines are calls the shim could not front, such as diagnose's direct resolver spawn), at least
-  one such call exists, and their matched shim entries total more than zero; a missing or
-  reordered shim line is a mismatch naming the worker line and both arrays rc 1, a blind counter
-  rc 1, and a missing, unreadable, or malformed log rc 2. A log whose every call carries null
+  shim, <M> storage entries equal, <H> child starts, <K> killed shim-only calls, <L> killed
+  shim-only lines)` rc 0 only when every shim-covered call has every line of `storage_shim` in
+  `storage` in the same order (ordered subsequence: extra `storage` lines are calls the shim could
+  not front, such as diagnose's direct resolver spawn) or, when the call was killed (non-null
+  `signal`), its unmatched shim lines are a trailing suffix after the matched prefix (none appears
+  in the remaining counter), counted in `killed_shim_only_calls` and `killed_shim_only_lines` and
+  not in `mismatch_calls` or `storage_entries_equal`; at least one such call exists, and their
+  matched shim entries total more than zero; an unmatched shim line on a non-killed call, a
+  non-trailing unmatched line on a killed call, or a missing or reordered normal shim line is a
+  mismatch naming the worker line and both arrays rc 1, a blind counter rc 1, and a missing,
+  unreadable, or malformed log rc 2. The step-one census `storage-wave` tools apply the same rule,
+  validate `raw/trial.json` as tracked (top-level `ties` objects with `id`, `file`, `symbol`,
+  `cases`, `observed`, plus `hidden_ties`, `withdrawn`, `added`, and `get`/`batch` legs with
+  `exit_code: 0`, `returned: false`, BEFORE present and AFTER absent markers, stdout/stderr, and
+  control), and take `storage-wave/results/raw/machine-case.json` as the machine-case raw role
+  (`storage-wave/results/machine-case.json` may stay as a copy). A log whose every call carries null
   storage prints a notice and the POSIX ceiling governs. The live rows were first set at the cut with `lowest=ceiling` and reason `-`; four
   everyday rows were then hand-raised for PR #39's RS5c docs nudge test (three ctx launches in
   `extensions/docs-discipline/tests/integration/read-verbs.test.ts`): everyday (all) ceiling 7,771

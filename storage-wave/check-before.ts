@@ -415,8 +415,18 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
     setsFast: findRaw('sets-fast.json'),
     setsHeavy: findRaw('sets-heavy.json'),
   };
+  const rolePaths: Record<string, string> = {
+    loadPage1: 'raw/load-page1.trace.jsonl',
+    loadLast: 'raw/load-last.trace.jsonl',
+    searchTap: 'raw/search-listing.tap.jsonl',
+    searchTrace: 'raw/search-listing.trace.jsonl',
+    machineCase: 'raw/machine-case.json',
+    trial: 'raw/trial.json',
+    setsFast: 'sets-fast.json',
+    setsHeavy: 'sets-heavy.json',
+  };
   for (const [role, found] of Object.entries(roleFiles)) {
-    if (found === null) fail(`raw_files missing required raw file role ${role}`);
+    if (found === null) fail(`raw_files missing required raw file role ${role} (${rolePaths[role]})`);
   }
 
   const loadRaw = (role: string): unknown => {
@@ -436,18 +446,76 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
     if (!isObj(trial)) fail('trial.json must be an object');
     else {
       if (!isNonEmptyStr(trial.command)) fail('trial.json command must be a non-empty string');
-      for (const key of ['get', 'batch'] as const) {
-        const leg = trial[key];
+      const validateLeg = (leg: unknown, key: string): void => {
         if (!isObj(leg)) {
           fail(`trial.json ${key} must be an object`);
-          continue;
+          return;
         }
-        if (!isIntAtLeast(leg.exit_code, 0)) fail(`trial.json ${key}.exit_code must be a non-negative integer`);
+        if (leg.exit_code !== 0) fail(`trial.json ${key}.exit_code must be 0`);
         if (leg.returned !== false) fail(`trial.json ${key}.returned must be false`);
         if (!isStr(leg.stdout) || !isStr(leg.stderr)) fail(`trial.json ${key}.stdout and stderr must be strings`);
-        if (!isStrArr(leg.ties) || leg.ties.length === 0 || !leg.ties.every((t) => isNonEmptyStr(t))) {
-          fail(`trial.json ${key}.ties must be a non-empty array of strings`);
+        if (!isObj(leg.markers)) fail(`trial.json ${key}.markers must be an object`);
+        else {
+          const markers = leg.markers;
+          if (!isNonEmptyStr(markers.before)) fail(`trial.json ${key}.markers.before must be a non-empty string`);
+          if (!isNonEmptyStr(markers.after)) fail(`trial.json ${key}.markers.after must be a non-empty string`);
+          if (markers.before_present !== true) fail(`trial.json ${key}.markers.before_present must be true`);
+          if (markers.after_present !== false) fail(`trial.json ${key}.markers.after_present must be false`);
         }
+        if (!isObj(leg.control)) fail(`trial.json ${key}.control must be an object`);
+        else {
+          const control = leg.control;
+          if (control.exit_code !== 0) fail(`trial.json ${key}.control.exit_code must be 0`);
+          if (!isStr(control.stdout) || !isStr(control.stderr)) fail(`trial.json ${key}.control.stdout and stderr must be strings`);
+          if (!isIntAtLeast(control.stdout_bytes, 0)) fail(`trial.json ${key}.control.stdout_bytes must be a non-negative integer`);
+          if (control.matches_child_answer !== true) fail(`trial.json ${key}.control.matches_child_answer must be true`);
+        }
+      };
+      validateLeg(trial.get, 'get');
+      validateLeg(trial.batch, 'batch');
+      if (!Array.isArray(trial.ties)) fail('trial.json ties must be an array');
+      else {
+        if (trial.ties.length === 0) fail('trial.json ties must be a non-empty array');
+        for (let i = 0; i < trial.ties.length; i += 1) {
+          const tie = trial.ties[i];
+          if (!isObj(tie)) {
+            fail(`trial.json ties[${i}] must be an object`);
+            continue;
+          }
+          if (!isNonEmptyStr(tie.id)) fail(`trial.json ties[${i}].id must be a non-empty string`);
+          if (!isNonEmptyStr(tie.file)) fail(`trial.json ties[${i}].file must be a non-empty string`);
+          if (!isNonEmptyStr(tie.symbol)) fail(`trial.json ties[${i}].symbol must be a non-empty string`);
+          if (!isStrArr(tie.cases) || tie.cases.length === 0 || !tie.cases.every((c) => isNonEmptyStr(c))) {
+            fail(`trial.json ties[${i}].cases must be a non-empty array of strings`);
+          }
+          if (typeof tie.observed !== 'boolean') fail(`trial.json ties[${i}].observed must be a boolean`);
+        }
+      }
+      if (!Array.isArray(trial.hidden_ties)) fail('trial.json hidden_ties must be an array');
+      else {
+        for (let i = 0; i < trial.hidden_ties.length; i += 1) {
+          const tie = trial.hidden_ties[i];
+          if (!isObj(tie)) {
+            fail(`trial.json hidden_ties[${i}] must be an object`);
+            continue;
+          }
+          if (!isNonEmptyStr(tie.id)) fail(`trial.json hidden_ties[${i}].id must be a non-empty string`);
+          if (!isNonEmptyStr(tie.file)) fail(`trial.json hidden_ties[${i}].file must be a non-empty string`);
+          if (!isNonEmptyStr(tie.symbol)) fail(`trial.json hidden_ties[${i}].symbol must be a non-empty string`);
+          if (!isStrArr(tie.cases) || !tie.cases.every((c) => isNonEmptyStr(c))) {
+            fail(`trial.json hidden_ties[${i}].cases must be an array of strings`);
+          }
+          if (typeof tie.observed !== 'boolean') fail(`trial.json hidden_ties[${i}].observed must be a boolean`);
+          if ('provisional_answer' in tie && !isNonEmptyStr(tie.provisional_answer)) {
+            fail(`trial.json hidden_ties[${i}].provisional_answer must be a non-empty string`);
+          }
+        }
+      }
+      if (!isStrArr(trial.withdrawn) || !trial.withdrawn.every((w) => isNonEmptyStr(w))) {
+        fail('trial.json withdrawn must be an array of strings');
+      }
+      if (!isStrArr(trial.added) || !trial.added.every((a) => isNonEmptyStr(a))) {
+        fail('trial.json added must be an array of strings');
       }
     }
   }
@@ -689,6 +757,8 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
       'calls_with_shim',
       'storage_entries_equal',
       'mismatch_calls',
+      'killed_shim_only_calls',
+      'killed_shim_only_lines',
       'per_project',
     ]);
     for (const k of Object.keys(value)) if (!allowed.has(k)) fail(`sets.${label}: UNKNOWN field '${k}'`);
@@ -699,7 +769,19 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
     const needInt = (k: string, min: number): void => {
       if (!isIntAtLeast(value[k], min)) fail(`sets.${label}.${k} must be an integer at least ${min}`);
     };
-    for (const k of ['product_calls', 'storage_calls', 'child_starts', 'total_program_starts', 'calls_with_shim', 'storage_entries_equal', 'mismatch_calls']) needInt(k, 0);
+    for (const k of [
+      'product_calls',
+      'storage_calls',
+      'child_starts',
+      'total_program_starts',
+      'calls_with_shim',
+      'storage_entries_equal',
+      'mismatch_calls',
+      'killed_shim_only_calls',
+      'killed_shim_only_lines',
+    ]) {
+      needInt(k, 0);
+    }
     const product = isIntAtLeast(value.product_calls, 0) ? value.product_calls : 0;
     const storage = isIntAtLeast(value.storage_calls, 0) ? value.storage_calls : 0;
     const children = isIntAtLeast(value.child_starts, 0) ? value.child_starts : 0;
@@ -712,6 +794,19 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
     if (!isIntAtLeast(value.storage_entries_equal, 1)) fail(`sets.${label}.storage_entries_equal must be positive`);
     if (isIntAtLeast(value.storage_entries_equal, 0) && isIntAtLeast(value.storage_calls, 0) && value.storage_entries_equal > value.storage_calls) {
       fail(`sets.${label}.storage_entries_equal cannot exceed storage_calls`);
+    }
+    const killedCalls = isIntAtLeast(value.killed_shim_only_calls, 0) ? value.killed_shim_only_calls : null;
+    const killedLines = isIntAtLeast(value.killed_shim_only_lines, 0) ? value.killed_shim_only_lines : null;
+    if (killedCalls !== null && isIntAtLeast(value.calls_with_shim, 0) && killedCalls > value.calls_with_shim) {
+      fail(`sets.${label}.killed_shim_only_calls cannot exceed calls_with_shim (${value.calls_with_shim})`);
+    }
+    if (killedCalls !== null && killedLines !== null) {
+      if (killedLines < killedCalls) {
+        fail(`sets.${label}.killed_shim_only_lines must be at least killed_shim_only_calls (${killedCalls})`);
+      }
+      if ((killedCalls === 0) !== (killedLines === 0)) {
+        fail(`sets.${label}.killed_shim_only_lines must be zero exactly when killed_shim_only_calls is zero`);
+      }
     }
     if (!isObj(value.per_project) || Object.keys(value.per_project).length === 0) {
       fail(`sets.${label}.per_project must be a non-empty object`);
@@ -870,6 +965,8 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
       'storage_calls',
       'child_starts',
       'total_program_starts',
+      'killed_shim_only_calls',
+      'killed_shim_only_lines',
       'wall_ms',
       'calls',
       'raw_log_dir',
@@ -888,6 +985,19 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
       mc.total_program_starts !== mc.product_calls + mc.child_starts
     ) {
       fail('machine_case.total_program_starts must equal product_calls + child_starts');
+    }
+    if (!isIntAtLeast(mc.killed_shim_only_calls, 0)) fail('machine_case.killed_shim_only_calls must be a non-negative integer');
+    if (!isIntAtLeast(mc.killed_shim_only_lines, 0)) fail('machine_case.killed_shim_only_lines must be a non-negative integer');
+    if (isIntAtLeast(mc.killed_shim_only_calls, 0) && isIntAtLeast(mc.product_calls, 0) && mc.killed_shim_only_calls > mc.product_calls) {
+      fail(`machine_case.killed_shim_only_calls cannot exceed product_calls (${mc.product_calls})`);
+    }
+    if (isIntAtLeast(mc.killed_shim_only_calls, 0) && isIntAtLeast(mc.killed_shim_only_lines, 0)) {
+      if (mc.killed_shim_only_lines < mc.killed_shim_only_calls) {
+        fail(`machine_case.killed_shim_only_lines must be at least killed_shim_only_calls (${mc.killed_shim_only_calls})`);
+      }
+      if ((mc.killed_shim_only_calls === 0) !== (mc.killed_shim_only_lines === 0)) {
+        fail('machine_case.killed_shim_only_lines must be zero exactly when killed_shim_only_calls is zero');
+      }
     }
     if (!isNum(mc.wall_ms) || mc.wall_ms < 0) fail('machine_case.wall_ms must be a non-negative number');
     if (!isNonEmptyStr(mc.raw_log_dir)) fail('machine_case.raw_log_dir must be a non-empty string');
@@ -981,6 +1091,8 @@ const runSelfTest = (): number => {
     storage_calls: 3,
     child_starts: 2,
     total_program_starts: 4,
+    killed_shim_only_calls: 0,
+    killed_shim_only_lines: 0,
     wall_ms: 123.5,
     calls: [
       { file: 'tests/engine/machine.test.ts', args: ['unit', 'begin', 'probe'], storage: ['store.get', 'record.put'], storage_count: 2, children: 1, width: 2 },
@@ -1001,6 +1113,8 @@ const runSelfTest = (): number => {
     calls_with_shim: 3,
     storage_entries_equal: 3,
     mismatch_calls: 0,
+    killed_shim_only_calls: 0,
+    killed_shim_only_lines: 0,
     per_project: {
       engine: { product_calls: 3, storage_calls: 100, child_starts: 4, files: 2 },
     },
@@ -1017,14 +1131,49 @@ const runSelfTest = (): number => {
     calls_with_shim: 2,
     storage_entries_equal: 2,
     mismatch_calls: 0,
+    killed_shim_only_calls: 1,
+    killed_shim_only_lines: 1,
     per_project: {
       engine: { product_calls: 2, storage_calls: 50, child_starts: 2, files: 1 },
     },
   };
+  const trialLeg = (name: string) => ({
+    exit_code: 0,
+    returned: false,
+    markers: { before: `BEFORE ${name}`, before_present: true, after: `AFTER ${name}`, after_present: false },
+    stdout: `\nrunning 1 test\nBEFORE ${name}\none\n`,
+    stderr: '',
+    stdout_bytes: 30,
+    stderr_bytes: 0,
+    control: { exit_code: 0, stdout: 'one\n', stderr: '', stdout_bytes: 4, matches_child_answer: true },
+  });
   const trial = {
-    command: 'cargo test --test trial_ties',
-    get: { exit_code: 0, returned: false, stdout: 'BEFORE get\n', stderr: '', ties: ['process exit'] },
-    batch: { exit_code: 0, returned: false, stdout: 'BEFORE batch\n', stderr: '', ties: ['process exit'] },
+    command: 'CARGO_TARGET_DIR=.contexture/tmp/step-one-trial-ties/target cargo test --locked --manifest-path .contexture/tmp/step-one-trial-ties/base/Cargo.toml -p ctx-storage --test trial_ties -- --nocapture --test-threads=1',
+    workspace: '.contexture/tmp/step-one-trial-ties/workspace',
+    get: trialLeg('get'),
+    batch: trialLeg('batch'),
+    ties: [
+      {
+        id: 'process_exit',
+        file: 'base/crates/storage/src/posix/mod.rs',
+        symbol: 'done / finish (std::process::exit)',
+        cases: ['get', 'batch'],
+        observed: true,
+        note: 'both children exited inside main_named',
+      },
+    ],
+    withdrawn: [],
+    added: ['hidden_temp_tail_seed', 'hidden_signal_thread_and_mask'],
+    hidden_ties: [
+      {
+        id: 'hidden_temp_tail_seed',
+        file: 'base/crates/storage/src/sys.rs',
+        symbol: 'temp_tail (static SEED)',
+        cases: ['batch'],
+        observed: true,
+        provisional_answer: 'Keep the temp-name nonce in the call state.',
+      },
+    ],
   };
 
   const writeJsonFile = (rel: string, value: unknown): string => {
@@ -1056,6 +1205,7 @@ const runSelfTest = (): number => {
   absRaw.searchTap = writeTextFile(rawPaths.searchTap!, tapLines.map((e) => JSON.stringify(e)).join('\n') + '\n');
   absRaw.searchTrace = writeTextFile(rawPaths.searchTrace!, searchTrace.map((e) => JSON.stringify(e)).join('\n') + '\n');
   absRaw.machineCase = writeJsonFile(rawPaths.machineCase!, machineCase);
+  writeJsonFile('results/machine-case.json', machineCase);
   absRaw.trial = writeJsonFile(rawPaths.trial!, trial);
   absRaw.setsFast = writeJsonFile(rawPaths.setsFast!, fastSet);
   absRaw.setsHeavy = writeJsonFile(rawPaths.setsHeavy!, heavySet);
@@ -1200,6 +1350,33 @@ const runSelfTest = (): number => {
   plant('counter entries exceed storage calls', (copy) => {
     ((copy.sets as Record<string, Record<string, unknown>>).fast!).storage_entries_equal = 101;
   }, 'cannot exceed storage_calls');
+  plant('killed field negative', (copy) => {
+    ((copy.sets as Record<string, Record<string, unknown>>).fast!).killed_shim_only_lines = -1;
+  }, 'killed_shim_only_lines must be an integer at least 0');
+  plant('killed calls exceed shim calls', (copy) => {
+    ((copy.sets as Record<string, Record<string, unknown>>).fast!).killed_shim_only_calls = 4;
+  }, 'cannot exceed calls_with_shim');
+  plant('killed lines below killed calls', (copy) => {
+    const heavy = (copy.sets as Record<string, Record<string, unknown>>).heavy!;
+    heavy.killed_shim_only_calls = 2;
+    heavy.killed_shim_only_lines = 1;
+  }, 'at least killed_shim_only_calls');
+  plant('machine_case killed calls exceed product calls', (copy) => {
+    const mc = copy.machine_case as Record<string, unknown>;
+    mc.killed_shim_only_calls = 3;
+    mc.killed_shim_only_lines = 3;
+  }, 'machine_case.killed_shim_only_calls cannot exceed product_calls');
+  const wrongMachinePath = clone(before);
+  const machineEntry = (wrongMachinePath.raw_files as { path: string; sha256: string }[]).find((r) =>
+    r.path.endsWith('/results/raw/machine-case.json'),
+  );
+  if (machineEntry) machineEntry.path = `${relScratch}/results/machine-case.json`;
+  const wrongMachinePathRes = validateBeforeObject(wrongMachinePath);
+  record(
+    'planted machine-case raw role at results copy reads red',
+    wrongMachinePathRes.errors.some((e) => e.includes('missing required raw file role machineCase')),
+    wrongMachinePathRes.errors.join('; '),
+  );
   plant('counter_inert false', (copy) => {
     ((copy.daily_verbs as Record<string, unknown>[])[1]!).counter_inert = false;
   }, 'counter_inert must be true');
@@ -1209,6 +1386,26 @@ const runSelfTest = (): number => {
   plant('wrong set total', (copy) => {
     ((copy.sets as Record<string, Record<string, unknown>>).fast!).product_calls = 99;
   }, 'per_project sum');
+  const plantTrial = (name: string, mutate: (bad: Record<string, unknown>) => void, expectSubstring: string): void => {
+    const trialAbs = absRaw.trial!;
+    const original = readFileSync(trialAbs);
+    const badTrial = clone(trial) as Record<string, unknown>;
+    mutate(badTrial);
+    writeFileSync(trialAbs, `${JSON.stringify(badTrial, null, 2)}\n`);
+    const badBefore = clone(before);
+    const entry = (badBefore.raw_files as { path: string; sha256: string }[]).find((r) => r.path.endsWith('/results/raw/trial.json'));
+    if (entry) entry.sha256 = sha256(readFileSync(trialAbs));
+    const r = validateBeforeObject(badBefore);
+    writeFileSync(trialAbs, original);
+    const hit = r.errors.some((e) => e.includes(expectSubstring));
+    record(`planted ${name} reads red`, r.errors.length > 0 && hit, r.errors.join('; ') || 'no error');
+  };
+  plantTrial('trial ties removed from top level', (bad) => {
+    delete bad.ties;
+  }, 'trial.json ties must be an array');
+  plantTrial('trial marker after present', (bad) => {
+    ((bad.get as Record<string, unknown>).markers as Record<string, unknown>).after_present = true;
+  }, 'after_present must be false');
   const missingManifest = clone(before);
   (missingManifest.raw_files as { path: string; sha256: string }[]).push({
     path: `${relScratch}/results/raw/does-not-exist.json`,

@@ -13,8 +13,9 @@ installs, and no tool runs a binary against the live workspace.
 - `storage-wave/count-log.ts`: counts one logged test run (`worker-*.jsonl`) into set totals and
   per-project counts, or reads one machine case from its logged run.
 - `storage-wave/check-before.ts`: validates `storage-wave/results/before.json` against the frozen
-  schema, the pinned cut and hashes, the ordered-subsequence counter parity rules, the raw file
-  manifest, and every sum that can be recomputed from the raw rows.
+  schema, the pinned cut and hashes, the ordered-subsequence and killed-shim-only counter parity
+  rules, the tracked trial schema, the machine-case raw path role, the raw file manifest, and every
+  sum that can be recomputed from the raw rows.
 - `storage-wave/gate.ts`: chains the nine gate checks of the step-one blueprint.
 - `storage-wave/bin/resolver-tap.ts`: the census-only resolver wrapper that forwards argv, stdin,
   stdout, and stderr byte for byte and appends one pinned JSONL tap line.
@@ -50,12 +51,18 @@ and writes nothing.
 - `CTX_TEST_CHILD_LOG`: one line `child` per child start through the storage entry's child hook.
 
 The launch log's call lines carry `storage` (array of counter lines, or null when uncovered),
-`storage_shim` (array of shim lines, or null when uncovered), and `children` (integer child
-starts). The counter never sees a child of the product, and the shim never sees an in-process call.
-Counter parity is ordered subsequence: every line of `storage_shim` must appear in `storage` in the
-same order, while extra `storage` lines are calls the shim could not front (such as diagnose's
-direct resolver spawn); a missing or reordered shim line reads red. Step one compares the two
-channels and requires zero mismatches.
+`storage_shim` (array of shim lines, or null when uncovered), `children` (integer child starts),
+and `signal` (null on a normal exit, or the terminating signal name). The counter never sees a
+child of the product, and the shim never sees an in-process call. Counter parity is ordered
+subsequence: every line of `storage_shim` must appear in `storage` in the same order, while extra
+`storage` lines are calls the shim could not front (such as diagnose's direct resolver spawn). A
+call with a non-null `signal` (killed) whose unmatched shim lines form a trailing suffix after the
+matched prefix (none of them appears in the remaining counter) passes as killed shim-only: it is
+counted in `killed_shim_only_calls` and `killed_shim_only_lines`, and not in `mismatch_calls` or
+`storage_entries_equal`. An unmatched shim line on a non-killed call, or a non-trailing unmatched
+line on a killed call, stays a mismatch; missing or reordered normal lines stay red, and a null
+`storage` beside a shim array stays red. Step one compares the two channels and requires zero
+mismatches.
 
 ## Pinned daily verb rows
 
@@ -158,17 +165,24 @@ Set mode writes:
 {set, wall_s, ceiling_summary_line, counter_summary_line,
  product_calls, storage_calls, child_starts, total_program_starts,
  calls_with_shim, storage_entries_equal, mismatch_calls,
+ killed_shim_only_calls, killed_shim_only_lines,
  per_project: {<project>: {product_calls, storage_calls, child_starts, files}}}
 ```
 
 `product_calls` counts call lines; `storage_calls` sums `storage.length` (null adds 0);
 `child_starts` sums `children` (missing adds 0); `total_program_starts` is product plus child.
-`calls_with_shim` counts call lines whose `storage_shim` is an array; when the counter `storage`
+`calls_with_shim` counts call lines whose `storage_shim` is an array. When the counter `storage`
 array has every shim line in the same order (ordered subsequence; extra counter lines allowed),
-`storage_entries_equal` adds that shim array's length (the shim entries matched in order),
-otherwise `mismatch_calls` increments and the tool exits rc 1 naming every mismatch. A missing or
-reordered shim line and a null `storage` beside a shim array are mismatches. `files` is the
-distinct call file count per project.
+`storage_entries_equal` adds that shim array's length (the shim entries matched in order). When the
+call was killed (non-null `signal`) and the unmatched shim lines are a trailing suffix after the
+matched prefix (none of them appears in the remaining counter), `killed_shim_only_calls` increments
+by 1 and `killed_shim_only_lines` by the unmatched trailing line count, and the call adds nothing
+to `storage_entries_equal`. Any unmatched shim line on a non-killed call, or a non-trailing
+unmatched line on a killed call, increments `mismatch_calls` and the tool exits rc 1 naming every
+mismatch. Missing or reordered normal shim lines and a null `storage` beside a shim array are
+mismatches. `files` is the distinct call file count per project. The set summary line prints the
+product call, storage call, child start, storage entry equal, mismatch, killed shim-only call, and
+killed shim-only line counts.
 `wall_s` comes from `<log-dir>/wall.txt`; the two summary lines come from the flags, else from
 `<log-dir>/ceiling-summary.txt` and `<log-dir>/counter-summary.txt` when present, else null.
 
@@ -178,14 +192,23 @@ and writes:
 
 ```
 {file, full_title, product_calls, storage_calls, child_starts, total_program_starts,
+ killed_shim_only_calls, killed_shim_only_lines,
  wall_ms, calls: [{file, args, storage, storage_count, children, width}], raw_log_dir, sha256}
 ```
 
 `calls` keeps the call order of the log; `storage` is the counter array or null, `storage_count`
-and `width` are its length, and `children` is the child count. `raw_log_dir` is relative to the
-worktree root when inside it. `sha256` hashes the sorted worker files as the concatenation of
-`<worker name>`, a NUL byte, and the file bytes. No matching call lines exits rc 2; counter versus
-shim mismatches exit rc 1.
+and `width` are its length, and `children` is the child count. `killed_shim_only_calls` and
+`killed_shim_only_lines` apply the same killed-shim-only rule to the machine case's calls.
+`raw_log_dir` is relative to the worktree root when inside it. `sha256` hashes the sorted worker
+files as the concatenation of `<worker name>`, a NUL byte, and the file bytes. No matching call
+lines exits rc 2; counter versus shim mismatches exit rc 1.
+
+The machine-case raw path convention: the `raw_files` manifest role is
+`storage-wave/results/raw/machine-case.json`. Write the machine-case JSON there with
+`--out=storage-wave/results/raw/machine-case.json` or copy it there;
+`storage-wave/results/machine-case.json` may stay as a convenience copy of the same bytes.
+`check-before.ts` resolves the role at the `raw/` path and compares the `machine_case` block
+against that raw file.
 
 ## Frozen before schema
 
@@ -211,6 +234,10 @@ string is allowed):
   ordered-subsequence parity with `mismatch_calls: 0`, positive `product_calls`, `storage_calls`,
   `calls_with_shim`, and `storage_entries_equal` (at most `storage_calls`),
   `total_program_starts = product_calls + child_starts`, and per-project sums equal to totals.
+  `killed_shim_only_calls` and `killed_shim_only_lines` are required non-negative integers with
+  `killed_shim_only_calls` at most `calls_with_shim`, `killed_shim_only_lines` at least
+  `killed_shim_only_calls`, and both zero together; killed shim-only calls do not contribute to
+  `storage_entries_equal`.
 - `load`: `unit` and `page_count` equal the heaviest unit block; `page1` (`storage_count`,
   `children`, `trace_file`, `calls`) and `last` (`page_number` equal to `page_count`,
   `storage_count`, `children`, `trace_file`, `calls`); `totals` with the sums of `storage_count`,
@@ -219,9 +246,11 @@ string is allowed):
 - `search_listing`: `command`, `calls`, `listing` (`op: store.list`, `args: ["unit", ""]`, `keys`
   equal to `workspace.unit_namespace_key_count`, `stdout_bytes`), 5 `runs_ms` and stats, `output`
   (`stdout_bytes`, `stdout_sha256`, `lines`), `wrapper_tap_file`.
-- `machine_case`: the count-log machine-case result; `calls` sums must equal `storage_calls` and
-  `child_starts`, `calls.length` must equal `product_calls`, and the block must equal the raw
-  `machine-case.json`.
+- `machine_case`: the count-log machine-case result; `killed_shim_only_calls` and
+  `killed_shim_only_lines` are required non-negative integers with `killed_shim_only_calls` at most
+  `product_calls`, `killed_shim_only_lines` at least `killed_shim_only_calls`, and both zero
+  together; `calls` sums must equal `storage_calls` and `child_starts`, `calls.length` must equal
+  `product_calls`, and the block must equal the raw `raw/machine-case.json`.
 - `windows_thread_handles`: `status` is `deferred-hosted` or `ran`, `inherited` is boolean or null,
   `handles_opened_by_library_inherited` is false or null, plus `command` and `notes`.
 - `raw_files`: array of `{path, sha256}` inside the worktree; every file must exist and match its
@@ -232,8 +261,14 @@ string is allowed):
   `.contexture/tmp/` (the worker logs and the workspace copy); each path must stay under
   `.contexture/tmp`, exist, and match its sha256.
 
-`raw/trial.json` must carry `command`, and `get` and `batch` legs with `exit_code`, `returned:
-false`, `stdout`, `stderr`, and a non-empty `ties` string array.
+`raw/trial.json` is validated against the tracked trial shape: `command`; `get` and `batch` legs
+each with `exit_code: 0`, `returned: false`, `markers` (`before` and `after` non-empty marker
+strings, `before_present: true`, `after_present: false`), `stdout` and `stderr` strings, and
+`control` (`exit_code: 0`, `stdout` and `stderr` strings, non-negative `stdout_bytes`,
+`matches_child_answer: true`); top-level `ties` as a non-empty array of objects with non-empty `id`,
+`file`, `symbol`, non-empty `cases` string array, and boolean `observed`; `hidden_ties` as an array
+of objects with non-empty `id`, `file`, `symbol`, `cases` string array, boolean `observed`, and
+optional non-empty `provisional_answer`; and `withdrawn` and `added` as string arrays.
 
 `check-before.ts` recomputes: the daily verb storage and children sums from the rows; the loads'
 standing storage lines, storage counts, and traces from the raw trace files; the search listing

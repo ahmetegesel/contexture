@@ -48,6 +48,7 @@ interface CallEntry {
   readonly storage: readonly string[] | null;
   readonly storageShim: readonly string[] | null;
   readonly children: number;
+  readonly killed: boolean;
 }
 
 interface ParsedLog {
@@ -165,22 +166,41 @@ const parseLog = (logDirArg: string): ParsedLog => {
         storage: parsed.storage as string[] | null,
         storageShim: shim,
         children,
+        killed: typeof parsed.signal === 'string' && parsed.signal !== '',
       });
     }
   }
   return { logDir, workers: names, calls, errors, readFailure: false };
 };
 
-// every shim line appears in storage in the same order; extra storage lines are calls the shim
-// could not front, such as diagnose's direct resolver spawn
-const isOrderedSubsequence = (storage: readonly string[], shim: readonly string[]): boolean => {
+type ShimClassification =
+  | { kind: 'equal'; unmatched: number }
+  | { kind: 'killed_trailing'; unmatched: number }
+  | { kind: 'mismatch'; unmatched: number };
+
+// equal when every shim line matches in order; killed_trailing when the call was killed and the
+// unmatched shim lines are a trailing suffix after the matched prefix (none of them appears in
+// the remaining counter); otherwise mismatch
+const classifyShim = (storage: readonly string[], shim: readonly string[], killed: boolean): ShimClassification => {
   let at = 0;
-  for (const line of shim) {
-    while (at < storage.length && storage[at] !== line) at += 1;
-    if (at >= storage.length) return false;
-    at += 1;
+  let matched = 0;
+  let afterMatched = 0;
+  while (matched < shim.length) {
+    let scan = at;
+    while (scan < storage.length && storage[scan] !== shim[matched]) scan += 1;
+    if (scan >= storage.length) break;
+    matched += 1;
+    at = scan + 1;
+    afterMatched = at;
   }
-  return true;
+  if (matched === shim.length) return { kind: 'equal', unmatched: 0 };
+  const unmatched = shim.slice(matched);
+  if (!killed) return { kind: 'mismatch', unmatched: unmatched.length };
+  const rest = storage.slice(afterMatched);
+  if (unmatched.some((line) => rest.includes(line))) {
+    return { kind: 'mismatch', unmatched: unmatched.length };
+  }
+  return { kind: 'killed_trailing', unmatched: unmatched.length };
 };
 
 interface CounterTotals {
@@ -191,6 +211,8 @@ interface CounterTotals {
   calls_with_shim: number;
   storage_entries_equal: number;
   mismatch_calls: number;
+  killed_shim_only_calls: number;
+  killed_shim_only_lines: number;
 }
 
 const countCounter = (calls: readonly CallEntry[], logName: string): { totals: CounterTotals; errors: string[] } => {
@@ -202,6 +224,8 @@ const countCounter = (calls: readonly CallEntry[], logName: string): { totals: C
     calls_with_shim: 0,
     storage_entries_equal: 0,
     mismatch_calls: 0,
+    killed_shim_only_calls: 0,
+    killed_shim_only_lines: 0,
   };
   const errors: string[] = [];
   for (const call of calls) {
@@ -209,8 +233,13 @@ const countCounter = (calls: readonly CallEntry[], logName: string): { totals: C
     totals.child_starts += call.children;
     if (Array.isArray(call.storageShim)) {
       totals.calls_with_shim += 1;
-      if (Array.isArray(call.storage) && isOrderedSubsequence(call.storage, call.storageShim)) {
+      const verdict =
+        Array.isArray(call.storage) ? classifyShim(call.storage, call.storageShim, call.killed) : null;
+      if (verdict !== null && verdict.kind === 'equal') {
         totals.storage_entries_equal += call.storageShim.length;
+      } else if (verdict !== null && verdict.kind === 'killed_trailing') {
+        totals.killed_shim_only_calls += 1;
+        totals.killed_shim_only_lines += verdict.unmatched;
       } else {
         totals.mismatch_calls += 1;
         errors.push(
@@ -300,7 +329,7 @@ const analyzeSet = (
     ...counter.totals,
     per_project: perProject,
   };
-  const summary = `count-log: ok (${set}: ${result.product_calls} product calls, ${result.storage_calls} storage calls, ${result.child_starts} child starts, ${result.storage_entries_equal} storage entries equal, ${result.mismatch_calls} mismatches)`;
+  const summary = `count-log: ok (${set}: ${result.product_calls} product calls, ${result.storage_calls} storage calls, ${result.child_starts} child starts, ${result.storage_entries_equal} storage entries equal, ${result.mismatch_calls} mismatches, ${result.killed_shim_only_calls} killed shim-only calls, ${result.killed_shim_only_lines} killed shim-only lines)`;
   return { exitCode: 0, errors: [], result, summary };
 };
 
@@ -320,6 +349,8 @@ interface MachineCaseResult {
   storage_calls: number;
   child_starts: number;
   total_program_starts: number;
+  killed_shim_only_calls: number;
+  killed_shim_only_lines: number;
   wall_ms: number;
   calls: MachineCall[];
   raw_log_dir: string;
@@ -397,6 +428,7 @@ const analyzeMachineCase = (
   });
   const storageCalls = calls.reduce((n, c) => n + c.storage_count, 0);
   const childStarts = calls.reduce((n, c) => n + c.children, 0);
+  const machineCounter = countCounter(machineCalls, logDirArg);
   const result: MachineCaseResult = {
     file: MACHINE_FILE,
     full_title: report.fullTitle,
@@ -404,12 +436,14 @@ const analyzeMachineCase = (
     storage_calls: storageCalls,
     child_starts: childStarts,
     total_program_starts: calls.length + childStarts,
+    killed_shim_only_calls: machineCounter.totals.killed_shim_only_calls,
+    killed_shim_only_lines: machineCounter.totals.killed_shim_only_lines,
     wall_ms: report.wallMs,
     calls,
     raw_log_dir: displayPath(log.logDir),
     sha256: rawLogSha(log.logDir, log.workers),
   };
-  const summary = `count-log: ok (machine case: ${result.product_calls} product calls, ${result.storage_calls} storage calls, ${result.child_starts} child starts, ${result.wall_ms} ms)`;
+  const summary = `count-log: ok (machine case: ${result.product_calls} product calls, ${result.storage_calls} storage calls, ${result.child_starts} child starts, ${result.killed_shim_only_calls} killed shim-only calls, ${result.killed_shim_only_lines} killed shim-only lines, ${result.wall_ms} ms)`;
   return { exitCode: 0, errors: [], result, summary };
 };
 
@@ -429,6 +463,7 @@ const usage = (): never => {
       'usage:',
       '  bun storage-wave/count-log.ts <log-dir> --set=<everyday|release> [--out=<file>] [--ceiling-summary=<line>] [--counter-summary=<line>]',
       '  bun storage-wave/count-log.ts <log-dir> --machine-case [--out=<file>] [--last-report=<file>]',
+      '    (raw role path: storage-wave/results/raw/machine-case.json; results/machine-case.json may stay as a copy)',
       '  bun storage-wave/count-log.ts --self-test',
     ].join('\n') + '\n',
   );
@@ -486,7 +521,7 @@ const runSelfTest = (): number => {
   const good = analyzeSet(log, 'everyday', { ceilingSummary: null, counterSummary: null });
   pass = ok('fixture counts', good.exitCode === 0 && good.result !== null && good.result.product_calls === 4 && good.result.storage_calls === 4 && good.result.child_starts === 4 && good.result.total_program_starts === 8, JSON.stringify(good.result ? { rc: good.exitCode, p: good.result.product_calls, s: good.result.storage_calls, c: good.result.child_starts } : good.errors)) && pass;
   pass = ok('per-project mapping', good.result !== null && good.result.per_project.engine?.product_calls === 1 && good.result.per_project.engine?.storage_calls === 2 && good.result.per_project.engine?.child_starts === 1 && good.result.per_project['unit-verbs']?.child_starts === 2 && good.result.per_project['unit-verbs']?.storage_calls === 0 && good.result.per_project['docs-discipline']?.storage_calls === 2 && good.result.per_project.packages?.files === 1, JSON.stringify(good.result?.per_project ?? {})) && pass;
-  pass = ok('counter equality zero mismatches', good.result !== null && good.result.mismatch_calls === 0 && good.result.calls_with_shim === 3 && good.result.storage_entries_equal === 4 && good.result.wall_s === 12.5, good.result ? `mismatch=${good.result.mismatch_calls} shim=${good.result.calls_with_shim} entries=${good.result.storage_entries_equal}` : 'no result') && pass;
+  pass = ok('counter equality zero mismatches', good.result !== null && good.result.mismatch_calls === 0 && good.result.calls_with_shim === 3 && good.result.storage_entries_equal === 4 && good.result.killed_shim_only_calls === 0 && good.result.killed_shim_only_lines === 0 && good.result.wall_s === 12.5, good.result ? `mismatch=${good.result.mismatch_calls} shim=${good.result.calls_with_shim} entries=${good.result.storage_entries_equal} killed=${good.result.killed_shim_only_calls}/${good.result.killed_shim_only_lines}` : 'no result') && pass;
 
   const badLog = join(scratch, 'bad-log');
   mkdirSync(badLog, { recursive: true });
@@ -531,6 +566,38 @@ const runSelfTest = (): number => {
 
   const restored = analyzeSet(extraLog, 'everyday', { ceilingSummary: null, counterSummary: null });
   pass = ok('restored ordered subsequence fixture green', restored.exitCode === 0 && restored.result !== null && restored.result.mismatch_calls === 0, `rc=${restored.exitCode} mismatch=${restored.result?.mismatch_calls ?? 'none'}`) && pass;
+
+  const killedTrailingLog = join(scratch, 'killed-trailing-log');
+  mkdirSync(killedTrailingLog, { recursive: true });
+  const killedTrailingLines = [
+    runLine,
+    call({ file: 'tests/engine/a.test.ts', signal: 'SIGKILL', storage: ['store.get', 'store.list'], storage_shim: ['store.get', 'store.list', 'record.get'], children: 1 }),
+    call({ file: 'tests/engine/b.test.ts', signal: 'SIGKILL', storage: [], storage_shim: ['record.get'], children: 0 }),
+    call({ file: 'tests/unit-verbs/c.test.ts', signal: null, storage: ['store.get'], storage_shim: ['store.get'], children: 2 }),
+  ];
+  writeFileSync(join(killedTrailingLog, 'worker-1.jsonl'), `${killedTrailingLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const killedTrailing = analyzeSet(killedTrailingLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('killed trailing shim-only lines read green', killedTrailing.exitCode === 0 && killedTrailing.result !== null && killedTrailing.result.mismatch_calls === 0 && killedTrailing.result.storage_entries_equal === 1 && killedTrailing.result.killed_shim_only_calls === 2 && killedTrailing.result.killed_shim_only_lines === 2, killedTrailing.result ? `rc=${killedTrailing.exitCode} mismatch=${killedTrailing.result.mismatch_calls} entries=${killedTrailing.result.storage_entries_equal} killed=${killedTrailing.result.killed_shim_only_calls}/${killedTrailing.result.killed_shim_only_lines}` : killedTrailing.errors.join('; ')) && pass;
+
+  const killedNonTrailingLog = join(scratch, 'killed-non-trailing-log');
+  mkdirSync(killedNonTrailingLog, { recursive: true });
+  const killedNonTrailingLines = [
+    runLine,
+    call({ file: 'tests/engine/a.test.ts', signal: 'SIGKILL', storage: ['store.get', 'store.list'], storage_shim: ['store.get', 'store.batch 1', 'store.list'], children: 0 }),
+  ];
+  writeFileSync(join(killedNonTrailingLog, 'worker-1.jsonl'), `${killedNonTrailingLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const killedNonTrailing = analyzeSet(killedNonTrailingLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('planted killed non-trailing shim line reads red', killedNonTrailing.exitCode === 1 && killedNonTrailing.errors.some((e) => e.includes('MISMATCH')), `rc=${killedNonTrailing.exitCode} ${killedNonTrailing.errors.join('; ')}`) && pass;
+
+  const nonKilledTrailingLog = join(scratch, 'non-killed-trailing-log');
+  mkdirSync(nonKilledTrailingLog, { recursive: true });
+  const nonKilledTrailingLines = [
+    runLine,
+    call({ file: 'tests/engine/a.test.ts', signal: null, storage: ['store.get'], storage_shim: ['store.get', 'record.get'], children: 0 }),
+  ];
+  writeFileSync(join(nonKilledTrailingLog, 'worker-1.jsonl'), `${nonKilledTrailingLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const nonKilledTrailing = analyzeSet(nonKilledTrailingLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('planted non-killed trailing shim line reads red', nonKilledTrailing.exitCode === 1 && nonKilledTrailing.errors.some((e) => e.includes('MISMATCH')), `rc=${nonKilledTrailing.exitCode} ${nonKilledTrailing.errors.join('; ')}`) && pass;
 
   const emptyLog = join(scratch, 'empty-log');
   mkdirSync(emptyLog, { recursive: true });
@@ -600,12 +667,14 @@ const runSelfTest = (): number => {
       mr.wall_ms === 1234.5 &&
       mr.full_title.includes(MACHINE_TITLE) &&
       mr.calls.length === 2 &&
+      mr.killed_shim_only_calls === 0 &&
+      mr.killed_shim_only_lines === 0 &&
       mr.calls[0]!.storage_count === 2 &&
       mr.calls[0]!.width === 2 &&
       mr.calls[0]!.children === 1 &&
       mr.sha256.length === 64 &&
       mr.raw_log_dir.startsWith('.contexture/tmp/'),
-    mr ? `rc=${machine.exitCode} p=${mr.product_calls} s=${mr.storage_calls} c=${mr.child_starts} wall=${mr.wall_ms}` : machine.errors.join('; '),
+    mr ? `rc=${machine.exitCode} p=${mr.product_calls} s=${mr.storage_calls} c=${mr.child_starts} killed=${mr.killed_shim_only_calls}/${mr.killed_shim_only_lines} wall=${mr.wall_ms}` : machine.errors.join('; '),
   ) && pass;
 
   const machineMismatchLog = join(scratch, 'machine-mismatch-log');
