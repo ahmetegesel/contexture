@@ -332,6 +332,32 @@ fn clean_note(outcome: &mut Outcome, place: &str, shown: &str) {
     outcome.note = replaced;
 }
 
+/// Whether every record name a doc's diff would write or remove is admissible under the docs
+/// record-name rule, so its trace key `_trace/<record-name>/<version>` is admissible on
+/// ctx-core's reserved key path too. A dry run validates the planned names the real write would
+/// land, refusing a name (for example an old `.md`-suffixed record name) instead of passing.
+pub(crate) fn check_planned_names(doc_key: &str, diff: &split::Diff) -> Result<(), Failure> {
+    check_planned_name(doc_key)?;
+    for piece in diff.changed_pieces.iter().chain(diff.removed_pieces.iter()) {
+        check_planned_name(&piece.key)?;
+    }
+    Ok(())
+}
+
+/// One planned record name against the docs record-name rule.
+pub(crate) fn check_planned_name(name: &str) -> Result<(), Failure> {
+    if crate::address::name_ok(name) {
+        Ok(())
+    } else {
+        Err(fail(
+            1,
+            format!(
+                "record name '{name}' breaks the docs record-name rule; its trace key would be refused (ERR_INVALID_ARGUMENT)"
+            ),
+        ))
+    }
+}
+
 fn key_fields(grammar: &Grammar, block: &str) -> Vec<String> {
     let Some(schema) = grammar.block(block.as_bytes()) else {
         return Vec::new();
@@ -507,6 +533,7 @@ fn once(
             "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
         ));
     }
+    check_planned_names(&split_doc.doc_key, &diff)?;
     if request.dry {
         let mut answer = say(label, &request.repo, &request.slug, &outcome);
         answer.extend_from_slice(format!("{verb_name}: dry run, nothing written\n").as_bytes());
@@ -761,6 +788,49 @@ mod tests {
         let paths = audit_paths(Path::new("/tree"), &keys, b"r");
         let labels: Vec<&str> = paths.iter().map(|(_, label)| label.as_str()).collect();
         assert_eq!(labels, vec!["docs/r/foo-bar.md", "docs/r/foo.md"]);
+    }
+
+    #[test]
+    fn planned_old_md_record_names_refuse_and_stripped_names_pass() {
+        let record = Validated {
+            fields: Vec::new(),
+            refs: Vec::new(),
+            mechanical: Mechanical::unknown(),
+        };
+        let old = StoredPiece {
+            container: "see_also".to_string(),
+            key: "workspace/testing/see_also/docs-testing.md".to_string(),
+            record: record.clone(),
+        };
+        let refused = split::Diff {
+            doc_changed: false,
+            changed_pieces: Vec::new(),
+            removed_pieces: vec![old],
+        };
+        match check_planned_names("workspace/testing", &refused) {
+            Err(failure) => {
+                assert_eq!(failure.rc, 1);
+                assert!(failure
+                    .line
+                    .unwrap_or_default()
+                    .contains("workspace/testing/see_also/docs-testing.md"));
+            }
+            Ok(()) => panic!("an old .md-named record refuses"),
+        }
+        let good = StoredPiece {
+            container: "see_also".to_string(),
+            key: "workspace/testing/see_also/docs-testing".to_string(),
+            record,
+        };
+        assert!(check_planned_names(
+            "workspace/testing",
+            &split::Diff {
+                doc_changed: false,
+                changed_pieces: vec![good],
+                removed_pieces: Vec::new(),
+            }
+        )
+        .is_ok());
     }
 
     #[test]

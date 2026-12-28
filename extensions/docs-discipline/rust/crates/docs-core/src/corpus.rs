@@ -642,8 +642,12 @@ fn shown_key(
 }
 
 /// Resolve an old address against loaded repo docs by the doc's shown repo and slug and the
-/// entry's shown key field, never by its counter-suffixed record name. Returns the record name
-/// of the matching doc or piece, or `None` when nothing holds that shown key.
+/// entry's shown key field, never by its counter-suffixed record name. A shown key matches the
+/// asked key exactly first; when no shown key matches exactly, the asked key in its normalized
+/// form (through the same renaming rule, suffix strip included) matches a sole shown key whose
+/// normalized form is the same, so the old address and its normalized form resolve alike.
+/// Returns the record name of the matching doc or piece, or `None` when nothing holds that key
+/// or two colliding shown keys share its normalized form and no exact key settles it.
 #[must_use]
 pub fn resolve_old_in_docs(
     docs: &[StoredDoc],
@@ -663,6 +667,9 @@ pub fn resolve_old_in_docs(
             container,
             key,
         } => {
+            let wanted_normalized = address::normalize_segment(&key);
+            let mut normalized_match: Option<String> = None;
+            let mut normalized_ambiguous = false;
             for doc in docs {
                 if doc.record.line("repo") != repo || doc.record.line("slug") != slug {
                     continue;
@@ -671,14 +678,28 @@ pub fn resolve_old_in_docs(
                     if piece.container != container {
                         continue;
                     }
-                    if shown_key(grammar, &piece.container, &piece.record, &piece.key).as_deref()
-                        == Some(key.as_str())
-                    {
+                    let Some(shown) =
+                        shown_key(grammar, &piece.container, &piece.record, &piece.key)
+                    else {
+                        continue;
+                    };
+                    if shown == key {
                         return Some(piece.key.clone());
+                    }
+                    if address::normalize_segment(&shown) == wanted_normalized {
+                        if normalized_match.is_some() {
+                            normalized_ambiguous = true;
+                        } else {
+                            normalized_match = Some(piece.key.clone());
+                        }
                     }
                 }
             }
-            None
+            if normalized_ambiguous {
+                None
+            } else {
+                normalized_match
+            }
         }
     }
 }

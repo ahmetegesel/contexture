@@ -657,7 +657,10 @@ fixed blocks, history part status, not_said display, and the format 1 admitted c
 in `commands.md` and `unit-containers.md`, and again on 2026-12-28 for the round three refs-row
 sync of `commands.md` at branch head `834a7956` (scope update and finding update
 `--part=refs` take `--add` and `--replace` with `--with` beside `--set`, reflected in the
-Requires, Refuses, section 1.5, and section 3 rows).
+Requires, Refuses, section 1.5, and section 3 rows), and again on 2026-12-28 for the round
+three docs naming-rule suffix fix in `docs-containers.md` (sections 2.1, 2.2, 4.2, and 4.3:
+a record-name segment strips the namespace suffix `.md`, the old address and its normalized
+form resolve alike, and the dry run validates planned record names).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
@@ -665,8 +668,8 @@ Requires, Refuses, section 1.5, and section 3 rows).
 | `commands.md` | 1,832 | 311,713 | `236293343ba8d8771dd6ac42d86f8b11aaffcf92aa39fce729ea99799ae4b829` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
-| `docs-containers.md` | 1,839 | 146,463 | `e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020` |
-| **Total (five tables)** | **5,711** | **795,594** | |
+| `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
+| **Total (five tables)** | **5,748** | **799,303** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

@@ -1,0 +1,39 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |packages| packages/real-catalog.test.ts (15 tests) 2767ms
+   ✓ the real catalog installs by catalog name through ctx extension (7)
+     ✓ [plugins-r1, plugins-r2, plugins-r6, modules-r13, modules-r10] docs-discipline lands its module, grammar, and rhythms under the extension root, writes no conventions doc, and serves its store; starter-rhythms owns work.md 2748ms
+     ✓ [plugins-r6] docs-discipline installs on a pre-rhythm drawer without rhythm records, leaving its rhythm files for migrate, and uninstalls cleanly 1814ms
+     ✓ [plugins-r6, modules-r20] starter-rhythms puts work and debug in the rhythm list with their use-when and activation 956ms
+     ✓ [plugins-r6] ast-doc-graph installs and uninstalls by its catalog name, leaving nothing of its own 1389ms
+     ✓ [plugins-r6] toolchain-filters installs and uninstalls by its catalog name, leaving nothing of its own 1398ms
+     ✓ [plugins-r6] starter-rhythms installs and uninstalls by its catalog name, leaving nothing of its own 1395ms
+     ✓ [plugins-r6, modules-r19] git lands its module and laws, creates the @git section after @update with both clauses, appends the boot ground clause, and uninstalls to the pre-install layer bytes 961ms
+   ✓ the real package manifests (8)
+     ✓ [plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata; the catalog and info readiness runs on POSIX, the shipped extensions are out of scope on Windows 488ms
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  15:49:14
+   Duration  3.30s (tests 96%, transform 3%)
+
+
+timing: 15 tests in 1 projects, 2.8 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  packages 2.8 s (0.0 s to 2.8 s) 1 files 15 tests
+timing: slowest tests:
+  2.7 s packages packages/real-catalog.test.ts > the real catalog installs by catalog name through ctx extension > [plugins-r1, plugins-r2, plugins-r6, modules-r13, modules-r10] docs-discipline lands its module, grammar, and rhythms under the extension root, writes no conventions doc, and serves its store; starter-rhythms owns work.md
+  1.8 s packages packages/real-catalog.test.ts > the real catalog installs by catalog name through ctx extension > [plugins-r6] docs-discipline installs on a pre-rhythm drawer without rhythm records, leaving its rhythm files for migrate, and uninstalls cleanly
+  1.4 s packages packages/real-catalog.test.ts > the real catalog installs by catalog name through ctx extension > [plugins-r6] toolchain-filters installs and uninstalls by its catalog name, leaving nothing of its own
+  1.4 s packages packages/real-catalog.test.ts > the real catalog installs by catalog name through ctx extension > [plugins-r6] starter-rhythms installs and uninstalls by its catalog name, leaving nothing of its own
+  1.4 s packages packages/real-catalog.test.ts > the real catalog installs by catalog name through ctx extension > [plugins-r6] ast-doc-graph installs and uninstalls by its catalog name, leaving nothing of its own
+  1.0 s packages packages/real-catalog.test.ts > the real catalog installs by catalog name through ctx extension > [plugins-r6, modules-r19] git lands its module and laws, creates the @git section after @update with both clauses, appends the boot ground clause, and uninstalls to the pre-install layer bytes
+  1.0 s packages packages/real-catalog.test.ts > the real catalog installs by catalog name through ctx extension > [plugins-r6, modules-r20] starter-rhythms puts work and debug in the rhythm list with their use-when and activation
+  0.5 s packages packages/real-catalog.test.ts > the real package manifests > [plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata; the catalog and info readiness runs on POSIX, the shipped extensions are out of scope on Windows
+  0.3 s packages packages/real-catalog.test.ts > the real package manifests > [plugins-r9, modules-r16] the kinds, parts, driver name, and storage format read as declared
+  0.0 s packages packages/real-catalog.test.ts > the real package manifests > [plugins-r9, modules-r16] docs-discipline carries an extension manifest that validates
+timing: slowest beforeAll hooks:
+  0.0 s packages packages/real-catalog.test.ts > the real package manifests
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

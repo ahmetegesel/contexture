@@ -1,5 +1,6 @@
 //! Address mapping and the widened renaming rule: the table 5 section 4 examples, every
-//! widening clause, caps, counters and case twins, and the old-address normalizer.
+//! widening clause (the namespace suffix strip included), caps, counters and case twins, and
+//! the old-address normalizer.
 #![cfg(test)]
 
 use docs_core::address::{
@@ -110,6 +111,85 @@ fn widened_clauses_cover_leading_dashes_underscores_trailing_dots_and_windows_na
     );
     assert_eq!(normalize_segment("ok.name_1-2"), "ok.name_1-2");
     assert_eq!(normalize_segment("é"), "x-");
+}
+
+#[test]
+fn the_namespace_suffix_is_stripped_before_trailing_dot_windows_and_caps() {
+    assert_eq!(normalize_segment("docs/testing.md"), "docs-testing");
+    assert_eq!(normalize_segment("tests/README.md"), "tests-README");
+    assert_eq!(normalize_segment("x.md"), "x");
+    assert_eq!(normalize_segment("a.md.md"), "a");
+    assert_eq!(normalize_segment("trailing..md"), "trailing-");
+    assert_eq!(normalize_segment("docs.md."), "docs.md-");
+    assert_eq!(normalize_segment("CON.md"), "CON-");
+    assert_eq!(normalize_segment("com1.md"), "com1-");
+    assert_eq!(normalize_segment("foo.MD"), "foo.MD");
+    assert_eq!(normalize_segment(".md"), "xmd");
+    assert_eq!(normalize_segment("..md"), "x");
+    let long = format!("{}.md", "a".repeat(300));
+    let normalized = normalize_segment(&long);
+    assert!(normalized.len() <= SEGMENT_CAP);
+    assert!(!normalized.ends_with(".md"));
+    let hash = sha256::hex_str(long.as_bytes());
+    assert_eq!(
+        normalized,
+        format!("{}-{}", "a".repeat(SEGMENT_CAP - 13), &hash[..12])
+    );
+    assert_eq!(
+        entry_record_name("workspace", "testing", "see_also", "docs/testing.md"),
+        "workspace/testing/see_also/docs-testing"
+    );
+    assert_eq!(
+        entry_record_name("workspace", "testing", "see_also", "tests/README.md"),
+        "workspace/testing/see_also/tests-README"
+    );
+    assert_eq!(doc_record_name("repo.md", "demo.md"), "repo/demo");
+    assert!(name_ok("workspace/testing/see_also/docs-testing"));
+    assert!(!name_ok("workspace/testing/see_also/docs-testing.md"));
+    assert!(!name_ok("foo.md/x"));
+    assert!(!name_ok("x.md"));
+}
+
+#[test]
+fn counters_after_the_suffix_strip_end_with_the_counter_and_never_the_suffix() {
+    let record = entry_record_name("workspace", "testing", "see_also", "docs/testing.md");
+    assert_eq!(record, "workspace/testing/see_also/docs-testing");
+    assert_eq!(
+        rename_name(&record, std::slice::from_ref(&record)),
+        "workspace/testing/see_also/docs-testing-2"
+    );
+    let mut renamer = Renamer::new(Vec::new());
+    assert_eq!(
+        renamer.assign(&entry_record_name(
+            "workspace",
+            "testing",
+            "see_also",
+            "docs/testing.md"
+        )),
+        "workspace/testing/see_also/docs-testing"
+    );
+    assert_eq!(
+        renamer.assign(&entry_record_name(
+            "workspace",
+            "testing",
+            "see_also",
+            "docs-testing.md"
+        )),
+        "workspace/testing/see_also/docs-testing-2"
+    );
+    let long = format!("{}/{}", "b".repeat(300), "c".repeat(300));
+    assert!(rename_name(&long, &[normalize_name(&long)]).len() <= RECORD_NAME_CAP);
+    for name in [record, renamer.taken().get(1).cloned().unwrap_or_default()] {
+        let trace = format!("_trace/{name}/18446744073709551615");
+        assert!(trace.len() <= 512, "trace key is {} bytes", trace.len());
+        let parts: Vec<&str> = trace.split('/').collect();
+        assert!(
+            parts[..parts.len() - 1]
+                .iter()
+                .all(|part| !part.ends_with(".md")),
+            "{trace}"
+        );
+    }
 }
 
 #[test]
@@ -234,6 +314,26 @@ fn old_addresses_resolve_through_the_same_normalizer() {
         (
             "docs#workspace/demo/demo-c1",
             "workspace/demo/caveats/demo-c1",
+        ),
+        (
+            "docs#workspace/testing/see_also/docs/testing.md",
+            "workspace/testing/see_also/docs-testing",
+        ),
+        (
+            "workspace/testing/see_also/docs/testing.md",
+            "workspace/testing/see_also/docs-testing",
+        ),
+        (
+            "docs#workspace/testing/see_also/docs%2Ftesting.md",
+            "workspace/testing/see_also/docs-testing",
+        ),
+        (
+            "docs#workspace/testing/see_also/docs-testing.md",
+            "workspace/testing/see_also/docs-testing",
+        ),
+        (
+            "docs#workspace/testing/see_also/docs-testing",
+            "workspace/testing/see_also/docs-testing",
         ),
         (
             "docs#workspace/family-catalog/member_source/member_source",
