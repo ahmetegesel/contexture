@@ -18,7 +18,7 @@ const OWNER: &[u8] = b"_owner";
 pub fn answer(store: &Store, bin: &[u8], r: &Ref) -> Ask {
     Ask::Address {
         address: r.clone(),
-        outcome: walk(&store.root, bin, r.as_bytes()),
+        outcome: walk(store.root(), bin, r.as_bytes()),
     }
 }
 

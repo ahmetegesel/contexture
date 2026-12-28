@@ -52,13 +52,15 @@ pub(crate) const EXISTS: &str = "ERR_ENTITY_EXISTS";
 
 pub(crate) use crate::sys::q;
 
+/// The system temp's contexture folder for one user from the edge's TMPDIR and USER values.
+pub fn fallback_tmp_value(tmpdir: &[u8], user: &[u8]) -> Vec<u8> {
+    let base: &[u8] = if tmpdir.is_empty() { b"/tmp" } else { tmpdir };
+    q(&[base, b"/contexture-", user])
+}
+
 /// The system temp's contexture folder for this user, read at the shell edge.
 pub(crate) fn edge_fallback_tmp() -> Vec<u8> {
-    let mut base = env_bytes("TMPDIR");
-    if base.is_empty() {
-        base = b"/tmp".to_vec();
-    }
-    q(&[&base, b"/contexture-", &env_bytes("USER")])
+    fallback_tmp_value(&env_bytes("TMPDIR"), &env_bytes("USER"))
 }
 
 /// The drawer's scratch folder when it is (or can be made) a writable folder, else the fallback

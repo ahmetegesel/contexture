@@ -1,11 +1,11 @@
 //! The rhythm's record reader: the loop opens the rhythm namespace, decodes the workspace and
 //! extension records, resolves the effective copy (workspace in use above extension copies in
 //! extension name byte order above the builtin authoring copy), and answers the steps, show
-//! layout, catalog, and rhythm-in-force questions over a test resolver serving record files.
+//! layout, catalog, and rhythm-in-force questions over the opened file driver serving record files.
 
 #![cfg(test)]
 
-mod common;
+pub mod common;
 
 use ctx_core::contract::{RhythmAnswer, RhythmInForce, RhythmOrigin, RhythmText};
 use ctx_core::record_write::mechanical::Change;
@@ -15,76 +15,6 @@ use ctx_core::rhythm_records::{
 };
 use ctx_loop::rhythm::{catalog, in_force, present, show_text, steps, text};
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
-
-// A test resolver serving the rhythm records held under `<root>/records`: store.list walks them
-// and prints the key list, record.get prints one key's bytes or exits 1 when absent.
-const RESOLVER: &str = r##"
-use std::fs;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-
-fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    let Ok(rd) = fs::read_dir(dir) else { return; };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            walk(root, &p, out);
-        } else if p.is_file() {
-            let rel = p.strip_prefix(root).unwrap_or(&p);
-            let mut s = String::new();
-            for c in rel.components() {
-                let part = c.as_os_str().to_string_lossy();
-                if !s.is_empty() { s.push('/'); }
-                s.push_str(&part);
-            }
-            out.push(s);
-        }
-    }
-}
-
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let method = args.first().map(String::as_str).unwrap_or("");
-    let root = PathBuf::from(std::env::var("CTX_ROOT").unwrap_or_default());
-    let records = root.join("records");
-    match method {
-        "store.list" => {
-            let mut keys = Vec::new();
-            walk(&records, &records, &mut keys);
-            keys.sort();
-            let mut out = String::from("{\"keys\":[");
-            for (i, k) in keys.iter().enumerate() {
-                if i > 0 { out.push(','); }
-                out.push('"');
-                for ch in k.chars() {
-                    match ch {
-                        '"' => out.push_str("\\\""),
-                        '\\' => out.push_str("\\\\"),
-                        c => out.push(c),
-                    }
-                }
-                out.push('"');
-            }
-            out.push_str("]}\n");
-            print!("{}", out);
-        }
-        "record.get" | "store.get" => {
-            let key = args.get(2).cloned().unwrap_or_default();
-            match fs::read(records.join(&key)) {
-                Ok(v) => {
-                    let mut o = std::io::stdout();
-                    o.write_all(&v).expect("stdout");
-                }
-                Err(_) => std::process::exit(1),
-            }
-        }
-        _ => {
-            eprintln!("driver-resolver: ERROR: unexpected call");
-            std::process::exit(2);
-        }
-    }
-}
-"##;
 
 fn scratch(name: &str) -> Vec<u8> {
     let root = q(&[
@@ -101,7 +31,11 @@ fn scratch(name: &str) -> Vec<u8> {
 
 fn drawer(name: &str) -> Vec<u8> {
     let root = scratch(name);
-    common::place(&root, "rhythm-records-resolver", RESOLVER);
+    common::init_workspace(&root);
+    put_file(
+        &q(&[&root, b"/.contexture/modules/rhythm/data"]),
+        b"root: .contexture/rhythms\nsuffix: .md\nkey: <name...>\n",
+    );
     root
 }
 
@@ -125,11 +59,11 @@ fn module(root: &[u8]) {
 
 fn plant(root: &[u8], key: &[u8], rec: &RhythmRecord) {
     let bytes = emit_rhythm_record(rec).expect("storable record");
-    put_file(&q(&[root, b"/records/", key]), &bytes);
+    plant_raw(root, key, &bytes);
 }
 
 fn plant_raw(root: &[u8], key: &[u8], bytes: &[u8]) {
-    put_file(&q(&[root, b"/records/", key]), bytes);
+    put_file(&q(&[root, b"/.contexture/rhythms/", key, b".md"]), bytes);
 }
 
 fn record(
@@ -174,19 +108,21 @@ fn probe_ws() -> RhythmRecord {
 #[test]
 fn an_uninstalled_rhythm_module_answers_no_such_rhythm() {
     let root = drawer("absent");
-    assert!(!present(&root));
-    assert_eq!(steps(&root, b"probe"), RhythmAnswer::Missing);
-    assert_eq!(in_force(&root, None), RhythmInForce::Absent);
-    assert_eq!(in_force(&root, Some(b"probe")), RhythmInForce::Absent);
-    assert_eq!(text(&root, b"probe"), RhythmText::Missing);
+    let store = common::store(&root, b"rhythm");
+    assert!(!present(&store));
+    assert_eq!(steps(&store, b"probe"), RhythmAnswer::Missing);
+    assert_eq!(in_force(&store, None), RhythmInForce::Absent);
+    assert_eq!(in_force(&store, Some(b"probe")), RhythmInForce::Absent);
+    assert_eq!(text(&store, b"probe"), RhythmText::Missing);
 }
 
 #[test]
 fn a_workspace_record_answers_steps_show_layout_and_list() {
     let root = drawer("workspace");
+    let store = common::store(&root, b"rhythm");
     plant(&root, b"probe", &probe_ws());
-    assert!(present(&root), "a rhythm record makes the source present");
-    match steps(&root, b"probe") {
+    assert!(present(&store), "a rhythm record makes the source present");
+    match steps(&store, b"probe") {
         RhythmAnswer::Steps { declared, steps } => {
             assert_eq!(declared, b"probe".to_vec());
             assert_eq!(
@@ -202,13 +138,13 @@ fn a_workspace_record_answers_steps_show_layout_and_list() {
         }
         other => panic!("expected the steps, got {other:?}"),
     }
-    assert_eq!(steps(&root, b"nosuch"), RhythmAnswer::Missing);
+    assert_eq!(steps(&store, b"nosuch"), RhythmAnswer::Missing);
     let expected = "@rhythm probe\n  use when: the probe trigger\n  activation: propose\n  1. OPEN: open it\n  2. CLOSE: close it\n  ground: the rules\nstamp: pass --rhythm=\"probe <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n";
     assert_eq!(
-        text(&root, b"probe"),
+        text(&store, b"probe"),
         RhythmText::Text(expected.as_bytes().to_vec())
     );
-    let c = catalog(&root);
+    let c = catalog(&store);
     let names: Vec<Vec<u8>> = c.rhythms.iter().map(|r| r.name.clone()).collect();
     assert_eq!(names, vec![b"probe".to_vec(), b"authoring".to_vec()]);
     let line = &c.rhythms[0];
@@ -224,8 +160,9 @@ fn a_workspace_record_answers_steps_show_layout_and_list() {
 #[test]
 fn the_builtin_authoring_rhythm_answers_its_eight_steps_and_pinned_show_layout() {
     let root = drawer("builtin");
+    let store = common::store(&root, b"rhythm");
     module(&root);
-    match steps(&root, b"authoring") {
+    match steps(&store, b"authoring") {
         RhythmAnswer::Steps { declared, steps } => {
             assert_eq!(declared, b"authoring".to_vec());
             assert_eq!(steps.len(), 8);
@@ -235,7 +172,7 @@ fn the_builtin_authoring_rhythm_answers_its_eight_steps_and_pinned_show_layout()
         }
         other => panic!("expected the steps, got {other:?}"),
     }
-    let body = match text(&root, b"authoring") {
+    let body = match text(&store, b"authoring") {
         RhythmText::Text(body) => body,
         other => panic!("expected the builtin's show text, got {other:?}"),
     };
@@ -244,7 +181,7 @@ fn the_builtin_authoring_rhythm_answers_its_eight_steps_and_pinned_show_layout()
     assert!(shown.contains("  8. REFRESH: the harvest and the docs settle what the work taught, and ctx compose --check reads current\n"));
     assert!(shown.ends_with("stamp: pass --rhythm=\"authoring <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n"));
     assert_eq!(body, show_text(&record_from_builtin_text()));
-    let c = catalog(&root);
+    let c = catalog(&store);
     assert_eq!(c.rhythms.len(), 1);
     let line = &c.rhythms[0];
     assert_eq!(line.name, b"authoring".to_vec());
@@ -253,8 +190,8 @@ fn the_builtin_authoring_rhythm_answers_its_eight_steps_and_pinned_show_layout()
     assert!(line.builtin_copy);
     assert!(line.defects.is_empty());
     assert_eq!(line.activation, b"propose".to_vec());
-    assert_eq!(in_force(&root, None), RhythmInForce::Present);
-    match in_force(&root, Some(b"authoring")) {
+    assert_eq!(in_force(&store, None), RhythmInForce::Present);
+    match in_force(&store, Some(b"authoring")) {
         RhythmInForce::Steps { declared, steps } => {
             assert_eq!(declared, b"authoring".to_vec());
             assert_eq!(steps.len(), 8);
@@ -272,21 +209,23 @@ fn record_from_builtin_text() -> RhythmRecord {
 #[test]
 fn present_follows_the_module_marker_or_rhythm_records() {
     let root = drawer("present");
-    assert!(!present(&root));
+    let store = common::store(&root, b"rhythm");
+    assert!(!present(&store));
     // the base mirror module marker is enough for presence
     put_file(
         &rel(&root, b"base/.contexture/modules/rhythm/module"),
         b"# module\n",
     );
-    assert!(present(&root));
-    assert_eq!(in_force(&root, None), RhythmInForce::Present);
-    assert_eq!(in_force(&root, Some(b"probe")), RhythmInForce::Missing);
+    assert!(present(&store));
+    assert_eq!(in_force(&store, None), RhythmInForce::Present);
+    assert_eq!(in_force(&store, Some(b"probe")), RhythmInForce::Missing);
     // records alone make the source present without any manifest
     let root = drawer("present-records");
+    let store = common::store(&root, b"rhythm");
     plant(&root, b"probe", &probe_ws());
-    assert!(present(&root));
-    assert_eq!(in_force(&root, None), RhythmInForce::Present);
-    match in_force(&root, Some(b"probe")) {
+    assert!(present(&store));
+    assert_eq!(in_force(&store, None), RhythmInForce::Present);
+    match in_force(&store, Some(b"probe")) {
         RhythmInForce::Steps { declared, steps } => {
             assert_eq!(declared, b"probe".to_vec());
             assert_eq!(steps.len(), 2);
@@ -298,6 +237,7 @@ fn present_follows_the_module_marker_or_rhythm_records() {
 #[test]
 fn catalog_answers_effective_copies_shadows_byte_order_and_out_of_use() {
     let root = drawer("catalog");
+    let store = common::store(&root, b"rhythm");
     module(&root);
     // workspace copies: probe and work in use; parked out of use (skipped)
     plant(&root, b"probe", &probe_ws());
@@ -392,7 +332,7 @@ fn catalog_answers_effective_copies_shadows_byte_order_and_out_of_use() {
             &[(b"GO", b"zeta parked open")],
         ),
     );
-    let c = catalog(&root);
+    let c = catalog(&store);
     let names: Vec<Vec<u8>> = c.rhythms.iter().map(|r| r.name.clone()).collect();
     assert_eq!(
         names,
@@ -438,25 +378,25 @@ fn catalog_answers_effective_copies_shadows_byte_order_and_out_of_use() {
     assert!(!authoring.extension_copy);
     assert!(authoring.builtin_copy);
     // the effective steps follow the same resolution
-    match steps(&root, b"same") {
+    match steps(&store, b"same") {
         RhythmAnswer::Steps { steps, .. } => {
             assert_eq!(steps[0].outcome, b"alpha same open".to_vec());
         }
         other => panic!("expected alpha's same, got {other:?}"),
     }
-    match steps(&root, b"solo") {
+    match steps(&store, b"solo") {
         RhythmAnswer::Steps { steps, .. } => {
             assert_eq!(steps[0].outcome, b"alpha solo open".to_vec());
         }
         other => panic!("expected alpha's solo, got {other:?}"),
     }
-    match steps(&root, b"parked") {
+    match steps(&store, b"parked") {
         RhythmAnswer::Steps { steps, .. } => {
             assert_eq!(steps[0].outcome, b"zeta parked open".to_vec());
         }
         other => panic!("expected zeta's parked, got {other:?}"),
     }
-    match steps(&root, b"work") {
+    match steps(&store, b"work") {
         RhythmAnswer::Steps { steps, .. } => {
             assert_eq!(steps[0].outcome, b"workspace go".to_vec());
         }
@@ -467,6 +407,7 @@ fn catalog_answers_effective_copies_shadows_byte_order_and_out_of_use() {
 #[test]
 fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
     let root = drawer("out-of-use");
+    let store = common::store(&root, b"rhythm");
     let parked = record(
         b"work",
         RecOrigin::Workspace,
@@ -495,13 +436,13 @@ fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
             &[(b"GO", b"zeta go")],
         ),
     );
-    match steps(&root, b"work") {
+    match steps(&store, b"work") {
         RhythmAnswer::Steps { steps, .. } => {
             assert_eq!(steps[0].outcome, b"alpha go".to_vec());
         }
         other => panic!("expected alpha's work, got {other:?}"),
     }
-    match text(&root, b"work") {
+    match text(&store, b"work") {
         RhythmText::Text(body) => {
             let shown = String::from_utf8(body).expect("utf8");
             assert!(shown.contains("1. GO: alpha go"));
@@ -509,7 +450,7 @@ fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
         }
         other => panic!("expected show text, got {other:?}"),
     }
-    let c = catalog(&root);
+    let c = catalog(&store);
     let work = c
         .rhythms
         .iter()
@@ -521,6 +462,7 @@ fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
 
     // an out-of-use workspace copy of the builtin name lets the builtin show again
     let root = drawer("out-of-use-builtin");
+    let store = common::store(&root, b"rhythm");
     let parked_authoring = record(
         b"authoring",
         RecOrigin::Workspace,
@@ -529,11 +471,11 @@ fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
     )
     .with_status(RhythmStatus::OutOfUse);
     plant(&root, b"authoring", &parked_authoring);
-    let c = catalog(&root);
+    let c = catalog(&store);
     assert_eq!(c.rhythms.len(), 1);
     assert_eq!(c.rhythms[0].origin, RhythmOrigin::Builtin);
     assert!(c.rhythms[0].builtin_copy);
-    match steps(&root, b"authoring") {
+    match steps(&store, b"authoring") {
         RhythmAnswer::Steps { steps, .. } => {
             assert_eq!(steps.len(), 8);
         }
@@ -544,6 +486,7 @@ fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
 #[test]
 fn an_in_use_workspace_copy_shadows_the_builtin_and_lists_once() {
     let root = drawer("w-shadow-builtin");
+    let store = common::store(&root, b"rhythm");
     plant(
         &root,
         b"authoring",
@@ -554,14 +497,14 @@ fn an_in_use_workspace_copy_shadows_the_builtin_and_lists_once() {
             &[(b"WHAT", b"the workspace what")],
         ),
     );
-    let c = catalog(&root);
+    let c = catalog(&store);
     assert_eq!(c.rhythms.len(), 1);
     let line = &c.rhythms[0];
     assert_eq!(line.name, b"authoring".to_vec());
     assert_eq!(line.origin, RhythmOrigin::Workspace);
     assert!(!line.extension_copy);
     assert!(line.builtin_copy);
-    match steps(&root, b"authoring") {
+    match steps(&store, b"authoring") {
         RhythmAnswer::Steps { declared, steps } => {
             assert_eq!(declared, b"authoring".to_vec());
             assert_eq!(steps.len(), 1);
@@ -574,14 +517,15 @@ fn an_in_use_workspace_copy_shadows_the_builtin_and_lists_once() {
 #[test]
 fn malformed_and_mismatched_records_are_passed_over() {
     let root = drawer("malformed");
+    let store = common::store(&root, b"rhythm");
     module(&root);
     plant_raw(&root, b"bad", b"not a record\n");
     // a valid record stored under a key that does not match its origin and name
     let bytes = emit_rhythm_record(&probe_ws()).expect("storable");
     plant_raw(&root, b"other", &bytes);
-    assert_eq!(steps(&root, b"probe"), RhythmAnswer::Missing);
-    assert_eq!(steps(&root, b"bad"), RhythmAnswer::Missing);
-    let c = catalog(&root);
+    assert_eq!(steps(&store, b"probe"), RhythmAnswer::Missing);
+    assert_eq!(steps(&store, b"bad"), RhythmAnswer::Missing);
+    let c = catalog(&store);
     assert_eq!(c.rhythms.len(), 1);
     assert_eq!(c.rhythms[0].name, b"authoring".to_vec());
 }

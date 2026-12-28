@@ -56,8 +56,7 @@ fn module_present(root: &[u8]) -> bool {
 /// a malformed record, and a key that does not match its stored name are passed over; the key
 /// itself says whether the copy is the workspace's (`<name>`) or an extension's
 /// (`<extension>/<name>`).
-pub fn records(root: &[u8]) -> Vec<RhythmRecord> {
-    let store = Store::open(root, ctx_core::rhythm_records::RHYTHM_NS);
+pub fn records(store: &Store) -> Vec<RhythmRecord> {
     let Ok(keys) = store.list_checked(b"") else {
         return Vec::new();
     };
@@ -79,8 +78,8 @@ pub fn records(root: &[u8]) -> Vec<RhythmRecord> {
 
 /// Whether the workspace has a rhythm source at all: its rhythm module manifest, or at least one
 /// rhythm record in the rhythm namespace.
-pub fn present(root: &[u8]) -> bool {
-    module_present(root) || !records(root).is_empty()
+pub fn present(store: &Store) -> bool {
+    module_present(store.root()) || !records(store).is_empty()
 }
 
 /// The show layout of one copy: today's text printed from its fields, then the generated stamp
@@ -122,16 +121,16 @@ pub fn show_text(rec: &RhythmRecord) -> Vec<u8> {
 
 /// The effective copy of one name as a decoded record, none when no copy of the name is in
 /// effect: the workspace in-use copy above an extension copy above the builtin.
-pub fn effective(root: &[u8], name: &[u8]) -> Option<RhythmRecord> {
-    let all = records(root);
+pub fn effective(store: &Store, name: &[u8]) -> Option<RhythmRecord> {
+    let all = records(store);
     let builtin = builtin_record(name);
     effective_copy(&all, builtin.as_ref(), name)
 }
 
 /// The effective copy's show text: the workspace in use, else an extension copy in extension name
 /// byte order, else the builtin authoring copy; absent when no copy of the name is in effect.
-pub fn text(root: &[u8], name: &[u8]) -> RhythmText {
-    match effective(root, name) {
+pub fn text(store: &Store, name: &[u8]) -> RhythmText {
+    match effective(store, name) {
         Some(rec) => RhythmText::Text(show_text(&rec)),
         None => RhythmText::Missing,
     }
@@ -140,14 +139,14 @@ pub fn text(root: &[u8], name: &[u8]) -> RhythmText {
 /// The loop's answer to the core's rhythm-in-force question: whether the workspace holds a rhythm
 /// source at all, and, when a name is asked, that rhythm's declared name and steps or that the
 /// name is not in force.
-pub fn in_force(root: &[u8], name: Option<&[u8]>) -> RhythmInForce {
-    if !present(root) {
+pub fn in_force(store: &Store, name: Option<&[u8]>) -> RhythmInForce {
+    if !present(store) {
         return RhythmInForce::Absent;
     }
     let Some(name) = name else {
         return RhythmInForce::Present;
     };
-    match steps(root, name) {
+    match steps(store, name) {
         RhythmAnswer::Steps { declared, steps } => RhythmInForce::Steps { declared, steps },
         RhythmAnswer::Missing => RhythmInForce::Missing,
     }
@@ -155,11 +154,11 @@ pub fn in_force(root: &[u8], name: Option<&[u8]>) -> RhythmInForce {
 
 /// The loop's answer to the core's rhythm question: the effective rhythm's declared name and
 /// steps numbered from one, or that no rhythm of that name is in force.
-pub fn steps(root: &[u8], name: &[u8]) -> RhythmAnswer {
-    if !present(root) {
+pub fn steps(store: &Store, name: &[u8]) -> RhythmAnswer {
+    if !present(store) {
         return RhythmAnswer::Missing;
     }
-    let all = records(root);
+    let all = records(store);
     let builtin = builtin_record(name);
     let Some(rec) = effective_copy(&all, builtin.as_ref(), name) else {
         return RhythmAnswer::Missing;
@@ -181,8 +180,8 @@ pub fn steps(root: &[u8], name: &[u8]) -> RhythmAnswer {
 
 /// The list's catalog: every effective rhythm in list order with its origin, whether an
 /// extension copy or the builtin copy sits under it, its `use when` and activation values.
-pub fn catalog(root: &[u8]) -> RhythmCatalog {
-    let all = records(root);
+pub fn catalog(store: &Store) -> RhythmCatalog {
+    let all = records(store);
     let builtin = builtin_record(b"authoring");
     let rhythms = effective_copies(&all, builtin.as_ref())
         .into_iter()

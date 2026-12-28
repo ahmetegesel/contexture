@@ -23,6 +23,117 @@ pub struct FrontWorkspace {
     pub place: Vec<u8>,
 }
 
+/// The storage opened once for one workspace: its exact five workspace values, immutable and
+/// shared across calls; neither the record's format nor the configured driver is held here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    pub root: Vec<u8>,
+    pub drawer: Vec<u8>,
+    pub fallback_tmp: Vec<u8>,
+    pub waits: Waits,
+    pub place: Vec<u8>,
+}
+
+impl Opened {
+    /// Open the storage for one workspace from its values alone, reading nothing.
+    pub fn new(
+        root: Vec<u8>,
+        drawer: Vec<u8>,
+        fallback_tmp: Vec<u8>,
+        waits: Waits,
+        place: Vec<u8>,
+    ) -> Opened {
+        Opened {
+            root,
+            drawer,
+            fallback_tmp,
+            waits,
+            place,
+        }
+    }
+
+    /// One call through the opened front door: the edge's option values and the call's own
+    /// values, with no environment read and no process started for the file driver.
+    pub fn call(&self, edge: &FrontEdge, values: OpenedCall<'_>) -> Answer {
+        let OpenedCall {
+            admission,
+            args,
+            input,
+            move_token,
+            help,
+            env_driver,
+            nonce,
+            arm,
+            driver,
+            out,
+            err,
+        } = values;
+        let workspace = FrontWorkspace {
+            root: self.root.clone(),
+            drawer: self.drawer.clone(),
+            fallback_tmp: self.fallback_tmp.clone(),
+            waits: self.waits,
+            place: self.place.clone(),
+        };
+        call(FrontCall {
+            workspace: Ok(workspace),
+            pwd: edge.pwd.clone(),
+            me: edge.me.clone(),
+            admission,
+            args,
+            input,
+            help: help.unwrap_or(edge.help),
+            move_token,
+            env_driver: env_driver.unwrap_or_else(|| edge.env_driver.clone()),
+            scratch_root: edge.scratch_root.clone(),
+            test_stop: edge.test_stop,
+            pid: edge.pid.clone(),
+            start_token: edge.start_token,
+            nonce,
+            local_time: edge.local_time,
+            env_paths: edge.env_paths.clone(),
+            arm,
+            driver,
+            out,
+            err,
+        })
+    }
+}
+
+/// The option values one app reads once at its edge and hands to every opened call.
+#[derive(Clone, Debug)]
+pub struct FrontEdge {
+    pub pwd: Vec<u8>,
+    pub me: Vec<u8>,
+    pub help: bool,
+    pub env_driver: Vec<u8>,
+    pub scratch_root: Vec<u8>,
+    pub test_stop: Option<usize>,
+    pub move_token: Vec<u8>,
+    pub pid: Vec<u8>,
+    pub start_token: Option<u64>,
+    pub local_time: fn(&str) -> Vec<u8>,
+    pub env_paths: EnvPaths,
+    pub nonce_seed: u64,
+}
+
+/// One opened call's own values: its admission, arguments, input, move token, optional help
+/// override, optional environment driver override, nonce, arm hook, driver seam, and output
+/// sinks.
+pub struct OpenedCall<'a> {
+    pub admission: Admission,
+    pub args: &'a [Vec<u8>],
+    pub input: &'a mut dyn Read,
+    pub move_token: Vec<u8>,
+    pub help: Option<bool>,
+    pub env_driver: Option<Vec<u8>>,
+    pub nonce: Nonce,
+    pub arm: Option<&'a (dyn Fn() + Sync)>,
+    pub driver: Option<&'a dyn DriverValue>,
+    pub out: Sink,
+    pub err: Sink,
+}
+
 /// Which front-door admission a call carries: module data programs and plain store paths keep
 /// the strict key rule and namespace pattern, while the shared logic's record path admits valid
 /// keys under storage's reserved `_decl` and `_trace` areas ahead of both.
@@ -637,5 +748,210 @@ mod tests {
                 "both slow children stopped by the shell signal handler"
             );
         }
+    }
+
+    use super::{
+        Admission, Answer, DriverCall, DriverValue, EnvPaths, FrontEdge, Nonce, Opened, OpenedCall,
+        Sink, Waits,
+    };
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    fn fixed_time(_format: &str) -> Vec<u8> {
+        b"20260101-000000".to_vec()
+    }
+
+    fn scratch(label: &str) -> PathBuf {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../.contexture/tmp/opened-values")
+            .join(format!("{label}-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for dir in [
+            ".contexture/modules/note",
+            ".contexture/tmp",
+            ".contexture/storage/drivers/posix",
+        ] {
+            std::fs::create_dir_all(root.join(dir)).expect("test setup");
+        }
+        std::fs::write(root.join(".contexture/config"), "record.format: 2\n").expect("test setup");
+        std::fs::write(root.join(".contexture/modules/note/data"), "key: <id>\n")
+            .expect("test setup");
+        let driver = root.join(format!(
+            ".contexture/storage/drivers/posix/driver{}",
+            crate::sys::EXE_SUFFIX
+        ));
+        std::fs::write(&driver, b"").expect("test setup");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&driver, std::fs::Permissions::from_mode(0o755))
+                .expect("test setup");
+        }
+        root
+    }
+
+    fn bytes(p: &std::path::Path) -> Vec<u8> {
+        p.to_string_lossy().as_bytes().to_vec()
+    }
+
+    fn append(a: &[u8], b: &[u8]) -> Vec<u8> {
+        let mut v = a.to_vec();
+        v.extend_from_slice(b);
+        v
+    }
+
+    fn opened(root: &std::path::Path) -> Opened {
+        let r = bytes(root);
+        Opened::new(
+            r.clone(),
+            append(&r, b"/.contexture"),
+            append(&r, b"/.contexture/tmp"),
+            Waits::product(),
+            Vec::new(),
+        )
+    }
+
+    fn edge(root: &std::path::Path) -> FrontEdge {
+        let r = bytes(root);
+        FrontEdge {
+            pwd: r.clone(),
+            me: append(&r, b"/me"),
+            help: false,
+            env_driver: Vec::new(),
+            scratch_root: append(&r, b"/.contexture/tmp"),
+            test_stop: None,
+            move_token: Vec::new(),
+            pid: b"4242".to_vec(),
+            start_token: None,
+            local_time: fixed_time,
+            env_paths: EnvPaths::default(),
+            nonce_seed: 17,
+        }
+    }
+
+    struct ProbeDriver {
+        calls: RefCell<Vec<Vec<Vec<u8>>>>,
+    }
+
+    impl DriverValue for ProbeDriver {
+        fn call(&self, call: DriverCall<'_>) -> Answer {
+            self.calls.borrow_mut().push(call.args.to_vec());
+            Answer {
+                rc: 0,
+                stdout: b"driver-answer\n".to_vec(),
+                stderr: Vec::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn opened_and_edge_are_send_and_sync_and_opened_holds_exact_five_values() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Opened>();
+        assert_send_sync::<FrontEdge>();
+        let root = scratch("sync");
+        let o = opened(&root);
+        assert_eq!(o.root, bytes(&root));
+        assert_eq!(o.drawer, append(&bytes(&root), b"/.contexture"));
+        assert_eq!(o.fallback_tmp, append(&bytes(&root), b"/.contexture/tmp"));
+        assert_eq!(o.waits, Waits::product());
+        assert_eq!(o.place, Vec::<u8>::new());
+        std::fs::remove_dir_all(&root).expect("cleanup");
+    }
+
+    #[test]
+    fn fallback_tmp_value_reads_its_two_values_and_defaults_an_empty_tmpdir() {
+        assert_eq!(
+            crate::posix::fallback_tmp_value(b"/var/tmp", b"ada"),
+            b"/var/tmp/contexture-ada"
+        );
+        assert_eq!(
+            crate::posix::fallback_tmp_value(b"", b"ada"),
+            b"/tmp/contexture-ada"
+        );
+    }
+
+    #[test]
+    fn opened_call_carries_edge_values_and_call_overrides() {
+        let root = scratch("call");
+        let o = opened(&root);
+        let driver = ProbeDriver {
+            calls: RefCell::new(Vec::new()),
+        };
+        let args = vec![b"store.get".to_vec(), b"note".to_vec(), b"a".to_vec()];
+        let mut input: &[u8] = b"";
+        let got = o.call(
+            &edge(&root),
+            OpenedCall {
+                admission: Admission::Module,
+                args: &args,
+                input: &mut input,
+                move_token: b"tok".to_vec(),
+                help: Some(false),
+                env_driver: None,
+                nonce: Nonce::fixed(5),
+                arm: None,
+                driver: Some(&driver),
+                out: Sink::capture(),
+                err: Sink::capture(),
+            },
+        );
+        assert_eq!(got.rc, 0);
+        assert_eq!(got.stdout, b"driver-answer\n");
+        assert_eq!(
+            driver.calls.borrow().as_slice(),
+            &[vec![b"store.get".to_vec(), b"note".to_vec(), b"a".to_vec()]]
+        );
+
+        let mut refused_edge = edge(&root);
+        refused_edge.help = true;
+        let put_args = vec![b"store.put".to_vec(), b"note".to_vec(), b"a".to_vec()];
+        let mut input: &[u8] = b"x";
+        let refused = o.call(
+            &refused_edge,
+            OpenedCall {
+                admission: Admission::Module,
+                args: &put_args,
+                input: &mut input,
+                move_token: Vec::new(),
+                help: None,
+                env_driver: None,
+                nonce: Nonce::fixed(5),
+                arm: None,
+                driver: Some(&driver),
+                out: Sink::capture(),
+                err: Sink::capture(),
+            },
+        );
+        assert_eq!(refused.rc, 1);
+        assert_eq!(
+            refused.stderr,
+            b"driver-resolver: ERROR: store.put refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n"
+        );
+
+        let mut input: &[u8] = b"x";
+        let overridden = o.call(
+            &refused_edge,
+            OpenedCall {
+                admission: Admission::Module,
+                args: &put_args,
+                input: &mut input,
+                move_token: Vec::new(),
+                help: Some(false),
+                env_driver: None,
+                nonce: Nonce::fixed(5),
+                arm: None,
+                driver: Some(&driver),
+                out: Sink::capture(),
+                err: Sink::capture(),
+            },
+        );
+        assert_eq!(overridden.rc, 0);
+        assert_eq!(overridden.stdout, b"driver-answer\n");
+        std::fs::remove_dir_all(&root).expect("cleanup");
     }
 }

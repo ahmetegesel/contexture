@@ -111,7 +111,7 @@ fn walk(job: &RefCheck, store: &Store, bin: &[u8]) -> (Vec<Vec<u8>>, Decision) {
 fn the_walk_asks_each_distinct_address_once_in_order_and_asks_all_before_refusing() {
     // RC-40 [the-record-r-hxgfj] each distinct address is asked once in first-occurrence order; a repeated ref is checked once
     let (root, bin) = drawer("dedupe");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let values: &[&[u8]] = &[
         b"unit#u/entry/alpha",
         b"noget#x",
@@ -158,7 +158,7 @@ fn the_walk_asks_each_distinct_address_once_in_order_and_asks_all_before_refusin
 fn a_module_with_no_get_verb_refuses_naming_the_owner() {
     // RC-40 [the-record-r-hxgfj] a module with no get verb refuses naming that owner, after every address is asked
     let (root, bin) = drawer("noget");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let (asked, decision) = walk(&job(&[b"noget#x", b"has#seen", b"noget#x"]), &store, &bin);
     assert_eq!(asked, vec![b"noget#x".to_vec(), b"has#seen".to_vec()]);
     match decision {
@@ -219,7 +219,7 @@ fn the_owner_answers_map_to_the_three_ref_check_kinds() {
         (b"unit#e3-unit/lane/e3-lane/report/NOPE", Want::Missing),
     ];
     let (root, bin) = drawer("kinds");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     for (value, want) in cases {
         clear_calls(&root);
         let (asked, decision) = walk(&job(&[value]), &store, &bin);

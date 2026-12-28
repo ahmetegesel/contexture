@@ -3,12 +3,13 @@
 
 #![cfg(test)]
 
+pub mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ctx_core::contract::{Ask, Lacked};
-use ctx_loop::store::Store;
 
 fn workspace() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -85,7 +86,7 @@ fn the_loop_answers_the_version_control_lack() {
     fs::write(dir.join("seed"), "x\n").expect("the seed file");
     git(&dir, &["add", "seed"]);
     git(&dir, &["commit", "-q", "-m", "seed"]);
-    let store = Store::open(&bytes(&dir), b"unit");
+    let store = common::store(&bytes(&dir), b"unit");
     match ctx_loop::fetch::answer(&store, b"", &Lacked::VersionControl) {
         Ok(Ask::VersionControl { branch }) => assert_eq!(branch, b"fetch-branch".to_vec()),
         other => panic!("expected the branch line, got {other:?}"),

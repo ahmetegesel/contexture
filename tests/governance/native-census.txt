@@ -483,12 +483,8 @@ launch	command	base/crates/engine/src/unit_verbs/load.rs	the drawer's own ctx, t
 launch	command	base/crates/engine/src/unit_verbs/refresh.rs	the drawer's own ctx, the refresh point hook	let mut c = Command::new(path_of(&bin));
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	let mut c = Command::new(path_of(&r));
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	.output();
-launch	resolver	base/crates/ctx-loop/src/diagnose.rs	the diagnose verb's resolver questions: the handshake, the health probe, the leftovers probe, and the mode registry, asked of the drawer's own resolver as today	let mut c = Command::new(path_of(&prog));
-launch	resolver	base/crates/ctx-loop/src/diagnose.rs	the diagnose verb's resolver questions: the handshake, the health probe, the leftovers probe, and the mode registry, asked of the drawer's own resolver as today	match c.output() {
 launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's own ctx, a write verb's point hooks, close, stamp, or task-landing	let mut c = Command::new(path_of(&bin));
 launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the point hooks run to their exit, the caller's streams inherited	let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
-launch	resolver	base/crates/ctx-loop/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));
-launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver started for one store call	let mut child = match c.spawn() {
 launch	command	base/crates/ctx-loop/src/address.rs	the drawer's own ctx, the address walk's owner class through the private _owner reader	let mut c = Command::new(path_of(bin));
 launch	command	base/crates/ctx-loop/src/address.rs	the owner class's answer read	let out = c.output().ok()?;
 launch	command	base/crates/ctx-loop/src/address.rs	the drawer's own ctx, a reference owner's own get child	let mut c = Command::new(path_of(bin));
@@ -499,12 +495,6 @@ launch	command	base/crates/ctx-loop/src/hooks.rs	the drawer's own ctx, a landing
 launch	command	base/crates/ctx-loop/src/hooks.rs	the point hooks run to their exit, the caller's streams inherited	c.current_dir(path_of(root)).stdin(Stdio::null()).status(),
 launch	command	base/crates/ctx-loop/src/vcs.rs	the version-control answer: git status for the folder the loop works in, as today's bootstrap started it	let mut c = Command::new("git");
 launch	command	base/crates/ctx-loop/src/vcs.rs	the version-control answer: git status's first line, the branch line today's bootstrap stores	match c.output() {
-launch	resolver	base/crates/ctx-loop/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));
-launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver's capability answer	match c.output() {
-launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver asked for the search mode registry, the store search's one mode answer	let mut c = Command::new(path_of(r));
-launch	resolver	base/crates/ctx-loop/src/store.rs	the mode registry's answer read	match c.output() {
-launch	tool	base/crates/ctx-loop/src/store.rs	the storage core's data reader, asked for the declared field lines	let mut c = Command::new(path_of(&p));
-launch	tool	base/crates/ctx-loop/src/store.rs	the data reader's answer	let child = c.spawn().map_err(|e| Fail {
 launch	resolver	base/crates/storage/src/behavior.rs	the scratch workspace's placed driver-resolver, one call per step on each side	let mut c = Command::new(path_of(&placed(&q(&[
 launch	resolver	base/crates/storage/src/clear.rs	the placed driver-resolver: the namespace's count, its listing, each delete batch	let mut c = Command::new(path_of(&self.resolver));
 launch	tool	base/crates/storage/src/mover.rs	the placed driver-resolver, store-data, and store-clear, each call of the move	let mut c = Command::new(path_of(prog));
@@ -638,8 +628,6 @@ literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, 
 literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	let lock = q(&[&dir, b"/config.lock"]);
 literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	stderr: b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)\n".to_vec(),
 literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	stderr: b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)\n".to_vec(),
-launch	resolver	base/crates/ctx-loop/src/store.rs	the configuration hook's resolver calls: the driver resolver and the storage data reader beside it, started as today's hook started them	let mut c = Command::new(path_of(&prog));
-launch	resolver	base/crates/ctx-loop/src/store.rs	the configuration hook's child answer read whole	match c.output() {
 write	backups	base/crates/engine/src/migrate/records.rs	the parent folder of one record or rhythm file copied into the migration backup before the format 2 step	if !mkdir_p(&parent) {
 write	backups	base/crates/engine/src/migrate/records.rs	one old unit, store, or idea record copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
 write	backups	base/crates/engine/src/migrate/records.rs	one old rhythm file copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {

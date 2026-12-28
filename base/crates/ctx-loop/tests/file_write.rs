@@ -4,12 +4,13 @@
 
 #![cfg(test)]
 
+pub mod common;
+
 use std::time::{Duration, Instant};
 
 use ctx_core::contract::{Function, Landed, Plan, TurnSet, Write};
 use ctx_loop::file;
 use ctx_loop::land::{land, Stopped};
-use ctx_loop::store::Store;
 use ctx_loop::turn::FileTurn;
 use ctx_storage::lockdir;
 use ctx_storage::sys::{is_dir, is_file, mkdir_p, path_of, q, remove_tree};
@@ -113,7 +114,7 @@ fn a_dead_holder_is_taken_over_and_a_live_holders_folder_is_never_removed() {
 #[test]
 fn the_land_lands_one_file_plan_and_guards_it_outside_its_set() {
     let root = scratch("file-land-guard");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let plan = Plan::write(vec![Write::File {
         path: b".contexture/config".to_vec(),
         text: b"a: 1\n".to_vec(),

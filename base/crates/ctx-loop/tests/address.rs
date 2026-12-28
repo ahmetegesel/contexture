@@ -7,7 +7,6 @@ pub mod common;
 
 use ctx_core::contract::{AddressOutcome, Ask, Ref};
 use ctx_loop::address::answer;
-use ctx_loop::store::Store;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
 fn scratch(name: &str) -> Vec<u8> {
@@ -86,7 +85,7 @@ fn ref_to(v: &[u8]) -> Ref {
 }
 
 fn outcome(root: &[u8], bin: &[u8], v: &[u8]) -> AddressOutcome {
-    match answer(&Store::open(root, b"unit"), bin, &ref_to(v)) {
+    match answer(&common::store(root, b"unit"), bin, &ref_to(v)) {
         Ask::Address { address, outcome } => {
             assert_eq!(address, ref_to(v));
             outcome

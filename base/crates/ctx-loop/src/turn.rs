@@ -324,7 +324,7 @@ impl Turns {
                 units.dedup();
                 let mut held = Vec::with_capacity(units.len());
                 for unit in units {
-                    match Turn::take_waiting(&store.root, unit.as_bytes(), who, wait) {
+                    match Turn::take_waiting(store.root(), unit.as_bytes(), who, wait) {
                         Ok(t) => held.push(t),
                         Err(f) => return Err(f),
                     }
@@ -345,7 +345,7 @@ impl Turns {
             TurnSet::File(path) => Ok(Turns {
                 held: Vec::new(),
                 _library: None,
-                _file: Some(FileTurn::take(&store.root, path, who, wait)?),
+                _file: Some(FileTurn::take(store.root(), path, who, wait)?),
             }),
             TurnSet::Namespace(namespace) => {
                 if namespace.as_slice() != store.ns.as_slice() {
@@ -360,7 +360,7 @@ impl Turns {
                         ]),
                     });
                 }
-                let lock = LibLock::take_waiting(&store.root, &store.ns, who, wait)?;
+                let lock = LibLock::take_waiting(store.root(), &store.ns, who, wait)?;
                 Ok(Turns {
                     held: Vec::new(),
                     _library: Some(lock),

@@ -10,7 +10,6 @@ pub mod common;
 use ctx_core::contract::{Ask, RefAnswer};
 use ctx_core::refs::suggestion_value;
 use ctx_loop::reference::{answer, full};
-use ctx_loop::store::Store;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
 const REF_CTX: &str = r##"use std::fs::OpenOptions;
@@ -235,7 +234,7 @@ fn the_docs_old_spellings_answer_their_full_address_not_ours_or_rejected() {
 #[test]
 fn answer_records_exactly_the_value_asked_and_the_route_answer() {
     let (root, bin) = drawer("answer");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     assert_eq!(
         answer(&store, &bin, b"unit#u/entry/x"),
         Ask::RefFull {

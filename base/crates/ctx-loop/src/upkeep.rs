@@ -1,6 +1,6 @@
 //! The plan's upkeep call, carried after its writes and before the answer: the storage's own
-//! health probe, leftovers probe, or sweep over the loop's namespace, asked of the resolver
-//! exactly as the store check verb asked it before the loop existed. The call's exit code and
+//! health probe, leftovers probe, or sweep over the loop's namespace, asked of the opened store
+//! in process exactly as the store check verb asked it before the loop existed. The call's exit code and
 //! bytes travel as values; nothing here prints or chooses an exit code.
 
 use ctx_core::contract::Upkeep;
@@ -11,7 +11,7 @@ use crate::store::{Fail, Store};
 ///
 /// # Errors
 ///
-/// Returns [`Fail`] when the resolver is absent or the driver refuses the call, with the call's
+/// Returns [`Fail`] when the driver refuses the call, with the call's
 /// own exit code and its line.
 pub fn call(store: &Store, upkeep: &Upkeep) -> Result<Vec<u8>, Fail> {
     match upkeep {

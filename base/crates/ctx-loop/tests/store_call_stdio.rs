@@ -1,39 +1,17 @@
-//! The loop's storage call with a refusing resolver: the caller ignores SIGPIPE before it writes
-//! the resolver's stdin, so a resolver that prints its refusal line and exits without reading the
-//! input leaves the caller to relay that exact code and line instead of dying by signal 13, and
-//! the call answers nothing on stdout.
+//! The loop's storage call against the opened driver in process: a refusal keeps its exact code
+//! and line with nothing on stdout, and a call reads no standard input so the caller's broken
+//! stdout signal policy is untouched.
 
 #![cfg(test)]
 
-mod common;
+pub mod common;
 
-use ctx_loop::store::Store;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
 const REFUSAL: &[u8] =
-    b"driver-resolver: ERROR: store.put refused before reading its input (ERR_INVALID_ARGUMENT)\n";
+    b"driver-resolver: ERROR: storage driver 'ghost' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n";
 const START: &[u8] = b"<<<CTX_STORE_CALL_START>>>";
 const END: &[u8] = b"<<<CTX_STORE_CALL_END>>>";
-
-const RESOLVER: &str = r##"
-use std::io::Write;
-
-fn main() {
-    let _ = std::io::stderr().write_all(b"driver-resolver: ERROR: store.put refused before reading its input (ERR_INVALID_ARGUMENT)\n");
-    let _ = std::io::stderr().flush();
-    std::process::exit(2);
-}
-"##;
-
-#[cfg(unix)]
-const RESOLVER_ACCEPT: &str = r##"
-use std::io::Read;
-
-fn main() {
-    let mut sink = Vec::new();
-    let _ = std::io::stdin().read_to_end(&mut sink);
-}
-"##;
 
 fn scratch(name: &str) -> Vec<u8> {
     let root = q(&[
@@ -45,6 +23,12 @@ fn scratch(name: &str) -> Vec<u8> {
     ]);
     remove_tree(&root);
     mkdir_p(&root);
+    common::init_workspace(&root);
+    common::declare(
+        &root,
+        "unit",
+        "root: .contexture/units\nsuffix: .md\nkey: <unit...>\n",
+    );
     root
 }
 
@@ -70,10 +54,8 @@ fn store_call_stdio_child() {
         let _ = out.write_all(START);
         let _ = out.flush();
     }
-    // The product's entry restores default SIGPIPE when its caller left it default; this child
-    // takes that same state before it writes through the loop's storage call.
     ctx_storage::entry::sigpipe();
-    let store = Store::open(root.as_bytes(), b"unit");
+    let store = common::store(root.as_bytes(), b"unit");
     let value = vec![b'x'; 1 << 20];
     let result = store.put(b"unit/k", &value);
     let report = match result {
@@ -92,13 +74,16 @@ fn store_call_stdio_child() {
     }
 }
 
-// [the-engine-r-mvf01] the loop's storage call ignores SIGPIPE before it writes the resolver's
-// stdin, so a resolver that refuses before reading leaves the caller to relay its exact code
-// and line, with nothing on stdout
+// [the-engine-r-mvf01] a refused in-process call relays the driver's exact code and line, with
+// nothing on stdout and no child started
 #[test]
-fn store_call_ignores_sigpipe_and_relays_a_refused_resolvers_code_and_line() {
+fn store_call_relays_a_refused_drivers_code_and_line() {
     let root = scratch("refused");
-    common::place(&root, "store-call-stdio", RESOLVER);
+    std::fs::write(
+        path_of(&q(&[&root, b"/.contexture/config"])),
+        b"record.format: 2\nstorage.driver: ghost\n",
+    )
+    .expect("the config");
     let root_text = String::from_utf8(root.clone()).expect("the scratch path is utf-8");
     let mut cmd =
         std::process::Command::new(std::env::current_exe().expect("the test executable's path"));
@@ -160,10 +145,9 @@ fn store_call_broken_stdout_child() {
     if std::env::var_os("CTX_SIGPIPE_STDOUT_IGNORED").is_some() {
         ctx_storage::sys::ignore_sigpipe();
     } else {
-        // the product's entry restores default SIGPIPE when its caller left it default
         ctx_storage::entry::sigpipe();
     }
-    let store = Store::open(root.as_bytes(), b"unit");
+    let store = common::store(root.as_bytes(), b"unit");
     let called = match store.put(b"unit/k", b"payload\n") {
         Ok(()) => b"rc=0\n".to_vec(),
         Err(f) => {
@@ -180,8 +164,6 @@ fn store_call_broken_stdout_child() {
         let _ = out.write_all(b"the answer\n");
         let _ = out.flush();
     }
-    // On macOS the SIGPIPE for a failed write can trail the write itself; a default caller waits
-    // briefly so the signal ends it before the after marker can be reached.
     if std::env::var_os("CTX_SIGPIPE_STDOUT_IGNORED").is_none() {
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
@@ -198,15 +180,14 @@ extern "C" {
     fn dup2(old: std::os::raw::c_int, new: std::os::raw::c_int) -> std::os::raw::c_int;
 }
 
-// [the-engine-r-mvf01] scoping the SIGPIPE ignore to the child stdin write restores the
-// caller's broken-stdout policy: a default-SIGPIPE caller dies by SIGPIPE after the call while
-// an ignored caller keeps its answer rc and survives
+// [the-engine-r-mvf01] an in-process storage call touches no standard output descriptor, so the
+// caller's broken-stdout policy is kept: a default-SIGPIPE caller dies by SIGPIPE after the call
+// while an ignored caller keeps its answer rc and survives
 #[cfg(unix)]
 #[test]
 fn store_call_restores_the_callers_broken_stdout_sigpipe_policy() {
     let run = |name: &str, ignored: bool| -> (std::process::Output, Vec<u8>, Vec<u8>) {
         let root = scratch(name);
-        common::place(&root, "store-call-accept", RESOLVER_ACCEPT);
         let root_text = String::from_utf8(root.clone()).expect("the scratch path is utf-8");
         let mut cmd = std::process::Command::new(
             std::env::current_exe().expect("the test executable's path"),

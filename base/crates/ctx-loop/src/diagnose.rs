@@ -1,65 +1,41 @@
-//! The diagnose verb's resolver questions, asked of the workspace's own resolver exactly as
-//! today's diagnose asked them: the capability handshake, the health probe, the leftovers probe,
-//! and the mode registry. The resolver is the drawer's placed one or the base mirror's, never the
-//! storage client's variable, so these questions read the same program today's verb read.
-
-use std::process::{Command, Stdio};
+//! The diagnose verb's resolver questions over the opened store in process: the capability
+//! handshake, the health probe, the leftovers probe, and the mode registry, answered through
+//! the front door with no process started and no environment read per call.
 
 use ctx_core::contract::ResolverAnswer;
-use ctx_storage::posix::Answer;
-use ctx_storage::sys::{path_of, placed, q, searchable};
+use ctx_storage::front::{Admission, OpenedCall};
+use ctx_storage::posix::{Answer, Sink};
 
-/// The resolver's path under the drawer, or in the base mirror.
-fn resolver(root: &[u8]) -> Option<Vec<u8>> {
-    [
-        placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])),
-        placed(&q(&[
-            root,
-            b"/base/.contexture/storage/scripts/driver-resolver",
-        ])),
-    ]
-    .into_iter()
-    .find(|p| searchable(p))
-}
+use crate::store::Store;
 
-/// One resolver command from the workspace root, its answer as values.
-pub fn call(root: &[u8], method: &[u8], args: &[&[u8]]) -> ResolverAnswer {
-    let Some(prog) = resolver(root) else {
-        return ResolverAnswer {
-            code: 2,
-            out: Vec::new(),
-            err: Vec::new(),
-        };
-    };
-    let mut c = Command::new(path_of(&prog));
-    c.arg(path_of(method));
-    for a in args {
-        c.arg(path_of(a));
-    }
-    c.current_dir(path_of(root))
-        .env("CTX_ROOT", path_of(root))
-        .env_remove("CTX_DIR")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    ctx_storage::entry::child(&mut c);
-    match c.output() {
-        Ok(o) => ResolverAnswer {
-            code: o.status.code().unwrap_or(2),
-            out: o.stdout,
-            err: o.stderr,
+/// One front door command from the opened store, its answer as values.
+pub fn call(store: &Store, method: &[u8], args: &[&[u8]]) -> ResolverAnswer {
+    let mut argv: Vec<Vec<u8>> = Vec::with_capacity(args.len() + 1);
+    argv.push(method.to_vec());
+    argv.extend(args.iter().map(|a| a.to_vec()));
+    let mut reader: &[u8] = b"";
+    let answer = store.opened().call(
+        store.edge(),
+        OpenedCall {
+            admission: Admission::Module,
+            args: &argv,
+            input: &mut reader,
+            move_token: store.edge().move_token.clone(),
+            help: None,
+            env_driver: None,
+            nonce: store.next_nonce(),
+            arm: None,
+            driver: None,
+            out: Sink::capture(),
+            err: Sink::capture(),
         },
-        Err(e) => ResolverAnswer {
-            code: 2,
-            out: Vec::new(),
-            err: q(&[b"resolve: error: ", e.to_string().as_bytes(), b"\n"]),
-        },
-    }
+    );
+    map_answer(answer)
 }
 
 /// The driver's mode registry, empty when the call does not answer, as the app read it today.
-pub fn modes(root: &[u8]) -> Vec<u8> {
-    let r = call(root, b"modes", &[]);
+pub fn modes(store: &Store) -> Vec<u8> {
+    let r = call(store, b"modes", &[]);
     if r.code == 0 {
         r.out
     } else {
