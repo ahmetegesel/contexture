@@ -73,6 +73,35 @@ fn fallback_scratch(label: &str) -> PathBuf {
     root
 }
 
+fn plant(root: &Path, rel: &str, bytes: &[u8]) {
+    let at = root.join(rel);
+    if let Some(parent) = at.parent() {
+        fs::create_dir_all(parent).expect("the plant parent");
+    }
+    fs::write(at, bytes).expect("the plant");
+}
+
+fn add_namespace(root: &Path, ns: &str, data: &str) {
+    let c = root.join(".contexture");
+    fs::create_dir_all(c.join("modules").join(ns)).expect("the module folder");
+    fs::create_dir_all(c.join(ns)).expect("the namespace root");
+    fs::write(
+        c.join("modules").join(ns).join("module"),
+        format!("# summary: {ns}\n# data-format: 1\n"),
+    )
+    .expect("the module manifest");
+    fs::write(c.join("modules").join(ns).join("data"), data).expect("the data file");
+}
+
+fn rich_scratch(label: &str) -> PathBuf {
+    let root = scratch(label);
+    plant(&root, ".contexture/notes/folder/k3", b"three\n");
+    plant(&root, ".contexture/notes/other/k4", b"four\n");
+    add_namespace(&root, "extra", "root: .contexture/extra\nkey: <id>\n");
+    plant(&root, ".contexture/extra/x1", b"ex\n");
+    root
+}
+
 fn workspace_value(root: &Path) -> Workspace {
     let root_b = os_bytes(root.as_os_str());
     let drawer = q(&[&root_b, b"/.contexture"]);
@@ -178,6 +207,7 @@ fn command_at(
     .env_remove("CTX_CALL_PARITY_NAMED")
     .env_remove("CTX_CALL_PARITY_NAME")
     .env_remove("CTX_CALL_PARITY_PLACE")
+    .env_remove("CTX_CALL_PARITY_CLOSED_STDOUT")
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
@@ -246,6 +276,22 @@ fn shell_unreadable_stdin(root: &Path, ceiling: &Path, args: &[&str], label: &st
     }
 }
 
+#[cfg(unix)]
+fn shell_closed_stdout(root: &Path, ceiling: &Path, args: &[&str]) -> ShellResult {
+    let mut cmd = command_at(root, ceiling, &root.join(".contexture/tmp"), args, None);
+    cmd.env("CTX_CALL_PARITY_CLOSED_STDOUT", "1");
+    let mut child = cmd.spawn().expect("the closed stdout child");
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(b"");
+    }
+    let out = child.wait_with_output().expect("the closed stdout answer");
+    ShellResult {
+        rc: out.status.code().unwrap_or(-1),
+        stdout: between(&out.stdout),
+        stderr: out.stderr,
+    }
+}
+
 fn parity_one(
     root: &Path,
     ceiling: &Path,
@@ -298,6 +344,25 @@ fn call_parity_child_helper() {
     let mut out = std::io::stdout();
     let _ = out.write_all(START);
     let _ = out.flush();
+    #[cfg(unix)]
+    let closed_restore = if std::env::var_os("CTX_CALL_PARITY_CLOSED_STDOUT").is_some() {
+        extern "C" {
+            fn dup(fd: i32) -> i32;
+            fn close(fd: i32) -> i32;
+        }
+        // SAFETY: the stub duplicates its own standard output to keep the END marker, then
+        // closes descriptor 1 so the shell call runs with a closed standard output
+        let saved = unsafe { dup(1) };
+        if saved >= 0 {
+            // SAFETY: descriptor 1 is this stub's standard output
+            unsafe { close(1) };
+            Some(saved)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let rc = if std::env::var_os("CTX_CALL_PARITY_NAMED").is_some() {
         let name = std::env::var_os("CTX_CALL_PARITY_NAME")
             .map(|v| v.to_string_lossy().into_owned().into_bytes())
@@ -309,6 +374,16 @@ fn call_parity_child_helper() {
     } else {
         ctx_storage::posix::main(&args)
     };
+    #[cfg(unix)]
+    if let Some(saved) = closed_restore {
+        use std::io::Write as _;
+        use std::os::fd::FromRawFd;
+        // SAFETY: saved is the duplicate descriptor this stub made before closing descriptor 1
+        let mut f = unsafe { fs::File::from_raw_fd(saved) };
+        let _ = f.write_all(END);
+        let _ = f.flush();
+        std::process::exit(rc);
+    }
     let _ = out.write_all(END);
     let _ = out.flush();
     std::process::exit(rc);
@@ -476,6 +551,183 @@ fn read_operations_answer_same_bytes_through_function_and_shell() {
     );
 }
 
+fn read_pair_case(
+    ceiling: &Path,
+    args: &[&str],
+    input: &[u8],
+    fallback: bool,
+    prepare: impl Fn(&Path),
+) -> (Answer, PathBuf, PathBuf) {
+    let rd = if fallback {
+        fallback_scratch("read-matrix-d")
+    } else {
+        rich_scratch("read-matrix-d")
+    };
+    let rs = if fallback {
+        fallback_scratch("read-matrix-s")
+    } else {
+        rich_scratch("read-matrix-s")
+    };
+    prepare(&rd);
+    prepare(&rs);
+    let direct = direct_full(
+        Ok(workspace_value(&rd)),
+        args,
+        &mut Cursor::new(input.to_vec()),
+        b"posix",
+        b"",
+        Sink::capture(),
+        Sink::capture(),
+    );
+    let shell = shell_normal(&rs, ceiling, args, input, None);
+    assert_same(&direct, &shell, &format!("read matrix {args:?}"));
+    assert_eq!(
+        tree_snapshot(&rd),
+        tree_snapshot(&rs),
+        "read matrix tree {args:?}"
+    );
+    (direct, rd, rs)
+}
+
+#[test]
+fn read_operation_matrix_answers_same_bytes_and_tree_through_function_and_shell() {
+    let ceiling = parity_root();
+    let content = |_r: &Path| {};
+    let cases: &[(&[&str], &str)] = &[
+        (&["capability"], ""),
+        (&["store.list", "notes"], ""),
+        (&["store.list", "notes", "folder/"], ""),
+        (&["store.list", "notes", "k"], ""),
+        (&["store.get", "notes", "k1"], ""),
+        (&["store.get", "notes", "k1", "k2"], ""),
+        (&["store.get", "notes", "k1", "k2", "k9"], ""),
+        (&["store.get", "notes", "k9"], ""),
+        (&["store.scan", "notes"], ""),
+        (&["storage.health", "notes"], ""),
+        (&["storage.healths", "notes", "extra"], ""),
+        (&["storage.place", "notes"], ""),
+        (&["bogus"], ""),
+        (&["store.list"], ""),
+        (&["store.list", "notes", "k", "extra"], ""),
+        (&["store.get", "notes"], ""),
+        (&["store.scan"], ""),
+        (&["store.scan", "notes", "extra"], ""),
+        (&["storage.health"], ""),
+        (&["storage.health", "notes", "extra"], ""),
+        (&["storage.healths"], ""),
+        (&["storage.place"], ""),
+        (&["storage.place", "notes", "extra"], ""),
+    ];
+    let mut answers = Vec::new();
+    for (args, input) in cases {
+        let (direct, _, _) = read_pair_case(&ceiling, args, input.as_bytes(), false, content);
+        answers.push((*args, direct));
+    }
+    let answer = |args: &[&str]| -> Answer {
+        answers
+            .iter()
+            .find(|(a, _)| *a == args)
+            .map(|(_, ans)| ans.clone())
+            .expect("the read matrix case ran")
+    };
+    assert_eq!(
+        answer(&["capability"]),
+        Answer {
+            rc: 0,
+            stdout: POSIX_CARD.as_bytes().to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        answer(&["store.list", "notes"]),
+        Answer {
+            rc: 0,
+            stdout:
+                b"{\"namespace\":\"notes\",\"keys\":[\"folder/k3\",\"k1\",\"k2\",\"other/k4\"]}\n"
+                    .to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        answer(&["store.list", "notes", "folder/"]),
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"keys\":[\"folder/k3\"]}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        answer(&["store.get", "notes", "k1", "k2", "k9"]),
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"items\":[{\"key\":\"k1\",\"value\":\"one\\n\"},{\"key\":\"k2\",\"value\":\"two\\n\"},{\"key\":\"k9\",\"missing\":true}]}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        answer(&["store.get", "notes", "k9"]),
+        Answer {
+            rc: 1,
+            stdout: Vec::new(),
+            stderr: b"store.get: error: key 'k9' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n".to_vec(),
+        }
+    );
+    assert_eq!(
+        answer(&["storage.healths", "notes", "extra"]),
+        Answer {
+            rc: 0,
+            stdout: b"{\"driver\":\"posix\",\"namespace\":\"notes\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":true,\"locked\":false}\n{\"driver\":\"posix\",\"namespace\":\"extra\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":true,\"locked\":false}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        answer(&["storage.place", "notes"]),
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"root\":\".contexture/notes\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(answer(&["bogus"]).rc, 2);
+    for usage in [
+        &["store.list"][..],
+        &["store.list", "notes", "k", "extra"][..],
+        &["store.get", "notes"][..],
+        &["store.scan"][..],
+        &["store.scan", "notes", "extra"][..],
+        &["storage.health"][..],
+        &["storage.health", "notes", "extra"][..],
+        &["storage.healths"][..],
+        &["storage.place"][..],
+        &["storage.place", "notes", "extra"][..],
+    ] {
+        assert_eq!(answer(usage).rc, 1, "{usage:?}");
+    }
+
+    let fallback_cases: &[(&[&str], i32, &str)] = &[
+        (
+            &["store.get", "notes", "k2"],
+            0,
+            "store.get: notice: namespace 'notes' was read from its deprecated fallback root\n",
+        ),
+        (
+            &["store.list", "notes"],
+            0,
+            "store.list: notice: namespace 'notes' was read from its deprecated fallback root\n",
+        ),
+        (
+            &["store.scan", "notes"],
+            0,
+            "store.scan: notice: namespace 'notes' was read from its deprecated fallback root\n",
+        ),
+    ];
+    for (args, rc, notice) in fallback_cases {
+        let (direct, _, _) = read_pair_case(&ceiling, args, b"", true, |_| {});
+        assert_eq!(direct.rc, *rc, "{args:?}");
+        assert_eq!(direct.stderr.as_slice(), notice.as_bytes(), "{args:?}");
+    }
+}
+
 #[test]
 fn lookup_refusal_precedence_and_closed_drawer_line() {
     let err = LookupError::NoDrawer {
@@ -565,15 +817,63 @@ fn lookup_refusal_precedence_and_closed_drawer_line() {
         b"",
         None,
     );
-    let direct = direct(
+    let direct_first = direct(
         Err(LookupError::NoDrawer {
-            cwd,
-            ceilings: vec![ceil],
+            cwd: cwd.clone(),
+            ceilings: vec![ceil.clone()],
         }),
         &["store.list", "notes"],
         b"",
     );
-    assert_same(&direct, &shell, "closed drawer from the shell");
+    assert_same(&direct_first, &shell, "closed drawer from the shell");
+
+    let closed_cases: &[(&[&str], &str)] = &[
+        (&["store.list", "notes"], ""),
+        (&["store.list"], ""),
+        (&["store.get", "notes", "k1"], ""),
+        (&["store.get", "notes"], ""),
+        (&["store.put", "notes", "k1"], "payload\n"),
+        (&["store.put"], ""),
+        (&["store.delete", "notes", "k1"], ""),
+        (&["store.cond", "notes", "put", "k1", "absent"], "payload\n"),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nvalue_b64=YQ==\n",
+        ),
+        (&["store.scan", "notes"], ""),
+        (&["store.promote", "notes", "a/"], ""),
+        (&["storage.health", "notes"], ""),
+        (&["storage.healths", "notes"], ""),
+        (&["storage.place", "notes"], ""),
+        (&["storage.leftovers", "notes"], ""),
+        (&["storage.sweep", "notes", "--dry-run"], ""),
+        (&["bogus"], ""),
+    ];
+    for (args, input) in closed_cases {
+        let before = tree_snapshot(&dir);
+        let shell = shell_at(
+            &dir,
+            &ceiling,
+            &dir.join("tmp"),
+            args,
+            input.as_bytes(),
+            None,
+        );
+        let direct_answer = direct(
+            Err(LookupError::NoDrawer {
+                cwd: cwd.clone(),
+                ceilings: vec![ceil.clone()],
+            }),
+            args,
+            input.as_bytes(),
+        );
+        assert_same(&direct_answer, &shell, &format!("closed drawer {args:?}"));
+        assert_eq!(
+            tree_snapshot(&dir),
+            before,
+            "closed drawer leaves the tree unchanged for {args:?}"
+        );
+    }
 }
 
 struct FailingWriter;
@@ -739,6 +1039,167 @@ fn closed_streams_and_live_sinks_answer_same_refusals() {
         ),
         "unreadable stdin batch"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn closed_stdout_list_and_get_refusal_matches_function_and_shell() {
+    let root = scratch("closed-stdout-shell");
+    let ceiling = parity_root();
+    let ws = workspace_value(&root);
+    let before = tree_snapshot(&root);
+    let cases: &[(&[&str], &str)] = &[
+        (
+            &["store.list", "notes"],
+            "store.list: error: the answer cannot be written (ERR_STORAGE_WRITE)\n",
+        ),
+        (
+            &["store.get", "notes", "k1"],
+            "store.get: error: cannot read key 'k1' in namespace 'notes' (ERR_STORAGE_READ)\n",
+        ),
+        (
+            &["capability"],
+            "capability: error: the answer cannot be written (ERR_STORAGE_WRITE)\n",
+        ),
+    ];
+    for (args, line) in cases {
+        let direct = direct_full(
+            Ok(ws.clone()),
+            args,
+            &mut Cursor::new(Vec::new()),
+            b"posix",
+            b"",
+            failing_sink(),
+            Sink::capture(),
+        );
+        assert_eq!(direct, answer_fail(2, line), "{args:?}");
+        let shell = shell_closed_stdout(&root, &ceiling, args);
+        assert_same(&direct, &shell, &format!("closed stdout {args:?}"));
+    }
+    assert_eq!(
+        tree_snapshot(&root),
+        before,
+        "closed stdout changes no file"
+    );
+}
+
+#[cfg(unix)]
+extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+#[cfg(unix)]
+fn block_signals_child() -> std::io::Result<()> {
+    extern "C" {
+        fn sigemptyset(set: *mut [u64; 16]) -> i32;
+        fn sigaddset(set: *mut [u64; 16], sig: i32) -> i32;
+        fn pthread_sigmask(how: i32, set: *const [u64; 16], old: *mut [u64; 16]) -> i32;
+    }
+    #[cfg(target_os = "linux")]
+    const SIG_BLOCK: i32 = 0;
+    #[cfg(not(target_os = "linux"))]
+    const SIG_BLOCK: i32 = 1;
+    let mut s = [0u64; 16];
+    // SAFETY: s is a zeroed buffer larger than any platform's sigset_t
+    unsafe { sigemptyset(&mut s) };
+    for sig in [1, 2, 15] {
+        // SAFETY: s was emptied just above and holds the standard signal names
+        unsafe { sigaddset(&mut s, sig) };
+    }
+    // SAFETY: s is filled just above and the child blocks it with a null old set
+    unsafe { pthread_sigmask(SIG_BLOCK, &s, std::ptr::null_mut()) };
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn signal_guard_settle_cleans_lock_and_temp_on_a_started_shell_term() {
+    use std::os::unix::process::CommandExt;
+    let root = scratch("signal-term");
+    let ceiling = parity_root();
+    let notes = root.join(".contexture/notes");
+    let before = tree_snapshot(&notes);
+    let lock = root.join(".contexture/tmp/locks/store-notes.lock");
+    let mut cmd = command_at(
+        &root,
+        &ceiling,
+        &root.join(".contexture/tmp"),
+        &["store.put", "notes", "held"],
+        None,
+    );
+    // libtest runs the helper on a worker thread while its main thread stays unblocked, so the
+    // shell stub blocks the standard signals before exec; the shell arm hook runs on the worker.
+    // SAFETY: pre_exec runs the closure in the forked child; block_signals_child only sets the
+    // child's signal mask over a set made inside the closure
+    unsafe {
+        cmd.pre_exec(block_signals_child);
+    }
+    let mut child = cmd.spawn().expect("the signal shell child");
+    let stdin = child.stdin.take().expect("the held stdin");
+    let mut out_pipe = child.stdout.take().expect("the child stdout");
+    let mut err_pipe = child.stderr.take().expect("the child stderr");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut ready = false;
+    while Instant::now() < deadline {
+        let temp = fs::read_dir(&notes)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .any(|e| e.file_name().to_string_lossy().starts_with(".held"))
+            })
+            .unwrap_or(false);
+        if lock.is_dir() && temp {
+            ready = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    if !ready {
+        // SAFETY: the pid is this test's child and has not been reaped
+        unsafe { kill(child.id() as i32, 9) };
+        let _ = child.wait();
+        panic!("the shell never held the lock and its temp");
+    }
+    // SAFETY: the pid is this test's child and has not been reaped
+    unsafe { kill(child.id() as i32, 15) };
+    let wait_deadline = Instant::now() + Duration::from_secs(5);
+    let status = loop {
+        match child.try_wait().expect("the child state") {
+            Some(status) => break status,
+            None if Instant::now() < wait_deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            None => {
+                // SAFETY: the pid is this test's child, still unreaped after the bound
+                unsafe { kill(child.id() as i32, 9) };
+                let _ = child.wait();
+                panic!("the signalled shell did not end within its bound");
+            }
+        }
+    };
+    drop(stdin);
+    let mut out_bytes = Vec::new();
+    let _ = out_pipe.read_to_end(&mut out_bytes);
+    let mut err_bytes = Vec::new();
+    let _ = err_pipe.read_to_end(&mut err_bytes);
+    assert_eq!(status.code(), Some(143), "stderr: {err_bytes:?}");
+    assert_eq!(err_bytes, b"", "the signal cleanup prints nothing");
+    assert!(!lock.exists(), "the signal guard released the lock");
+    assert!(
+        !root.join(".contexture/notes/held").exists(),
+        "the signalled put landed nothing"
+    );
+    assert_eq!(
+        tree_snapshot(&notes),
+        before,
+        "the signal guard removed its temp and left the keys"
+    );
+    let stages: Vec<String> = fs::read_dir(root.join(".contexture/tmp"))
+        .expect("the scratch folder")
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("store-batch."))
+        .collect();
+    assert!(stages.is_empty(), "no stage is left: {stages:?}");
 }
 
 #[test]
@@ -1692,5 +2153,371 @@ fn write_operations_answer_same_bytes_through_function_and_shell() {
             )
         );
         assert_eq!(tree_snapshot(&fold_d), tree_snapshot(&fold_s));
+    }
+}
+
+#[test]
+fn batch_success_and_refusal_family_answer_same_bytes_and_tree_through_function_and_shell() {
+    let ceiling = parity_root();
+    let (ok, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.batch", "notes"],
+        b"action=put\nkey=k3\nif-match=absent\nvalue_b64=dGhyZWUK\naction=delete\nkey=k2\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        ok,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"actions\":2}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/k3")).expect("k3"),
+        b"three\n"
+    );
+    assert!(!rd.join(".contexture/notes/k2").exists());
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/k1")).expect("k1"),
+        b"one\n"
+    );
+    assert!(!rd.join(".contexture/tmp/locks/store-notes.lock").exists());
+
+    let refusals: &[(&[&str], &str, &str)] = &[
+        (
+            &["store.batch"],
+            "",
+            "store.batch: error: store.batch takes one argument, the namespace (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes", "extra"],
+            "",
+            "store.batch: error: store.batch takes one argument, the namespace (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "",
+            "store.batch: error: action 1 (? '?'): the batch carries no actions (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "\n\n",
+            "store.batch: error: action 1 (? '?'): the batch carries no actions (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=drop\nkey=a\n",
+            "store.batch: error: action 1 (drop '?'): unknown action 'drop' (put or delete) (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "key=a\n",
+            "store.batch: error: action 1 (? '?'): a payload line outside an action (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\n",
+            "store.batch: error: action 1 (put '?'): the action carries no key (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=delete\n",
+            "store.batch: error: action 1 (delete '?'): the action carries no key (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\n",
+            "store.batch: error: action 1 (put 'a'): a put carries no value (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nvalue_b64=***\n",
+            "store.batch: error: action 1 (put 'a'): malformed base64 value (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nvalue_b64=YQ\n",
+            "store.batch: error: action 1 (put 'a'): malformed base64 value (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=delete\nkey=a\nvalue_b64=YQ==\n",
+            "store.batch: error: action 1 (delete 'a'): a delete carries no value (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nkey=b\nvalue_b64=YQ==\n",
+            "store.batch: error: action 1 (put 'a'): duplicate payload line 'key=' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nif-match=\nvalue_b64=YQ==\n",
+            "store.batch: error: action 1 (put 'a'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nif-match=absent\nif-match=absent\nvalue_b64=YQ==\n",
+            "store.batch: error: action 1 (put 'a'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nvalue_b64=YQ==\nvalue_b64=YQ==\n",
+            "store.batch: error: action 1 (put 'a'): duplicate payload line 'value_b64=' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.batch", "notes"],
+            "action=put\nkey=a\nbogus=1\n",
+            "store.batch: error: action 1 (put 'a'): unknown payload line 'bogus=1' (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ];
+    for (args, input, line) in refusals {
+        let (ans, _, _) = write_pair_case(&ceiling, args, input.as_bytes(), false, |_| {});
+        assert_eq!(ans, answer_fail(1, line), "{args:?} {input:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn batch_rollback_and_failed_rollback_match_function_and_shell() {
+    use std::os::unix::fs::PermissionsExt;
+    let ceiling = parity_root();
+    let probe = scratch("rollback-probe");
+    let probe_dir = probe.join(".contexture/notes/d");
+    fs::create_dir_all(&probe_dir).expect("the probe folder");
+    fs::set_permissions(&probe_dir, fs::Permissions::from_mode(0o555)).expect("read-only probe");
+    let denies = fs::write(probe_dir.join(".probe"), b"x").is_err();
+    fs::set_permissions(&probe_dir, fs::Permissions::from_mode(0o755)).expect("restore probe");
+    if !denies {
+        return;
+    }
+
+    let prepare = |r: &Path| {
+        plant(r, ".contexture/notes/c/a", b"c/a\n");
+        plant(r, ".contexture/notes/d/x", b"x\n");
+        let d = r.join(".contexture/notes/d");
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o555)).expect("read-only d");
+    };
+    let input = b"action=delete\nkey=c/a\naction=put\nkey=d/y\nvalue_b64=cmVmdXNlZAo=\n";
+    let (direct, rd, rs) =
+        write_pair_case(&ceiling, &["store.batch", "notes"], input, false, prepare);
+    for r in [&rd, &rs] {
+        fs::set_permissions(
+            r.join(".contexture/notes/d"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .expect("restore d");
+    }
+    assert_eq!(
+        direct,
+        answer_fail(
+            2,
+            "store.batch: error: action 2 (put 'd/y'): the storage write of key 'd/y' failed (ERR_STORAGE_WRITE)\n"
+        )
+    );
+    for r in &[&rd, &rs] {
+        assert_eq!(
+            fs::read(r.join(".contexture/notes/c/a")).expect("c/a"),
+            b"c/a\n"
+        );
+        assert!(!r.join(".contexture/notes/d/y").exists());
+        assert_eq!(
+            fs::read(r.join(".contexture/notes/d/x")).expect("d/x"),
+            b"x\n"
+        );
+        assert!(!r.join(".contexture/tmp/locks/store-notes.lock").exists());
+        let stages: Vec<String> = fs::read_dir(r.join(".contexture/tmp"))
+            .expect("the scratch folder")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("store-batch."))
+            .collect();
+        assert!(stages.is_empty(), "the stage is removed: {stages:?}");
+    }
+
+    let prepare_fail = |r: &Path| {
+        plant(r, ".contexture/notes/c/a", b"c/a\n");
+        let c = r.join(".contexture/notes/c");
+        fs::set_permissions(&c, fs::Permissions::from_mode(0o555)).expect("read-only c");
+    };
+    let fd = scratch("rollback-fail-d");
+    let fsh = scratch("rollback-fail-s");
+    prepare_fail(&fd);
+    prepare_fail(&fsh);
+    let fail_input = b"action=delete\nkey=c/a\n";
+    let direct_fail = direct_full(
+        Ok(workspace_value(&fd)),
+        &["store.batch", "notes"],
+        &mut Cursor::new(fail_input.to_vec()),
+        b"posix",
+        b"",
+        Sink::capture(),
+        Sink::capture(),
+    );
+    let shell_fail = shell_normal(&fsh, &ceiling, &["store.batch", "notes"], fail_input, None);
+    assert_same(&direct_fail, &shell_fail, "failed rollback");
+    assert_eq!(
+        direct_fail,
+        answer_fail(
+            2,
+            "store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\n"
+        )
+    );
+    let stage_of = |r: &Path| -> String {
+        let mut names: Vec<String> = fs::read_dir(r.join(".contexture/tmp"))
+            .expect("the scratch folder")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("store-batch."))
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), 1, "one retained stage: {names:?}");
+        names.remove(0)
+    };
+    let stage_d = stage_of(&fd);
+    let stage_s = stage_of(&fsh);
+    let root_d = String::from_utf8(os_bytes(fd.as_os_str())).expect("fd text");
+    let root_s = String::from_utf8(os_bytes(fsh.as_os_str())).expect("fsh text");
+    let pid_d = "4242".to_string();
+    let pid_s = fs::read_to_string(fsh.join(".contexture/tmp/locks/store-notes.lock/pid"))
+        .expect("the shell lock pid")
+        .trim()
+        .to_string();
+    assert!(
+        !pid_s.is_empty() && pid_s.bytes().all(|b| b.is_ascii_digit()),
+        "the shell lock pid: {pid_s}"
+    );
+    assert_eq!(
+        fs::read_to_string(fd.join(".contexture/tmp/locks/store-notes.lock/pid"))
+            .expect("the direct lock pid"),
+        "4242\n"
+    );
+    assert_eq!(
+        fs::read_to_string(fd.join(".contexture/tmp").join(&stage_d).join("log"))
+            .expect("the direct log"),
+        format!("posix-batch 1 4242 notes {root_d}\nx bak.1 .contexture/notes/c/a\n")
+    );
+    assert_eq!(
+        fs::read_to_string(fsh.join(".contexture/tmp").join(&stage_s).join("log"))
+            .expect("the shell log"),
+        format!("posix-batch 1 {pid_s} notes {root_s}\nx bak.1 .contexture/notes/c/a\n")
+    );
+    for (r, stage) in [(&fd, &stage_d), (&fsh, &stage_s)] {
+        assert_eq!(
+            fs::read(r.join(".contexture/tmp").join(stage).join("bak.1"))
+                .expect("the retained backup"),
+            b"c/a\n"
+        );
+        assert_eq!(
+            fs::read(r.join(".contexture/notes/c/a")).expect("c/a"),
+            b"c/a\n"
+        );
+    }
+    let normalize = |r: &Path, root: &str, pid: &str| -> Vec<(String, Vec<u8>)> {
+        tree_snapshot(r)
+            .into_iter()
+            .map(|(mut path, bytes)| {
+                if let Some(i) = path.find("store-batch.") {
+                    let start = i + "store-batch.".len();
+                    let end = (start + 6).min(path.len());
+                    if end - start == 6 {
+                        path.replace_range(start..end, "<tail>");
+                    }
+                }
+                let text = String::from_utf8_lossy(&bytes)
+                    .replace(root, "<ws>")
+                    .replace(pid, "<pid>");
+                (path, text.into_bytes())
+            })
+            .collect()
+    };
+    assert_eq!(
+        normalize(&fd, &root_d, &pid_d),
+        normalize(&fsh, &root_s, &pid_s),
+        "the retained stages and locks match after pid, path, and tail normalization"
+    );
+    fs::set_permissions(
+        fd.join(".contexture/notes/c"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .expect("restore fd c");
+    fs::set_permissions(
+        fsh.join(".contexture/notes/c"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .expect("restore fsh c");
+}
+
+#[test]
+fn named_alt_name_and_place_operation_matrix_answers_same_bytes_and_tree() {
+    let ceiling = parity_root();
+    let prepare = |r: &Path| {
+        fs::write(
+            r.join(".contexture/modules/notes/data"),
+            "root: .contexture/notes\nfallback_root: .contexture/legacy\nkey: <id>\n",
+        )
+        .expect("the placed notes data");
+        plant(r, "custom/alt/.contexture/notes/k1", b"one\n");
+        plant(r, "custom/alt/.contexture/legacy/k2", b"old\n");
+    };
+    let cases: &[(&[&str], &str)] = &[
+        (&["capability"], ""),
+        (&["storage.place", "notes"], ""),
+        (&["store.get", "notes", "k1"], ""),
+        (&["store.get", "notes", "k2"], ""),
+        (&["store.get", "notes", "k9"], ""),
+        (&["store.list", "notes"], ""),
+        (&["store.put", "notes", "k3"], "three\n"),
+        (&["store.delete", "notes", "k1"], ""),
+        (&["store.scan", "notes"], ""),
+        (&["store.promote", "notes", "foo/"], ""),
+        (&["storage.health", "notes"], ""),
+        (&["storage.leftovers", "notes"], ""),
+        (&["storage.sweep", "notes", "--dry-run"], ""),
+    ];
+    for (args, input) in cases {
+        let rd = scratch("named-matrix-d");
+        let rs = scratch("named-matrix-s");
+        prepare(&rd);
+        prepare(&rs);
+        let direct = direct_full(
+            Ok(workspace_value(&rd)),
+            args,
+            &mut Cursor::new(input.as_bytes().to_vec()),
+            b"alt",
+            b"custom/alt",
+            Sink::capture(),
+            Sink::capture(),
+        );
+        let shell = shell_normal(
+            &rs,
+            &ceiling,
+            args,
+            input.as_bytes(),
+            Some(("alt", "custom/alt")),
+        );
+        assert_same(&direct, &shell, &format!("named {args:?}"));
+        assert_eq!(
+            tree_snapshot(&rd),
+            tree_snapshot(&rs),
+            "named tree {args:?}"
+        );
+        if *args == ["capability"] {
+            let card = POSIX_CARD.replace("\"driver\":\"posix\"", "\"driver\":\"alt\"");
+            assert_eq!(direct.stdout, card.as_bytes());
+        }
+        if *args == ["storage.place", "notes"] {
+            assert_eq!(
+                direct.stdout,
+                b"{\"namespace\":\"notes\",\"root\":\"custom/alt/.contexture/notes\"}\n"
+            );
+        }
+        if *args == ["store.get", "notes", "k2"] {
+            assert_eq!(
+                direct.stderr,
+                b"store.get: notice: namespace 'notes' was read from its deprecated fallback root\n"
+            );
+        }
     }
 }

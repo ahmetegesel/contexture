@@ -651,6 +651,158 @@ fn twin(label: &str) -> PathBuf {
     root
 }
 
+fn guard_pair(label: &str, setup: impl Fn(&Path), args: &[&str]) -> (Answer, PathBuf, PathBuf) {
+    let rd = scratch(&format!("guard-d-{label}"));
+    let rs = scratch(&format!("guard-s-{label}"));
+    setup(&rd);
+    setup(&rs);
+    let direct_ans = direct(workspace_value(&rd, Waits::product()), args);
+    let shell_ans = shell_at(&rs, args);
+    assert_eq!(
+        (
+            direct_ans.rc,
+            direct_ans.stdout.as_slice(),
+            direct_ans.stderr.as_slice()
+        ),
+        (
+            shell_ans.rc,
+            shell_ans.stdout.as_slice(),
+            shell_ans.stderr.as_slice()
+        ),
+        "{label}: stderr {}",
+        s(&shell_ans.stderr)
+    );
+    assert_eq!(tree(&rd), tree(&rs), "{label}: the workspace trees");
+    (direct_ans, rd, rs)
+}
+
+#[test]
+fn sweep_usage_and_guards_answer_same_bytes_and_tree_through_function_and_shell() {
+    let usage: &[(&str, &[&str], i32)] = &[
+        ("no-namespace", &["storage.sweep"], 1),
+        ("unknown-flag", &["storage.sweep", "notes", "--bogus"], 1),
+        (
+            "duplicate-flag",
+            &["storage.sweep", "notes", "--dry-run", "--dry-run"],
+            1,
+        ),
+        (
+            "malformed-stamp",
+            &["storage.sweep", "notes", "--stamp=-x"],
+            1,
+        ),
+        (
+            "malformed-prefix",
+            &["storage.sweep", "notes", "--prefix=abc"],
+            1,
+        ),
+        (
+            "prefix-loose",
+            &["storage.sweep", "notes", "--prefix=a/", "--loose"],
+            1,
+        ),
+        ("leftovers-none", &["storage.leftovers"], 1),
+        (
+            "leftovers-extra",
+            &["storage.leftovers", "notes", "extra"],
+            1,
+        ),
+    ];
+    for (label, args, rc) in usage {
+        let (ans, _, _) = guard_pair(label, |_| {}, args);
+        assert_eq!(ans.rc, *rc, "{label}: {}", s(&ans.stderr));
+    }
+
+    let root_guards: &[(&str, &str, &str, &str, i32)] = &[
+        (
+            "inside-backups",
+            "root: .contexture/backups/old\nsuffix: .md\nkey: <u>/<path...>\n",
+            "",
+            "",
+            1,
+        ),
+        (
+            "holds-backups",
+            "root: .contexture\nsuffix: .md\nkey: <u>/<path...>\n",
+            "",
+            "",
+            1,
+        ),
+        (
+            "holds-backups-equal",
+            "root: .contexture/backups\nsuffix: .md\nkey: <u>/<path...>\n",
+            "",
+            "",
+            1,
+        ),
+        (
+            "holds-other",
+            "root: .contexture/notes\nsuffix: .md\nkey: <u>/<path...>\n",
+            "inner",
+            "root: .contexture/notes/sub\nsuffix: .md\nkey: <u>/<path...>\n",
+            1,
+        ),
+        (
+            "holds-other-fallback",
+            "root: .contexture/notes\nsuffix: .md\nkey: <u>/<path...>\n",
+            "other",
+            "root: .contexture/other\nfallback_root: .contexture/notes/fb\nsuffix: .md\nkey: <u>/<path...>\n",
+            1,
+        ),
+        (
+            "declaration-list",
+            DOCS_DATA,
+            "bad",
+            "key: <a...>\n",
+            2,
+        ),
+    ];
+    for (label, notes, other_ns, other_data, rc) in root_guards {
+        let setup = |r: &Path| {
+            module_data(r, "notes", notes);
+            if !other_ns.is_empty() {
+                module_data(r, other_ns, other_data);
+            }
+        };
+        let (ans, _, _) = guard_pair(label, setup, &["storage.sweep", "notes", "--dry-run"]);
+        assert_eq!(ans.rc, *rc, "{label}: {}", s(&ans.stderr));
+    }
+
+    let newline_setup = |r: &Path| {
+        plant(r, ".contexture/notes/u1/state.md", b"state\n");
+        plant(r, ".contexture/notes/u1/a\nb.txt", b"ab");
+    };
+    for args in [
+        &["storage.sweep", "notes", "--dry-run"][..],
+        &["storage.sweep", "notes"][..],
+    ] {
+        let (ans, _, _) = guard_pair("newline", newline_setup, args);
+        assert_eq!(ans.rc, 2, "newline {args:?}: {}", s(&ans.stderr));
+    }
+
+    #[cfg(unix)]
+    {
+        let link_setup = |r: &Path| {
+            plant(r, "elsewhere.md", b"held\n");
+            fs::create_dir_all(r.join(".contexture/notes/u1")).expect("the notes folder");
+            std::os::unix::fs::symlink(
+                r.join("elsewhere.md"),
+                r.join(".contexture/notes/u1/state.md"),
+            )
+            .expect("the document path link");
+            plant(r, ".contexture/notes/u1/stray.txt", b"stray");
+        };
+        for args in [
+            &["storage.sweep", "notes", "--dry-run"][..],
+            &["storage.sweep", "notes"][..],
+            &["storage.sweep", "notes", "--delete"][..],
+        ] {
+            let (ans, _, _) = guard_pair("doclink", link_setup, args);
+            assert_eq!(ans.rc, 2, "doclink {args:?}: {}", s(&ans.stderr));
+        }
+    }
+}
+
 #[test]
 fn sweep_answers_equal_through_function_and_shell() {
     let cases: &[(&str, &[&str])] = &[
