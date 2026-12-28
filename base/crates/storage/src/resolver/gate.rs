@@ -305,12 +305,9 @@ impl Res {
         }
     }
 
-    /// kv_stage: stdin staged in a file of the per verb scratch root, else the drawer's scratch,
-    /// else the system temp's contexture folder for this user; a batch (wire) without its NUL
-    /// bytes. From the staging on a hangup, interrupt, or termination removes the file and exits
-    /// 129, 130, or 143. Answers the bytes staged, a batch's kept.
-    fn kv_stage(&mut self, wire: bool) -> u64 {
-        arm();
+    /// The per-verb stage file in the scratch root, else the drawer's scratch, else the system
+    /// temp's contexture folder for this user, created and registered under the signal hold.
+    fn open_stage(&self) -> Option<(Vec<u8>, std::fs::File)> {
         let scratch = env_bytes("CTX_SCRATCH_ROOT");
         let tmp = q(&[&self.ctx, b"/tmp"]);
         let usable = |d: &[u8]| (is_dir(d) || mkdir_p(d)) && writable(d);
@@ -328,13 +325,36 @@ impl Res {
             d
         };
         let mut h = held();
-        let Some((path, mut file)) = mktemp(&q(&[&dir, b"/store-gate."])) else {
-            drop(h);
+        let (path, file) = mktemp(&q(&[&dir, b"/store-gate."]))?;
+        h.stage = Some(path.clone());
+        Some((path, file))
+    }
+
+    /// A registered empty stage placeholder while a batch's stdin is read, so a held stdin shows
+    /// its stage; the caller clears it before the gate stages the payload normally.
+    pub(super) fn stage_placeholder(&self) {
+        arm();
+        drop(self.open_stage());
+    }
+
+    pub(super) fn clear_placeholder(&self) {
+        let mut h = held();
+        if let Some(p) = h.stage.take() {
+            let _ = crate::sys::remove_file(&p);
+        }
+        h.armed = false;
+    }
+
+    /// kv_stage: stdin staged in a file of the per verb scratch root, else the drawer's scratch,
+    /// else the system temp's contexture folder for this user; a batch (wire) without its NUL
+    /// bytes. From the staging on a hangup, interrupt, or termination removes the file and exits
+    /// 129, 130, or 143. Answers the bytes staged, a batch's kept.
+    fn kv_stage(&mut self, wire: bool) -> u64 {
+        arm();
+        let Some((path, mut file)) = self.open_stage() else {
             self.kv_fail(2, WRITE, b"cannot stage the payload")
         };
-        h.stage = Some(path.clone());
         self.staged.file = Some(path);
-        drop(h);
         let mut kept = wire.then(Vec::new);
         let mut size = 0u64;
         if let Some(bytes) = self.input.take() {

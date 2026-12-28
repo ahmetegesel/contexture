@@ -385,7 +385,8 @@ write	lock	base/crates/storage/src/resolver/freeze.rs	the drain's probe file ins
 write	lock	base/crates/storage/src/resolver/freeze.rs	the marker removed by the release	if !remove_tree(&self.mark) {
 write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's staged stdin: the per verb scratch root or the drawer's scratch folder, and store-gate.XXXXXX in it	let usable = |d: &[u8]| (is_dir(d) || mkdir_p(d)) && writable(d);
 write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's staged stdin: the per verb scratch root or the drawer's scratch folder, and store-gate.XXXXXX in it	mkdir_p(&d);
-write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's staged stdin: the per verb scratch root or the drawer's scratch folder, and store-gate.XXXXXX in it	let Some((path, mut file)) = mktemp(&q(&[&dir, b"/store-gate."])) else {
+write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's staged stdin: the per verb scratch root or the drawer's scratch folder, and store-gate.XXXXXX in it	let (path, file) = mktemp(&q(&[&dir, b"/store-gate."]))?;
+write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's stage placeholder removed once a batch's stdin has been read	let _ = crate::sys::remove_file(&p);
 write	store	base/crates/storage/src/resolver/gate.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&file);
 write	scratch	base/crates/storage/src/resolver/mod.rs	a signal's cleanup: the cap-err file and the staged file removed	let _ = std::fs::remove_file(path_of(&f));
 write	scratch	base/crates/storage/src/resolver/mod.rs	a signal's cleanup: the cap-err file and the staged file removed	let _ = std::fs::remove_file(path_of(&s));

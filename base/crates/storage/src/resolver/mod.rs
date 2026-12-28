@@ -597,23 +597,17 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         None => &[],
     };
     let rest_args: &[Vec<u8>] = if a.is_empty() { &[] } else { &a[1..] };
-    let mut input = None;
-    let writes = if op == b"store.batch" {
-        let (bytes, complete) = read_input();
-        let count = crate::count::action_lines(&bytes);
-        if complete {
-            input = Some(bytes);
-        }
-        Some(count)
-    } else {
-        None
-    };
-    crate::count::storage_call(op, rest_args, writes);
     let me = self_path(argv0);
     let pwd = shell_pwd();
     let ctx = match find_ctx_dir(&pwd).map(card::strip_nl) {
         Ok(ctx) => ctx,
         Err(e) => {
+            if op == b"store.batch" {
+                let (bytes, _) = read_input();
+                crate::count::storage_call(op, rest_args, Some(crate::count::action_lines(&bytes)));
+            } else {
+                crate::count::storage_call(op, rest_args, None);
+            }
             err_line(&q(&[b"driver-resolver: error: ", &e.line()]));
             return e.rc();
         }
@@ -636,8 +630,20 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         decl: gate::Decl::default(),
         staged: gate::Staged::default(),
         admission: gate::Admission::Module,
-        input,
+        input: None,
     };
+    if op == b"store.batch" {
+        r.stage_placeholder();
+        let (bytes, complete) = read_input();
+        r.clear_placeholder();
+        let count = crate::count::action_lines(&bytes);
+        if complete {
+            r.input = Some(bytes);
+        }
+        crate::count::storage_call(op, rest_args, Some(count));
+    } else {
+        crate::count::storage_call(op, rest_args, None);
+    }
     let mut i = 0;
     let mut command: Vec<u8> = Vec::new();
     while i < a.len() {
