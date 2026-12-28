@@ -425,7 +425,11 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
     let copied = std::io::copy(&mut *d.input, &mut f).is_ok() && f.flush().is_ok();
     drop(f);
     let landed = copied && {
+        #[cfg(not(windows))]
         let ok = crate::sys::replace(&tmp, &path).is_ok();
+        #[cfg(windows)]
+        let ok = crate::sys::replace_with(&tmp, &path, d.waits.sharing_budget, d.waits.sharing_cap)
+            .is_ok();
         if ok {
             d.held.with(|st| st.temps.retain(|t| *t != tmp));
         }
