@@ -339,8 +339,6 @@ fn record_help_lists_the_six_verdicts_and_both_closer_rules() {
 fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     let _serial = support::serial();
     let case = support::case("h-usage");
-    let stamp = "ctx unit stamp <slug>";
-    let record = r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]"#;
     let got = case.cli(&["unit", "help", "--usage", "stamp", "record"]);
     assert_eq!(
         got.2,
@@ -355,8 +353,8 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     assert_eq!(
         String::from_utf8_lossy(&got.0),
-        format!("usage:\n  {stamp}\n  {record}\n"),
-        "usage named verbs stdout"
+        "usage:\n",
+        "usage named aliases stdout"
     );
     let task = case.cli(&["unit", "help", "--usage", "task"]);
     assert_eq!(
@@ -368,9 +366,34 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     assert_eq!(String::from_utf8_lossy(&task.1), "", "usage task stderr");
     assert_eq!(
         String::from_utf8_lossy(&task.0),
-        "usage:\n  ctx unit task <subcommand> <unit> [args...]\n  ctx unit task add <unit> <slug> --objective=\"...\" [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"] [--json]\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"] [--json]\n  ctx unit task start <unit> <slug> [--json]\n  ctx unit task complete <unit> <slug> --evidence=\"...\" [--json]\n  ctx unit task reopen <unit> <slug> [--json]\n  ctx unit task drop <unit> <slug> [--reason=\"...\"] [--json]\n  ctx unit task list <unit> [--status=todo|progress|done|all] [--json]\n  ctx unit task show <unit> <slug> [--json]\n",
+        "usage:\n",
         "usage task stdout"
     );
+    let new_only = case.cli(&["unit", "help", "--usage", "scope", "finding", "plan"]);
+    assert_eq!(
+        new_only.2,
+        0,
+        "usage new verbs rc: {}",
+        String::from_utf8_lossy(&new_only.1)
+    );
+    let new_only_text = String::from_utf8_lossy(&new_only.0);
+    assert!(
+        new_only_text.contains("  ctx unit scope begin <unit> <scope>"),
+        "{new_only_text}"
+    );
+    assert!(
+        new_only_text.contains("  ctx unit finding settle <unit> <NAME>"),
+        "{new_only_text}"
+    );
+    assert!(
+        new_only_text.contains("  ctx unit plan tick <unit>"),
+        "{new_only_text}"
+    );
+    assert!(
+        !new_only_text.contains("ctx unit finding add"),
+        "{new_only_text}"
+    );
+    assert!(!new_only_text.contains("ctx unit task"), "{new_only_text}");
     let all = case.cli(&["unit", "help", "--usage"]);
     assert_eq!(
         all.2,
@@ -385,36 +408,47 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     let all_text = String::from_utf8_lossy(&all.0);
     let lines: Vec<&str> = all_text.lines().collect();
-    assert_eq!(lines.len(), 75, "usage table order line count: {all_text}");
+    assert_eq!(lines.len(), 47, "usage table order line count: {all_text}");
     assert_eq!(lines[0], "usage:");
-    assert_eq!(lines[1], "  ctx unit audit <slug>");
-    assert_eq!(lines[2], "  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]");
-    assert_eq!(lines[5], "  ctx unit check <unit> [<container>]");
-    assert_eq!(lines[12], "  ctx unit events <unit>");
-    assert_eq!(lines[23], "  ctx unit get <address>... [--json]");
-    assert_eq!(lines[24], "  ctx unit history <address>");
+    assert_eq!(lines[1], "  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[2], "  ctx unit check <unit> [<container>]");
+    assert_eq!(lines[11], "  ctx unit get <address>... [--json]");
     assert_eq!(
-        lines[25],
+        lines[13],
         "  ctx unit lane <subcommand> <unit> <lane> [args...]"
     );
-    assert_eq!(lines[26], "  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]");
-    assert_eq!(lines[27], "  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...");
-    assert_eq!(
-        lines[28],
-        "  ctx unit lane report <unit> <lane> < report.txt"
-    );
-    assert_eq!(lines[34], "  ctx unit note <subcommand> <unit> [args...]");
-    assert_eq!(lines[43], "  ctx unit refers <address> [--all] [--json]");
-    assert_eq!(lines[67], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
-    assert_eq!(lines[68], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
-    assert_eq!(lines[72], "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]");
-    assert_eq!(
-        lines[73],
-        "  ctx unit wait let-go <unit> <wait> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]"
-    );
-    assert_eq!(lines[74], "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[22], "  ctx unit note <subcommand> <unit> [args...]");
+    assert_eq!(lines[31], "  ctx unit scope <subcommand> <unit> [args...]");
+    assert_eq!(lines[40], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[46], "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
     for line in &lines[1..] {
         assert!(line.starts_with("  ctx unit "), "usage line shape: {line}");
+    }
+    for alias in [
+        "audit",
+        "board",
+        "bootstrap",
+        "entry",
+        "objective",
+        "record",
+        "refresh",
+        "refs",
+        "refs-to",
+        "stamp",
+        "task",
+        "transfer",
+        "finding add",
+        "finding show",
+        "finding supersede",
+        "finding drop",
+        "finding list",
+    ] {
+        assert!(
+            !all_text
+                .lines()
+                .any(|l| l.starts_with(&format!("  ctx unit {alias} "))),
+            "usage table lists old alias {alias}: {all_text}"
+        );
     }
     let unknown = case.cli(&["unit", "help", "--usage", "nosuch"]);
     assert_eq!(unknown.2, 1, "usage unknown verb rc");

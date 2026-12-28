@@ -1,0 +1,31 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+
+[passed tests collapsed: 331]
+ Test Files  50 passed (50)
+      Tests  1012 passed (1012)
+   Start at  14:11:52
+   Duration  79.88s (tests 98%, import 1%)
+
+
+timing: 1012 tests in 1 projects, 35.3 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  governance 35.3 s (0.0 s to 35.3 s) 50 files 1012 tests
+timing: slowest tests:
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > never lets a starting wildcard claim a non-starting sibling title that shares its prefix
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > accepts the exact expanded rows of the wildcard plant with the report
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads the wildcard plant red on a missing starting row when the report names an unnamed expansion
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a stale row red
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a hook start without a row red
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a cargo start without a row red and an absent rust fn red
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a planted unknown kind, empty reason, duplicate row, unsorted rows and unknown project red through the checker
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > exits 2 on a usage or read failure
+  29.2 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > matches a describe.each wildcard hook start against an expanded ledger row and a wildcard row alike
+  29.2 s governance governance/closed-list.test.ts > the case census runner guard: any lane path under .contexture/tmp is accepted and anything outside refused > accepts a named or environment folder under .contexture/tmp and refuses one outside it
+timing: slowest beforeAll hooks:
+  4.1 s governance governance/help-census.test.ts > the verb help census: the engine owns a sole -h or --help after every verb and every declared subcommand, so no verb script carries a help arm
+  3.2 s governance governance/surface-leaks.test.ts > the agent surface census: no shipped law, rhythm, or help names the record storage or a module implementation path
+  1.1 s governance governance/surface-leaks-native.test.ts > the agent surface census: no shipped law, rhythm, or help names the record storage or a module implementation path
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

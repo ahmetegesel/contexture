@@ -136,7 +136,7 @@
       "add"
     ],
     "rc": 0,
-    "out": "ctx unit finding add: add a finding (quiet old alias of settle)\n\nusage:\n  ctx unit finding add <unit> <NAME> --summary=\"...\" [--ref=...]... [--supersedes=...] [--json]\n\nhelp:\n  the old alias records the reason the old verb never took as not said; --supersedes names the replace act instead\n",
+    "out": "ctx unit finding add: add a finding (quiet old alias of settle)\n\nusage:\n  ctx unit finding add <unit> <NAME> --summary=\"...\" [--ref=...]... [--supersedes=...] [--json]\n\nhelp:\n  the old alias records the reason the old verb never took as not said; --supersedes names the replace act instead\n  exit codes: 0 finding settled; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -147,7 +147,7 @@
       "show"
     ],
     "rc": 0,
-    "out": "ctx unit finding show: print one finding (quiet old alias of ctx unit get)\n\nusage:\n  ctx unit finding show <unit> <NAME> [--json]\n",
+    "out": "ctx unit finding show: print one finding (quiet old alias of ctx unit get)\n\nusage:\n  ctx unit finding show <unit> <NAME> [--json]\n\nhelp:\n  prints the finding as ctx unit get unit#<unit>/finding/<NAME> prints it; --json passes through as today\n  exit codes: 0 finding printed; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -158,7 +158,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit finding update: update one labelled part of a finding with a granular form and a changed or wrong reason\n\nusage:\n  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are statement, reason, ruled_out, settled_in, digests, refs, withdrawn_why; said_by, status, and successor never change; the old shape (today's --summary and/or --ref flags, --rhythm passing through and stamping the unit) runs the quiet alias recording changed or wrong as not said, and its --json prints today's object shape\n",
+    "out": "ctx unit finding update: update one labelled part of a finding with a granular form and a changed or wrong reason\n\nusage:\n  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are statement, reason, ruled_out, settled_in, digests, refs, withdrawn_why; for refs, --add appends one address, --replace replaces one address with another (--with), and --set takes the whole list (comma separated or none), each address checked as a reference; said_by, status, and successor never change; the old shape (today's --summary and/or --ref flags, --rhythm passing through and stamping the unit) runs the quiet alias recording changed or wrong as not said, and its --json prints today's object shape\n  exit codes: 0 part updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -169,7 +169,7 @@
       "supersede"
     ],
     "rc": 0,
-    "out": "ctx unit finding supersede: replace a finding with its successor (quiet old alias of replace)\n\nusage:\n  ctx unit finding supersede <unit> <old-name> <new-name> --summary=\"...\" [--ref=...]... [--json]\n",
+    "out": "ctx unit finding supersede: replace a finding with its successor (quiet old alias of replace)\n\nusage:\n  ctx unit finding supersede <unit> <old-name> <new-name> --summary=\"...\" [--ref=...]... [--json]\n\nhelp:\n  replaces the old finding with the new one under the old flags and answers as ctx unit finding replace; the reason the old verb never took is recorded as not said\n  exit codes: 0 finding replaced; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -180,7 +180,7 @@
       "drop"
     ],
     "rc": 0,
-    "out": "ctx unit finding drop: withdraw a finding (quiet old alias of withdraw)\n\nusage:\n  ctx unit finding drop <unit> <NAME> [--json]\n\nhelp:\n  the old alias records the why the old verb never took as not said; the address still answers withdrawn and why\n",
+    "out": "ctx unit finding drop: withdraw a finding (quiet old alias of withdraw)\n\nusage:\n  ctx unit finding drop <unit> <NAME> [--json]\n\nhelp:\n  the old alias records the why the old verb never took as not said; the address still answers withdrawn and why\n  exit codes: 0 finding withdrawn; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -191,7 +191,7 @@
       "list"
     ],
     "rc": 0,
-    "out": "ctx unit finding list: list the findings (quiet old alias of ctx unit load)\n\nusage:\n  ctx unit finding list <unit> [--active-only] [--json]\n",
+    "out": "ctx unit finding list: list the findings (quiet old alias of ctx unit load)\n\nusage:\n  ctx unit finding list <unit> [--active-only] [--json]\n\nhelp:\n  lists every finding of the unit with its status; --active-only keeps the findings that stand and leaves out withdrawn and replaced ones; --json prints them as JSON\n  exit codes: 0 findings listed; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -232,7 +232,7 @@
     ],
     "rc": 0,
     "out": "ctx unit migrate: the record's sweep: move what the record's storage holds beyond its records into a backup, or delete it; the whole workspace migration is ctx migrate's steps\n\nusage:\n  ctx unit migrate --sweep [--dry-run] [--delete] <unit> [<unit>...]\n  ctx unit migrate --sweep [--dry-run] [--delete] --all\n\nhelp:\n  --sweep runs the sweep alone: what the record's storage holds beyond its records (the keys the unit verbs read: its unit record, its scopes, notes, waits, findings, entries, lanes, and lane journal entries) is moved into a backup stamped for the run, or with --delete removed outright with no backup kept; it takes every kind the storage diagnostic names (ctx unit diagnose --leftovers): stray files, folders outside the key shape, empty folders, symbolic links (moved as links, never followed), special files, lock or write remnants, keys the root shadows, keys outside the record rules, such as old lane scratch under a unit, and keys the key rule refuses, a key folder holding no record below it moved or removed whole as one item and counted as emptied; at record format 2 the sweep also names and sweeps records of no declared container, the key-shaped records the unit verbs do not read, into the same backup or out of existence with --delete, and says records where a document drawer says documents; the reserved declaration and trace areas are never leftovers; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it, its lines ending leaving <n> unreadable folders untouched (their rights need fixing); a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too, since the sweep never parses such a name\n  --sweep sweeps each named unit (one the storage layer holds), or with --all every first key segment of the storage layer's root and deprecated root, each under its unit lock, closed units included, then with --all what lies at the top of the roots outside every unit folder; it prints one line per unit, unit <unit>: ..., a first key segment holding no unit record labelled outside the units, key segment <segment>: ..., and one line for the top of the roots, outside the units: ..., each with every kind swept, its count and bytes, and the folders emptied, then one closing line: the items and bytes moved and the backup's stamp, or deleted with no backup kept; a second run moves nothing\n  --sweep --dry-run computes the same sweep, takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do; the human's word comes before a sweep, the dry run first\n  on a document drawer the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched (at record format 2 the unit declaration record _decl/unit admits it), and rc 1 before anything of it is swept, the dry run alike, for a unit or key prefix whose keys the storage layer holds in both roots\n  a refusal midway first prints the line of every unit swept before it and one line with the run total swept before the stop and the backup's stamp when one was made (stopped: swept <n> items before the stop, moved into the backup stamped <stamp>, stopped: swept <n> items before the stop, deleted with no backup kept, or stopped: nothing swept before the stop, the dry run's close saying would stop after n items; nothing written), then the refusal, the units swept before it staying swept; a hangup, an interrupt, or a termination stops the sweep: the verb sends its children a termination, waits for them, names the stop on one line, and exits 129, 130, or 143\n  the whole workspace migration (converting records and old files to format 2) is ctx migrate; this verb keeps the sweep\n  a sweep run (never a dry run) holds back the leftovers nudge of ctx unit list while it sweeps, so no listing measures during the sweep, its mark carrying the verb's pid so a mark whose verb is gone holds nothing back, and lets the next listing measure again once it ends or is stopped by a signal\n  exit codes: 0 swept or nothing to do; 1 a bare call, a bad argument, an unknown unit, or a unit or key prefix whose keys the storage layer holds in both roots or, on a document drawer, a unit declaration that does not declare the state unsearched; 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept; a storage layer without the sweep refuses); 129, 130, or 143 a sweep stopped by a signal\n  example: ctx unit migrate --sweep --dry-run --all\n",
-    "err": "ctx: skipping module docs: line 21: 'task-landing' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)\n"
+    "err": ""
   },
   {
     "args": [
@@ -702,7 +702,7 @@
       "add"
     ],
     "rc": 0,
-    "out": "ctx unit plan add: append plan lines to a scope\n\nusage:\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit plan add: append plan lines to a scope\n\nusage:\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  appends one or more --line values to the scope's plan; the scope is the optional operand and fills the innermost scope in hand when omitted, saying so; an act that edits the plan of a waiting scope turns it in hand; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 plan lines added; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -713,7 +713,7 @@
       "tick"
     ],
     "rc": 0,
-    "out": "ctx unit plan tick: tick plan lines done\n\nusage:\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  a line ticked twice answers rc 0 saying it is ticked already; a mistaken tick is taken back by ctx unit scope update --part=plan --line=<N> --set=unticked\n",
+    "out": "ctx unit plan tick: tick plan lines done\n\nusage:\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  ticks plan lines done by --line=<N>[,<N>...]; a line ticked twice answers rc 0 saying it is ticked already; a mistaken tick is taken back by ctx unit scope update --part=plan --line=<N> --set=unticked; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 lines ticked or already ticked; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -734,7 +734,7 @@
       "begin"
     ],
     "rc": 0,
-    "out": "ctx unit scope begin: begin a scope of work in the unit, in hand or for later\n\nusage:\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit scope begin: begin a scope of work in the unit, in hand or for later\n\nusage:\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  creates the scope at status in_hand, or at status waiting with --later; --objective is required, --criteria and each --plan line land with it, --part-of names the parent scope or this or none (filled from the scope in hand, else the unit), each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; a waiting parent turns in hand and the answer says so; a closed unit refuses\n  exit codes: 0 scope begun; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -745,7 +745,7 @@
       "turn-to"
     ],
     "rc": 0,
-    "out": "ctx unit scope turn-to: turn a waiting scope in hand\n\nusage:\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit scope turn-to: turn a waiting scope in hand\n\nusage:\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  turns a waiting scope in hand; a scope already in hand, concluded, or dropped refuses naming what to use instead; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 scope turned in hand; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -756,7 +756,7 @@
       "park"
     ],
     "rc": 0,
-    "out": "ctx unit scope park: make a scope in hand waiting again\n\nusage:\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit scope park: make a scope in hand waiting again\n\nusage:\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  makes a scope in hand waiting again; the scope is the optional operand and fills the innermost scope in hand when omitted, saying so; a scope not in hand refuses; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 scope parked; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -767,7 +767,7 @@
       "conclude"
     ],
     "rc": 0,
-    "out": "ctx unit scope conclude: conclude a scope with its outcome\n\nusage:\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit scope conclude: conclude a scope with its outcome\n\nusage:\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  concludes a scope with its required --outcome; --met and each --digests address land with it and each digest is checked as a reference; a scope not in hand or waiting refuses; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 scope concluded; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -778,7 +778,7 @@
       "drop"
     ],
     "rc": 0,
-    "out": "ctx unit scope drop: drop a scope with its why\n\nusage:\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit scope drop: drop a scope with its why\n\nusage:\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  drops a scope with its required --why; an open part or an open wait still about the scope refuses naming what must arrive, conclude, or leave first; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 scope dropped; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -789,7 +789,7 @@
       "reopen"
     ],
     "rc": 0,
-    "out": "ctx unit scope reopen: reopen a concluded or dropped scope with its changed or wrong reason\n\nusage:\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit scope reopen: reopen a concluded or dropped scope with its changed or wrong reason\n\nusage:\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  reopens a concluded or dropped scope with one of --changed or --wrong and its why; the scope lands waiting, its outcome or drop reason kept in history; a scope not concluded or dropped refuses; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 scope reopened at status waiting; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -800,7 +800,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit scope update: update one labelled part of a scope\n\nusage:\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; a concluded or dropped scope takes the same parts without reopening, its status moving only by its own acts; refusals name the act and the pinned wording\n",
+    "out": "ctx unit scope update: update one labelled part of a scope\n\nusage:\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; for refs, --add appends one address, --replace replaces one address with another (--with), and --set takes the whole list (comma separated or none), each address checked as a reference; a concluded or dropped scope takes the same parts without reopening, its status moving only by its own acts; refusals name the act and the pinned wording\n  exit codes: 0 part updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -861,7 +861,7 @@
       "add"
     ],
     "rc": 0,
-    "out": "ctx unit note add: add a note\n\nusage:\n  ctx unit note add <unit> --what=\"...\" [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<unit#<unit>/note/<note>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit note add: add a note\n\nusage:\n  ctx unit note add <unit> --what=\"...\" [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<unit#<unit>/note/<note>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  adds a note with its required --what; --said-by names who said it, --about names one or more scopes or none, --puts-right names an earlier note it puts right, each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; the text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit refuses\n  exit codes: 0 note added; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -872,7 +872,7 @@
       "let-go"
     ],
     "rc": 0,
-    "out": "ctx unit note let-go: let go a note or an old entry with its why\n\nusage:\n  ctx unit note let-go <unit> <note|address> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit note let-go: let go a note or an old entry with its why\n\nusage:\n  ctx unit note let-go <unit> <note|address> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  lets go a note or an old entry with its required --why; the note leaves the front and its address still answers; a closed unit refuses; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 note let go; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -883,7 +883,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit note update: update what a note is about\n\nusage:\n  ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit note update: update what a note is about\n\nusage:\n  ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  updates what a note is about with --part=about, --set to one or more scopes or none, and one of --changed or --wrong with its why; a note's text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit accepts only wrong; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 note updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -914,7 +914,7 @@
       "on"
     ],
     "rc": 0,
-    "out": "ctx unit wait on: open a wait on a person or a lane\n\nusage:\n  ctx unit wait on <unit> --on=human|<name> --for=\"...\" --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit wait on: open a wait on a person or a lane\n\nusage:\n  ctx unit wait on <unit> --on=human|<name> --for=\"...\" --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  opens a wait with its required --on (human or a name), --for (what it waits for), and --about (one or more scopes or none); --child names the lane a parent's wait waits on; a closed unit refuses; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 wait opened; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -925,7 +925,7 @@
       "arrived"
     ],
     "rc": 0,
-    "out": "ctx unit wait arrived: say what came on an open wait\n\nusage:\n  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what\n",
+    "out": "ctx unit wait arrived: say what came on an open wait\n\nusage:\n  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what; --read-at names the address that came, checked through its owner's get when it is a reference; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 arrival recorded (and the finding settled in the joined form); 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -936,7 +936,7 @@
       "let-go"
     ],
     "rc": 0,
-    "out": "ctx unit wait let-go: let go an open wait with its why\n\nusage:\n  ctx unit wait let-go <unit> <wait> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit wait let-go: let go an open wait with its why\n\nusage:\n  ctx unit wait let-go <unit> <wait> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  lets go an open wait with its required --why; the wait closes and its address still answers; a wait that is not open refuses; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 wait let go; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {
@@ -947,7 +947,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit wait update: update one labelled part of a wait\n\nusage:\n  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are on, for, about, what, read_at, finding, and why; status and child are never parts; a closed wait stays closed while its fields remain correctable with a trace\n",
+    "out": "ctx unit wait update: update one labelled part of a wait\n\nusage:\n  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are on, for, about, what, read_at, finding, and why; status and child are never parts; a closed wait stays closed while its fields remain correctable with a trace; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 part updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure\n",
     "err": ""
   },
   {

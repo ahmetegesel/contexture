@@ -1189,6 +1189,143 @@ fn scope_update_pinned_objective_set_and_refusals() {
 }
 
 #[test]
+fn scope_update_refs_take_add_and_replace_and_check_each_address() {
+    let mut fake = Fake::new();
+    fake.put(
+        "team-handbook",
+        &unit_record("team-handbook", "Objective", "active", ""),
+    );
+    fake.put(
+        "team-handbook/scope/leave-policy",
+        &scope_record(
+            "Write the leave section",
+            "in_hand",
+            "unit#team-handbook",
+            "ref: \"file#web/a.ts\"\nref: \"file#web/b.ts\"",
+        ),
+    );
+    for seen in [
+        "file#web/a.ts",
+        "file#web/b.ts",
+        "file#web/c.ts",
+        "file#web/d.ts",
+    ] {
+        fake.see(seen);
+    }
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["team-handbook", "leave-policy"],
+        &[
+            ("part", Some("refs")),
+            ("add", Some("file#web/c.ts")),
+            ("changed", Some("grounding")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let stored = put_value(&plan, "team-handbook/scope/leave-policy").unwrap();
+    assert!(
+        stored.contains("ref: \"file#web/a.ts\"\nref: \"file#web/b.ts\"\nref: \"file#web/c.ts\"\n"),
+        "{stored}"
+    );
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            let out = String::from_utf8(out).unwrap();
+            assert!(
+                out.contains(
+                    "  before: file#web/a.ts, file#web/b.ts\n  now: file#web/a.ts, file#web/b.ts, file#web/c.ts\n"
+                ),
+                "{out}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["team-handbook", "leave-policy"],
+        &[
+            ("part", Some("refs")),
+            ("replace", Some("file#web/b.ts")),
+            ("with", Some("file#web/d.ts")),
+            ("wrong", Some("the wrong address")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let stored = put_value(&plan, "team-handbook/scope/leave-policy").unwrap();
+    assert!(
+        stored.contains("ref: \"file#web/a.ts\"\nref: \"file#web/d.ts\"\n"),
+        "{stored}"
+    );
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            let out = String::from_utf8(out).unwrap();
+            assert!(
+                out.contains(
+                    "  before: file#web/a.ts, file#web/b.ts\n  now: file#web/a.ts, file#web/d.ts\n"
+                ),
+                "{out}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[
+                ("part", Some("refs")),
+                ("add", Some("file#web/gone.ts")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: file#web/gone.ts names nothing; check the address or drop it (--set)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[
+                ("part", Some("refs")),
+                ("add", Some("not-an-address")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: not-an-address is not a full address; give <owner>#<path> (--add)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[
+                ("part", Some("refs")),
+                ("replace", Some("file#web/c.ts")),
+                ("with", Some("file#web/d.ts")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: the text to replace is not in refs of unit#team-handbook/scope/leave-policy; read it whole (ctx unit get unit#team-handbook/scope/leave-policy)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
+#[test]
 fn scope_update_pinned_untick_turns_waiting_and_set_ticked_leaves_it_waiting() {
     let mut fake = Fake::new();
     fake.put(

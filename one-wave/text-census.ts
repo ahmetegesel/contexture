@@ -13,8 +13,11 @@
 // the one wave, this wave), the storage token not_said in printed help or a
 // prompt, an old alias taught as current unless labelled an alias, and a lane
 // prompt or brief that does not teach ctx unit load --lane or still names
-// ctx lane show. --extra adds a synthetic file for a planted control;
-// --wire overrides the wire.rs read by the prompt check.
+// ctx lane show. Printed help and answers kept in the Rust sources are read
+// too: help_texts.rs, the HELP constants of package/verbs.rs, and the printed
+// string literals of unit_verbs are checked for the forbidden words and for
+// not_said. --extra adds a synthetic file for a planted control; --wire
+// overrides the wire.rs read by the prompt check.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 
@@ -43,6 +46,104 @@ const ALIAS_LABEL = /\b(?:alias|aliases|old|gone|retired|history|legacy|previous
 
 function isPrintedHelp(rel: string): boolean {
   return rel.includes('/builtin_data/') || rel.includes('/package/guide/') || rel.includes('/help/');
+}
+
+// The Rust sources that keep printed help and answers: help_texts.rs, the HELP constants of
+// package/verbs.rs, and the printed string literals of unit_verbs. The census reads those
+// strings for the forbidden words and for the storage token not_said.
+type RustPrinted = { line: number; text: string };
+
+function rustStringLiterals(raw: string): RustPrinted[] {
+  const out: RustPrinted[] = [];
+  const n = raw.length;
+  let i = 0;
+  let line = 1;
+  while (i < n) {
+    const c = raw[i];
+    if (c === '\n') {
+      line++;
+      i++;
+      continue;
+    }
+    if (c === '/' && raw[i + 1] === '/') {
+      while (i < n && raw[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && raw[i + 1] === '*') {
+      i += 2;
+      while (i < n && !(raw[i] === '*' && raw[i + 1] === '/')) {
+        if (raw[i] === '\n') line++;
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    if (c === "'") {
+      if (raw[i + 1] === '\\') {
+        let j = i + 2;
+        while (j < n && raw[j] !== "'" && j < i + 12) j++;
+        if (raw[j] === "'") {
+          i = j + 1;
+          continue;
+        }
+      } else if (raw[i + 2] === "'") {
+        i += 3;
+        continue;
+      }
+      i++;
+      continue;
+    }
+    if (c === '"' || (c === 'b' && raw[i + 1] === '"')) {
+      if (c === 'b') i++;
+      const start = line;
+      i++;
+      let text = '';
+      while (i < n && raw[i] !== '"') {
+        if (raw[i] === '\\' && i + 1 < n) {
+          const e = raw[i + 1];
+          if (e === 'n') text += '\n';
+          else if (e === 't') text += '\t';
+          else if (e === 'r') text += '\r';
+          else text += e;
+          i += 2;
+        } else {
+          if (raw[i] === '\n') line++;
+          text += raw[i];
+          i++;
+        }
+      }
+      i++;
+      out.push({ line: start, text });
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+function rustHelpConstants(raw: string): RustPrinted[] {
+  const out: RustPrinted[] = [];
+  const lines = splitLines(raw);
+  const start = /^const [A-Z0-9_]*HELP: &\[u8\]/;
+  let inHelp = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!inHelp && start.test(line)) inHelp = true;
+    if (!inHelp) continue;
+    out.push({ line: i + 1, text: line });
+    const trimmed = line.trimEnd();
+    if (trimmed.endsWith('";') || (start.test(line) && trimmed.endsWith(';'))) inHelp = false;
+  }
+  return out;
+}
+
+function rustPrintedText(rel: string, raw: string): RustPrinted[] | null {
+  if (rel === 'base/crates/engine/src/help_texts.rs') return rustStringLiterals(raw);
+  if (rel === 'base/crates/engine/src/package/verbs.rs') return rustHelpConstants(raw);
+  if (rel.startsWith('base/crates/engine/src/unit_verbs/') && rel.endsWith('.rs')) {
+    return rustStringLiterals(raw);
+  }
+  return null;
 }
 
 function aliasLabelledFile(lines: string[]): boolean {
@@ -527,6 +628,7 @@ function main(): number {
       const lines = stripHistoricalSections(rel, splitLines(raw));
       const planted = area === 'planted';
       const textArea = planted || area !== 'rust-shipped-text';
+      const rustPrinted = area === 'rust-shipped-text' ? rustPrintedText(rel, raw) : null;
       const printed = planted || isPrintedHelp(file.replace(/\\/g, '/'));
       const aliasLabelled = !planted && aliasLabelledFile(lines);
       st.files++;
@@ -617,6 +719,25 @@ function main(): number {
           st.oldAliases++;
           st.violations++;
           violations.push({ area, file: rel, line: lineNo, category: 'old-alias', text: 'old alias taught as current', excerpt });
+        }
+      }
+      // The rust-shipped-text area's text check: printed help and answers kept in the three
+      // Rust places are read for the forbidden words and for the not_said token.
+      if (rustPrinted !== null) {
+        for (const p of rustPrinted) {
+          const excerpt = p.text.trim().slice(0, 180);
+          for (const [label, re] of FORBIDDEN_WORDS) {
+            if (re.test(p.text)) {
+              st.words++;
+              st.violations++;
+              violations.push({ area, file: rel, line: p.line, category: 'forbidden-word', text: label, excerpt });
+            }
+          }
+          if (NOT_SAID_TOKEN.test(p.text)) {
+            st.tokens++;
+            st.violations++;
+            violations.push({ area, file: rel, line: p.line, category: 'storage-token', text: 'not_said', excerpt });
+          }
         }
       }
     }

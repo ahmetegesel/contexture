@@ -2,11 +2,11 @@
 //! one changed or wrong fact with its why. Pure: reads the job's flags and returns the parsed
 //! shape or the pinned shape refusal.
 
-use crate::contract::{Decision, Function, ERR_INVALID_ARGUMENT};
+use crate::contract::{Data, Decision, Function, ERR_INVALID_ARGUMENT};
 use crate::job::RecordJob;
 use crate::record_write::mechanical::Change;
 use crate::record_write::plan::GranularForm;
-use crate::unit_records::refuse_text;
+use crate::unit_records::{check_address_ref, refuse_text, split_csv};
 use crate::wire::unit_text;
 
 /// One update's granular form.
@@ -200,6 +200,65 @@ pub fn apply_text_form(
             out.extend_from_slice(&old[..at]);
             out.extend_from_slice(with);
             out.extend_from_slice(&old[at + stretch.len()..]);
+            Ok(out)
+        }
+    }
+}
+
+/// One refs part's new list from its granular form: `--set` takes the whole list (comma
+/// separated, or `none`), `--add` appends one checked address, and `--replace` swaps one checked
+/// address for another (`--with`). Every address given is checked as a reference, and a
+/// replacement whose old address is not in the list refuses naming the part and the record.
+///
+/// # Errors
+///
+/// Returns the reference or shape refusal naming the act and the next step.
+pub fn refs_value(
+    current: &[Vec<u8>],
+    spec: &UpdateSpec<'_>,
+    data: &Data,
+    function: Function,
+    act: &[u8],
+    set_next: &[u8],
+    address: &[u8],
+) -> Result<Vec<Vec<u8>>, Decision> {
+    match spec.form {
+        UpdateForm::Set(v) => {
+            let new_refs = if v == b"none" {
+                Vec::new()
+            } else {
+                split_csv(v)
+            };
+            for r in &new_refs {
+                check_address_ref(data, r, function, act, b"--set", set_next)?;
+            }
+            Ok(new_refs)
+        }
+        UpdateForm::Add(v) => {
+            check_address_ref(data, v, function, act, b"--add", set_next)?;
+            if current.iter().any(|r| r.as_slice() == v) {
+                return Ok(current.to_vec());
+            }
+            let mut out = current.to_vec();
+            out.push(v.to_vec());
+            Ok(out)
+        }
+        UpdateForm::Replace { old, with } => {
+            check_address_ref(data, old, function, act, b"--replace", set_next)?;
+            check_address_ref(data, with, function, act, b"--with", set_next)?;
+            if !current.iter().any(|r| r.as_slice() == old) {
+                return Err(refuse_text(
+                    function,
+                    ERR_INVALID_ARGUMENT,
+                    unit_text::update_stretch_missing(act, b"refs", address, address),
+                ));
+            }
+            let mut out = current.to_vec();
+            for r in &mut out {
+                if r.as_slice() == old {
+                    *r = with.to_vec();
+                }
+            }
             Ok(out)
         }
     }

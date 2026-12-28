@@ -4,22 +4,37 @@
 # help: a finding is a settled truth the unit stands on; NAME is upper case letters, digits, and underscores; --ref repeats (one REF line each), its target checked through its owner's get before any write; --rhythm stamps the unit checked against the rhythm copy in effect; the unit module holds the record rules: a CLOSED unit refuses every write
 # subcommand: settle settle a finding with its statement and its reason or its digests
 # usage: ctx unit finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# help: settles finding NAME with its required --statement and one of --reason or --digests; optional --ruled-out, --said-by, and --in land with it, each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; a finding NAME already settled refuses
+# help: exit codes: 0 finding settled; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: replace replace one or more findings with a new settled finding
 # usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# help: replaces the findings named by --replaces with a new settled finding NAME, with its required --statement and one of --reason or --digests; optional --ruled-out, --said-by, and --in land with it, each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; each replaced finding answers its successor
+# help: exit codes: 0 finding replaced; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: withdraw withdraw a finding with its why
 # usage: ctx unit finding withdraw <unit> <NAME> --why="..." [--rhythm="<name> <N> <GATE>"]
+# help: withdraws a finding with its required --why; the finding leaves the front and its address still answers withdrawn and why; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 finding withdrawn; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: update update one labelled part of a finding with a granular form and a changed or wrong reason
 # usage: ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
-# help: parts are statement, reason, ruled_out, settled_in, digests, refs, withdrawn_why; said_by, status, and successor never change; the old shape (today's --summary and/or --ref flags, --rhythm passing through and stamping the unit) runs the quiet alias recording changed or wrong as not said, and its --json prints today's object shape
+# help: parts are statement, reason, ruled_out, settled_in, digests, refs, withdrawn_why; for refs, --add appends one address, --replace replaces one address with another (--with), and --set takes the whole list (comma separated or none), each address checked as a reference; said_by, status, and successor never change; the old shape (today's --summary and/or --ref flags, --rhythm passing through and stamping the unit) runs the quiet alias recording changed or wrong as not said, and its --json prints today's object shape
+# help: exit codes: 0 part updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: add add a finding (quiet old alias of settle)
 # usage: ctx unit finding add <unit> <NAME> --summary="..." [--ref=...]... [--supersedes=...] [--json]
 # help: the old alias records the reason the old verb never took as not said; --supersedes names the replace act instead
+# help: exit codes: 0 finding settled; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: show print one finding (quiet old alias of ctx unit get)
 # usage: ctx unit finding show <unit> <NAME> [--json]
+# help: prints the finding as ctx unit get unit#<unit>/finding/<NAME> prints it; --json passes through as today
+# help: exit codes: 0 finding printed; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: supersede replace a finding with its successor (quiet old alias of replace)
 # usage: ctx unit finding supersede <unit> <old-name> <new-name> --summary="..." [--ref=...]... [--json]
+# help: replaces the old finding with the new one under the old flags and answers as ctx unit finding replace; the reason the old verb never took is recorded as not said
+# help: exit codes: 0 finding replaced; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: drop withdraw a finding (quiet old alias of withdraw)
 # usage: ctx unit finding drop <unit> <NAME> [--json]
 # help: the old alias records the why the old verb never took as not said; the address still answers withdrawn and why
+# help: exit codes: 0 finding withdrawn; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: list list the findings (quiet old alias of ctx unit load)
 # usage: ctx unit finding list <unit> [--active-only] [--json]
+# help: lists every finding of the unit with its status; --active-only keeps the findings that stand and leaves out withdrawn and replaced ones; --json prints them as JSON
+# help: exit codes: 0 findings listed; 1 a refusal or bad argument; 2 a storage failure
