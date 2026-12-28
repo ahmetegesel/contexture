@@ -48,7 +48,7 @@ The record model and every command's decision live in the pure core crate (`ctx-
 - `store_text`, `store_rule`, and `store_decl`: the stored record grammar, the declaration grammar and rules, the key rules, and the shared checks.
 - `units`, `entries`, `findings`, `lanes`, `load`, `rhythm_records`, `search`, and `sweep`: the shared reads and the sweep plan.
 
-The shared loop (`ctx-loop`) fetches, takes the unit turn under its lock, builds the conditional batch, lands the plan whole, and tells the hook points. The record crate keeps the data program's doors and the renderer of refusals. The engine crate's `unit_verbs` holds one module per verb family and the quiet alias modules; the text views live in `engine`'s `views` and `record`'s wire renderers. The storage layer is the configured driver; the module never names it.
+The shared loop (`ctx-loop`) fetches, takes the unit turn under its lock, builds the conditional batch, and lands the plan whole; ctx verbs tell hooks through the engine hook runner in process (`engine/src/hooks.rs`). The record crate keeps the data program's doors and the renderer of refusals. The engine crate's `unit_verbs` holds one module per verb family and the quiet alias modules; the text views live in `engine`'s `views` and `record`'s wire renderers. The storage layer is the configured driver; the module never names it.
 
 Every write is a whole-record change through the shared record path: the pure plan checks the declaration's fields, moves, and removal rule, the references, the version condition, and the mechanical fields, builds the trace, and lands one conditional batch all or none; a refusal leaves nothing written. A write leaving the bytes equal answers unchanged with no trace.
 

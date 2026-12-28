@@ -7,6 +7,7 @@
 //! extension's owner.
 
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use ctx_core::contract::{ident_valid, AddressOutcome, Answer as CoreAnswer, Ask, Ref};
 use ctx_core::job::{Caller, EntryShow, FindingShow, Job, LaneGet, RecordJob, Show, StoreGet};
@@ -106,9 +107,9 @@ fn walk(store: &Store, bin: &[u8], rf: &[u8]) -> AddressOutcome {
 
 /// One read-only job through the shared loop over the opened storage in namespace `ns`: the data
 /// door's policy, a read taking no turn, no hook told, and no child started.
-fn probe(store: &Store, ns: &[u8], job: &Job) -> Outcome {
+fn probe(store: &Store, ns: &[u8], job: &Job, wait: Duration) -> Outcome {
     let opened = Store::open(store.opened(), store.edge(), ns);
-    Loop::door(opened, 0, store.opened().waits.lock).run(job)
+    Loop::door(opened, 0, wait).run(job)
 }
 
 /// Whether the unit owner's get answers in process: on a record-shaped unit namespace the core's
@@ -132,7 +133,10 @@ fn unit_exists(outer: &Store, path: &[u8]) -> bool {
             lane: None,
             json: false,
         });
-        return matches!(probe(&store, UNIT_NS, &job), Outcome::Answered { .. });
+        return matches!(
+            probe(&store, UNIT_NS, &job, store.opened().waits.lock),
+            Outcome::Answered { .. }
+        );
     }
     unit_legacy_exists(&store, path)
 }
@@ -191,7 +195,10 @@ fn unit_legacy_exists(store: &Store, path: &[u8]) -> bool {
                     name: id.to_vec(),
                 }),
             };
-            matches!(probe(store, UNIT_NS, &job), Outcome::Answered { .. })
+            matches!(
+                probe(store, UNIT_NS, &job, store.opened().waits.lock),
+                Outcome::Answered { .. }
+            )
         }
         b"lane" => {
             let Some(r) = rest.strip_prefix(b"lane/") else {
@@ -209,9 +216,6 @@ fn unit_legacy_exists(store: &Store, path: &[u8]) -> bool {
                 Some(p) => (&r[..p], Some(&r[p + 1..])),
                 None => (r, None),
             };
-            if !matches!(art, b"recipe" | b"report" | b"journal") {
-                return false;
-            }
             if let Some(t) = tail {
                 if !ident_valid(t) {
                     return false;
@@ -223,7 +227,10 @@ fn unit_legacy_exists(store: &Store, path: &[u8]) -> bool {
                 lane: lane.to_vec(),
                 art: art.to_vec(),
             });
-            matches!(probe(store, UNIT_NS, &job), Outcome::Answered { .. })
+            matches!(
+                probe(store, UNIT_NS, &job, store.opened().waits.lock),
+                Outcome::Answered { .. }
+            )
         }
         _ => false,
     }
@@ -258,7 +265,7 @@ fn store_exists(outer: &Store, path: &[u8]) -> bool {
         id: id.clone(),
         declaration: loaded.declaration.clone(),
     });
-    match probe(&store, STORE_NS, &job) {
+    match probe(&store, STORE_NS, &job, store.opened().waits.lock) {
         Outcome::Answered {
             answer: CoreAnswer::StoreGot { record, .. },
             ..
