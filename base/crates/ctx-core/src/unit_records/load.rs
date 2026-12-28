@@ -369,6 +369,7 @@ struct MasterData {
     master: Vec<u8>,
     scope: Vec<u8>,
     scopes: Vec<ScopeRec>,
+    notes: Vec<KeyedRecord>,
     findings: Vec<KeyedRecord>,
 }
 
@@ -397,6 +398,13 @@ fn load_master(
     };
     let mut mscopes = load_scopes(data, &master, function, ACT_LOAD)?;
     sort_scopes(&mut mscopes);
+    let mut mnotes = load_prefix(
+        data,
+        &record_name(&[&master, b"note", b""]),
+        function,
+        ACT_LOAD,
+    )?;
+    sort_keyed(&mut mnotes);
     let mut mfindings = load_prefix(
         data,
         &record_name(&[&master, b"finding", b""]),
@@ -408,6 +416,7 @@ fn load_master(
         master,
         scope,
         scopes: mscopes,
+        notes: mnotes,
         findings: mfindings,
     }))
 }
@@ -537,7 +546,7 @@ pub(crate) fn finding_lines(name: &[u8], rec: &Record) -> Vec<Vec<u8>> {
         lines.push(lt::refs_line(&refs));
     }
     if !rec.value(b"details").is_empty() {
-        lines.push(lt::finding_details_mark(name));
+        lines.push(lt::finding_details_mark());
     }
     lines
 }
@@ -651,7 +660,12 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         for s in &m.scopes {
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(&record_name(&[&m.master, b"scope", &s.name]));
-            lines.push(lt::part_of_scope_line(&addr, &s.rec.value(b"objective")));
+            let text = if s.rec.value(b"status") == b"waiting" {
+                waiting_scope_text(&s.rec, scope_note_count(&m.master, s, &m.notes))
+            } else {
+                s.rec.value(b"objective")
+            };
+            lines.push(lt::part_of_scope_line(&addr, &text));
         }
         for (key, _, rec) in &m.findings {
             if !finding_stands(rec) {
@@ -659,7 +673,11 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
             }
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(key);
-            lines.push(lt::part_of_finding_line(&addr, &rec.value(b"statement")));
+            let mut statement = rec.value(b"statement");
+            if !rec.value(b"details").is_empty() {
+                statement.extend_from_slice(&lt::finding_details_ride_mark());
+            }
+            lines.push(lt::part_of_finding_line(&addr, &statement));
         }
         part_groups.push((lt::sec_part_of(&m.master, &m.scope), lines));
     }
@@ -681,7 +699,11 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
             }
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(key);
-            lines.push(lt::part_of_finding_line(&addr, &rec.value(b"statement")));
+            let mut statement = rec.value(b"statement");
+            if !rec.value(b"details").is_empty() {
+                statement.extend_from_slice(&lt::finding_details_ride_mark());
+            }
+            lines.push(lt::part_of_finding_line(&addr, &statement));
         }
         part_groups.push((lt::sec_ref_unit(&r.unit), lines));
     }

@@ -693,21 +693,27 @@ and `replace` with an empty value counting as missing, a replaced finding keepin
 details and its successor inheriting none unless passed, `details` a part of `ctx unit
 finding update` in its three forms with changed or wrong and its why and its trace naming
 the part `details`, `ctx unit get` printing the block whole, the text load printing the one
-short mark `details: present (ctx unit get ~/finding/<NAME>)` and never the details text,
+short mark `details: present` and never the details text,
 `has_details` true or false and never the text in the load JSON, the finding declaration
 carrying `details: optional block` after `withdrawn_why` and before `original`, with the
 finding rows of commands 1.2, the finding alias rows in 2.1, the load and get rows of 1.6,
 the finding update parts row in 1.5, the section 3 references row, and the finding field,
-declaration note, moves, and example in unit-containers 2.5, 3.4, and 4.5).
+declaration note, moves, and example in unit-containers 2.5, 3.4, and 4.5), and on
+2026-12-29 for the round four harden fixes in `commands.md` and `unit-containers.md` (the
+finding details mark `details: present` without a command hint, a ride finding line
+appending `; details: present` after the statement when the finding carries details, the
+referenced-unit heading `REFERENCED <unit> (read only)`, finding update's `--part=details`
+in its three granular forms with standalone `--details` on settle and replace only, and the
+history read printing the old details body for all three forms).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 867 | 149,537 | `e12345d25548c9b3083d9ac24bfe104522651f8ec3d9cc28e7d7d332d8a54d10` |
-| `commands.md` | 1,893 | 324,606 | `133e8dc86378cd046c8163e91ec2009f8e92adc2da4ee95d43e0ad7480ef6e37` |
+| `unit-containers.md` | 867 | 149,691 | `9eb8662084ec0a0286ddd1296e6c0d98aca69267eac7976c48a0cace4537a352` |
+| `commands.md` | 1,893 | 325,227 | `7e8e631f91e823289f0f8fa918113b4a3eabe97741588b6b2602fb75ad9b5ce3` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,811** | **817,461** | |
+| **Total (five tables)** | **5,811** | **818,236** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

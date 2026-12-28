@@ -525,6 +525,100 @@ fn history_shows_a_details_change_with_its_part_and_before_body() {
 }
 
 #[test]
+fn history_prints_old_details_body_for_set_add_and_replace() {
+    let mut f = Fake::new();
+    let current = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+            block_field("details", "alpha gamma plus"),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        4,
+    );
+    f.record("team-handbook/finding/HOLIDAY_DAYS", &current);
+    let old1 = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+            block_field("details", "alpha beta"),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let old2 = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+            block_field("details", "alpha gamma"),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    let old3 = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+            block_field("details", "alpha gamma before"),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        3,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/1",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            1,
+            "2026-12-17T14:40:00.000000Z",
+            Change::Changed,
+            Some("set the details"),
+            Some("details"),
+            &old1,
+        ),
+    );
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/2",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            2,
+            "2026-12-17T14:41:00.000000Z",
+            Change::Changed,
+            Some("replaced a stretch"),
+            Some("details (exact stretch)"),
+            &old2,
+        ),
+    );
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/3",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            3,
+            "2026-12-17T14:42:00.000000Z",
+            Change::Changed,
+            Some("added text at the end"),
+            Some("details (text added at the end)"),
+            &old3,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordHistory,
+        &["unit#team-handbook/finding/HOLIDAY_DAYS"],
+        &[],
+    );
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 part details, changed: set the details; before: alpha beta\n  2026-12-17 14:41 part details (exact stretch), changed: replaced a stretch; before: alpha gamma\n  2026-12-17 14:42 part details (text added at the end), changed: added text at the end; before: alpha gamma before\n"
+    );
+}
+
+#[test]
 fn get_prints_a_scopes_description_and_details_whole() {
     let mut f = Fake::new();
     f.record(

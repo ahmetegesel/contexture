@@ -1186,6 +1186,12 @@ fn trace_before(trace: &TraceView, part: &[u8]) -> Vec<u8> {
         if let Some(f) = old.field(part) {
             return display_field_value(&old, f);
         }
+        let base_part = crate::entry_text::base_part_label(part);
+        if base_part != part {
+            if let Some(f) = old.field(base_part) {
+                return display_field_value(&old, f);
+            }
+        }
         if let Some(rest) = part.strip_prefix(rt::PLAN_LINE_PREFIX) {
             let line_no = std::str::from_utf8(rest)
                 .ok()

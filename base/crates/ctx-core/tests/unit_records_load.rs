@@ -1888,7 +1888,7 @@ fn load_finding_details_prints_mark_present_and_never_the_text_in_main_lane_and_
         .iter()
         .position(|l| l == "  WITH_DETAILS: The depth rule")
         .expect("finding with details");
-    let expected = "  WITH_DETAILS: The depth rule\n    status: stands\n    why: because\n    settled in: no scope\n    details: present (ctx unit get ~/finding/WITH_DETAILS)\n  PLAIN: Plain finding\n    status: stands\n    settled in: no scope";
+    let expected = "  WITH_DETAILS: The depth rule\n    status: stands\n    why: because\n    settled in: no scope\n    details: present\n  PLAIN: Plain finding\n    status: stands\n    settled in: no scope";
     assert_eq!(lines[at..at + 8].join("\n"), expected);
     assert!(!out.contains("the hidden body of the finding"), "{out}");
     assert_eq!(out.matches("details: present").count(), 1, "{out}");
@@ -1936,11 +1936,10 @@ fn load_finding_details_prints_mark_present_and_never_the_text_in_main_lane_and_
     let ride_out = out_of(&ride, load_job(&["main-unit"], None, false));
     assert!(
         visible_text(&ride_out).contains(
-            "REFERENCED team-handbook (read only)\n  unit#team-handbook/finding/STYLE: The style guide is settled"
+            "REFERENCED team-handbook (read only)\n  unit#team-handbook/finding/STYLE: The style guide is settled; details: present"
         ),
         "{ride_out}"
     );
-    assert!(!ride_out.contains("details: present"), "{ride_out}");
     assert!(!ride_out.contains("the ride hidden body"), "{ride_out}");
 }
 
@@ -2709,6 +2708,81 @@ PART OF corner-shop orders-export
   unit#corner-shop/scope/orders-export: Take orders out as a CSV
   unit#corner-shop/finding/PARENT_FACT: The parent fact stands";
     assert_eq!(lines[at..at + 3].join("\n"), expected);
+}
+
+#[test]
+fn part_of_parent_ride_waiting_scope_shows_waiting_text_and_note_count() {
+    let mut f = Fake::new();
+    f.put(
+        "corner-shop",
+        unit_rec(
+            "Take orders from the corner shop",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/scope/orders-export",
+        scope_rec_fields(
+            "orders-export",
+            "Take orders out as a CSV",
+            "waiting",
+            "unit#corner-shop",
+            vec![block("plan", "[x] read the orders\n[ ] write the CSV")],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:10:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/note/n1",
+        load_note(
+            "one note about the export",
+            &["unit#corner-shop/scope/orders-export"],
+            "in_front",
+            "2026-12-25T09:11:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/note/n2",
+        load_note(
+            "a note let go",
+            &["unit#corner-shop/scope/orders-export"],
+            "let_go",
+            "2026-12-25T09:12:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/finding/PARENT_FACT",
+        rec(vec![
+            line("statement", &["The parent fact stands"]),
+            line("status", &["stands"]),
+            block("details", "the hidden parent body"),
+            line("_born", &["2026-12-25T09:02:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "orders-csv",
+        unit_rec(
+            "Write the orders CSV",
+            "active",
+            vec![line("part_of", &["unit#corner-shop/scope/orders-export"])],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["orders-csv"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "PART OF corner-shop orders-export")
+        .expect("part of section");
+    let expected = [
+        "PART OF corner-shop orders-export",
+        "  unit#corner-shop/scope/orders-export: Take orders out as a CSV; next: write the CSV; 1 note",
+        "  unit#corner-shop/finding/PARENT_FACT: The parent fact stands; details: present",
+    ];
+    assert_eq!(&lines[at..at + expected.len()], &expected);
+    assert!(!out.contains("the hidden parent body"), "{out}");
 }
 
 #[test]

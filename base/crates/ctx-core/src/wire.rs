@@ -3788,10 +3788,16 @@ pub mod load_text {
         cat(&[b"    refs: ", &join(items)])
     }
 
-    /// The load's one short mark of a finding that carries details: four spaces, the word, and
-    /// the get command that reads the details whole; the load never prints the details text.
-    pub fn finding_details_mark(name: &[u8]) -> Vec<u8> {
-        cat(&[b"    details: present (ctx unit get ~/finding/", name, b")"])
+    /// The load's one short mark of a finding that carries details: four spaces and the words;
+    /// the load never prints the details text, and a get prints the details whole.
+    pub fn finding_details_mark() -> Vec<u8> {
+        b"    details: present".to_vec()
+    }
+
+    /// The mark a referenced unit's ride appends to a standing finding's first line when the
+    /// finding carries details; the ride never prints the details text.
+    pub fn finding_details_ride_mark() -> Vec<u8> {
+        b"; details: present".to_vec()
     }
 
     /// The opening heading of one named unit in the kept refs form.

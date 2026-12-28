@@ -98,7 +98,7 @@ describe('the round four finding details in the load', () => {
     const r = await unit(sb, 'load', 'signup-city');
     expect([r.code, r.stderr]).toEqual([0, '']);
     const out = r.stdout;
-    const mark = '    details: present (ctx unit get ~/finding/WITH_DETAILS)';
+    const mark = '    details: present';
     expect(out).toContain(
       `  WITH_DETAILS: The contract fixes the days\n    status: stands\n    why: the signed contract\n    settled in: no scope\n${mark}\n  PLAIN: A plain finding\n    status: stands\n    settled in: no scope\n`,
     );
@@ -107,10 +107,9 @@ describe('the round four finding details in the load', () => {
     expect(out).not.toContain('25 was a misread of the 2025 draft');
     expect(out).not.toContain('the ride hidden body');
     expect(out).toContain(
-      '  unit#team-handbook/finding/STYLE: The style guide is settled\n',
+      '  unit#team-handbook/finding/STYLE: The style guide is settled; details: present\n',
     );
-    expect(out).not.toContain('details: present (ctx unit get ~/finding/STYLE)');
-    expect(out).toContain('details: present (ctx unit get ~/finding/WITH_DETAILS)');
+    expect(out).toContain('details: present');
   });
 });
 
