@@ -71,7 +71,7 @@ fn lockdir_call_path_takes_the_start_token_as_a_value() {
     ));
     assert!(compact(try_take).contains("try_take_owned(lock,pid,start,None)"));
     assert!(compact(try_take_owned).contains(
-        "pubfntry_take_owned(lock:&[u8],pid:&[u8],start:Option<u64>,own_pid:Option<&[u8]>,)"
+        "pubfntry_take_owned(lock:&[u8],pid:&[u8],start:Option<u64>,own_pid:Option<&[u8]>)"
     ));
     let take_wrapper = between(prod, "pub fn take(", "pub fn take_steps(");
     assert!(

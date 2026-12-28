@@ -290,6 +290,7 @@ write	lock	base/crates/storage/src/lockdir.rs	the lock holder's process start ti
 write	lock	base/crates/storage/src/lockdir.rs	the lock folder made under the guard, its holder pid written, and a pid that cannot be written rolled back	remove_tree(lock);
 write	lock	base/crates/storage/src/lockdir.rs	a dead holder's lock removed under the guard, and one made without its pid after its grace	remove_tree(lock);
 write	lock	base/crates/storage/src/lockdir.rs	a dead holder's lock removed under the guard, and one made without its pid after its grace	remove_tree(lock);
+write	lock	base/crates/storage/src/lockdir.rs	a dead holder's lock removed under the guard, and one made without its pid after its grace	remove_tree(lock);
 write	lock	base/crates/storage/src/lockdir.rs	the release removing the lock only while its pid names the releaser	remove_tree(lock);
 write	helper	base/crates/storage/src/mover.rs	the body of write_file, a helper whose every call is listed as its caller's write	locked(|| std::fs::write(path_of(p), b).is_ok())
 write	helper	base/crates/storage/src/mover.rs	the body of remove_glob, a helper whose every call is listed as its caller's write	let _ = locked(|| std::fs::remove_file(path_of(&q(&[dir, b"/", &n]))));

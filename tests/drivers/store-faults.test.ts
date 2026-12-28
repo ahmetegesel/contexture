@@ -122,7 +122,7 @@ describe.skipIf(ROOT_USER)('posix write faults', { concurrent: true }, () => {
 
 for (const driver of ['posix'] as const) {
   describe.skipIf(ROOT_USER)(`a read-only store on ${driver}`, () => {
-    it('[the-engine-r18, the-engine-r21] refuses put, delete, and batch rc 2 with one line each and keeps its bytes; writable again, it serves', async ({ onTestFinished }) => {
+    it('[the-engine-r18, the-engine-r21] refuses put, delete, and batch rc 2 keeping its bytes, a failed batch also names itself; writable again, it serves', async ({ onTestFinished }) => {
       const sb = await seeded(await docsStore(driver, false), driver, OLD);
       const s = store(sb, driver);
       const ro = ['docs/workspace/x.md', 'docs/workspace/y.md', 'docs/workspace'].map((p) => join(sb, placed(driver, p)));
@@ -134,7 +134,11 @@ for (const driver of ['posix'] as const) {
       ] as const) {
         expect(r.code, `${fn} rc [${r.stderr}]`).toBe(2);
         expect(r.stdout).toBe('');
-        expect(r.stderr).toMatch(new RegExp(`^${fn.replace('.', '\\.')}: error: [^\\n]+ \\(ERR_STORAGE_[A-Z]+\\)\\n$`));
+        if (fn === 'store.batch') {
+          expect(r.stderr).toMatch(/^store\.batch: error: [^\n]+ \(ERR_STORAGE_WRITE\)\nstore\.batch: error: the batch in namespace 'docs' could not be rolled back; its lock and stage stay held and the next change there tries again \(ERR_STORAGE_WRITE\)\n$/);
+        } else {
+          expect(r.stderr).toMatch(new RegExp(`^${fn.replace('.', '\\.')}: error: [^\\n]+ \\(ERR_STORAGE_[A-Z]+\\)\\n$`));
+        }
       }
       expect(await bytesOf(sb, driver, Object.keys(OLD))).toEqual(Object.values(OLD));
       for (const p of ro) chmodSync(p, p.endsWith('workspace') ? 0o755 : 0o644);
