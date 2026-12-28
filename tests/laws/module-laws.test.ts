@@ -80,6 +80,13 @@ describe.concurrent('the module law fragments', () => {
     expect(refs[0]).toContain('references are stored as built-in ref lines on the record, and a declaration may declare its own required ref field whose first ref value is the declared field and whose later ref lines are built-in references, while declaring ref optional or as a list is refused');
   });
 
+  it('names the REFERENCED heading for a referenced unit in the load law as the binary prints it', () => {
+    const load = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  load: ctx unit load <unit> '));
+    expect(load).toHaveLength(1);
+    expect(load[0]).toContain("sections in order: the unit's objective and status, next:, NEW FROM OUTSIDE shown until you act there, REFERENCED <unit> (read only) for a referenced unit, IN HAND");
+    expect(load[0]).not.toContain('PART OF for a referenced unit');
+  });
+
   it('teaches the one joined form wait arrived with finding settle as it parses and tells plan tick and scope conclude as two commands', () => {
     const text = readFileSync(UNIT_LAWS, 'utf8');
     const waits = text.split('\n').find((l) => l.startsWith('  waits: '));
