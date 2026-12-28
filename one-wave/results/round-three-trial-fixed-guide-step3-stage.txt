@@ -1,0 +1,4 @@
+staged release sources at head 2d2d1014
+docs-discipline manifest: # version: 1.16.1
+starter-rhythms manifest: # version: 1.1.4
+staged docs binary sha256: c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2

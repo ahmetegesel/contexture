@@ -1,0 +1,26 @@
+== docs root file count 453
+== .md.md files under copy-guide docs root:
+count: 0
+== testing see_also records:
+/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/docs/workspace/testing/see_also/conventions.md
+/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/docs/workspace/testing/see_also/docs-testing.md
+/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/docs/workspace/testing/see_also/tests-README.md
+== all see_also ref fields in registry/trace? show stored record bytes:
+--- /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/docs/workspace/testing/see_also/conventions.md
+ref: "conventions"
+why: "The folded rules the standard cites: rule/rust/tests (logic is proven once, where it lives, and the outside cases prove the doors) and rule/rust/fix-with-test (red before and green after)."
+_change: "not_said"
+_version: "1"
+
+--- /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/docs/workspace/testing/see_also/docs-testing.md
+ref: "docs/testing.md"
+why: "The tracked guide for maintainers: the standard's reasons, budgets, flake policy, platform rule, evidence rule and review checklist."
+_change: "not_said"
+_version: "1"
+
+--- /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/docs/workspace/testing/see_also/tests-README.md
+ref: "tests/README.md"
+why: "The harness mechanics, the commands, the helpers, the projects and the timing reporter the standard's rules point to."
+_change: "not_said"
+_version: "1"
+

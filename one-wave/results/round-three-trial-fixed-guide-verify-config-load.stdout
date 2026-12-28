@@ -1,0 +1,5 @@
+search.timeout: 10 (default)
+record.format: 2
+record.written-by: 0.96.0
+storage.driver: posix (default)
+catalog.official: ahmetegesel/contexture/extensions@v0.96.0 pin=8dc45b2c1dabc054c48c938090f8e39f281ba491

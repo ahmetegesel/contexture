@@ -1,0 +1,5 @@
+root config record.format: record.format: 1
+root docs files: 12
+root docs sha listing equals start snapshot: yes
+root git status: ## main...origin/main [behind 128] dirty_lines=0
+worktree status: ## unit/one-wave-round-three dirty_lines=0

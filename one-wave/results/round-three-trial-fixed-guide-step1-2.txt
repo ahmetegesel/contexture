@@ -1,0 +1,14 @@
+== STEP 1
+copy-guide .git: absent; merge long-lived git lines not applicable (untracked copy)
+== STEP 2
+before runtime: /Users/ahmetegesel/.local/bin/ctx
+after runtime: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/bin/ctx sha256 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+link .contexture/storage/scripts/store-data -> ../../runtime resolves
+link .contexture/storage/scripts/driver-resolver -> ../../runtime resolves
+link .contexture/storage/scripts/store-clear -> ../../runtime resolves
+link .contexture/storage/scripts/store-move -> ../../runtime resolves
+link .contexture/storage/scripts/driver-behavior -> ../../runtime resolves
+link .contexture/storage/drivers/posix/driver -> ../../../runtime resolves
+link .contexture/modules/unit/scripts/data -> ../../../runtime resolves
+ctx --version: ctx 0.96.0
+CHANGELOG Unreleased lines: 0 (CHANGELOG.md not copied into copy root; read from worktree in raw build step)

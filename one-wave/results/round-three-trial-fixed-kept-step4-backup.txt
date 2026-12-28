@@ -1,0 +1,12 @@
+backup1=.contexture/backups/migrate-20261228-161012-83697
+backup1 files total 10403
+MANIFEST file 1
+config.before file 1
+old-rhythms files 4
+payload files 14
+records files 10383
+extensions absent
+extensions/docs present: no
+docs files in copy after first migrate: 12
+docs sha set after first migrate fc420cbac75e976abf2dfae347e51d8edda21ae56ebd6904ca2dffd6aa03e933
+equals master docs sha set: 
