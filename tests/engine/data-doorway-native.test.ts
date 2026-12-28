@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ctx } from '../support/ctx';
 import { lockPath, moveMarker } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
@@ -211,6 +212,7 @@ describe.concurrent('ctx _data: the typed records', () => {
     const updated = await write(sb, 'item=record\ncontainer=note\naddress=r1\nif-version=1\nwhat ::\n  the changed body\nstatus: "DONE"\n');
     expect(updated.code, updated.stderr).toBe(0);
     expect(JSON.parse(updated.stdout)).toMatchObject({ key: 'r1', state: 'updated', version: 2, trace: '_trace/r1/1' });
+    expect(readFileSync(join(sb, '.contexture/notes/_trace/r1/1'), 'utf8')).toContain('\nchange: "not_said"\ncaller: "module:notes"\nfingerprint: ');
     const once = await data(sb, ['record-get', 'r1']);
     expect(once.stdout).toContain('what ::\n  the changed body\n');
     expect(once.stdout).toContain('status: "DONE"\n');
@@ -236,6 +238,8 @@ describe.concurrent('ctx _data: the typed records', () => {
     expect([unknownContainer.code, unknownContainer.stderr]).toEqual([1, "record.write: error: container 'ghost' is not declared (ERR_SCHEMA_VIOLATION)\n"]);
     const removed = await write(sb, 'item=remove\ncontainer=note\naddress=r1\nreason=the note was let go\n');
     expect(removed.code, removed.stderr).toBe(0);
+    expect(readFileSync(join(sb, '.contexture/notes/_trace/r1/2'), 'utf8')).toContain('\nwhy: "the note was let go"\ncaller: "module:notes"\nfingerprint: ');
+    expect(readFileSync(join(sb, '.contexture/notes/_trace/r1/removed'), 'utf8')).not.toContain('caller');
     const gone = await data(sb, ['record-get', 'r1']);
     expect(gone.code, gone.stderr).toBe(0);
     expect(JSON.parse(gone.stdout)).toMatchObject({ namespace: 'notes', key: 'r1', state: 'removed', why: 'the note was let go' });
@@ -276,6 +280,35 @@ describe.concurrent('ctx _data: the typed records', () => {
     expect(existsSync(join(sb, '.contexture/notes/_trace/p1/removed'))).toBe(false);
     expect(readFileSync(join(sb, '.contexture/notes/_trace/p1/1'), 'utf8')).toContain('whole ::\n  what ::\n    first life\n');
     expect(readFileSync(join(sb, '.contexture/notes/_trace/p1/2'), 'utf8')).toContain('whole ::\n  what ::\n    second life\n');
+    expect(readFileSync(join(sb, '.contexture/notes/_trace/p1/2'), 'utf8')).toContain('\ncaller: "module:notes"\nfingerprint: ');
+  });
+
+  it('stamps the caller with the installed module name, an installed alias included', async () => {
+    const sb = stage('posix', 'data-caller-alias');
+    const pkg = newPkg(sb, 'pkg-notes');
+    const dir = join(pkg, '.contexture/extensions/modules/notes');
+    put(join(dir, 'module'), '# summary: a notes fixture\n# version: 1.0.0\n# data-format: 1\n');
+    put(join(dir, 'data'), DATA);
+    writeManifest(pkg);
+    const inst = await ctx(sb, 'extension', 'install', '--as=notes=ext-notes', pkg);
+    expect(inst.code, inst.stderr).toBe(0);
+    const installed = join(sb, '.contexture/extensions/modules/ext-notes');
+    const aliasTag = { CTX_MODULE: 'ext-notes', CTX_MODULE_DIR: installed };
+    const decl = declaration('ext-notes', 'note', ['what: required block', 'status: optional line one-of OPEN|DONE default OPEN']);
+    const seeded = await exec(join(sb, '.contexture/storage/scripts/driver-resolver'), ['record.put', 'ext-notes', '_decl/note'], {
+      cwd: sb,
+      input: decl,
+      env: { CTX_ROOT: sb },
+    });
+    expect([seeded.code, seeded.stderr]).toEqual([0, '']);
+    const created = await write(sb, 'item=record\ncontainer=note\naddress=a1\nif-version=absent\nwhat ::\n  the aliased body\n', aliasTag);
+    expect([created.code, created.stderr]).toEqual([0, '']);
+    expect(JSON.parse(created.stdout)).toMatchObject({ key: 'a1', state: 'created', version: 1, trace: '' });
+    const updated = await write(sb, 'item=record\ncontainer=note\naddress=a1\nif-version=1\nwhat ::\n  the changed aliased body\n', aliasTag);
+    expect([updated.code, updated.stderr]).toEqual([0, '']);
+    const trace = readFileSync(join(sb, 'ext-notes/_trace/a1/1'), 'utf8');
+    expect(trace).toContain('record: "ext-notes#a1"\n');
+    expect(trace).toContain('\nchange: "not_said"\ncaller: "module:ext-notes"\nfingerprint: ');
   });
 });
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {

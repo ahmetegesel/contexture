@@ -26,7 +26,7 @@ pub fn write(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         return fail(2, b"record-write cannot read the request on stdin", sink);
     }
     let job = Job::RecordWrite(DataJob {
-        caller: Caller::given(c.ns.clone()),
+        caller: Caller::module(c.ns.clone()),
         namespace: c.ns.clone(),
         op: DataOp::RecordWrite {
             wire,

@@ -245,13 +245,14 @@ pub fn decide_plan_add(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &sb, &actions, refs, None, None, None) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -461,13 +462,14 @@ pub fn decide_plan_tick(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &sb, &actions, refs, None, None, Some(&label)) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,

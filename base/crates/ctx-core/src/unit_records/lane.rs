@@ -929,6 +929,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&lane_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &lb, &actions, old_refs, None, None, None) {
@@ -966,6 +967,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&prec.key),
             now,
             today,
+            caller: &job.caller,
         };
         let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
         match plan_fields(data, &sb, &pactions, refs, None, None, None) {
@@ -1005,6 +1007,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&wait_key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields_unwalked(data, &wb, &wait_actions, Vec::new()) {
             Ok(p) => plans.push(p),
@@ -1012,7 +1015,15 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         }
     }
 
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1217,6 +1228,7 @@ pub fn decide_lane_record(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&journal_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &b, &actions, refs, None, None, None) {
@@ -1334,6 +1346,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&lane_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &lb, &actions, old_refs, None, None, None) {
@@ -1368,6 +1381,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&w.key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields_unwalked(data, &wb, &wait_actions, Vec::new()) {
             Ok(p) => plans.push(p),

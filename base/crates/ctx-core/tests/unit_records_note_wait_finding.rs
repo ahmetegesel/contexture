@@ -120,7 +120,7 @@ impl Fake {
 
 fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
     RecordJob {
-        caller: Caller::given(b"test".to_vec()),
+        caller: Caller::module(b"test".to_vec()),
         operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
         flags: flags
             .iter()

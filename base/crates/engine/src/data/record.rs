@@ -23,7 +23,7 @@ fn label(verb: &[u8]) -> Vec<u8> {
 /// byte for byte as the storage or the one renderer worded it.
 fn run(c: &Call, op: DataOp, sink: &mut Output) -> Result<DataAnswer, i32> {
     let job = Job::Data(DataJob {
-        caller: Caller::given(c.ns.clone()),
+        caller: Caller::module(c.ns.clone()),
         namespace: c.ns.clone(),
         op,
     });

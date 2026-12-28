@@ -100,7 +100,8 @@ pub fn build_trace(spec: &TraceSpec<'_>) -> Vec<u8> {
 }
 
 /// The removal trace's exact stored bytes: the same trace shape with `change` `not_said`, the
-/// removal's reason in `why`, and no part; the whole record as it stood and its fingerprint hold.
+/// removal's reason in `why`, the optional caller line, and no part; the whole record as it stood
+/// and its fingerprint hold.
 #[expect(
     clippy::too_many_arguments,
     reason = "the removal trace builder names each trace field once, as the pinned example reads; a wrapper struct would carry no behavior"
@@ -112,6 +113,7 @@ pub fn build_removal_trace(
     at: &[u8],
     reason: &[u8],
     old_bytes: &[u8],
+    caller: Option<&[u8]>,
     unit: Option<&[u8]>,
     scope: Option<&[u8]>,
 ) -> Vec<u8> {
@@ -123,7 +125,7 @@ pub fn build_removal_trace(
         change: Change::NotSaid,
         why: Some(reason),
         part: None,
-        caller: None,
+        caller,
         unit,
         scope,
         old_bytes,

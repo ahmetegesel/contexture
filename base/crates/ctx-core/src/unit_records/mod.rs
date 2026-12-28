@@ -8,6 +8,7 @@ use crate::contract::{
     Answer, Bytes, Code, Data, Decision, Function, HookPoint, HookTell, Key, Lacked, Plan, Refusal,
     RefusalKind, ERR_CAPABILITY_UNSUPPORTED,
 };
+use crate::job::Caller;
 use crate::record_write::plan::{plan_record_with, Outcome, RecordPlan, RecordWrite};
 use crate::store_text::{Decl, Field, Record, Shape, StoreTextError};
 
@@ -998,6 +999,7 @@ pub struct PlanBase<'a> {
     pub scope: Option<&'a [u8]>,
     pub now: &'a [u8],
     pub today: &'a [u8],
+    pub caller: &'a Caller,
 }
 
 fn base_condition(old: Option<&[u8]>) -> VersionCondition {
@@ -1041,6 +1043,7 @@ pub fn plan_fields(
             })
         })
         .collect();
+    let caller = b.caller.line();
     let w = RecordWrite {
         module: b.module,
         record_name: b.record_name,
@@ -1052,7 +1055,7 @@ pub fn plan_fields(
         how,
         why,
         part,
-        caller: None,
+        caller: caller.as_deref(),
         unit: Some(b.unit),
         scope: b.scope,
         now: b.now,
@@ -1076,6 +1079,7 @@ pub fn plan_fields_unwalked(
     refs: Vec<Vec<u8>>,
 ) -> Result<RecordPlan, Decision> {
     let empty: Vec<Vec<u8>> = Vec::new();
+    let caller = b.caller.line();
     let w = RecordWrite {
         module: b.module,
         record_name: b.record_name,
@@ -1087,7 +1091,7 @@ pub fn plan_fields_unwalked(
         how: None,
         why: None,
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: Some(b.unit),
         scope: b.scope,
         now: b.now,
@@ -1110,6 +1114,7 @@ pub fn plan_granular(
     why: Option<&[u8]>,
 ) -> Result<RecordPlan, Decision> {
     let ref_fields = b.decl.reference_fields();
+    let caller = b.caller.line();
     let w = RecordWrite {
         module: b.module,
         record_name: b.record_name,
@@ -1121,7 +1126,7 @@ pub fn plan_granular(
         how,
         why,
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: Some(b.unit),
         scope: b.scope,
         now: b.now,

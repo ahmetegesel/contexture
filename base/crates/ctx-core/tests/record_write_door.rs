@@ -12,6 +12,7 @@ use ctx_core::contract::{
     ERR_CONFLICT, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
     ERR_INVALID_TRANSITION, ERR_STORAGE_READ,
 };
+use ctx_core::job::Caller;
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::door::{
     answer_door, answer_lines, decide_door, removed_json, removed_line, RecordDoor,
@@ -472,6 +473,7 @@ fn door_pins_the_unit_request_batch_answers_and_trace_bytes() {
         wire: PINNED_UNIT_REQUEST,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -506,6 +508,79 @@ fn door_pins_the_unit_request_batch_answers_and_trace_bytes() {
 }
 
 #[test]
+fn door_carries_the_handed_caller_on_update_and_removal_traces_and_answers_with_it() {
+    let fx = Fixture::new()
+        .put(b"_decl/unit/scope", Some(&scope_decl()))
+        .put(b"alpha/scope/ship-the-door", None)
+        .put(b"_trace/alpha/scope/ship-the-door/removed", None)
+        .put(b"alpha/scope/begin-the-work", Some(OLD_ALPHA))
+        .put(b"_trace/alpha/scope/begin-the-work/removed", None)
+        .address(
+            "unit#one-wave-records-and-commands/finding/WHAT_IS_BUILT",
+            AddressOutcome::Seen,
+        );
+    let caller = Caller::harness(b"ses_01".to_vec());
+    let door = RecordDoor {
+        module: b"unit",
+        wire: PINNED_UNIT_REQUEST,
+        now: NOW,
+        date: DAY,
+        caller: &caller,
+    };
+    let (data, decision) = drive(&door, &fx);
+    let plan = planned(decision);
+    let trace = match &plan.writes[2] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the trace put, got {other:?}"),
+    };
+    assert!(
+        trace.starts_with(
+            "record: \"unit#alpha/scope/begin-the-work\"\nversion: \"1\"\nat: \"2026-12-25T09:40:03.120544Z\"\nchange: \"changed\"\nwhy: \"the aim named the wrong door\"\npart: \"objective\"\ncaller: \"harness:ses_01\"\nunit: \"alpha\"\nscope: \"alpha/scope/begin-the-work\"\nfingerprint: \""
+        ),
+        "{trace}"
+    );
+    let answer = answer_door(&door, &data, &plan, &Landing::all())
+        .expect("the answer lines with the handed caller");
+    assert!(String::from_utf8(answer)
+        .expect("answer utf8")
+        .contains("\"key\":\"alpha/scope/begin-the-work\",\"state\":\"updated\""));
+
+    let fx = Fixture::new()
+        .put(b"_decl/memo", Some(&memo_decl()))
+        .put(b"memo/m1", Some(OLD_MEMO));
+    let caller = Caller::harness(b"ses_02".to_vec());
+    let door = RecordDoor {
+        module: b"store",
+        wire: PINNED_REMOVAL_REQUEST,
+        now: NOW,
+        date: DAY,
+        caller: &caller,
+    };
+    let (data, decision) = drive(&door, &fx);
+    let plan = planned(decision);
+    let trace = match &plan.writes[1] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the version trace put, got {other:?}"),
+    };
+    assert!(
+        trace.starts_with(
+            "record: \"store#memo/m1\"\nversion: \"1\"\nat: \"2026-12-25T09:40:03.120544Z\"\nchange: \"not_said\"\nwhy: \"the memo was let go\"\ncaller: \"harness:ses_02\"\nfingerprint: \""
+        ),
+        "{trace}"
+    );
+    let fixed = match &plan.writes[2] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("removal utf8"),
+        other => panic!("expected the fixed removal record put, got {other:?}"),
+    };
+    assert_eq!(
+        fixed,
+        String::from_utf8(REMOVED_MEMO.to_vec()).expect("pinned utf8")
+    );
+    assert!(!fixed.contains("caller"));
+    assert!(answer_door(&door, &data, &plan, &Landing::all()).is_some());
+}
+
+#[test]
 fn door_writes_a_free_name_again_over_its_removal_record_with_the_next_version() {
     let free_decl = decl_bytes_with_remove(
         "store",
@@ -533,6 +608,7 @@ fn door_writes_a_free_name_again_over_its_removal_record_with_the_next_version()
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -574,6 +650,7 @@ fn door_pins_the_store_removal_batch_answer_and_removed_json() {
         wire: PINNED_REMOVAL_REQUEST,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -644,6 +721,7 @@ fn door_refuses_removal_of_a_never_removed_container_and_permits_memo() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (_, decision) = drive(&door, &fx);
     let r = refused(decision);
@@ -667,6 +745,7 @@ fn door_refuses_undeclared_containers_declaration_violations_and_mechanical_fiel
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let fx = Fixture::new()
         .put(b"_decl/unit/scope", None)
@@ -691,6 +770,7 @@ fn door_refuses_undeclared_containers_declaration_violations_and_mechanical_fiel
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let fx = Fixture::new()
         .put(b"_decl/unit/scope", Some(&scope_decl()))
@@ -716,6 +796,7 @@ fn door_refuses_undeclared_containers_declaration_violations_and_mechanical_fiel
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let fx = Fixture::new()
         .put(b"_decl/unit/scope", Some(&scope_decl()))
@@ -738,6 +819,7 @@ fn door_refuses_undeclared_containers_declaration_violations_and_mechanical_fiel
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let fx = Fixture::new()
         .put(b"_decl/unit/scope", Some(&scope_decl()))
@@ -766,6 +848,7 @@ fn door_refuses_never_fields_bad_moves_and_a_missing_move_field() {
             wire,
             now: NOW,
             date: DAY,
+            caller: &Caller::none(),
         };
         refused(drive(&door, &fx).1)
     };
@@ -829,6 +912,7 @@ fn door_refuses_version_conditions_and_removed_name_reuse() {
             wire,
             now: NOW,
             date: DAY,
+            caller: &Caller::none(),
         };
         refused(drive(&door, &fx).1)
     };
@@ -886,6 +970,7 @@ fn door_refuses_version_conditions_and_removed_name_reuse() {
         wire: b"item=remove\ncontainer=memo\naddress=memo/m1\nreason=let go\n",
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let r = refused(drive(&removal_door, &removal_missing).1);
     assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
@@ -899,6 +984,7 @@ fn door_refuses_version_conditions_and_removed_name_reuse() {
         wire: b"item=record\ncontainer=memo\naddress=memo/m1\ntext ::\n  a new memo\n",
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let r = refused(drive(&door, &reused).1);
     assert_eq!(r.code, ERR_ENTITY_EXISTS);
@@ -936,6 +1022,7 @@ fn door_answers_an_equal_write_unchanged_and_honors_an_explicit_how() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -958,6 +1045,7 @@ fn door_answers_an_equal_write_unchanged_and_honors_an_explicit_how() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let plan = planned(drive(&door, &fx).1);
     assert!(plan.writes.is_empty());
@@ -969,6 +1057,7 @@ fn door_answers_an_equal_write_unchanged_and_honors_an_explicit_how() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -1006,6 +1095,7 @@ fn door_aggregates_request_order_skips_unchanged_items_and_refuses_whole_on_one_
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -1041,6 +1131,7 @@ fn door_aggregates_request_order_skips_unchanged_items_and_refuses_whole_on_one_
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let r = refused(drive(&door, &fx).1);
     assert_eq!(r.code, ERR_SCHEMA_VIOLATION);
@@ -1064,6 +1155,7 @@ fn door_refuses_a_failed_read_as_a_storage_read_refusal() {
         wire: b"item=record\ncontainer=unit/scope\naddress=alpha/scope/new\nobjective: \"x\"\nstatus: \"in_hand\"\n",
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let r = refused(drive(&door, &fx).1);
     assert_eq!(r.function, Function::RecordWrite);
@@ -1083,6 +1175,7 @@ fn door_checks_added_and_changed_references_and_skips_unchanged_old_ones() {
             wire: wire.as_bytes(),
             now: NOW,
             date: DAY,
+            caller: &Caller::none(),
         };
         refused(drive(&door, &fx).1)
     };
@@ -1124,6 +1217,7 @@ fn door_checks_added_and_changed_references_and_skips_unchanged_old_ones() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (_, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -1164,6 +1258,7 @@ fn door_replaces_whole_lists_unsets_omitted_fields_and_keeps_a_block_replace() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let plan = planned(drive(&door, &fx).1);
     // the update action holds the whole new record with the list in new order and no old extras
@@ -1183,6 +1278,7 @@ fn door_replaces_whole_lists_unsets_omitted_fields_and_keeps_a_block_replace() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let plan = planned(drive(&door, &fx).1);
     let Some(Write::PutIf { value, .. }) = plan.writes.first() else {
@@ -1206,6 +1302,7 @@ fn door_takes_explicit_unit_and_scope_headers_over_its_context() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let plan = planned(drive(&door, &fx).1);
     let Some(Write::PutIf { key, value, .. }) = plan.writes.get(1) else {
@@ -1229,6 +1326,7 @@ fn door_answers_only_after_the_landing_and_only_for_the_matching_plan() {
         wire: PINNED_REMOVAL_REQUEST,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
@@ -1263,6 +1361,7 @@ fn door_refuses_a_declaration_whose_identity_does_not_match_the_namespace() {
         wire: PINNED_REMOVAL_REQUEST,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let r = refused(drive(&door, &fx).1);
     assert_eq!(r.code, ERR_SCHEMA_VIOLATION);
@@ -1315,6 +1414,7 @@ fn door_refuses_a_mechanical_field_before_container_and_version_checks() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let fx = Fixture::new()
         .put(b"alpha/scope/new", None)
@@ -1336,6 +1436,7 @@ fn door_refuses_a_mechanical_field_before_container_and_version_checks() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let fx = Fixture::new()
         .put(b"_decl/unit/scope", Some(&scope_decl()))
@@ -1383,6 +1484,7 @@ fn door_checks_declared_reference_valued_fields_on_create_and_changed_value() {
             wire: wire.as_bytes(),
             now: NOW,
             date: DAY,
+            caller: &Caller::none(),
         };
         refused(drive(&door, &fx).1)
     };
@@ -1437,6 +1539,7 @@ fn door_checks_declared_reference_valued_fields_on_create_and_changed_value() {
         wire,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let plan = planned(drive(&door, &base()).1);
     assert_eq!(plan.writes.len(), 1);
@@ -1455,6 +1558,7 @@ fn door_checks_declared_reference_valued_fields_on_create_and_changed_value() {
         wire: changed,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let r = refused(
         drive(
@@ -1480,6 +1584,7 @@ fn door_checks_declared_reference_valued_fields_on_create_and_changed_value() {
         wire: unchanged,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let plan = planned(drive(&door, &old_fx()).1);
     assert_eq!(plan.writes.len(), 2);
@@ -1511,6 +1616,7 @@ fn door_checks_ref_units_and_handed_from_as_references() {
             wire: wire.as_bytes(),
             now: NOW,
             date: DAY,
+            caller: &Caller::none(),
         };
         refused(drive(&door, &base().address(target, AddressOutcome::Missing)).1)
     };
@@ -1556,6 +1662,7 @@ fn door_actual_finding_declaration_refuses_a_successor_change_and_replace_sets_i
         wire: direct,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let r = refused(drive(&door, &base()).1);
     assert_eq!(r.function, Function::RecordWrite);
@@ -1576,6 +1683,7 @@ fn door_actual_finding_declaration_refuses_a_successor_change_and_replace_sets_i
         wire: replace,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let plan = planned(
         drive(
@@ -1648,6 +1756,7 @@ fn door_refuses_a_repeated_address_whole_with_no_plan_so_nothing_lands_or_traces
         wire: two,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (_, decision) = drive(&door, &fx);
     let r = refused(decision);
@@ -1669,6 +1778,7 @@ fn door_refuses_a_repeated_address_whole_with_no_plan_so_nothing_lands_or_traces
         wire: mixed,
         now: NOW,
         date: DAY,
+        caller: &Caller::none(),
     };
     let (_, decision) = drive(&door, &fx);
     let r = refused(decision);

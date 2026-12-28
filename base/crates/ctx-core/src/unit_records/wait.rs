@@ -233,13 +233,22 @@ pub fn decide_wait_on(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&wait_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &wb, &actions, Vec::new(), None, None, None) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -483,6 +492,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
             now,
             today,
             &draft,
+            &job.caller,
         ) {
             Ok(p) => p,
             Err(d) => return d,
@@ -538,6 +548,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&wait.key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match crate::unit_records::plan_fields_unwalked(data, &wb, &actions, Vec::new()) {
@@ -545,7 +556,15 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
         Err(d) => return d,
     }
     plans.extend(finding_plans);
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -689,13 +708,22 @@ pub fn decide_wait_let_go(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&wait.key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &wb, &actions, Vec::new(), None, Some(why), None) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -802,6 +830,7 @@ pub fn decide_wait_update(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&wait.key),
         now,
         today,
+        caller: &job.caller,
     };
     match spec.part {
         b"on" | b"read_at" | b"finding" => {
@@ -899,7 +928,15 @@ pub fn decide_wait_update(job: &RecordJob, data: &Data) -> Decision {
             );
         }
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,

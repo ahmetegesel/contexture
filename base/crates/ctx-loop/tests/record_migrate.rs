@@ -80,7 +80,7 @@ fn plant_freeze_marker(root: &[u8], pid: &[u8]) {
 
 fn migrate_job(wire: &[u8]) -> Job {
     Job::Data(DataJob {
-        caller: Caller::given(b"docs".to_vec()),
+        caller: Caller::module(b"docs".to_vec()),
         namespace: b"docs".to_vec(),
         op: DataOp::RecordMigrate {
             wire: wire.to_vec(),

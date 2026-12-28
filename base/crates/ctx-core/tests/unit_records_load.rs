@@ -104,7 +104,7 @@ impl Fake {
 
 fn load_job(operands: &[&str], lane: Option<&str>, json: bool) -> Job {
     Job::RecordLoad(RecordJob {
-        caller: Caller::given(b"test".to_vec()),
+        caller: Caller::module(b"test".to_vec()),
         operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
         flags: Vec::new(),
         stdin: Vec::new(),

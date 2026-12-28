@@ -491,7 +491,7 @@ fn the_caller_rides_unread_and_changes_no_decision_or_answer() {
             },
         })
     };
-    let door = with(Caller::given(b"notes".to_vec()));
+    let door = with(Caller::module(b"notes".to_vec()));
     let line = with(Caller::default());
     assert_eq!(door.decide(&Data::new()), line.decide(&Data::new()));
     let plan = planned(door.decide(&Data::new()));

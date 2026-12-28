@@ -202,6 +202,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &base, &unit_actions, Vec::new(), None, None, None) {
         Ok(p) => plans.push(p),
@@ -248,6 +249,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&wait_key),
             now,
             today,
+            caller: &job.caller,
         };
         match crate::unit_records::plan_fields_unwalked(data, &wb, &wait_actions, Vec::new()) {
             Ok(p) => plans.push(p),
@@ -292,6 +294,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&note_key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields(data, &nb, &note_actions, Vec::new(), None, None, None) {
             Ok(p) => plans.push(p),
@@ -472,6 +475,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &ub, &unit_actions, old_refs, None, None, None) {
         Ok(p) => plans.push(p),
@@ -516,6 +520,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(data, &wb, &wait_actions, Vec::new(), None, None, None) {
                 Ok(p) => plans.push(p),
@@ -689,6 +694,7 @@ pub fn decide_unit_reopen(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &ub, &actions, old_refs, Some(how), Some(&why), None) {
         Ok(p) => done(vec![p], Vec::new()),
@@ -978,6 +984,7 @@ pub fn decide_unit_update(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     let plans = if matches!(spec.part, b"repos" | b"part_of" | b"ref_units") {
         match plan_fields(

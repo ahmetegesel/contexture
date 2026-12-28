@@ -324,6 +324,7 @@ pub(crate) fn plan_settle(
     now: &[u8],
     today: &[u8],
     draft: &SettleDraft,
+    caller: &crate::job::Caller,
 ) -> Result<Vec<RecordPlan>, Decision> {
     let finding_decl = need_decl(data, b"unit", &[b"unit", b"finding"], function, act)?;
     let note_decl = need_decl(data, b"unit", &[b"unit", b"note"], function, act)?;
@@ -375,6 +376,7 @@ pub(crate) fn plan_settle(
         scope: Some(&finding_key),
         now,
         today,
+        caller,
     };
     plans.push(plan_fields(
         data,
@@ -412,6 +414,7 @@ pub(crate) fn plan_settle(
             scope: Some(&key),
             now,
             today,
+            caller,
         };
         plans.push(crate::unit_records::plan_fields_unwalked(
             data, &ob, &actions, olds_refs,
@@ -444,6 +447,7 @@ pub(crate) fn plan_settle(
             scope: Some(&t.key),
             now,
             today,
+            caller,
         };
         plans.push(plan_fields(
             data, &db, &actions, old_refs, None, None, None,
@@ -470,6 +474,7 @@ pub(crate) fn plan_settle(
                     scope: Some(&scope.key),
                     now,
                     today,
+                    caller,
                 };
                 plans.push(plan_fields(data, &sb, &actions, refs, None, None, None)?);
             }
@@ -638,11 +643,29 @@ fn settle_decide_impl(
     };
     let now = job.now.as_slice();
     let today = job.today.as_slice();
-    let mut plans = match plan_settle(data, &ctx, &unit, function, act, now, today, &draft) {
+    let mut plans = match plan_settle(
+        data,
+        &ctx,
+        &unit,
+        function,
+        act,
+        now,
+        today,
+        &draft,
+        &job.caller,
+    ) {
         Ok(p) => p,
         Err(d) => return d,
     };
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -965,6 +988,7 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&key),
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &b, &actions, refs, None, Some(&why), None) {
         Ok(p) => plans.push(p),
@@ -1009,13 +1033,22 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&target.key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields(data, &tb, &ractions, trefs, None, None, None) {
             Ok(p) => plans.push(p),
             Err(d) => return d,
         }
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1241,12 +1274,21 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&key),
             now,
             today,
+            caller: &job.caller,
         };
         let mut plans = match plan_fields(data, &b, &actions, new_refs, None, None, Some(part)) {
             Ok(p) => vec![p],
             Err(d) => return d,
         };
-        match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+        match crate::unit_records::scope::stamp_plan(
+            data,
+            &ctx,
+            &stamp,
+            function,
+            now,
+            today,
+            &job.caller,
+        ) {
             Ok(Some(p)) => plans.push(p),
             Ok(None) => {}
             Err(d) => return d,
@@ -1316,6 +1358,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_granular(
                 data,
@@ -1359,6 +1402,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(
                 data,
@@ -1423,6 +1467,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(
                 data,
@@ -1474,6 +1519,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                     scope: Some(&target.key),
                     now,
                     today,
+                    caller: &job.caller,
                 };
                 match plan_fields(data, &tb, &ractions, trefs, None, None, None) {
                     Ok(p) => plans.push(p),
@@ -1520,6 +1566,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                     scope: Some(&target.key),
                     now,
                     today,
+                    caller: &job.caller,
                 };
                 match plan_fields(data, &tb, &ractions, trefs, None, None, None) {
                     Ok(p) => plans.push(p),
@@ -1562,6 +1609,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(
                 data,
@@ -1584,7 +1632,15 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
             );
         }
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1810,6 +1866,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
         scope: Some(&key),
         now,
         today,
+        caller: &base.caller,
     };
     let mut plans = match plan_fields(
         data,
@@ -1868,6 +1925,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
                 scope: Some(&target.key),
                 now,
                 today,
+                caller: &base.caller,
             };
             match plan_fields(data, &tb, &ractions, trefs, None, None, None) {
                 Ok(p) => plans.push(p),
@@ -1913,6 +1971,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
                 scope: Some(&target.key),
                 now,
                 today,
+                caller: &base.caller,
             };
             match plan_fields(data, &tb, &ractions, trefs, None, None, None) {
                 Ok(p) => plans.push(p),
@@ -1920,7 +1979,15 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
             }
         }
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &base.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,

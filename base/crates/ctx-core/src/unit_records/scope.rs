@@ -5,7 +5,7 @@ use crate::contract::{
     Answer, Data, Decision, Function, HookTell, Landing, Plan, Unit, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
-use crate::job::{JoinedKind, JoinedRecordJob, RecordJob};
+use crate::job::{Caller, JoinedKind, JoinedRecordJob, RecordJob};
 use crate::record_write::mechanical::Change;
 use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Decl, Record};
@@ -116,6 +116,7 @@ pub(crate) fn stamp_plan(
     function: Function,
     now: &[u8],
     today: &[u8],
+    caller: &Caller,
 ) -> Result<Option<RecordPlan>, Decision> {
     let Some(rs) = stamp else {
         return Ok(None);
@@ -134,6 +135,7 @@ pub(crate) fn stamp_plan(
         scope: None,
         now,
         today,
+        caller,
     };
     stamp_unit_plan(data, &base, old_refs, &rs.stamp).map(Some)
 }
@@ -441,6 +443,7 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&scope_key),
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &sb, &actions, refs, None, None, None) {
         Ok(p) => plans.push(p),
@@ -470,6 +473,7 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&prec.key),
             now,
             today,
+            caller: &job.caller,
         };
         let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
         match plan_fields(data, &pb, &pactions, refs, None, None, None) {
@@ -477,7 +481,7 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
             Err(d) => return d,
         }
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -680,6 +684,7 @@ pub fn decide_scope_turn_to(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
     let mut plans = Vec::new();
@@ -687,7 +692,7 @@ pub fn decide_scope_turn_to(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -810,6 +815,7 @@ pub fn decide_scope_park(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![Action::Set(b"status".to_vec(), b"waiting".to_vec())];
     let mut plans = Vec::new();
@@ -817,7 +823,7 @@ pub fn decide_scope_park(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1037,6 +1043,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![
         Action::Set(b"status".to_vec(), b"concluded".to_vec()),
@@ -1080,6 +1087,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&key),
                 now,
                 today,
+                caller: &job.caller,
             };
             let eactions = vec![
                 Action::Set(b"status".to_vec(), b"digested".to_vec()),
@@ -1091,7 +1099,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
             }
         }
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1332,6 +1340,7 @@ pub fn decide_scope_drop(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![
         Action::Set(b"status".to_vec(), b"dropped".to_vec()),
@@ -1342,7 +1351,7 @@ pub fn decide_scope_drop(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1472,6 +1481,7 @@ pub fn decide_scope_reopen(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![Action::Set(b"status".to_vec(), b"waiting".to_vec())];
     let mut plans = Vec::new();
@@ -1479,7 +1489,7 @@ pub fn decide_scope_reopen(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1789,6 +1799,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(
                 data,
@@ -1836,6 +1847,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             let actions = vec![Action::Set(b"part_of".to_vec(), value)];
             match plan_fields(
@@ -1889,6 +1901,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(
                 data,
@@ -1919,6 +1932,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_granular(
                 data,
@@ -1939,7 +1953,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
             );
         }
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -2327,6 +2341,7 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
             scope: Some(&scope_key),
             now,
             today,
+            caller: &base.caller,
         };
         match plan_fields(data, &sb, &actions, refs, None, None, None) {
             Ok(p) => plans.push(p),
@@ -2355,6 +2370,7 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
                 scope: Some(&prec.key),
                 now,
                 today,
+                caller: &base.caller,
             };
             let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
             match plan_fields(data, &pb, &pactions, prefs, None, None, None) {
@@ -2362,7 +2378,15 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
                 Err(d) => return d,
             }
         }
-        match stamp_plan(data, &ctx, &stamp, Function::RecordScopeBegin, now, today) {
+        match stamp_plan(
+            data,
+            &ctx,
+            &stamp,
+            Function::RecordScopeBegin,
+            now,
+            today,
+            &base.caller,
+        ) {
             Ok(Some(p)) => plans.push(p),
             Ok(None) => {}
             Err(d) => return d,
@@ -2476,6 +2500,7 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &base.caller,
     };
     match plan_fields(
         data,
@@ -2489,7 +2514,15 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, Function::RecordScopeUpdate, now, today) {
+    match stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        Function::RecordScopeUpdate,
+        now,
+        today,
+        &base.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,

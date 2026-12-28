@@ -463,6 +463,7 @@ fn decide_migrated_delete(job: &StoreDelete, raw: &[u8], data: &Data) -> Decisio
     let reason: &[u8] = job.reason.as_slice();
     let fp = fingerprint(&old_bytes);
     let tkey = trace_key(&record_name, old_ver);
+    let caller = job.caller.line();
     let trace_bytes = build_trace(&TraceSpec {
         module: b"store",
         record_name: &record_name,
@@ -471,7 +472,7 @@ fn decide_migrated_delete(job: &StoreDelete, raw: &[u8], data: &Data) -> Decisio
         change: Change::NotSaid,
         why: Some(reason),
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: None,
         scope: None,
         old_bytes: &old_bytes,
@@ -618,6 +619,7 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
     };
     let head = join(&[name, b"/"]);
     let mut writes: Vec<Write> = Vec::new();
+    let caller = job.caller.line();
     for (i, k) in keys.iter().enumerate() {
         let Some(old_bytes) = values.get(i).and_then(|v| v.clone()) else {
             continue;
@@ -635,7 +637,7 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
             change: Change::NotSaid,
             why: Some(job.reason.as_slice()),
             part: None,
-            caller: None,
+            caller: caller.as_deref(),
             unit: None,
             scope: None,
             old_bytes: &old_bytes,
@@ -664,6 +666,7 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
         &job.now,
         Change::NotSaid,
         Some(job.reason.as_slice()),
+        &job.caller,
     ) {
         Ok(v) => v,
         Err(e) => return Decision::refused(*grammar(function, e)),
@@ -1054,8 +1057,14 @@ fn decide_migrated_change(job: &StoreChange, raw: &[u8]) -> Decision {
     new_dr.minting = minting;
     new_dr.fields = field_lines;
     new_dr.mechanical = migrated_decl_bumped(&dr, &job.now);
-    let decl_change = match check_declaration_change(&dr, &new_dr, &job.now, Change::NotSaid, None)
-    {
+    let decl_change = match check_declaration_change(
+        &dr,
+        &new_dr,
+        &job.now,
+        Change::NotSaid,
+        None,
+        &job.caller,
+    ) {
         Ok(c) => c,
         Err(e) => return Decision::refused(*grammar(function, e)),
     };

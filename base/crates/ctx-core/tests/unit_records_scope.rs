@@ -14,6 +14,8 @@ use ctx_core::unit_records::declarations::unit_declarations;
 
 const NOW: &str = "2026-12-25T10:00:00.000001Z";
 const TODAY: &str = "2026-12-25";
+const OLD_ALPHA: &str = "objective: \"Ship the door\"\nstatus: \"in_hand\"\npart_of: \"unit#alpha\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+const TRACE_ALPHA: &str = "record: \"unit#alpha/scope/begin-the-work\"\nversion: \"1\"\nat: \"2026-12-25T09:40:03.120544Z\"\nchange: \"changed\"\nwhy: \"the aim named the wrong door\"\npart: \"objective\"\nunit: \"alpha\"\nscope: \"alpha/scope/begin-the-work\"\nfingerprint: \"b4a75e5d9b48b559ceb3852521ee71eebe09ed170b4b5d5b770b652c67d550a1\"\nwhole ::\n  objective: \"Ship the door\"\n  status: \"in_hand\"\n  part_of: \"unit#alpha\"\n  _born: \"2026-12-25T09:00:00.000001Z\"\n  _changed: \"2026-12-25T09:00:00.000001Z\"\n  _change: \"not_said\"\n  _version: \"1\"\n";
 
 struct Fake {
     keys: HashMap<Vec<u8>, Vec<u8>>,
@@ -106,9 +108,9 @@ impl Fake {
     }
 }
 
-fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
+fn rj_with(caller: Caller, operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
     RecordJob {
-        caller: Caller::given(b"test".to_vec()),
+        caller,
         operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
         flags: flags
             .iter()
@@ -123,6 +125,10 @@ fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
         lane: None,
         json: false,
     }
+}
+
+fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
+    rj_with(Caller::module(b"test".to_vec()), operands, flags)
 }
 
 fn unit_job(f: fn(RecordJob) -> Job, operands: &[&str], flags: &[(&str, Option<&str>)]) -> Job {
@@ -1956,4 +1962,37 @@ fn a_full_scope_address_operand_carries_its_units_turn() {
             TurnSet::Units(vec![Unit::new(b"u").unwrap()])
         );
     }
+}
+
+#[test]
+fn a_unit_verb_trace_says_no_caller_and_a_handed_caller_lands_after_part_before_unit() {
+    let mut fake = Fake::new();
+    fake.put("alpha", &unit_record("alpha", "Objective", "active", ""));
+    fake.put("alpha/scope/begin-the-work", OLD_ALPHA);
+    let job = |caller: Caller| {
+        let mut j = rj_with(
+            caller,
+            &["alpha", "begin-the-work"],
+            &[
+                ("part", Some("objective")),
+                ("set", Some("Ship the record wire and its stored form")),
+                ("changed", Some("the aim named the wrong door")),
+            ],
+        );
+        j.now = b"2026-12-25T09:40:03.120544Z".to_vec();
+        Job::RecordScopeUpdate(j)
+    };
+    let (plan, _, _) = planned(&fake, job(Caller::none()));
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert_eq!(traces[0], TRACE_ALPHA);
+
+    let (plan, _, _) = planned(&fake, job(Caller::harness(b"ses_01".to_vec())));
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    let with_caller = TRACE_ALPHA.replace(
+        "part: \"objective\"\n",
+        "part: \"objective\"\ncaller: \"harness:ses_01\"\n",
+    );
+    assert_eq!(traces[0], with_caller);
 }

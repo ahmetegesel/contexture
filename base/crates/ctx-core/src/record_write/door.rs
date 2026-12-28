@@ -9,6 +9,7 @@ use crate::contract::{
     Bytes, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, Plan, ReadCall, Refusal,
     RefusalKind, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
+use crate::job::Caller;
 use crate::record_write::declaration::{declaration_key, DeclarationRecord};
 use crate::record_write::mechanical::{is_mechanical, REF};
 use crate::record_write::plan::{
@@ -25,13 +26,15 @@ use crate::wire::{
 };
 
 /// One record-write doorway request: the caller's module namespace, the whole wire on standard
-/// input, the clock's one reading for the request, and the day the date default fills from.
+/// input, the clock's one reading for the request, the day the date default fills from, and the
+/// caller that landing trace carries.
 #[derive(Clone, Copy, Debug)]
 pub struct RecordDoor<'a> {
     pub module: &'a [u8],
     pub wire: &'a [u8],
     pub now: &'a [u8],
     pub date: &'a [u8],
+    pub caller: &'a Caller,
 }
 
 /// One migrated landing request: the caller's module namespace and the upgrade hook's whole wire
@@ -257,6 +260,7 @@ fn plan_for_item(
     data: &Data,
 ) -> Result<crate::record_write::plan::Outcome, Stop> {
     let (unit, scope) = context(door.module, &item.address, item);
+    let caller = door.caller.line();
     match item.kind {
         ItemKind::Record => {
             let old_rec = match old {
@@ -288,7 +292,7 @@ fn plan_for_item(
                 how: item.how,
                 why: item.why.as_deref(),
                 part: item.part.as_deref(),
-                caller: None,
+                caller: caller.as_deref(),
                 unit: unit.as_deref(),
                 scope: scope.as_deref(),
                 now: door.now,
@@ -304,6 +308,7 @@ fn plan_for_item(
                 decl,
                 old,
                 reason: &item.reason,
+                caller: caller.as_deref(),
                 unit: unit.as_deref(),
                 scope: scope.as_deref(),
                 now: door.now,

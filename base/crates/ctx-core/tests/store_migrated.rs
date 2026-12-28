@@ -718,3 +718,112 @@ fn removed_store_answer_reads_the_removal_record_and_the_legacy_retired_list() {
         ctx_core::store_decl::removed_store_answer(Some(DECL), Some(malformed), b"gone").is_none()
     );
 }
+
+#[test]
+fn a_migrated_set_and_delete_trace_carries_the_handed_caller() {
+    let old = b"what: \"old\"\n_change: \"not_said\"\n_version: \"1\"\n".to_vec();
+    let mut job = set(b"one", vec![Action::Set(b"what".to_vec(), b"new".to_vec())]);
+    job.caller = Caller::harness(b"ses_01".to_vec());
+    let mut d = Data::default();
+    d.add(group(vec![key(b"items", b"one")], vec![Some(old.clone())]));
+    let plan = planned(Job::StoreSet(job).decide(&d));
+    let trace = match &plan.writes[1] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the trace put, got {other:?}"),
+    };
+    assert!(
+        trace.starts_with(
+            "record: \"store#items/one\"\nversion: \"1\"\nat: \"2026-12-26T10:00:00.000000Z\"\nchange: \"not_said\"\ncaller: \"harness:ses_01\"\nfingerprint: \""
+        ),
+        "{trace}"
+    );
+
+    let mut job = delete(b"one");
+    job.caller = Caller::harness(b"ses_01".to_vec());
+    let mut d = Data::default();
+    d.add(group(vec![key(b"items", b"one")], vec![Some(old)]));
+    let plan = planned(Job::StoreDelete(job).decide(&d));
+    let trace = match &plan.writes[1] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the trace put, got {other:?}"),
+    };
+    assert!(
+        trace.starts_with(
+            "record: \"store#items/one\"\nversion: \"1\"\nat: \"2026-12-26T10:00:00.000000Z\"\nchange: \"not_said\"\nwhy: \"test reason\"\ncaller: \"harness:ses_01\"\nfingerprint: \""
+        ),
+        "{trace}"
+    );
+    let fixed = match &plan.writes[2] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("removal utf8"),
+        other => panic!("expected the fixed removal record put, got {other:?}"),
+    };
+    assert!(!fixed.contains("caller"), "{fixed}");
+    assert!(fixed.starts_with("removed: \"true\"\nwhy: \"test reason\"\nat: \""));
+}
+
+#[test]
+fn a_migrated_declaration_change_and_drop_carry_the_handed_caller() {
+    let change_job = Job::StoreChange(StoreChange {
+        caller: Caller::harness(b"ses_01".to_vec()),
+        namespace: b"store".to_vec(),
+        container: b"items".to_vec(),
+        actions: vec![Action::Set(b"description".to_vec(), b"renamed".to_vec())],
+        date: b"2026-12-26".to_vec(),
+        now: NOW.to_vec(),
+        migrated: Some(DECL.to_vec()),
+    });
+    let plan = planned(change_job.decide(&Data::default()));
+    let trace = match &plan.writes[0] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the declaration trace put, got {other:?}"),
+    };
+    assert!(
+        trace.starts_with(
+            "record: \"store#_decl/items\"\nversion: \"1\"\nat: \"2026-12-26T10:00:00.000000Z\"\nchange: \"not_said\"\ncaller: \"harness:ses_01\"\nfingerprint: \""
+        ),
+        "{trace}"
+    );
+
+    let old_one = b"what: \"one\"\n_change: \"not_said\"\n_version: \"1\"\n".to_vec();
+    let drop_job = Job::StoreDelete(StoreDelete {
+        caller: Caller::harness(b"ses_01".to_vec()),
+        namespace: b"store".to_vec(),
+        container: b"containers".to_vec(),
+        id: b"items".to_vec(),
+        reason: b"test drop reason".to_vec(),
+        now: NOW.to_vec(),
+        migrated: Some(DECL.to_vec()),
+    });
+    let mut d = Data::default();
+    match lacked(drop_job.decide(&d)) {
+        Lacked::PrefixChecked { prefix: p } => assert_eq!(p, prefix(b"items")),
+        other => panic!("expected the items listing, got {other:?}"),
+    }
+    d.add(listed(prefix(b"items"), vec![b"items/one".to_vec()]));
+    let one_key = key(b"items", b"one");
+    match lacked(drop_job.decide(&d)) {
+        Lacked::Group { keys } => assert_eq!(keys, vec![one_key.clone()]),
+        other => panic!("expected the record group, got {other:?}"),
+    }
+    d.add(group(vec![one_key], vec![Some(old_one)]));
+    let plan = planned(drop_job.decide(&d));
+    assert_eq!(plan.writes.len(), 5);
+    for index in [1usize, 3] {
+        let trace = match &plan.writes[index] {
+            Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+            other => panic!("expected a trace put, got {other:?}"),
+        };
+        assert!(
+            trace.contains(
+                "\nwhy: \"test drop reason\"\ncaller: \"harness:ses_01\"\nfingerprint: \""
+            ),
+            "{trace}"
+        );
+    }
+    let fixed = match &plan.writes[2] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("removal utf8"),
+        other => panic!("expected the fixed removal record put, got {other:?}"),
+    };
+    assert!(fixed.starts_with("removed: \"true\"\nwhy: \"test drop reason\"\nat: \""));
+    assert!(!fixed.contains("caller"), "{fixed}");
+}

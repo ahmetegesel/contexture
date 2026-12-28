@@ -207,6 +207,7 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&note_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &nb, &actions, refs, None, None, None) {
@@ -231,13 +232,22 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&old_key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields(data, &ob, &old_actions, old_refs, None, None, None) {
             Ok(p) => plans.push(p),
             Err(d) => return d,
         }
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -512,13 +522,22 @@ pub fn decide_note_let_go(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&target.key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &b, &actions, refs, None, Some(why), None) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -730,6 +749,7 @@ pub fn decide_note_update(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(
@@ -744,7 +764,15 @@ pub fn decide_note_update(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
