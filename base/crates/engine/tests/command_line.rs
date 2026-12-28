@@ -11039,6 +11039,131 @@ fn direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds() {
     );
 }
 
+fn address_outcome_for(case: &support::Case, value: &[u8]) -> ctx_core::contract::AddressOutcome {
+    let inputs = case.inputs();
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let r = ctx_core::contract::Ref::new(value).expect("a full ref");
+    match ctx_loop::address::answer(&store, &inputs.ctx_bin, &r) {
+        ctx_core::contract::Ask::Address { outcome, .. } => outcome,
+        other => panic!("expected an address answer, got {other:?}"),
+    }
+}
+
+#[test]
+fn store_probe_parity_with_ctx_store_get() {
+    let _serial = support::serial();
+    let case = support::case("store-probe-parity");
+    assert_eq!(
+        case.store(
+            "put",
+            &[
+                "containers/notes",
+                "--description=the notes",
+                "--minting=given",
+                "--add-fields=what: required line",
+            ]
+        )
+        .2,
+        0
+    );
+    assert_eq!(case.store("put", &["notes/live", "--what=hello"]).2, 0);
+    assert_eq!(case.store("put", &["notes/gone", "--what=bye"]).2, 0);
+    assert_eq!(case.store("delete", &["notes/gone", "--why=gone"]).2, 0);
+    case.write(
+        ".contexture/store/containers/legacy",
+        b"description: \"the legacy\"\nminting: \"given\"\nfields: \"what: required line\"\nretired: \"r1\"\n",
+    );
+    case.write(".contexture/store/_decl/bad", b"not a record\n");
+    case.write(
+        ".contexture/store/_decl/strict",
+        b"module: \"store\"\nparent: \"\"\nname: \"strict\"\ndescription: \"strict\"\nminting: \"given\"\nfields: \"what: required line\"\n_born: \"2026-12-25T09:00:00.000000Z\"\n_changed: \"2026-12-25T09:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    case.write(".contexture/store/strict/s1", b"broken line\n");
+    case.write(".contexture/store/ghost/g1", b"what: \"ghost\"\n");
+    let cases: &[(&str, bool)] = &[
+        ("store#notes/live", true),
+        ("store#notes/gone", true),
+        ("store#legacy/r1", true),
+        ("store#containers/notes", true),
+        ("store#containers/nope", false),
+        ("store#notes/nope", false),
+        ("store#notes/live/extra", false),
+        ("store#notes/", false),
+        ("store#/notes/live", false),
+        ("store#containers", false),
+        ("store#notes", false),
+        ("store#ghost/g1", false),
+        ("store#bad/x", false),
+        ("store#strict/s1", false),
+        ("store#--help", false),
+    ];
+    for (value, seen) in cases {
+        let raw = value.strip_prefix("store#").expect("a store path");
+        let got = case.store_raw("get", &[raw.as_bytes().to_vec()]);
+        let engine_seen = got.2 == 0;
+        let probe = address_outcome_for(&case, value.as_bytes());
+        let want_probe = if *seen {
+            ctx_core::contract::AddressOutcome::Seen
+        } else {
+            ctx_core::contract::AddressOutcome::Missing
+        };
+        assert_eq!(
+            engine_seen,
+            *seen,
+            "{value}: engine store get rc {} stderr {}",
+            got.2,
+            text(&got.1)
+        );
+        assert_eq!(probe, want_probe, "{value}: local store probe");
+    }
+}
+
+#[test]
+fn a_write_whose_refs_are_core_owners_starts_no_reference_child() {
+    let _serial = support::serial();
+    let case = seed_ref_case("core-ref-zero-child");
+    assert_eq!(
+        case.store(
+            "put",
+            &[
+                "containers/crate",
+                "--description=crate",
+                "--minting=given",
+                "--add-fields=what: required line",
+            ]
+        )
+        .2,
+        0
+    );
+    assert_eq!(case.store("put", &["crate/r1", "--what=hello"]).2, 0);
+    let child_log = case.root.join("children.log");
+    let child_text = child_log.to_string_lossy().into_owned();
+    let _env = support::set_env("CTX_TEST_CHILD_LOG", &child_text);
+    let baseline = case.task(&["add", "e3-unit", "plain-task", "--objective=no refs"]);
+    assert_eq!(baseline.2, 0, "baseline task rc: {}", text(&baseline.1));
+    let base_children = std::fs::read_to_string(&child_log)
+        .unwrap_or_default()
+        .lines()
+        .count();
+    let _ = std::fs::remove_file(&child_log);
+    let with_refs = case.task(&[
+        "add",
+        "e3-unit",
+        "core-refs-task",
+        "--objective=core refs",
+        "--refs=unit#e3-unit/task/e3-task, store#crate/r1",
+    ]);
+    assert_eq!(with_refs.2, 0, "core refs task rc: {}", text(&with_refs.1));
+    let ref_children = std::fs::read_to_string(&child_log)
+        .unwrap_or_default()
+        .lines()
+        .count();
+    assert_eq!(
+        ref_children, base_children,
+        "a write whose refs are core owners started a reference child: baseline {base_children}, with refs {ref_children}"
+    );
+}
+
 // E-3 [the-record-r9] task update with no field refuses by the fixed line, raw --desc= and
 // --json included, changes nothing, and the update section help names the rule
 #[test]
@@ -12043,6 +12168,22 @@ fn app_private_door_record_write_uses_the_app_ctx_bin_for_extension_refs() {
         ".contexture/notes/_decl/note",
         b"module: \"notes\"\nparent: \"\"\nname: \"note\"\ndescription: \"a note in notes\"\nminting: \"given\"\nfields: \"what: required block\"\n_born: \"2026-12-25T09:00:00.000000Z\"\n_changed: \"2026-12-25T09:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
+    case.write(
+        ".contexture/units/e3-unit.md",
+        record_unit_with_stamp("e3-unit", None).as_bytes(),
+    );
+    let declared = case.store(
+        "put",
+        &[
+            "containers/crate",
+            "--description=crate",
+            "--minting=given",
+            "--add-fields=what: required line",
+        ],
+    );
+    assert_eq!(declared.2, 0, "store declare rc: {}", text(&declared.1));
+    let written = case.store("put", &["crate/r1", "--what=hello"]);
+    assert_eq!(written.2, 0, "store put rc: {}", text(&written.1));
     let fake = support::fake_owner_ctx();
     let name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
     let dest = case.root.join(".contexture").join(name);
@@ -12088,6 +12229,24 @@ fn app_private_door_record_write_uses_the_app_ctx_bin_for_extension_refs() {
     assert!(
         !log.exists(),
         "a core reference started the ctx: {}",
+        text(&std::fs::read(&log).unwrap_or_default())
+    );
+    let unit_and_store = support::data_door_child(
+        &case,
+        "notes",
+        &["record-write"],
+        b"item=record\ncontainer=note\naddress=d3\nif-version=absent\nwhat ::\n  the body\nref: \"unit#e3-unit\"\nref: \"store#crate/r1\"\n",
+    );
+    assert_eq!(
+        unit_and_store.2,
+        0,
+        "core unit/store refs rc: {}",
+        text(&unit_and_store.1)
+    );
+    assert_eq!(text(&unit_and_store.1), "", "core unit/store refs stderr");
+    assert!(
+        !log.exists(),
+        "core unit/store references started the ctx: {}",
         text(&std::fs::read(&log).unwrap_or_default())
     );
 }

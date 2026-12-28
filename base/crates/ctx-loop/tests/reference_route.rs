@@ -232,6 +232,21 @@ fn the_docs_old_spellings_answer_their_full_address_not_ours_or_rejected() {
 }
 
 #[test]
+fn an_empty_ctx_value_answers_not_ours_and_starts_no_child() {
+    let (root, _bin) = drawer("empty-bin");
+    for value in [
+        b"docs/workspace/the-record.md".as_slice(),
+        b"unit#u/entry/x",
+        b"store#notes/n1",
+        b"file#./README.md",
+    ] {
+        assert_eq!(full(&root, b"", value), RefAnswer::NotOurs, "{value:?}");
+        assert!(calls(&root).is_empty(), "{value:?}");
+    }
+    remove_tree(&root);
+}
+
+#[test]
 fn answer_records_exactly_the_value_asked_and_the_route_answer() {
     let (root, bin) = drawer("answer");
     let store = common::store(&root, b"unit");

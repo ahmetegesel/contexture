@@ -58,6 +58,17 @@ fn scratch(name: &str) -> Vec<u8> {
 
 fn drawer(name: &str) -> (Vec<u8>, Vec<u8>) {
     let root = scratch(name);
+    common::init_workspace(&root);
+    common::declare(
+        &root,
+        "unit",
+        "root: .contexture/units\nsuffix: .md\nkey: <unit...>\n",
+    );
+    common::declare(
+        &root,
+        "store",
+        "root: .contexture/store\nkey: <container>/<id>\n",
+    );
     let bin = q(&[
         &root,
         b"/.contexture/ctx",
@@ -143,13 +154,12 @@ fn the_walk_asks_each_distinct_address_once_in_order_and_asks_all_before_refusin
     assert_eq!(
         calls(&root),
         vec![
-            "ctx _owner unit".to_string(),
-            "ctx unit get u/entry/alpha".to_string(),
             "ctx _owner noget".to_string(),
             "ctx _owner has".to_string(),
             "ctx has get seen".to_string(),
             "ctx _owner memos".to_string(),
-        ]
+        ],
+        "the core owner unit answers in process with no fake ctx call"
     );
     remove_tree(&root);
 }
@@ -255,15 +265,17 @@ fn the_owner_answers_map_to_the_three_ref_check_kinds() {
             ),
         }
         let lines = calls(&root);
-        if *value == b"file#no/such/file.sh".as_slice() {
+        let end = value.iter().position(|&c| c == b'#').unwrap_or(value.len());
+        let owner = &value[..end];
+        let extension = matches!(owner, b"docs" | b"lane-owner" | b"memos");
+        if !extension {
             assert!(
                 lines.is_empty(),
-                "a file address is read locally with no child"
+                "{}: a core or file address is answered locally with no child: {lines:?}",
+                String::from_utf8_lossy(value)
             );
         } else {
-            let end = value.iter().position(|&c| c == b'#').unwrap_or(value.len());
-            let owner = value[..end].to_vec();
-            let owner_line = format!("ctx _owner {}", String::from_utf8_lossy(&owner));
+            let owner_line = format!("ctx _owner {}", String::from_utf8_lossy(owner));
             assert_eq!(
                 lines
                     .iter()
@@ -279,6 +291,13 @@ fn the_owner_answers_map_to_the_three_ref_check_kinds() {
                     lines.len(),
                     1,
                     "{}: no owner get child for that owner class",
+                    String::from_utf8_lossy(value)
+                );
+            } else if owner == b"docs" {
+                assert_eq!(
+                    lines.len(),
+                    2,
+                    "{}: the extension's get child follows its class",
                     String::from_utf8_lossy(value)
                 );
             }

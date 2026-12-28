@@ -215,15 +215,20 @@ pub fn module_dir(d: &Drawer, n: &[u8]) -> Option<Vec<u8>> {
         .find(|p| is_dir(p))
 }
 
-/// ref_owner: whether a reference's owner answers a get, as the reference check classes it: a
-/// reserved name is classed by the engine's readers alone (a builtin has no get, any other
-/// reserved name is not installed), else a listed module with a get verb has one, a listed
-/// module without one has none, and no module of that name is not installed. The walk asks this
-/// once per owner; the listing is the one [`modules`] returns.
+/// ref_owner: whether a reference's owner answers a get, as the reference check classes it: the
+/// core's own owners take the shared table (a builtin with a get verb has one, another builtin
+/// has none, any other reserved name is not installed), else a listed module with a get verb has
+/// one, a listed module without one has none, and no module of that name is not installed. The
+/// walk asks this once per owner; the listing is the one [`modules`] returns.
 pub fn ref_owner(d: &Drawer, r: &Reserved, listed: &[Vec<u8>], name: &[u8]) -> &'static [u8] {
-    if r.has(name) {
-        return if is_builtin(name) { b"noget" } else { b"none" };
+    if let Some(class) = ctx_core::owners::core_owner(name) {
+        return match class {
+            ctx_core::owners::CoreOwnerClass::HasGet => b"has",
+            ctx_core::owners::CoreOwnerClass::NoGetVerb => b"noget",
+            ctx_core::owners::CoreOwnerClass::NoSuchOwner => b"none",
+        };
     }
+    debug_assert!(!r.has(name) && !is_builtin(name));
     let Some(md) = module_dir(d, name) else {
         return b"none";
     };
@@ -434,6 +439,56 @@ mod tests {
         assert_eq!(ref_owner(&d, &r, &listed, b"unit"), b"has");
         assert_eq!(ref_owner(&d, &r, &listed, b"run"), b"noget");
         assert_eq!(ref_owner(&d, &r, &listed, b"lane"), b"noget");
+        remove_tree(&root);
+    }
+
+    #[test]
+    fn the_core_owner_table_matches_the_listing_lists_and_builtin_tables() {
+        let root = scratch("owner-parity");
+        for m in [b"unit".as_slice(), b"lane", b"rhythm", b"store"] {
+            mkdir_p(&q(&[&root, b"/.contexture/modules/", m]));
+        }
+        let d = Drawer {
+            dir: q(&[&root, b"/.contexture"]),
+            root: root.clone(),
+        };
+        let r = Reserved::load();
+        let listed = modules(&d, &r).0;
+        assert_eq!(ctx_core::owners::BUILTINS, crate::discovery::BUILTINS);
+        assert_eq!(r.names(), ctx_core::owners::reserved_names());
+        let expected = |name: &[u8]| match ctx_core::owners::core_owner(name) {
+            Some(ctx_core::owners::CoreOwnerClass::HasGet) => b"has".as_slice(),
+            Some(ctx_core::owners::CoreOwnerClass::NoGetVerb) => b"noget",
+            Some(ctx_core::owners::CoreOwnerClass::NoSuchOwner) => b"none",
+            None => panic!("not a core owner: {name:?}"),
+        };
+        for name in ctx_core::owners::BUILTINS
+            .iter()
+            .copied()
+            .chain(r.names().iter().map(Vec::as_slice))
+        {
+            assert_eq!(
+                ref_owner(&d, &r, &listed, name),
+                expected(name),
+                "{}",
+                String::from_utf8_lossy(name)
+            );
+        }
+        for m in crate::builtin::modules() {
+            assert_eq!(
+                m.verb(b"get").is_some(),
+                matches!(
+                    ctx_core::owners::core_owner(m.name),
+                    Some(ctx_core::owners::CoreOwnerClass::HasGet)
+                ),
+                "{}",
+                String::from_utf8_lossy(m.name)
+            );
+        }
+        for name in [b"docs".as_slice(), b"memos", b"absent"] {
+            assert_eq!(ctx_core::owners::core_owner(name), None);
+            assert_eq!(ref_owner(&d, &r, &listed, name), b"none");
+        }
         remove_tree(&root);
     }
 }
