@@ -586,6 +586,13 @@ fn render_finding(out: &mut Vec<u8>, rec: &Record) {
     if !refs.is_empty() {
         rt::push_field(out, b"refs", &join_bytes(&refs, b", "));
     }
+    let details = rec.value(b"details");
+    if !details.is_empty() {
+        rt::push_block_head(out, b"details");
+        for line in details.split(|&c| c == b'\n') {
+            rt::push_block_line(out, line);
+        }
+    }
 }
 
 fn render_record_body(out: &mut Vec<u8>, kind: TargetKind, rec: &Record) {

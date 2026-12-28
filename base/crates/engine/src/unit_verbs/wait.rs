@@ -91,6 +91,7 @@ fn arrived(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         records_wire::value(b"statement"),
         records_wire::value(b"reason"),
         records_wire::value(b"ruled-out"),
+        records_wire::value(b"details"),
         records_wire::value(b"said-by"),
         records_wire::value(b"in"),
         records_wire::value(b"digests"),
@@ -117,7 +118,7 @@ fn arrived(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     };
     if right_parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }

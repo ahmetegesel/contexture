@@ -684,16 +684,30 @@ as missing, the description the context and the reach of the scope and the detai
 specification and how it lands, what is left to do is the plan's and neither field saying
 where a scope stands, with the usage and Requires of commands 1.1, the task add alias row's
 short `--desc` alone, the scope field rows, begin move row, pinned example, and question 3 of
-unit-containers).
+unit-containers), and on 2026-12-28 for round four task 4's optional finding `details` part
+in `commands.md` and `unit-containers.md` (the statement, the reason, and what was ruled out
+the truth in front whole, the optional details block for what is behind them, how it came,
+its cases, and the words of the day, nothing that binds an act in the details alone and a
+statement saying when its details are to be read; `--details` on `ctx unit finding settle`
+and `replace` with an empty value counting as missing, a replaced finding keeping its own
+details and its successor inheriting none unless passed, `details` a part of `ctx unit
+finding update` in its three forms with changed or wrong and its why and its trace naming
+the part `details`, `ctx unit get` printing the block whole, the text load printing the one
+short mark `details: present (ctx unit get ~/finding/<NAME>)` and never the details text,
+`has_details` true or false and never the text in the load JSON, the finding declaration
+carrying `details: optional block` after `withdrawn_why` and before `original`, with the
+finding rows of commands 1.2, the finding alias rows in 2.1, the load and get rows of 1.6,
+the finding update parts row in 1.5, the section 3 references row, and the finding field,
+declaration note, moves, and example in unit-containers 2.5, 3.4, and 4.5).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 865 | 146,295 | `58977aa0bd9dae6d1397e2a507e5ced4057cedaff6dc6a3ba4c805150da1d1ef` |
-| `commands.md` | 1,883 | 318,886 | `ae975d608d0081f6f9ee2ac74b2b7ad1a3e7130c2855df8cf27ab2d86b89f343` |
+| `unit-containers.md` | 867 | 149,537 | `e12345d25548c9b3083d9ac24bfe104522651f8ec3d9cc28e7d7d332d8a54d10` |
+| `commands.md` | 1,893 | 324,606 | `133e8dc86378cd046c8163e91ec2009f8e92adc2da4ee95d43e0ad7480ef6e37` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,799** | **808,499** | |
+| **Total (five tables)** | **5,811** | **817,461** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

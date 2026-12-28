@@ -390,6 +390,141 @@ fn get_accepts_the_old_path_form_translates_task_and_answers_json() {
 }
 
 #[test]
+fn get_prints_a_findings_details_block_whole_and_json_carries_it() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/F",
+        &record(
+            vec![
+                line_field("statement", &["A fact"]),
+                line_field("status", &["stands"]),
+                block_field(
+                    "details",
+                    "the contract's clause 4 says 26 days\n25 was a misread of the 2025 draft",
+                ),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/finding/F"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "unit#u/finding/F: A fact\n  status: stands\n  settled in: no scope\n  details:\n    the contract's clause 4 says 26 days\n    25 was a misread of the 2025 draft\n"
+    );
+    let (d, data) = run(&f, &job);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    let mut job2 = job.clone();
+    if let Job::RecordGet(j) = &mut job2 {
+        j.json = true;
+    }
+    let out = match job2.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8_lossy(&out).to_string(),
+        other => panic!("expected record answer, got {other:?}"),
+    };
+    assert!(
+        out.contains(
+            "\"details\":\"the contract's clause 4 says 26 days\\n25 was a misread of the 2025 draft\""
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn search_reads_a_findings_details_and_rows_are_the_finding() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/F",
+        &record(
+            vec![
+                line_field("statement", &["A fact"]),
+                line_field("status", &["stands"]),
+                block_field("details", "the quorum rule needs two readers"),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordSearch, &["quorum"], &[("unit", Some("u"))]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "search u for 'quorum':\n  unit#u/finding/F [stands]: the quorum rule needs two readers\n"
+    );
+}
+
+#[test]
+fn history_shows_a_details_change_with_its_part_and_before_body() {
+    let mut f = Fake::new();
+    let current = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+            block_field("details", "the contract's clause 4 says 26 days"),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        2,
+    );
+    f.record("team-handbook/finding/HOLIDAY_DAYS", &current);
+    let old = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+            block_field("details", "the contract's clause 4 said 25 days"),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/1",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            1,
+            "2026-12-17T14:40:00.000000Z",
+            Change::Changed,
+            Some("the contract's clause 4 says 26 days"),
+            Some("details"),
+            &old,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordHistory,
+        &["unit#team-handbook/finding/HOLIDAY_DAYS"],
+        &[],
+    );
+    assert_eq!(
+        text_answer(&f, &job),
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 part details, changed: the contract's clause 4 says 26 days; before: the contract's clause 4 said 25 days\n"
+    );
+}
+
+#[test]
 fn get_prints_a_scopes_description_and_details_whole() {
     let mut f = Fake::new();
     f.record(
@@ -2281,6 +2416,75 @@ fn check_answers_clean_and_refuses_unknown_container_and_breaks_pinned() {
     assert_eq!(
         answer_err(&f, &mjob),
         "unit garden-sensors: 2 records break their declarations\nrefused: check: unit#garden-sensors/scope/calibrate: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\nrefused: check: unit#garden-sensors/scope/calibrate-two: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n"
+    );
+}
+
+#[test]
+fn check_passes_a_finding_with_details_and_old_findings_against_an_earlier_declaration() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/F",
+        &record(
+            vec![
+                line_field("statement", &["A fact"]),
+                line_field("status", &["stands"]),
+                block_field("details", "the contract's clause 4 says 26 days"),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordCheck, &["u"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "checked unit u against the declarations: 2 records, every one as declared\n"
+    );
+
+    let mut old = Fake::new();
+    let old_decl = String::from_utf8(
+        ctx_core::unit_records::declarations::finding_declaration(NOW.as_bytes()).emit(),
+    )
+    .expect("utf8")
+    .replace("fields: \"details: optional block\"\n", "");
+    old.put("_decl/unit/finding", old_decl.as_bytes());
+    old.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    old.record(
+        "u/finding/OLD_FINDING",
+        &record(
+            vec![
+                line_field("statement", &["An old finding"]),
+                line_field("reason", &["an old reason"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordCheck, &["u"], &[]);
+    assert_eq!(
+        text_answer(&old, &job),
+        "checked unit u against the declarations: 2 records, every one as declared\n"
     );
 }
 

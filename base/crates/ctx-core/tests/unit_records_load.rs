@@ -1852,6 +1852,217 @@ FINDINGS
 }
 
 #[test]
+fn load_finding_details_prints_mark_present_and_never_the_text_in_main_lane_and_ride() {
+    let mut f = main_fake();
+    f.put(
+        "signup-city/finding/WITH_DETAILS",
+        rec(vec![
+            line("statement", &["The depth rule"]),
+            line("reason", &["because"]),
+            line("status", &["stands"]),
+            block("details", "the hidden body of the finding"),
+            line("_born", &["2026-12-25T09:07:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/finding/PLAIN",
+        rec(vec![
+            line("statement", &["Plain finding"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:08:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/lane/write-export",
+        rec(vec![
+            block(
+                "brief",
+                "goal: Do the thing\nreport: CHANGED :: what changed",
+            ),
+            line("handed_from", &["unit#signup-city/scope/find-the-drop"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["signup-city"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "  WITH_DETAILS: The depth rule")
+        .expect("finding with details");
+    let expected = "  WITH_DETAILS: The depth rule\n    status: stands\n    why: because\n    settled in: no scope\n    details: present (ctx unit get ~/finding/WITH_DETAILS)\n  PLAIN: Plain finding\n    status: stands\n    settled in: no scope";
+    assert_eq!(lines[at..at + 8].join("\n"), expected);
+    assert!(!out.contains("the hidden body of the finding"), "{out}");
+    assert_eq!(out.matches("details: present").count(), 1, "{out}");
+
+    let lane_out = out_of(&f, load_job(&["signup-city"], Some("write-export"), false));
+    let lane_lines = visible_lines(&lane_out);
+    let at = lane_lines
+        .iter()
+        .position(|l| l == "  WITH_DETAILS: The depth rule")
+        .expect("lane finding with details");
+    assert_eq!(lane_lines[at..at + 8].join("\n"), expected);
+    assert!(
+        !lane_out.contains("the hidden body of the finding"),
+        "{lane_out}"
+    );
+
+    let mut ride = Fake::new();
+    ride.put(
+        "main-unit",
+        unit_rec(
+            "The unit that reads another",
+            "active",
+            vec![line("ref_units", &["unit#team-handbook"])],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    ride.put(
+        "team-handbook",
+        unit_rec(
+            "The house handbook",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    ride.put(
+        "team-handbook/finding/STYLE",
+        rec(vec![
+            line("statement", &["The style guide is settled"]),
+            line("status", &["stands"]),
+            block("details", "the ride hidden body"),
+            line("_born", &["2026-12-25T09:02:00.000000Z"]),
+        ]),
+    );
+    let ride_out = out_of(&ride, load_job(&["main-unit"], None, false));
+    assert!(
+        visible_text(&ride_out).contains(
+            "REFERENCED team-handbook (read only)\n  unit#team-handbook/finding/STYLE: The style guide is settled"
+        ),
+        "{ride_out}"
+    );
+    assert!(!ride_out.contains("details: present"), "{ride_out}");
+    assert!(!ride_out.contains("the ride hidden body"), "{ride_out}");
+}
+
+#[test]
+fn load_json_finding_carries_has_details_and_never_the_text() {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        unit_rec(
+            "The unit that reads and belongs",
+            "active",
+            vec![
+                line("part_of", &["unit#v/scope/s"]),
+                line("ref_units", &["unit#w"]),
+            ],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/finding/WITH_DETAILS",
+        rec(vec![
+            line("statement", &["A fact with depth"]),
+            line("status", &["stands"]),
+            block("details", "local hidden body"),
+            line("_born", &["2026-12-25T09:07:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "u/finding/PLAIN",
+        rec(vec![
+            line("statement", &["A plain fact"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:08:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "v",
+        unit_rec(
+            "The parent unit",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "v/scope/s",
+        scope_rec_fields(
+            "s",
+            "Parent scope",
+            "in_hand",
+            "unit#v",
+            Vec::new(),
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:10:00.000000Z",
+        ),
+    );
+    f.put(
+        "v/finding/PARENT_FACT",
+        rec(vec![
+            line("statement", &["The parent fact stands"]),
+            line("status", &["stands"]),
+            block("details", "parent hidden body"),
+            line("_born", &["2026-12-25T09:02:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "w",
+        unit_rec(
+            "The referenced unit",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "w/finding/STYLE",
+        rec(vec![
+            line("statement", &["The style guide is settled"]),
+            line("status", &["stands"]),
+            block("details", "ride hidden body"),
+            line("_born", &["2026-12-25T09:03:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "w/finding/PLAIN_RIDE",
+        rec(vec![
+            line("statement", &["A plain riding finding"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:04:00.000000Z"]),
+        ]),
+    );
+    let json = out_of(&f, load_job(&["u"], None, true));
+    assert!(
+        json.contains("\"name\":\"WITH_DETAILS\",\"statement\":\"A fact with depth\",\"said_by\":null,\"reason\":null,\"ruled_out\":null,\"settled_in\":null,\"digests\":[],\"status\":\"stands\",\"successor\":null,\"withdrawn_why\":null,\"refs\":[],\"has_details\":true,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"PLAIN\",\"statement\":\"A plain fact\",\"said_by\":null,\"reason\":null,\"ruled_out\":null,\"settled_in\":null,\"digests\":[],\"status\":\"stands\",\"successor\":null,\"withdrawn_why\":null,\"refs\":[],\"has_details\":false,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"PARENT_FACT\",\"status\":\"stands\",\"statement\":\"The parent fact stands\",\"has_details\":true,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"STYLE\",\"status\":\"stands\",\"statement\":\"The style guide is settled\",\"has_details\":true,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"PLAIN_RIDE\",\"status\":\"stands\",\"statement\":\"A plain riding finding\",\"has_details\":false,\"_born\""),
+        "{json}"
+    );
+    for text in [
+        "local hidden body",
+        "parent hidden body",
+        "ride hidden body",
+    ] {
+        assert!(!json.contains(text), "{text} leaked into {json}");
+    }
+}
+
+#[test]
 fn load_in_hand_scope_prints_refs_line_after_notes_and_other_scope_lines_stay() {
     let mut f = Fake::new();
     f.put(
@@ -2072,8 +2283,8 @@ fn load_json_keeps_full_addresses_and_ref_keys_for_findings_and_scopes() {
         "the scope's refs still sit between part_of and plan: {json}"
     );
     assert!(
-        json.contains("\"refs\":[\"unit#signup-city/finding/CITY_OPTIONAL\",\"file#web/src/signup.ts\"],\"_born\""),
-        "the finding's refs still sit after withdrawn_why and before the mechanical fields: {json}"
+        json.contains("\"refs\":[\"unit#signup-city/finding/CITY_OPTIONAL\",\"file#web/src/signup.ts\"],\"has_details\":false,\"_born\""),
+        "the finding's refs and has_details still sit after withdrawn_why and before the mechanical fields: {json}"
     );
 }
 

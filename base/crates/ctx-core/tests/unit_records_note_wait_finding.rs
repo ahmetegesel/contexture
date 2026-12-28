@@ -1318,6 +1318,283 @@ fn finding_settle_side_by_side_names_and_waiting_scope_turn() {
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_EXISTS);
 }
 
+// ---------------------------------------------------------------- finding details
+
+#[test]
+fn finding_settle_takes_details_block_and_empty_counts_missing() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "HOLIDAY_DAYS"],
+        &[
+            (
+                "statement",
+                Some("Each person has 26 days of paid leave a year"),
+            ),
+            ("reason", Some("the signed contract")),
+            (
+                "details",
+                Some("the contract's clause 4 says 26 days\n25 was a misread of the 2025 draft"),
+            ),
+        ],
+    );
+    let (plan, _data, _job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/HOLIDAY_DAYS").expect("finding");
+    assert_eq!(
+        stored,
+        "statement: \"Each person has 26 days of paid leave a year\"\nreason: \"the signed contract\"\nstatus: \"stands\"\ndetails ::\n  the contract's clause 4 says 26 days\n  25 was a misread of the 2025 draft\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+    let mut f2 = Fake::new();
+    f2.put("u", &unit_record("u", "active", ""));
+    let job2 = job_of(
+        Job::RecordFindingSettle,
+        &["u", "HOLIDAY_DAYS"],
+        &[
+            (
+                "statement",
+                Some("Each person has 26 days of paid leave a year"),
+            ),
+            ("reason", Some("the signed contract")),
+            ("details", Some("")),
+        ],
+    );
+    let (plan2, _data, _job) = planned(&f2, job2);
+    let stored2 = put_value(&plan2, "u/finding/HOLIDAY_DAYS").expect("finding");
+    assert!(
+        !stored2.contains("details"),
+        "an empty --details counts as missing: {stored2}"
+    );
+}
+
+#[test]
+fn finding_replace_keeps_replaced_details_and_successor_inherits_none_unless_passed() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/finding/OLD",
+        &finding_record(
+            "Old truth",
+            "stands",
+            "details ::\n  old depth\n  second line",
+        ),
+    );
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "NEW"],
+        &[
+            ("replaces", Some("OLD")),
+            ("statement", Some("New truth")),
+            ("reason", Some("the ruling was refined")),
+        ],
+    );
+    let (plan, _data, _job) = planned(&f, job);
+    let old = put_value(&plan, "u/finding/OLD").expect("old finding");
+    assert!(
+        old.contains("details ::\n  old depth\n  second line\n"),
+        "the replaced finding keeps its details: {old}"
+    );
+    assert!(old.contains("status: \"replaced\"\n"), "{old}");
+    assert!(old.contains("successor: \"unit#u/finding/NEW\"\n"), "{old}");
+    let new = put_value(&plan, "u/finding/NEW").expect("new finding");
+    assert!(
+        !new.contains("details"),
+        "the successor inherits no details: {new}"
+    );
+
+    let mut f2 = Fake::new();
+    f2.put("u", &unit_record("u", "active", ""));
+    f2.put(
+        "u/finding/OLD",
+        &finding_record("Old truth", "stands", "details ::\n  old depth"),
+    );
+    let job2 = job_of(
+        Job::RecordFindingReplace,
+        &["u", "NEW"],
+        &[
+            ("replaces", Some("OLD")),
+            ("statement", Some("New truth")),
+            ("reason", Some("the ruling was refined")),
+            ("details", Some("new depth\nand its case")),
+        ],
+    );
+    let (plan2, _data, _job) = planned(&f2, job2);
+    let old2 = put_value(&plan2, "u/finding/OLD").expect("old finding");
+    assert!(
+        old2.contains("details ::\n  old depth\n"),
+        "the replaced finding still keeps its own details: {old2}"
+    );
+    let new2 = put_value(&plan2, "u/finding/NEW").expect("new finding");
+    assert!(
+        new2.contains("details ::\n  new depth\n  and its case\n"),
+        "passed details land on the successor: {new2}"
+    );
+}
+
+#[test]
+fn finding_update_details_three_forms_trace_and_answers() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/finding/F",
+        &finding_record("A fact", "stands", "reason: \"because\""),
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "F"],
+        &[
+            ("part", Some("details")),
+            ("set", Some("first line")),
+            ("changed", Some("the depth is known")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/F").expect("finding");
+    assert!(stored.contains("details ::\n  first line\n"), "{stored}");
+    assert!(stored.contains("_change: \"changed\"\n"), "{stored}");
+    assert!(stored.contains("_version: \"2\"\n"), "{stored}");
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(traces[0].contains("part: \"details\"\n"), "{}", traces[0]);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#u/finding/F, part details: changed: the depth is known\n  before: none\n  now: first line\n  the trace keeps the whole piece as it stood\nnext: carry on\n"
+    );
+    apply_plan(&mut f, &plan);
+
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "F"],
+        &[
+            ("part", Some("details")),
+            ("add", Some(" and its case")),
+            ("changed", Some("a case was added")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/F").expect("finding");
+    assert!(
+        stored.contains("details ::\n  first line and its case\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("_version: \"3\"\n"), "{stored}");
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(
+        traces[0].contains("part: \"details (text added at the end)\"\n"),
+        "{}",
+        traces[0]
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#u/finding/F, part details: changed: a case was added\n  before: first line\n  now: first line and its case\n  the trace keeps the whole piece as it stood\nnext: carry on\n"
+    );
+    apply_plan(&mut f, &plan);
+
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "F"],
+        &[
+            ("part", Some("details")),
+            ("replace", Some("first")),
+            ("with", Some("the first")),
+            ("wrong", Some("it was misworded")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/F").expect("finding");
+    assert!(
+        stored.contains("details ::\n  the first line and its case\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("_change: \"wrong\"\n"), "{stored}");
+    assert!(stored.contains("_version: \"4\"\n"), "{stored}");
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(
+        traces[0].contains("part: \"details (exact stretch)\"\n"),
+        "{}",
+        traces[0]
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#u/finding/F, part details: it was wrong: it was misworded\n  before: first line and its case\n  now: the first line and its case\n  the trace keeps the whole piece as it stood\nnext: carry on\n"
+    );
+}
+
+#[test]
+fn earlier_declaration_without_details_refuses_setting_details_as_undeclared() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    let old_decl = String::from_utf8(
+        ctx_core::unit_records::declarations::finding_declaration(NOW.as_bytes()).emit(),
+    )
+    .expect("utf8")
+    .replace("fields: \"details: optional block\"\n", "");
+    assert!(!old_decl.contains("details"), "{old_decl}");
+    f.put("_decl/unit/finding", &old_decl);
+    f.put(
+        "u/finding/OLD_FINDING",
+        &finding_record("An old finding", "stands", "reason: \"old reason\""),
+    );
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "NEW_FINDING"],
+        &[
+            ("statement", Some("New truth")),
+            ("reason", Some("the ruling was refined")),
+            ("details", Some("new depth")),
+        ],
+    );
+    let undeclared = |line: &str, code: &Code, kind: &RefusalKind| {
+        assert_eq!(code.as_bytes(), b"ERR_SCHEMA_VIOLATION", "{line}");
+        assert!(
+            matches!(
+                kind,
+                RefusalKind::StoreGrammar {
+                    kind: ctx_core::store_text::StoreTextKind::FieldNotDeclaredInContainer {
+                        field,
+                        container,
+                    },
+                    ..
+                } if field == b"details" && container == b"unit/finding"
+            ),
+            "expected details undeclared in unit/finding, got {kind:?}"
+        );
+    };
+    let (d, _) = run(&f, job);
+    match d {
+        Decision::Refused(r) => undeclared(&refusal_line(&r), &r.code, &r.kind),
+        other => panic!("expected refusal, got {other:?}"),
+    }
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "OLD_FINDING"],
+        &[
+            ("part", Some("details")),
+            ("set", Some("new depth")),
+            ("changed", Some("the depth is known")),
+        ],
+    );
+    let (d, _) = run(&f, job);
+    match d {
+        Decision::Refused(r) => undeclared(&refusal_line(&r), &r.code, &r.kind),
+        other => panic!("expected refusal, got {other:?}"),
+    }
+}
+
 // ---------------------------------------------------------------- finding replace
 
 #[test]

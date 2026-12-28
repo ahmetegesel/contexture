@@ -536,6 +536,9 @@ pub(crate) fn finding_lines(name: &[u8], rec: &Record) -> Vec<Vec<u8>> {
     if !refs.is_empty() {
         lines.push(lt::refs_line(&refs));
     }
+    if !rec.value(b"details").is_empty() {
+        lines.push(lt::finding_details_mark(name));
+    }
     lines
 }
 
@@ -1068,6 +1071,8 @@ pub(crate) fn json_finding(name: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&json_opt_value(rec, b"withdrawn_why"));
     out.extend_from_slice(b",\"refs\":");
     out.extend_from_slice(&lt::json_string_list(&rec_refs(rec)));
+    out.extend_from_slice(b",\"has_details\":");
+    out.extend_from_slice(jbool(!rec.value(b"details").is_empty()));
     push_mechanical_json(&mut out, rec);
     out.push(b'}');
     out
@@ -1209,6 +1214,8 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
                 out.extend_from_slice(&json_bytes_value(rec, b"status"));
                 out.extend_from_slice(b",\"statement\":");
                 out.extend_from_slice(&json_bytes_value(rec, b"statement"));
+                out.extend_from_slice(b",\"has_details\":");
+                out.extend_from_slice(jbool(!rec.value(b"details").is_empty()));
                 push_mechanical_json(&mut out, rec);
                 out.push(b'}');
             }
@@ -1252,6 +1259,8 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
             out.extend_from_slice(&json_bytes_value(rec, b"status"));
             out.extend_from_slice(b",\"statement\":");
             out.extend_from_slice(&json_bytes_value(rec, b"statement"));
+            out.extend_from_slice(b",\"has_details\":");
+            out.extend_from_slice(jbool(!rec.value(b"details").is_empty()));
             push_mechanical_json(&mut out, rec);
             out.push(b'}');
         }

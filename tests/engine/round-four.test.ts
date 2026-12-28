@@ -66,6 +66,54 @@ describe('the round four scope begin with description and details', () => {
   });
 });
 
+describe('the round four finding details in the load', () => {
+  it('prints one short mark for details and never the details text', async () => {
+    const sb = stage('posix', 'round-four-finding-details-load');
+    plantUnitDeclarations(sb);
+    plantUnitRecord(
+      sb,
+      'signup-city',
+      `title: "signup-city"\nobjective: "Ship the signup form"\nstatus: "active"\nref_units: "unit#team-handbook"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/WITH_DETAILS',
+      `statement: "The contract fixes the days"\nreason: "the signed contract"\nstatus: "stands"\ndetails ::\n  the contract's clause 4 says 26 days\n  25 was a misread of the 2025 draft\n_born: "2026-12-25T09:01:00.000000Z"\n_changed: "2026-12-25T09:01:00.000000Z"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/PLAIN',
+      `statement: "A plain finding"\nstatus: "stands"\n_born: "2026-12-25T09:02:00.000000Z"\n_changed: "2026-12-25T09:02:00.000000Z"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'team-handbook',
+      `title: "team-handbook"\nobjective: "The house handbook"\nstatus: "active"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    plantUnitRecord(
+      sb,
+      'team-handbook/finding/STYLE',
+      `statement: "The style guide is settled"\nstatus: "stands"\ndetails ::\n  the ride hidden body\n_born: "2026-12-25T09:03:00.000000Z"\n_changed: "2026-12-25T09:03:00.000000Z"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    const r = await unit(sb, 'load', 'signup-city');
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const out = r.stdout;
+    const mark = '    details: present (ctx unit get ~/finding/WITH_DETAILS)';
+    expect(out).toContain(
+      `  WITH_DETAILS: The contract fixes the days\n    status: stands\n    why: the signed contract\n    settled in: no scope\n${mark}\n  PLAIN: A plain finding\n    status: stands\n    settled in: no scope\n`,
+    );
+    expect(out.split(mark).length - 1).toBe(1);
+    expect(out).not.toContain("the contract's clause 4 says 26 days");
+    expect(out).not.toContain('25 was a misread of the 2025 draft');
+    expect(out).not.toContain('the ride hidden body');
+    expect(out).toContain(
+      '  unit#team-handbook/finding/STYLE: The style guide is settled\n',
+    );
+    expect(out).not.toContain('details: present (ctx unit get ~/finding/STYLE)');
+    expect(out).toContain('details: present (ctx unit get ~/finding/WITH_DETAILS)');
+  });
+});
+
 describe('the round four load references, legend, and shortening', () => {
   it('prints finding and in-hand scope refs shortened under the legend, keeps digests out, and leaves the ride full and bare', async () => {
     const sb = stage('posix', 'round-four-load-refs');

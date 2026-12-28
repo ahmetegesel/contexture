@@ -71,6 +71,17 @@ describe.concurrent('the module law fragments', () => {
     expect(law[0]).not.toMatch(/ - |—|–|\.contexture\//);
   });
 
+  it('teaches a finding details out of the load and marked there, the truth in front whole, and nothing binding in the details alone', () => {
+    const text = readFileSync(UNIT_LAWS, 'utf8');
+    const findings = text.split('\n').find((l) => l.startsWith('  findings: settled knowledge: '));
+    expect(findings).toBeDefined();
+    expect(findings).toContain('the statement, the reason, and what was ruled out are the truth in front whole');
+    expect(findings).toContain('an optional details block holds what is behind them, how it came, its cases, and the words of the day, stays out of the load and prints whole by ctx unit get, and the load marks that it is present');
+    expect(findings).toContain('nothing that binds an act stands in the details alone, and a statement says when its details are to be read');
+    expect(findings).toContain('a replaced finding keeping its own details and its successor inheriting none unless --details is passed');
+    expect(findings).toContain('ctx unit finding update takes one labelled part among statement, reason, ruled_out, details, settled_in, digests, refs, and withdrawn_why');
+  });
+
   it('teaches a scope description and details at begin and that what is left to do is the plans and neither field tells where a scope stands', () => {
     const text = readFileSync(UNIT_LAWS, 'utf8');
     const scopes = text.split('\n').find((l) => l.startsWith('  scopes: '));
@@ -97,7 +108,7 @@ describe.concurrent('the module law fragments', () => {
     const load = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  load: ctx unit load <unit> '));
     expect(load).toHaveLength(1);
     expect(load[0]).toContain("sections in order: the unit's objective and status, next:, NEW FROM OUTSIDE shown until you act there, REFERENCED <unit> (read only) for a referenced unit (its scopes' lines and the first line of each standing finding, full addresses, no references), IN HAND");
-    expect(load[0]).toContain("FINDINGS all and whole (each standing finding's references as one refs: line after its said by line when any, never what it digested)");
+    expect(load[0]).toContain("FINDINGS all and whole (each standing finding's references as one refs: line after its said by line when any, never what it digested, and one short mark details: present (ctx unit get ~/finding/<NAME>) on a finding that carries details, never the details text)");
     expect(load[0]).toContain("every page's map block ends with the legend line legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address)");
     expect(load[0]).toContain("the record text load (main and lane) prints the viewed unit's own unit#<unit>/ addresses as ~/ under it");
     expect(load[0]).not.toContain('PART OF for a referenced unit');

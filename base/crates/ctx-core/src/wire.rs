@@ -975,6 +975,7 @@ pub mod unit_decl {
             "status: required line one-of stands|replaced|withdrawn",
             "successor: optional line never",
             "withdrawn_why: optional line",
+            "details: optional block",
             "original: optional block never",
         ]
         .iter()
@@ -3785,6 +3786,12 @@ pub mod load_text {
     /// by comma space, as ctx unit get prints them.
     pub fn refs_line(items: &[Vec<u8>]) -> Vec<u8> {
         cat(&[b"    refs: ", &join(items)])
+    }
+
+    /// The load's one short mark of a finding that carries details: four spaces, the word, and
+    /// the get command that reads the details whole; the load never prints the details text.
+    pub fn finding_details_mark(name: &[u8]) -> Vec<u8> {
+        cat(&[b"    details: present (ctx unit get ~/finding/", name, b")"])
     }
 
     /// The opening heading of one named unit in the kept refs form.

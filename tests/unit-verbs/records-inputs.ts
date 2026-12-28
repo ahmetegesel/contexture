@@ -139,6 +139,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'status: required line one-of stands|replaced|withdrawn',
       'successor: optional line never',
       'withdrawn_why: optional line',
+      'details: optional block',
       'original: optional block never',
     ],
     moves: [
