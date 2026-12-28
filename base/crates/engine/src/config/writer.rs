@@ -20,12 +20,14 @@ struct Hold {
     active: bool,
     lock: Option<Vec<u8>>,
     tmp: Option<Vec<u8>>,
+    lease: Option<ctx_storage::registry::Lease>,
 }
 
 static HOLD: Mutex<Hold> = Mutex::new(Hold {
     active: false,
     lock: None,
     tmp: None,
+    lease: None,
 });
 static TRAPS: Once = Once::new();
 
@@ -40,6 +42,7 @@ fn clean(h: &mut Hold) {
     if let Some(l) = h.lock.take() {
         ctx_storage::lockdir::release(&l, std::process::id().to_string().as_bytes());
     }
+    drop(h.lease.take());
 }
 
 fn on_signal(code: i32) -> ! {
@@ -253,7 +256,10 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -> Done {
     if matches!(mode, Mode::Unset) && !is_file(&conf) {
         return Ok(());
     }
-    TRAPS.call_once(|| ctx_storage::sys::on_signals(on_signal));
+    TRAPS.call_once(|| {
+        ctx_storage::registry::declare_app_handler();
+        ctx_storage::sys::on_signals(on_signal);
+    });
     hold().active = true;
     let rc = locked(ctx, &conf, key, mode, wait);
     let mut h = hold();
@@ -289,8 +295,31 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -
     }
     let lock = q(&[&dir, b"/config.lock"]);
     let pid = std::process::id().to_string();
-    lock_refusal(ctx_storage::lockdir::take(&lock, pid.as_bytes(), wait))?;
-    hold().lock = Some(lock.clone());
+    let lease =
+        match ctx_storage::registry::acquire(ctx_storage::registry::Floor::Turn, &lock, wait) {
+            Ok(l) => l,
+            Err(_) => return lock_refusal(Err(ctx_storage::lockdir::Fail::Timeout)),
+        };
+    let remaining = lease.remaining();
+    let wait = if remaining.is_zero() {
+        ctx_storage::lockdir::LockSteps::product().poll
+    } else {
+        remaining
+    };
+    let start = ctx_storage::sys::own_start_token();
+    lock_refusal(ctx_storage::lockdir::take_steps_owned(
+        &lock,
+        pid.as_bytes(),
+        start,
+        wait,
+        ctx_storage::lockdir::LockSteps::product(),
+        Some(pid.as_bytes()),
+    ))?;
+    {
+        let mut h = hold();
+        h.lock = Some(lock.clone());
+        h.lease = Some(lease);
+    }
     let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
     // a stage that did not land stays marked, so the cleanup removes it
     let land = |h: &mut Hold| {

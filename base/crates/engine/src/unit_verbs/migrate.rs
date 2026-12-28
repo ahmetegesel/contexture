@@ -96,7 +96,6 @@ fn on_signal(code: i32) -> ! {
         let s = state();
         (s.root.clone(), s.stamp.clone(), s.dry, s.del, s.after)
     };
-    ctx_loop::clean::stop_child();
     if !dry {
         mark_clear(&root);
     }

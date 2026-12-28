@@ -46,13 +46,28 @@ struct BatchSlot {
     owner: u64,
 }
 
+/// Whether a held path is a stage file or a lock folder, so cleanup removes files first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathKind {
+    File,
+    Folder,
+}
+
+enum HoldKind {
+    DriverCell(
+        #[expect(
+            dead_code,
+            reason = "the signal drain that settles the held cells lands in step S5-C"
+        )]
+        Arc<Mutex<crate::posix::held::HeldState>>,
+    ),
+    File(Vec<u8>),
+    Folder(Vec<u8>),
+}
+
 struct HoldSlot {
     id: u64,
-    #[expect(
-        dead_code,
-        reason = "the signal drain that settles the held cells lands in step S5-C"
-    )]
-    cell: Arc<Mutex<crate::posix::held::HeldState>>,
+    kind: HoldKind,
 }
 
 struct State {
@@ -131,6 +146,7 @@ pub fn identity(path: &[u8]) -> Vec<u8> {
 
 /// One held turn in memory: the floor, the identity key, the holder's change id, and the wait
 /// left after the memory queue. Dropping it gives the turn back and promotes the next waiter.
+#[derive(Debug)]
 pub struct Lease {
     floor: Floor,
     key: Vec<u8>,
@@ -400,8 +416,57 @@ impl Drop for HoldToken {
 pub(crate) fn register_driver_cell(cell: Arc<Mutex<crate::posix::held::HeldState>>) -> HoldToken {
     let mut st = locked();
     let id = st.next_id();
-    st.holds.push(HoldSlot { id, cell });
+    st.holds.push(HoldSlot {
+        id,
+        kind: HoldKind::DriverCell(cell),
+    });
     HoldToken { id }
+}
+
+/// Register one held stage file or lock folder for the app's signal cleanup: only once the app
+/// has declared its handler.
+pub fn hold_path(kind: PathKind, path: &[u8]) {
+    let mut st = locked();
+    if !st.armed {
+        return;
+    }
+    let id = st.next_id();
+    let kind = match kind {
+        PathKind::File => HoldKind::File(path.to_vec()),
+        PathKind::Folder => HoldKind::Folder(path.to_vec()),
+    };
+    st.holds.push(HoldSlot { id, kind });
+}
+
+/// Forget one held stage file or lock folder once it landed, was removed, or the turn dropped.
+pub fn release_path(kind: PathKind, path: &[u8]) {
+    let mut st = locked();
+    st.holds.retain(|h| match (&h.kind, kind) {
+        (HoldKind::File(p), PathKind::File) | (HoldKind::Folder(p), PathKind::Folder) => {
+            p.as_slice() != path
+        }
+        _ => true,
+    });
+}
+
+/// Take every held path from the cleanup holds, files before folders; the signal cleanup removes
+/// them as the old registry did. Driver cells stay for the drain that settles them.
+pub fn drain_path_holds() -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let mut st = locked();
+    let mut files = Vec::new();
+    let mut folders = Vec::new();
+    st.holds.retain(|h| match &h.kind {
+        HoldKind::File(p) => {
+            files.push(p.clone());
+            false
+        }
+        HoldKind::Folder(p) => {
+            folders.push(p.clone());
+            false
+        }
+        HoldKind::DriverCell(_) => true,
+    });
+    (files, folders)
 }
 
 /// The app declares its signal handler before its first thread: library calls' holds register

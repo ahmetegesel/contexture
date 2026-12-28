@@ -16,5 +16,8 @@ fn on_signal(code: i32) -> ! {
 
 /// Arm the signal cleanup once for the process; a later call changes nothing.
 pub fn arm() {
-    TRAPS.call_once(|| ctx_storage::sys::on_signals(on_signal));
+    TRAPS.call_once(|| {
+        ctx_storage::registry::declare_app_handler();
+        ctx_storage::sys::on_signals(on_signal);
+    });
 }
