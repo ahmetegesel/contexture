@@ -3131,9 +3131,28 @@ fn store_data_reader_answers_same_bytes_through_value_and_shell() {
 #[cfg(unix)]
 #[test]
 fn store_data_closed_stdout_answers_same_refusal() {
-    for (label, args_u8, args_str) in [
-        ("docs", &[b"docs".as_slice()][..], &["docs"][..]),
-        ("list", &[b"--list".as_slice()][..], &["--list"][..]),
+    for (label, args_u8, args_str, expected_rc, expected_err) in [
+        (
+            "docs",
+            &[b"docs".as_slice()][..],
+            &["docs"][..],
+            2,
+            b"store-data: the answer cannot be written\n".as_slice(),
+        ),
+        (
+            "list",
+            &[b"--list".as_slice()][..],
+            &["--list"][..],
+            2,
+            b"store-data: the answer cannot be written\n".as_slice(),
+        ),
+        (
+            "undeclared",
+            &[b"nosuch".as_slice()][..],
+            &["nosuch"][..],
+            3,
+            b"store-data: namespace 'nosuch' is declared by no module data file\n".as_slice(),
+        ),
     ] {
         let rd = make_root(&format!("sd-closed-d-{label}"), &no_prepare);
         let rs = make_root(&format!("sd-closed-s-{label}"), &no_prepare);
@@ -3174,9 +3193,9 @@ fn store_data_closed_stdout_answers_same_refusal() {
         expect_answer(
             &format!("store-data closed stdout {label}"),
             &d,
-            2,
+            expected_rc,
             b"",
-            b"store-data: the answer cannot be written\n",
+            expected_err,
         );
         assert_eq!(normalized_tree(&rd), normalized_tree(&rs));
     }

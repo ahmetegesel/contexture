@@ -575,7 +575,11 @@ fn write_staged(
         file.write_all(&chunk).ok()?;
         Some(chunk.len() as u64)
     } else {
-        kept.extend_from_slice(raw);
+        let room = (CAP as usize + 1).saturating_sub(kept.len());
+        if room > 0 {
+            let take = raw.len().min(room);
+            kept.extend_from_slice(&raw[..take]);
+        }
         file.write_all(raw).ok()?;
         Some(raw.len() as u64)
     }
@@ -841,5 +845,42 @@ mod tests {
         assert!(!deletes_only(b"action=delete\nkey=a\naction=put\nkey=b\n"));
         assert!(!deletes_only(b"\n"));
         assert!(!deletes_only(b""));
+    }
+
+    #[test]
+    fn plain_staging_retains_at_most_cap_plus_one_while_counting_every_byte() {
+        let root = std::env::temp_dir().join(format!("ctx-gate-retain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut file = std::fs::File::create(root.join("stage")).unwrap();
+        let chunk = vec![b'a'; 1 << 16];
+        let mut kept = Vec::new();
+        let rounds = ((CAP + (4 << 20)) / chunk.len() as u64) + 1;
+        let mut counted = 0u64;
+        for _ in 0..rounds {
+            counted += write_staged(&mut file, false, &mut kept, &chunk).unwrap();
+        }
+        assert_eq!(counted, rounds * chunk.len() as u64);
+        assert!(counted > CAP);
+        assert_eq!(kept.len(), CAP as usize + 1);
+        assert!(kept.iter().all(|&b| b == b'a'));
+
+        let mut small_file = std::fs::File::create(root.join("small")).unwrap();
+        let mut small = Vec::new();
+        assert_eq!(
+            write_staged(&mut small_file, false, &mut small, b"abc"),
+            Some(3)
+        );
+        assert_eq!(small, b"abc");
+
+        let mut wire_file = std::fs::File::create(root.join("wire")).unwrap();
+        let mut wire = Vec::new();
+        assert_eq!(
+            write_staged(&mut wire_file, true, &mut wire, b"a\0b"),
+            Some(2)
+        );
+        assert_eq!(wire, b"ab");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

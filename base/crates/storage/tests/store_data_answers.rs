@@ -326,6 +326,34 @@ fn present_refuses_a_closed_output_with_its_exact_line_and_keeps_streams_otherwi
         err,
         b"store-data: warning\nstore-data: the answer cannot be written\n"
     );
+
+    let mut err = Vec::new();
+    let rc = present(
+        Answer {
+            rc: 3,
+            stdout: Vec::new(),
+            stderr: b"store-data: namespace 'nosuch' is declared by no module data file\n".to_vec(),
+        },
+        Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed")),
+        &mut err,
+    );
+    assert_eq!(rc, 3);
+    assert_eq!(
+        err,
+        b"store-data: namespace 'nosuch' is declared by no module data file\n"
+    );
+    let mut err = Vec::new();
+    let rc = present(
+        Answer {
+            rc: 0,
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        },
+        Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed")),
+        &mut err,
+    );
+    assert_eq!(rc, 0);
+    assert!(err.is_empty());
 }
 
 const STORE_DATA: &str = include_str!("../src/store_data.rs");

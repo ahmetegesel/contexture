@@ -9,6 +9,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use ctx_storage::front::{call as front_call, Admission, EnvPaths, FrontCall, FrontWorkspace};
 use ctx_storage::posix::{Answer, Nonce, Sink, Waits};
@@ -459,6 +460,65 @@ fn open_process_freeze_marker_checks_reads_writes_token_target_and_dead_holder()
     assert!(
         staged(&root).is_empty(),
         "the late writer's stage is removed"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn move_take_drain_honors_the_handed_workspace_wait() {
+    let root = scratch("waits");
+    fs::create_dir_all(root.join("note")).expect("test setup");
+    let lock = root.join(".contexture/tmp/locks/store-note.lock");
+    fs::create_dir_all(&lock).expect("test setup");
+    let live = std::process::id().to_string();
+    fs::write(lock.join("pid"), format!("{live}\n")).expect("test setup");
+    let mut ws = workspace(&root);
+    ws.waits.lock = Duration::from_millis(150);
+    let args = vec![
+        b"move-freeze".to_vec(),
+        live.into_bytes(),
+        b"posix".to_vec(),
+    ];
+    let p = bytes(&root);
+    let mut input: &[u8] = b"";
+    let fc = FrontCall {
+        workspace: Ok(ws),
+        pwd: p.clone(),
+        me: me(&root),
+        admission: Admission::Module,
+        args: &args,
+        input: &mut input,
+        help: false,
+        move_token: Vec::new(),
+        env_driver: Vec::new(),
+        scratch_root: append(&p, b"/.contexture/tmp"),
+        test_stop: None,
+        pid: b"4242".to_vec(),
+        start_token: None,
+        nonce: Nonce::fixed(13),
+        local_time: fixed_time,
+        env_paths: EnvPaths::default(),
+        arm: None,
+        driver: None,
+        out: Sink::capture(),
+        err: Sink::capture(),
+    };
+    let started = Instant::now();
+    let answer = front_call(fc);
+    let elapsed = started.elapsed();
+    assert_eq!(answer.rc, 2);
+    assert!(answer.stdout.is_empty());
+    assert_eq!(
+        text(&answer.stderr),
+        "driver-resolver: ERROR: the storage layer's namespace 'note' is still locked by a writer (60 s timeout) (ERR_STORAGE_LOCKED)\n"
+    );
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "the freeze drain honored the handed short wait: {elapsed:?}"
+    );
+    assert!(
+        !root.join(".contexture/tmp/locks/storage-moving").exists(),
+        "the refused take removed its marker"
     );
     let _ = fs::remove_dir_all(&root);
 }

@@ -181,7 +181,7 @@ impl<'a> Front<'a> {
         if let Some(cwd) = &self.cwd {
             c.current_dir(path_of(cwd));
         } else {
-            c.current_dir(path_of(&self.ws.root));
+            c.current_dir(path_of(&self.pwd));
         }
         for (k, v) in &self.env {
             c.env(path_of(k), path_of(v));
@@ -528,8 +528,8 @@ impl<'a> Front<'a> {
             return if rc != 0 { Err(End(rc)) } else { Ok(()) };
         }
         let argrefs: Vec<&[u8]> = owned.iter().map(Vec::as_slice).collect();
-        let live_out = self.out.is_live();
-        let live_err = self.err.is_live();
+        let live_out = self.out.is_live_writer();
+        let live_err = self.err.is_live_writer();
         let piped_in = payload.is_some();
         let c = match self.command(path, &argrefs, false) {
             Ok(c) => c,

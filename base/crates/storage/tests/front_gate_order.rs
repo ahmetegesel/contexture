@@ -153,6 +153,22 @@ impl Read for FailRead {
     }
 }
 
+struct RepeatRead {
+    remaining: usize,
+}
+
+impl Read for RepeatRead {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.remaining == 0 {
+            return Ok(0);
+        }
+        let n = self.remaining.min(buf.len()).min(1 << 16);
+        buf[..n].fill(b'a');
+        self.remaining -= n;
+        Ok(n)
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "direct front call helper carries the call values"
@@ -815,6 +831,35 @@ fn batch_check_runs_before_declaration_value_and_driver_shape() {
     assert_eq!(
         b,
         "store.batch: error: action 1 (put 'bad key'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn huge_plain_put_streams_to_the_cap_refusal_counting_every_byte() {
+    let _g = serial();
+    let root = scratch("huge-put");
+    let driver = ProbeDriver::new(0);
+    let mut input = RepeatRead {
+        remaining: 32 * 1024 * 1024,
+    };
+    let refused = invoke_sinks(
+        Ok(ws(&root)),
+        &root,
+        &["store.put", "note", "a"],
+        &mut input,
+        Admission::Module,
+        false,
+        Some(&driver),
+        Sink::capture(),
+        Sink::capture(),
+    );
+    assert_eq!(refused.rc, 1);
+    assert!(refused.stdout.is_empty());
+    assert!(driver.calls().is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&refused.stderr),
+        "store.put: error: the value of key 'a' is 33554432 bytes, past the 16 MiB cap (16777216 bytes) (ERR_INVALID_ARGUMENT)\n"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

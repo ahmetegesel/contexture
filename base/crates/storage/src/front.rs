@@ -122,21 +122,26 @@ pub(crate) fn release_held(h: &mut Held) {
 static SHELL_CELLS: Mutex<Vec<Arc<Mutex<Held>>>> = Mutex::new(Vec::new());
 static SHELL_ARMED: Once = Once::new();
 
-fn shell_on_signal(code: i32) -> ! {
-    let mut any = crate::posix::Call::settle_signal_cells();
-    let cells = crate::lock::held(&SHELL_CELLS);
-    for cell in cells.iter() {
-        let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
-        if h.armed {
-            any = true;
-            release_held(&mut h);
+fn signal_exit(code: i32, exit: fn(i32) -> !) -> ! {
+    crate::posix::Call::with_signal_registry(|drain_posix| {
+        let cells = crate::lock::held(&SHELL_CELLS);
+        let mut any = drain_posix();
+        for cell in cells.iter() {
+            let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
+            if h.armed {
+                any = true;
+                release_held(&mut h);
+            }
         }
-    }
-    drop(cells);
-    if !any {
-        crate::sys::die_by(code - 128);
-    }
-    crate::sys::exit_now(code)
+        if !any {
+            crate::sys::die_by(code - 128);
+        }
+        exit(code)
+    })
+}
+
+fn shell_on_signal(code: i32) -> ! {
+    signal_exit(code, crate::sys::exit_now)
 }
 
 /// The started shell's arm hook, called when a call first stages a payload or takes the freeze.
@@ -227,6 +232,7 @@ impl<'a> Front<'a> {
             err,
         } = call;
         let ctx = ws.drawer.clone();
+        let wait = ws.waits.lock;
         let mark = q(&[&ctx, b"/tmp/locks/storage-moving"]);
         let env = vec![(b"CTX_DIR".to_vec(), ctx.clone())];
         let held = Arc::new(Mutex::new(Held::default()));
@@ -261,7 +267,7 @@ impl<'a> Front<'a> {
             method: Vec::new(),
             raw_list: false,
             mark,
-            wait: crate::LOCK_WAIT,
+            wait,
             cwd: None,
             env,
             mv: crate::resolver::freeze::Marker::default(),
@@ -472,6 +478,36 @@ mod tests {
             let _registration = ShellRegistration::register(Arc::clone(&cell));
             std::fs::write(&path, format!("{} {}\n", a.id(), b.id())).expect("pids file");
             shell_on_signal(143);
+        }
+
+        fn probing_exit(code: i32) -> ! {
+            let posix_held = crate::posix::Call::signal_registry_is_held();
+            let front_held = SHELL_CELLS.try_lock().is_err();
+            panic!("signal hold probe code={code} posix_held={posix_held} front_held={front_held}");
+        }
+
+        #[test]
+        fn shell_signal_holds_both_registries_through_exit() {
+            let cell = Arc::new(Mutex::new(Held {
+                armed: true,
+                ..Default::default()
+            }));
+            let _registration = ShellRegistration::register(Arc::clone(&cell));
+            let result = std::panic::catch_unwind(|| {
+                signal_exit(143, probing_exit);
+            });
+            let payload = result.expect_err("the probing exit stops the call");
+            let message = if let Some(m) = payload.downcast_ref::<String>() {
+                m.clone()
+            } else if let Some(m) = payload.downcast_ref::<&str>() {
+                (*m).to_string()
+            } else {
+                String::new()
+            };
+            assert!(
+                message.contains("code=143 posix_held=true front_held=true"),
+                "both registry guards stay held while the exit closure runs: {message}"
+            );
         }
 
         #[test]

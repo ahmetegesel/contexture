@@ -101,9 +101,10 @@ impl Sink {
         self.bytes
     }
 
-    /// Whether this sink stands for a live stream, even one whose descriptor is closed.
-    pub(crate) fn is_live(&self) -> bool {
-        self.live.is_some()
+    /// Whether this sink writes to a live stream that was opened; a live sink whose writer could
+    /// not be taken is captured and refused like any closed output, never inheriting descriptors.
+    pub(crate) fn is_live_writer(&self) -> bool {
+        matches!(self.live, Some(Ok(_)))
     }
 }
 

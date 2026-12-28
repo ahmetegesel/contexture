@@ -347,7 +347,11 @@ pub fn retained(workspace: &[u8]) -> Answer {
 /// lines to `err`, and when the answer cannot be written one `store-data: the answer cannot be
 /// written` line and exit code 2.
 pub fn present(answer: Answer, out: io::Result<Box<dyn Write>>, err: &mut dyn Write) -> i32 {
-    let written = out.and_then(|mut w| w.write_all(&answer.stdout).and_then(|_| w.flush()));
+    let written = if answer.stdout.is_empty() {
+        Ok(())
+    } else {
+        out.and_then(|mut w| w.write_all(&answer.stdout).and_then(|_| w.flush()))
+    };
     if !answer.stderr.is_empty() {
         let _ = err.write_all(&answer.stderr);
     }

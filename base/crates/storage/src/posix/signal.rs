@@ -39,27 +39,41 @@ pub(crate) fn arm_hook() {
     ARMED.call_once(|| crate::sys::on_signals(shell_on_signal));
 }
 
-fn settle_registered() -> bool {
+/// Runs `f` while holding the registry's guard, handing it a drain closure that settles every
+/// registered posix guard cell under that hold and answers whether one stood.
+fn with_registry<T>(f: impl FnOnce(&mut dyn FnMut() -> bool) -> T) -> T {
     let registry = match REGISTRY.lock() {
         Ok(g) => g,
         Err(poisoned) => poisoned.into_inner(),
     };
-    let any = !registry.is_empty();
-    for cell in registry.iter() {
-        held::settle_cell(cell);
-    }
-    any
+    let mut drain = || {
+        let any = !registry.is_empty();
+        for cell in registry.iter() {
+            held::settle_cell(cell);
+        }
+        any
+    };
+    f(&mut drain)
 }
 
 impl super::call::Call<'_> {
-    /// Drains the started shell's registered posix guard cells under the registry's hold, answering
-    /// whether one stood.
-    pub(crate) fn settle_signal_cells() -> bool {
-        settle_registered()
+    /// Runs `f` while holding the started shell's registry guard, handing it a drain closure that
+    /// settles every registered posix guard cell under that hold and answers whether one stood.
+    pub(crate) fn with_signal_registry<T>(f: impl FnOnce(&mut dyn FnMut() -> bool) -> T) -> T {
+        with_registry(f)
     }
 }
 
 fn shell_on_signal(code: i32) -> ! {
-    settle_registered();
-    crate::sys::exit_now(code)
+    with_registry(|drain| {
+        drain();
+        crate::sys::exit_now(code)
+    })
+}
+
+#[cfg(all(test, unix))]
+impl super::call::Call<'_> {
+    pub(crate) fn signal_registry_is_held() -> bool {
+        REGISTRY.try_lock().is_err()
+    }
 }

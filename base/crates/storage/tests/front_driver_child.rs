@@ -240,6 +240,100 @@ fn capture_host_pipes_child_streams_into_the_answer() {
 }
 
 #[test]
+fn extension_child_defaults_to_the_handed_pwd_not_the_workspace_root() {
+    let root = scratch("pwd");
+    let sub = root.join("sub");
+    fs::create_dir_all(&sub).expect("test setup");
+    let seen = root.join("seen.cwd");
+    write_driver(
+        &root,
+        "where",
+        &format!(
+            "#!/bin/sh\ncase \"$1\" in\n  capability) printf '%s\\n' '{CARD}' ;;\n  store.get) pwd > '{}'; printf 'ok\\n' ;;\nesac\n",
+            seen.display()
+        ),
+    );
+    config(&root, "record.format: 2\nstorage.driver: where\n");
+    let a: Vec<Vec<u8>> = [b"store.get".as_slice(), b"docs", b"a/b"]
+        .iter()
+        .map(|x| x.to_vec())
+        .collect();
+    let p = bytes(&sub);
+    let workspace = workspace(&root);
+    let mut input: &[u8] = b"";
+    let me = root.join("me");
+    fs::write(&me, b"").expect("test setup");
+    let fc = FrontCall {
+        workspace: Ok(workspace),
+        pwd: p.clone(),
+        me: bytes(&me),
+        admission: Admission::Module,
+        args: &a,
+        input: &mut input,
+        help: false,
+        move_token: Vec::new(),
+        env_driver: Vec::new(),
+        scratch_root: append(&bytes(&root), b"/.contexture/tmp"),
+        test_stop: None,
+        pid: b"4242".to_vec(),
+        start_token: None,
+        nonce: Nonce::fixed(11),
+        local_time: fixed_time,
+        env_paths: EnvPaths::default(),
+        arm: None,
+        driver: None,
+        out: Sink::capture(),
+        err: Sink::capture(),
+    };
+    let answer = front_call(fc);
+    assert_eq!(answer.rc, 0, "{}", s(&answer.stderr));
+    let seen_text = fs::read_to_string(&seen).expect("the child wrote its cwd");
+    let seen_path = fs::canonicalize(seen_text.trim()).expect("the child cwd path");
+    let expected = fs::canonicalize(&sub).expect("the handed pwd");
+    assert_eq!(
+        seen_path, expected,
+        "the extension child works in the handed pwd, not the workspace root"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn failing_live_out_sink_never_inherits_the_host_descriptor() {
+    let root = scratch("live-err");
+    write_driver(
+        &root,
+        "streams",
+        &format!(
+            "#!/bin/sh\ncase \"$1\" in\n  capability) printf '%s\\n' '{CARD}' ;;\n  store.get) printf 'out-line\\n' ;;\nesac\n"
+        ),
+    );
+    config(&root, "record.format: 2\nstorage.driver: streams\n");
+    let mut input: &[u8] = b"";
+    let me = root.join("me");
+    fs::write(&me, b"").expect("test setup");
+    let closed = Sink::live(Err(std::io::Error::new(
+        std::io::ErrorKind::BrokenPipe,
+        "closed",
+    )));
+    let answer = run(Call {
+        root: &root,
+        args: &["store.get", "docs", "a/b"],
+        input: &mut input,
+        me: &bytes(&me),
+        pid: b"4242",
+        out: closed,
+        err: Sink::capture(),
+    });
+    assert_eq!(answer.rc, 2);
+    assert!(answer.stdout.is_empty());
+    assert_eq!(
+        s(&answer.stderr),
+        "store.get: error: the answer cannot be written (ERR_STORAGE_WRITE)\n"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn enoexec_fallback_runs_a_script_without_shebang() {
     let root = scratch("enoexec");
     write_driver(
@@ -639,7 +733,9 @@ fn source_checks_for_child_wiring_env_paths_and_children_set() {
     assert!(front.contains("children: BTreeSet<i32>"));
     assert!(front.contains("remember_child"));
     assert!(front.contains("forget_child"));
-    assert!(front.contains("settle_signal_cells"));
+    assert!(front.contains("with_signal_registry"));
+    assert!(front.contains("signal_exit(code, crate::sys::exit_now)"));
+    assert!(!front.contains("drop(cells)"));
     assert!(front.contains("on_signals(shell_on_signal)"));
     let at_impl = resolver.find("impl<'a> Front<'a>").expect("impl block");
     let at_run = resolver.find("pub(crate) fn run").expect("run");
@@ -709,8 +805,9 @@ fn source_checks_for_child_wiring_env_paths_and_children_set() {
     assert!(card.contains("&self.pid"));
     assert!(!card.contains("std::process::id"));
     let signal = production(POSIX_SIGNAL);
-    assert!(signal.contains("settle_registered"));
-    assert!(signal.contains("settle_signal_cells"));
+    assert!(signal.contains("fn with_registry"));
+    assert!(signal.contains("with_signal_registry"));
+    assert!(signal.contains("with_registry(|drain|"));
     let call_src = production(POSIX_CALL);
-    assert!(call_src.contains("pub(crate) fn is_live(&self) -> bool"));
+    assert!(call_src.contains("pub(crate) fn is_live_writer(&self) -> bool"));
 }
