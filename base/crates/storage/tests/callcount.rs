@@ -3,8 +3,10 @@
 
 #![cfg(test)]
 
+#[cfg(unix)]
 use std::ffi::OsString;
 
+#[cfg(unix)]
 const VARS: [&str; 3] = [
     "CTX_TEST_STORAGE_LOG",
     "CTX_TEST_STORAGE_TRACE",
