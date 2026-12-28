@@ -8,7 +8,7 @@
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -584,7 +584,43 @@ fn stop_batch(root: &Path, test_stop: Option<usize>, hold: Duration) -> (Answer,
 fn batch_test_stop_holds_the_matching_action_for_the_handed_wait_and_ignores_others() {
     let hold = Duration::from_millis(400);
     let matching = scratch("stop-match");
+    let notes = matching.join(".contexture/notes");
+    let seen = Arc::new(Mutex::new((None, None)));
+    let done = Arc::new(AtomicBool::new(false));
+    let watcher = {
+        let notes = notes.clone();
+        let seen = Arc::clone(&seen);
+        let done = Arc::clone(&done);
+        std::thread::spawn(move || {
+            let mut a2 = None;
+            let mut a3 = None;
+            loop {
+                if a2.is_none() && notes.join("a2").exists() {
+                    a2 = Some(Instant::now());
+                }
+                if a3.is_none() && notes.join("a3").exists() {
+                    a3 = Some(Instant::now());
+                }
+                if a2.is_some() && a3.is_some() {
+                    break;
+                }
+                if done.load(Ordering::Relaxed) {
+                    if a2.is_none() && notes.join("a2").exists() {
+                        a2 = Some(Instant::now());
+                    }
+                    if a3.is_none() && notes.join("a3").exists() {
+                        a3 = Some(Instant::now());
+                    }
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            *seen.lock().unwrap_or_else(|e| e.into_inner()) = (a2, a3);
+        })
+    };
     let (answer, elapsed) = stop_batch(&matching, Some(2), hold);
+    done.store(true, Ordering::Relaxed);
+    watcher.join().expect("the watcher thread");
     assert_eq!(
         answer,
         Answer {
@@ -601,9 +637,18 @@ fn batch_test_stop_holds_the_matching_action_for_the_handed_wait_and_ignores_oth
         elapsed < Duration::from_secs(5),
         "the short handed hold ends quickly: {elapsed:?}"
     );
+    let (a2, a3) = *seen.lock().unwrap_or_else(|e| e.into_inner());
+    let (Some(a2), Some(a3)) = (a2, a3) else {
+        panic!("the watcher saw both actions land: {a2:?} {a3:?}");
+    };
+    let gap = a3.duration_since(a2);
+    assert!(
+        gap >= Duration::from_millis(300),
+        "the hold sits after action 2 and before action 3: {gap:?}"
+    );
     for (key, value) in [("a1", "a"), ("a2", "b"), ("a3", "c")] {
         assert_eq!(
-            fs::read(matching.join(".contexture/notes").join(key)).expect("the key"),
+            fs::read(notes.join(key)).expect("the key"),
             value.as_bytes()
         );
     }
