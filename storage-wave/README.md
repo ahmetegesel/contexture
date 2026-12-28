@@ -1,0 +1,277 @@
+# Storage wave: step-one census tools
+
+Tracked tools and the frozen before form for step one of unit storage-inside-the-process. Every
+tool is Bun TypeScript and runs from the worktree root. Nothing here merges, pushes, releases, or
+installs, and no tool runs a binary against the live workspace.
+
+## Files
+
+- `storage-wave/census.ts`: runs the 15 pinned daily verb rows on a scratch workspace copy, with
+  the three counter files on and off, then times each row (one warm run plus five timed runs,
+  counter environment unset), selects the heaviest active unit by load page count, copies the load
+  page traces, and probes the search listing through `storage-wave/bin/resolver-tap.ts`.
+- `storage-wave/count-log.ts`: counts one logged test run (`worker-*.jsonl`) into set totals and
+  per-project counts, or reads one machine case from its logged run.
+- `storage-wave/check-before.ts`: validates `storage-wave/results/before.json` against the frozen
+  schema, the pinned cut and hashes, the counter equality rules, the raw file manifest, and every
+  sum that can be recomputed from the raw rows.
+- `storage-wave/gate.ts`: chains the nine gate checks of the step-one blueprint.
+- `storage-wave/bin/resolver-tap.ts`: the census-only resolver wrapper that forwards argv, stdin,
+  stdout, and stderr byte for byte and appends one pinned JSONL tap line.
+- `storage-wave/results/`: the committed `before.json` and small raw files of the census lane.
+
+## Scratch and path rules
+
+Every temporary or scratch path a tool accepts must resolve strictly under
+`<worktree>/.contexture/tmp/`: the scratch copy root (`--copy`), the fresh copies, the census
+scratch folder (`--scratch`), and self-test fixtures. A path outside `.contexture/tmp` refuses rc 2.
+Outputs (`--out`, `--raw-dir`, `--before`) must stay inside the worktree. Tools never read or write
+outside the worktree, never touch the live drawer, and never use the system temp folders: child
+processes of the census get `TMPDIR`, `TEMP`, and `TMP` set to the census scratch folder.
+
+The census copy's runtime anchor `.contexture/runtime` must resolve to a binary whose bytes equal
+the binary passed as `--binary`, and the placed tools
+(`.contexture/storage/scripts/driver-resolver`, `.contexture/storage/drivers/posix/driver`) must
+resolve through that anchor. The census checks this and refuses rc 1 when the copy still points at
+another binary. The run binary for daily verb rows and the search probe is the branch binary with
+the counter code, pointed to by the scratch copy for the census run.
+
+## CTX_TEST_ env values and counter format
+
+The counter writes only when the test suite hands its values in; with them unset or empty it reads
+and writes nothing.
+
+- `CTX_TEST_STORAGE_LOG`: standing storage call lines, one per call. A plain call is its operation
+  name (`store.get`, `record.list`); a `store.batch` call is the operation name, one space, and the
+  number of `action=` lines in its payload (`store.batch 3`).
+- `CTX_TEST_STORAGE_TRACE`: JSONL per storage call, `{"op":"...","args":["..."],"writes":N}` with
+  `writes` only on a batch call. Strings escape backslash, quote, newline, carriage return, tab,
+  and control characters.
+- `CTX_TEST_CHILD_LOG`: one line `child` per child start through the storage entry's child hook.
+
+The launch log's call lines carry `storage` (array of counter lines, or null when uncovered),
+`storage_shim` (array of shim lines, or null when uncovered), and `children` (integer child
+starts). The counter never sees a child of the product, and the shim never sees an in-process call;
+step one compares the two channels and requires zero mismatches.
+
+## Pinned daily verb rows
+
+The 15 rows in order, each run with `CTX_CEILING_DIRECTORIES=<copy root>` (or the fresh copy root),
+cwd set to that root, and the three counter files under `<scratch>/runs/<row>/env-on/`. Row 9 is
+the write row: every run of it (env-on, env-unset, warm, and each of the five timed runs) starts on
+a fresh copy under `<scratch>/fresh/`, removed after the run.
+
+| # | name | argv | fresh copy |
+| --- | --- | --- | --- |
+| 1 | `version` | `--version` | no |
+| 2 | `unit-list` | `unit list` | no |
+| 3 | `unit-load-page1` | `unit load <heaviest> 1` | no |
+| 4 | `unit-load-last` | `unit load <heaviest> <N>` | no |
+| 5 | `unit-get-task` | `unit get unit#storage-inside-the-process/task/count-what-starts-with-a-counter-that-can-see-it` | no |
+| 6 | `unit-board` | `unit board storage-inside-the-process` | no |
+| 7 | `unit-search` | `unit search record --limit=20` | no |
+| 8 | `unit-refs-to` | `unit refs-to unit#storage-inside-the-process/task/count-what-starts-with-a-counter-that-can-see-it` | no |
+| 9 | `unit-note-add` | `unit note add storage-inside-the-process --what=census before probe` | yes |
+| 10 | `unit-diagnose` | `unit diagnose` | no |
+| 11 | `store-get-detail` | `store get detail/unified-ecosystem--build-storage-called-inside-the-process--11` | no |
+| 12 | `store-list-containers` | `store list containers` | no |
+| 13 | `store-search-inside` | `store search inside --container=detail --limit=20` | no |
+| 14 | `config-get-search-timeout` | `config get search.timeout` | no |
+| 15 | `rhythm-list` | `rhythm list` | no |
+
+Row 1 is the control: storage `[]`, zero children, rc 0. Row 3's output supplies `N` from its
+`LOAD INCOMPLETE (page 1 of N)` line, or `1` from `LOAD COMPLETE: pages 1/1`; a malformed page line
+stops the run. The heaviest unit rule: parse active unit names from `ctx unit list`, run
+`ctx unit load <name> 1` for each, parse each page count, select the largest count with ties by
+bytewise unit name, and record every candidate.
+
+For each row the census records `name`, `argv`, `cwd`, `fresh_copy`, `rc`, `runs_ms` (five),
+`median_ms`, `min_ms`, `max_ms`, `storage`, `storage_count`, `children`, `trace`, `output`
+(`stdout_bytes`, `stdout_sha256`, `stdout_lines`, `stderr_bytes`, `stderr_sha256`), and
+`counter_inert`. `counter_inert` is proven by a second run with the three `CTX_TEST_` values unset:
+rc, stdout sha256, and stderr sha256 must all equal the env-on run, otherwise the census stops red.
+Timings use one warm run set aside and five timed runs with the counter environment unset; the
+statistics are rounded to three decimals. `stdout_lines` counts lines after dropping one trailing
+newline.
+
+## Census usage
+
+```
+bun storage-wave/census.ts --dry-run --copy=<copy> --binary=<branch ctx> [--heaviest=<unit> --page-count=<N>]
+bun storage-wave/census.ts --copy=<copy> --binary=<branch ctx> --scratch=<scratch> --raw-dir=storage-wave/results/raw --merge=storage-wave/results/before.json --out=storage-wave/results/before.json
+bun storage-wave/census.ts --self-test
+```
+
+Dry run prints the discovery and row commands, env paths, the write row's fresh copy rule, and the
+search probe line without invoking any product. `--heaviest` and `--page-count` are dry-run display
+options only; a real run selects the heaviest unit mechanically and refuses those two flags.
+
+A real census writes the raw trace copies `storage-wave/results/raw/load-page1.trace.jsonl`,
+`load-last.trace.jsonl`, `search-listing.trace.jsonl`, and `search-listing.tap.jsonl` under
+`--raw-dir`, and emits or merges these `before.json` fields: `machine` (`uname`, `cpu`,
+`load_average_before`, `binary_sha256`, `version`, `date`), `heaviest_unit`
+(`unit`, `page_count`, `candidates`), `daily_verbs`, `daily_verb_storage_calls`,
+`daily_verb_children`, `timings` (same 15 names in order with `runs_ms`, `median_ms`, `min_ms`,
+`max_ms`), `load` (`unit`, `page_count`, `page1` and `last` with `storage_count`, `children`,
+`trace_file`, `calls`, and `totals`), and `search_listing` (`command`, `calls`, `listing`,
+`runs_ms`, `median_ms`, `min_ms`, `max_ms`, `output`, `wrapper_tap_file`). Paths inside the
+worktree are recorded relative to the worktree root. `--merge` reads an existing before file,
+overwrites only those census-owned fields, and writes `--out` (or the merge file).
+
+## Search listing probe
+
+The census runs `ctx unit search record --limit=20` once with `CTX_STORE_RESOLVER` pointing at
+`storage-wave/bin/resolver-tap.ts`, `CENSUS_REAL_RESOLVER` pointing at the copy's
+`.contexture/storage/scripts/driver-resolver`, `CENSUS_TAP_LOG` naming the probe tap file, and
+`CTX_TEST_STORAGE_TRACE` naming the probe trace file. The wrapper runs the real resolver with the
+same argv and stdin, writes the same stdout and stderr bytes, and exits with the same status, then
+appends one line `{op, args, keys, stdout_bytes, stderr_bytes, rc}`. `keys` is the length of the
+`keys` array of a list answer, null for any other answer. The trace must show exactly one
+`record.list` call with args `["unit", ""]`, and the tap file must hold exactly one matching line.
+The wrapper adds a Bun process, so its wall is not used for timing; `search_listing` timing comes
+from row 7's plain runs.
+
+## count-log usage
+
+```
+bun storage-wave/count-log.ts <log-dir> --set=<everyday|release> [--out=<file>] [--ceiling-summary=<line>] [--counter-summary=<line>]
+bun storage-wave/count-log.ts <log-dir> --machine-case [--out=<file>] [--last-report=<file>]
+bun storage-wave/count-log.ts --self-test
+```
+
+`count-log.ts` reads every `worker-*.jsonl` file in the log folder in sorted order. Run headers
+(`kind: "run"`) are skipped; call lines (`kind: "call"`) are counted. The project of a call file
+maps as `tests/support/ceiling.ts` maps it: `tests/<project>/...` to `<project>`,
+`extensions/<ext>/tests/...` to `<ext>`, and `tests/fixtures/worked-package/tests/...` to
+`packages`; any other file refuses rc 1. Malformed JSONL, an unknown kind, an unknown field on a
+run or call line, a bad `storage`, `storage_shim`, or `children` field all refuse rc 1 naming the
+file and line. A log folder with no call lines exits rc 2.
+
+Set mode writes:
+
+```
+{set, wall_s, ceiling_summary_line, counter_summary_line,
+ product_calls, storage_calls, child_starts, total_program_starts,
+ calls_with_shim, storage_entries_equal, mismatch_calls,
+ per_project: {<project>: {product_calls, storage_calls, child_starts, files}}}
+```
+
+`product_calls` counts call lines; `storage_calls` sums `storage.length` (null adds 0);
+`child_starts` sums `children` (missing adds 0); `total_program_starts` is product plus child.
+`calls_with_shim` counts call lines whose `storage_shim` is an array; when the counter `storage`
+array equals it, `storage_entries_equal` adds that shim array's length (the storage entries equal),
+otherwise `mismatch_calls` increments and the tool exits rc 1 naming every mismatch. `files` is
+the distinct call file count per project.
+`wall_s` comes from `<log-dir>/wall.txt`; the two summary lines come from the flags, else from
+`<log-dir>/ceiling-summary.txt` and `<log-dir>/counter-summary.txt` when present, else null.
+
+Machine-case mode selects call lines whose file ends with `tests/engine/machine.test.ts`, reads the
+test duration and full title for the case from `tests/.reports/last.json` (or `--last-report`),
+and writes:
+
+```
+{file, full_title, product_calls, storage_calls, child_starts, total_program_starts,
+ wall_ms, calls: [{file, args, storage, storage_count, children, width}], raw_log_dir, sha256}
+```
+
+`calls` keeps the call order of the log; `storage` is the counter array or null, `storage_count`
+and `width` are its length, and `children` is the child count. `raw_log_dir` is relative to the
+worktree root when inside it. `sha256` hashes the sorted worker files as the concatenation of
+`<worker name>`, a NUL byte, and the file bytes. No matching call lines exits rc 2; counter versus
+shim mismatches exit rc 1.
+
+## Frozen before schema
+
+`storage-wave/results/before.json` must carry exactly these top-level fields (an optional `note`
+string is allowed):
+
+- `schema`: `storage-wave-before/1`.
+- `cut`: `624f5d85` (exact short cut or a commit starting with it).
+- `branch_head`: 7 to 40 hex commit.
+- `date`: non-empty ISO string.
+- `binary`: `branch_sha256` (64 hex), `program_of_before_sha256` (64 hex), `branch_commit` (equal
+  to `branch_head`).
+- `machine`: `uname`, `cpu`, `load_average_before` (non-empty array of non-negative numbers),
+  `binary_sha256` (equal to `binary.branch_sha256`), `version`, `date` (equal to `date`).
+- `workspace`: `source`, `bytes`, `active_units` (positive), `closed_units`, `record_format: 2`,
+  `extensions` (object of installed versions), `unit_namespace_key_count`.
+- `heaviest_unit`: `unit`, `page_count`, `candidates` (object unit to page count); the selected
+  unit must be the mechanical winner (largest count, bytewise tie break).
+- `daily_verbs`: the 15 pinned rows in order with the pinned names and argv above.
+- `daily_verb_storage_calls` and `daily_verb_children`: sums of the row fields, positive.
+- `timings`: 15 rows in row order with `name`, 5 `runs_ms`, `median_ms`, `min_ms`, `max_ms`.
+- `sets`: `fast` (set `everyday`) and `heavy` (set `release`), each the count-log set result with
+  `mismatch_calls: 0`, positive `product_calls`, `storage_calls`, `calls_with_shim`, and
+  `storage_entries_equal` (at most `storage_calls`), `total_program_starts = product_calls +
+  child_starts`, and per-project sums equal to totals.
+- `load`: `unit` and `page_count` equal the heaviest unit block; `page1` (`storage_count`,
+  `children`, `trace_file`, `calls`) and `last` (`page_number` equal to `page_count`,
+  `storage_count`, `children`, `trace_file`, `calls`); `totals` with the sums of `storage_count`,
+  `children`, and `calls`. Raw trace entries are `{op, args, writes?}`; calls may add readability
+  fields, which are checked against the raw entry's `op`, `args`, and `writes`.
+- `search_listing`: `command`, `calls`, `listing` (`op: record.list`, `args: ["unit", ""]`, `keys`
+  equal to `workspace.unit_namespace_key_count`, `stdout_bytes`), 5 `runs_ms` and stats, `output`
+  (`stdout_bytes`, `stdout_sha256`, `lines`), `wrapper_tap_file`.
+- `machine_case`: the count-log machine-case result; `calls` sums must equal `storage_calls` and
+  `child_starts`, `calls.length` must equal `product_calls`, and the block must equal the raw
+  `machine-case.json`.
+- `windows_thread_handles`: `status` is `deferred-hosted` or `ran`, `inherited` is boolean or null,
+  `handles_opened_by_library_inherited` is false or null, plus `command` and `notes`.
+- `raw_files`: array of `{path, sha256}` inside the worktree; every file must exist and match its
+  sha256, and the manifest must include the roles `raw/load-page1.trace.jsonl`,
+  `raw/load-last.trace.jsonl`, `raw/search-listing.tap.jsonl`, `raw/search-listing.trace.jsonl`,
+  `raw/machine-case.json`, `raw/trial.json`, `sets-fast.json`, and `sets-heavy.json`.
+- `big_raw` (optional): array of `{path, sha256}` for the large scratch inputs left under
+  `.contexture/tmp/` (the worker logs and the workspace copy); each path must stay under
+  `.contexture/tmp`, exist, and match its sha256.
+
+`raw/trial.json` must carry `command`, and `get` and `batch` legs with `exit_code`, `returned:
+false`, `stdout`, `stderr`, and a non-empty `ties` string array.
+
+`check-before.ts` recomputes: the daily verb storage and children sums from the rows; the loads'
+standing storage lines, storage counts, and traces from the raw trace files; the search listing
+calls from the raw trace and its keys and bytes from the raw tap line; each set's totals from its
+`per_project` and deep-equality of the before block against the raw set file; the machine case
+totals from its calls and deep-equality against the raw machine-case file; and every raw file's
+sha256 from disk.
+
+```
+bun storage-wave/check-before.ts [--before=<file>]
+bun storage-wave/check-before.ts --self-test
+```
+
+## Gate checks
+
+`bun storage-wave/gate.ts` runs from the worktree root and exits 0 only when all nine checks pass:
+
+1. `cargo test --locked --manifest-path base/Cargo.toml -p ctx-storage count` (root).
+2. `bun run test:harness storage-counter` (`tests/`).
+3. `bun tests/support/counter-check.ts <log-fast>` (root).
+4. `bun tests/support/ceiling.ts --check --set=everyday --log=<log-fast>` and `--set=release
+   --log=<log-heavy>` (root), both required.
+5. `bun tests/support/closed-list.ts` (root).
+6. `bun run test:governance` (`tests/`).
+7. `bun run typecheck` (`tests/`).
+8. `bun storage-wave/check-before.ts` (root).
+9. `cargo check --all-targets --target x86_64-pc-windows-msvc` (`base/`).
+
+Default logs are `.contexture/tmp/storage-inside-the-process/step-one/log-fast` and `log-heavy`;
+options `--log-fast=<dir>`, `--log-heavy=<dir>`, `--before=<file>`, `--only=<id>[,<id>...]` narrow a
+run, and `--self-test` checks the nine definitions and one planted bad before file without running
+a product.
+
+## Self-tests
+
+Run from the worktree root, all without invoking product code:
+
+```
+bun storage-wave/census.ts --self-test
+bun storage-wave/count-log.ts --self-test
+bun storage-wave/check-before.ts --self-test
+bun storage-wave/gate.ts --self-test
+bun storage-wave/bin/resolver-tap.ts --self-test
+```
+
+Each self-test prints one line per check or plant with its green or red reading and exits 0 only
+when every reading is green. Scratch fixtures live under
+`.contexture/tmp/build-census-tools/<tool>-selftest/` and are removed with the lane's scratch.
