@@ -535,6 +535,7 @@ const runCensus = (opts: Options): void => {
   interface RowResult {
     name: string;
     argv: string[];
+    cwd: string;
     fresh_copy: boolean;
     rc: number;
     runs_ms: number[];

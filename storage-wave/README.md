@@ -56,13 +56,14 @@ and `signal` (null on a normal exit, or the terminating signal name). The counte
 child of the product, and the shim never sees an in-process call. Counter parity is ordered
 subsequence: every line of `storage_shim` must appear in `storage` in the same order, while extra
 `storage` lines are calls the shim could not front (such as diagnose's direct resolver spawn). A
-call with a non-null `signal` (killed) whose unmatched shim lines form a trailing suffix after the
-matched prefix (none of them appears in the remaining counter) passes as killed shim-only: it is
+call with a non-null `signal` (killed) whose matched shim lines form a prefix of `storage_shim`
+and whose unmatched shim lines form a trailing suffix after that prefix with none of them
+appearing anywhere in `storage` outside the matched positions passes as killed shim-only: it is
 counted in `killed_shim_only_calls` and `killed_shim_only_lines`, and not in `mismatch_calls` or
-`storage_entries_equal`. An unmatched shim line on a non-killed call, or a non-trailing unmatched
-line on a killed call, stays a mismatch; missing or reordered normal lines stay red, and a null
-`storage` beside a shim array stays red. Step one compares the two channels and requires zero
-mismatches.
+`storage_entries_equal`. An unmatched shim line on a non-killed call, a non-trailing unmatched
+line on a killed call, or a killed reordered call with an unmatched shim line outside the matched
+positions stays a mismatch; missing or reordered normal lines stay red, and a null `storage` beside
+a shim array stays red. Step one compares the two channels and requires zero mismatches.
 
 ## Pinned daily verb rows
 
@@ -174,13 +175,15 @@ Set mode writes:
 `calls_with_shim` counts call lines whose `storage_shim` is an array. When the counter `storage`
 array has every shim line in the same order (ordered subsequence; extra counter lines allowed),
 `storage_entries_equal` adds that shim array's length (the shim entries matched in order). When the
-call was killed (non-null `signal`) and the unmatched shim lines are a trailing suffix after the
-matched prefix (none of them appears in the remaining counter), `killed_shim_only_calls` increments
-by 1 and `killed_shim_only_lines` by the unmatched trailing line count, and the call adds nothing
-to `storage_entries_equal`. Any unmatched shim line on a non-killed call, or a non-trailing
-unmatched line on a killed call, increments `mismatch_calls` and the tool exits rc 1 naming every
-mismatch. Missing or reordered normal shim lines and a null `storage` beside a shim array are
-mismatches. `files` is the distinct call file count per project. The set summary line prints the
+call was killed (non-null `signal`) and its matched shim lines form a prefix of `storage_shim`,
+with its unmatched shim lines a trailing suffix after that prefix and none of them appearing
+anywhere in `storage` outside the matched positions, `killed_shim_only_calls` increments by 1 and
+`killed_shim_only_lines` by the unmatched trailing line count, and the call adds nothing to
+`storage_entries_equal`. Any unmatched shim line on a non-killed call, a non-trailing unmatched
+line on a killed call, or a killed reordered call with an unmatched shim line outside the matched
+positions increments `mismatch_calls` and the tool exits rc 1 naming every mismatch. Missing or
+reordered normal shim lines and a null `storage` beside a shim array are mismatches. `files` is the
+distinct call file count per project. The set summary line prints the
 product call, storage call, child start, storage entry equal, mismatch, killed shim-only call, and
 killed shim-only line counts.
 `wall_s` comes from `<log-dir>/wall.txt`; the two summary lines come from the flags, else from
@@ -269,6 +272,19 @@ strings, `before_present: true`, `after_present: false`), `stdout` and `stderr` 
 `file`, `symbol`, non-empty `cases` string array, and boolean `observed`; `hidden_ties` as an array
 of objects with non-empty `id`, `file`, `symbol`, `cases` string array, boolean `observed`, and
 optional non-empty `provisional_answer`; and `withdrawn` and `added` as string arrays.
+
+Before provenance, design cost, and coverage gaps:
+
+- `branch_head` and `binary.branch_commit` record the measurement head
+  `b190a8d23dd387d6a60b94687cf2a4c6112f72c6` (short `b190a8d2`), not the freeze commit; the freeze
+  commit is `97e67b0d`, with product sources identical after `b190a8d2` (only tools, docs, and
+  results changed).
+- R4 design cost: the resolver reads `store.batch` stdin to EOF at entry before early refusals
+  (help, malformed flags, move freeze), so held or early-refused batches block until EOF; this
+  keeps the stage placeholder visible for the held-stdin freeze case.
+- Trial coverage gap: `raw/trial.json` ties omit `CTX_ROOT` read by the drawer workspace root and
+  Windows `PATH`, `PATHEXT`, and `SystemRoot` program resolution; step two's ground lane must sweep
+  environment reads and add them.
 
 `check-before.ts` recomputes: the daily verb storage and children sums from the rows; the loads'
 standing storage lines, storage counts, and traces from the raw trace files; the search listing

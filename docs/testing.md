@@ -425,7 +425,8 @@ child starts, <K> killed shim-only calls, <L> killed shim-only lines)` only when
 `storage_shim` is an array has every line of `storage_shim` in `storage` in the same order
 (ordered subsequence: extra `storage` lines are calls the shim could not front, such as diagnose's
 direct resolver spawn) or, when the call was killed (non-null `signal`), its unmatched shim lines
-are a trailing suffix after the matched prefix (none appears in the remaining counter), counted in
+are a trailing suffix after the matched prefix and none of them appears anywhere in `storage`
+outside the matched positions, counted in
 `killed_shim_only_calls` and `killed_shim_only_lines` and not in `mismatch_calls` or
 `storage_entries_equal`; at least one such call exists, and their matched shim entries total more
 than zero; an unmatched shim line on a non-killed call, a non-trailing unmatched line on a killed

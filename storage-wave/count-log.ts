@@ -178,26 +178,25 @@ type ShimClassification =
   | { kind: 'killed_trailing'; unmatched: number }
   | { kind: 'mismatch'; unmatched: number };
 
-// equal when every shim line matches in order; killed_trailing when the call was killed and the
-// unmatched shim lines are a trailing suffix after the matched prefix (none of them appears in
-// the remaining counter); otherwise mismatch
+// equal when every shim line matches in order; killed_trailing when the call was killed, its
+// matched shim lines form a prefix of shim, and no unmatched suffix shim line appears anywhere in
+// storage outside the matched positions; otherwise mismatch
 const classifyShim = (storage: readonly string[], shim: readonly string[], killed: boolean): ShimClassification => {
   let at = 0;
   let matched = 0;
-  let afterMatched = 0;
+  const matchedPositions = new Set<number>();
   while (matched < shim.length) {
     let scan = at;
     while (scan < storage.length && storage[scan] !== shim[matched]) scan += 1;
     if (scan >= storage.length) break;
+    matchedPositions.add(scan);
     matched += 1;
     at = scan + 1;
-    afterMatched = at;
   }
   if (matched === shim.length) return { kind: 'equal', unmatched: 0 };
   const unmatched = shim.slice(matched);
   if (!killed) return { kind: 'mismatch', unmatched: unmatched.length };
-  const rest = storage.slice(afterMatched);
-  if (unmatched.some((line) => rest.includes(line))) {
+  if (storage.some((line, index) => !matchedPositions.has(index) && unmatched.includes(line))) {
     return { kind: 'mismatch', unmatched: unmatched.length };
   }
   return { kind: 'killed_trailing', unmatched: unmatched.length };
@@ -588,6 +587,16 @@ const runSelfTest = (): number => {
   writeFileSync(join(killedNonTrailingLog, 'worker-1.jsonl'), `${killedNonTrailingLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
   const killedNonTrailing = analyzeSet(killedNonTrailingLog, 'everyday', { ceilingSummary: null, counterSummary: null });
   pass = ok('planted killed non-trailing shim line reads red', killedNonTrailing.exitCode === 1 && killedNonTrailing.errors.some((e) => e.includes('MISMATCH')), `rc=${killedNonTrailing.exitCode} ${killedNonTrailing.errors.join('; ')}`) && pass;
+
+  const killedReorderedLog = join(scratch, 'killed-reordered-log');
+  mkdirSync(killedReorderedLog, { recursive: true });
+  const killedReorderedLines = [
+    runLine,
+    call({ file: 'tests/engine/a.test.ts', signal: 'SIGKILL', storage: ['store.get', 'store.list'], storage_shim: ['store.list', 'store.get'], children: 0 }),
+  ];
+  writeFileSync(join(killedReorderedLog, 'worker-1.jsonl'), `${killedReorderedLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const killedReordered = analyzeSet(killedReorderedLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('planted killed reordered shim line reads red', killedReordered.exitCode === 1 && killedReordered.errors.some((e) => e.includes('MISMATCH')), `rc=${killedReordered.exitCode} ${killedReordered.errors.join('; ')}`) && pass;
 
   const nonKilledTrailingLog = join(scratch, 'non-killed-trailing-log');
   mkdirSync(nonKilledTrailingLog, { recursive: true });
