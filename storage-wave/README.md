@@ -19,7 +19,10 @@ installs, and no tool runs a binary against the live workspace.
 - `storage-wave/gate.ts`: chains the nine gate checks of the step-one blueprint.
 - `storage-wave/bin/resolver-tap.ts`: the census-only resolver wrapper that forwards argv, stdin,
   stdout, and stderr byte for byte and appends one pinned JSONL tap line.
-- `storage-wave/results/`: the committed `before.json` and small raw files of the census lane.
+- `storage-wave/two-versions.ts`: step five's two-versions proof between the program of before
+  (ctx built from cut 624f5d85) and the new branch program over one shared format-2 workspace.
+- `storage-wave/results/`: the committed `before.json` and small raw files of the census lane, the
+  step-four profile, and `step-five-two-versions.json`.
 
 ## Scratch and path rules
 
@@ -336,6 +339,84 @@ drawer grew after `before.json` froze, so before.json hashes differ on rows whos
 (for example the one-wave entry batches 240+150 = 390 keys in the traced page against 240+109 =
 349 before); `same_state` is the equality proof for the code, and the recorded traces show the
 key counts.
+
+## Step-five two-versions proof
+
+`storage-wave/two-versions.ts` proves that the program of before, `ctx-624f5d85` at sha256
+`97d5616446f4526f83d91bd3e0ec0ec7797d0b683488b2389fefdde722dd4b25`, and the new branch program
+write one workspace at once, kills included, each way, and lose nothing. The tool runs from the
+worktree root, verifies the before sha256, keeps the before binary read-only and unchanged, stages
+everything under `--scratch` in `.contexture/tmp`, refuses any path outside the worktree with rc 2,
+never touches the live drawer, binds no extensions or hooks, and removes its scratch after the run
+(`--keep-scratch` keeps it for a probe). All child environments are built fresh per command with
+`PATH`, `HOME`, `USER`, `TZ`, `LC_ALL`, `TMPDIR`, `TEMP`, and `TMP` inside the run scratch and
+`CTX_CEILING_DIRECTORIES` at the workspace; no `CTX_DIR`, `CTX_ROOT`, `CTX_STORE_ROOT`, `CTX_HELP`,
+`CTX_STORAGE_MOVE`, or `CTX_SCRATCH_ROOT` reaches a child.
+
+Two program trees are staged as plain copies, never links: `trees/old` copies the before binary and
+`trees/new` copies the branch binary, each as the eight entry names `ctx`, `driver-resolver`,
+`driver`, `data`, `store-data`, `store-clear`, `store-move`, and `driver-behavior`. The template
+format-2 workspace holds `.contexture/config` with `record.format: 2`, the `notes` module namespace
+at `.contexture/notes` with key `<p...>`, the `notes` store container declaration in the store
+namespace, the unit, scope, and note declaration records and the demo unit record, seeded notes
+keys (`seed-get`, `seed-del`, `seed-list-a`, `seed-list-b`, `old-del`, `new-del`), and a plain copy
+of the before binary at `.contexture/storage/drivers/posix/driver` for the old resolver child. The
+old side is invoked from the old tree with `CTX_STORE_RESOLVER=<old tree>/driver-resolver` (and its
+old resolver starts the workspace driver copy); the new side is invoked from the new tree with
+`CTX_STORE_RESOLVER` unset and calls the file driver in process.
+
+The legs:
+
+- Solo: each of `store.put`, `store.get`, `store.list`, `store.delete`, and `store.batch` runs
+  through the tree's `driver-resolver` entry on fresh old and new copies, and one unit write,
+  `ctx unit note add demo --what=hello from two-versions --about=none`, runs through `ctx` on each
+  side. Old and new must match rc, stdout bytes, stderr bytes, and final record tree bytes.
+- Concurrent: each writer runs `store.put` twice, deletes its own seeded key, and runs one
+  `store.batch` of 800 disjoint puts on the `notes` namespace. Five rounds run for the normal
+  drawer tmp and five more for the fallback tmp leg, where `.contexture/tmp` is chmod 0555 and both
+  writers share `TMPDIR/contexture-$USER`; start order alternates old first and new first. Each
+  writer's exit codes, stdout, and stderr must equal its exact solo reference; the final record
+  tree must equal the sequential reference tree; all 1608 keys must hold their exact bytes; old
+  must read new's writes and new must read old's with equal bytes; no lock folder and no
+  `store-batch.*` stage may remain; the writer spans overlap in time (about 133 ms on this Mac).
+- Old killed, new recovers: the old tree's `driver-resolver store.batch notes` runs two puts with
+  `CTX_BATCH_TEST_STOP=action:1`; once the stage log exists and action 1 took effect, its process
+  group is killed by SIGKILL. The lock folder with the old pid and the stage must remain. The new
+  tree's put and two-action batch must exit 0 with exact solo bytes, the killed actions must be
+  all-or-nothing (both rolled back), the new writes must be present exact, no lock or stage may
+  remain, and old and new reads must match.
+- New killed, old recovers: the symmetric case, killing the new tree's batch at action 1 and
+  recovering with the old tree's put and batch.
+- Disk form interchange: the lock pid file and the stage log header left by each killed process
+  before recovery are parsed and compared: header `posix-batch 1 <pid> notes <escaped ws>` with
+  five space separated fields, version token 1, namespace `notes`, one pid field plus newline in
+  the lock pid file, lock entries `['pid']`, and the same stage entries for old and new.
+
+The record tree hash covers every file under the workspace except `.contexture/tmp`; the raw
+driver rows compare exact bytes. Record-plan rows carry wall-clock timestamps (`unit.note-add`
+writes `_born` and `_changed`), so their normalized tree replaces RFC3339 UTC timestamps with
+`<TIMESTAMP>` and `fingerprint:` hash lines with `<FINGERPRINT>`, while rc, stdout, and stderr
+still compare exact bytes. The results JSON records the binary sha256s, environment, every
+command, per-row tree hashes, checks, timings, writer spans, killed forms, and `all_green`.
+
+```
+bun storage-wave/two-versions.ts --before=.contexture/tmp/storage-inside-the-process/program-of-before/ctx-624f5d85 --after=<branch ctx> --scratch=.contexture/tmp/step-five-two-versions/run --out=storage-wave/results/step-five-two-versions.json
+bun storage-wave/two-versions.ts --dry-run --before=<ctx-624f5d85> --after=<branch ctx> --scratch=<dir under .contexture/tmp>
+bun storage-wave/two-versions.ts --self-test
+bun storage-wave/two-versions.ts --before=<ctx-624f5d85> --after=<branch ctx> --scratch=<dir> --only=concurrent
+```
+
+`--dry-run` prints the planned commands and invokes no product; `--self-test` checks path refusal
+(rc 2 outside the worktree and outside `.contexture/tmp`), before sha256 mismatch, missing after,
+header and pid parsing, clock normalization, batch payload encoding, and the dry-run plan without
+invoking any product; `--only=<solo,concurrent,kills,forms>` narrows the legs and writes no results
+file unless `--out` is given, which is how planted product copies are read red then green. The
+harness fault plants applied in a scratch product copy were: new driver skipping the disk namespace
+lock (concurrent red: old writer refused rc 2 and lost writes in 4 of 10 rounds), new recovery
+treating foreign dead-pid stages as live (old killed new recovers red: recovery rc 2, stage and
+killed key remained; new killed old recovers stayed green), and new batch header version token
+changed to `posix-batch 2` (kill and disk form legs red: version 2, old and new left different
+forms); each restored source rebuilt and read green.
 
 ## Self-tests
 

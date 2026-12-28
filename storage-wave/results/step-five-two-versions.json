@@ -1,0 +1,4758 @@
+{
+  "schema": "storage-wave-two-versions/1",
+  "unit": "storage-inside-the-process",
+  "step": "five",
+  "lane": "s5-d-two-versions-proof",
+  "cut": "624f5d85",
+  "date": "2026-12-28T22:44:38.848Z",
+  "worktree_head": "a8c6ac442c313f177f3e7fc19be0b6f87b1de5c0",
+  "worktree": ".",
+  "binaries": {
+    "before": {
+      "path": ".contexture/tmp/storage-inside-the-process/program-of-before/ctx-624f5d85",
+      "sha256": "97d5616446f4526f83d91bd3e0ec0ec7797d0b683488b2389fefdde722dd4b25",
+      "pinned_sha256": "97d5616446f4526f83d91bd3e0ec0ec7797d0b683488b2389fefdde722dd4b25",
+      "matches_pin": true,
+      "bytes": 8067904,
+      "mode": "755",
+      "mode_after": "755",
+      "sha256_after": "97d5616446f4526f83d91bd3e0ec0ec7797d0b683488b2389fefdde722dd4b25",
+      "unchanged_readonly": true
+    },
+    "after": {
+      "path": ".contexture/tmp/step-five-two-versions/target/release/ctx",
+      "sha256": "2d0a5bf5e5301478f287aee2e67f974d049f14cb2db0cee6f7016c346c48a11b",
+      "bytes": 8202960
+    }
+  },
+  "invocation": {
+    "argv": [
+      "--before=.contexture/tmp/storage-inside-the-process/program-of-before/ctx-624f5d85",
+      "--after=.contexture/tmp/step-five-two-versions/target/release/ctx",
+      "--scratch=.contexture/tmp/step-five-two-versions/run",
+      "--out=storage-wave/results/step-five-two-versions.json"
+    ],
+    "scratch": ".contexture/tmp/step-five-two-versions/run",
+    "only": [
+      "solo",
+      "concurrent",
+      "kills",
+      "forms"
+    ]
+  },
+  "environment": {
+    "old": {
+      "executable": ".contexture/tmp/step-five-two-versions/run/work/trees/old/ctx",
+      "driver_resolver": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+      "CTX_STORE_RESOLVER": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+      "behavior": "old ctx and resolver launched from old tree; workspace driver copy of the program of before runs as the old resolver child"
+    },
+    "new": {
+      "executable": ".contexture/tmp/step-five-two-versions/run/work/trees/new/ctx",
+      "driver_resolver": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+      "CTX_STORE_RESOLVER": "unset",
+      "behavior": "new ctx and resolver launched from new tree with CTX_STORE_RESOLVER unset; file driver called in process"
+    },
+    "workspace": {
+      "format": 2,
+      "notes_namespace": "root .contexture/notes, suffix .md, key <p...>",
+      "store_container": "notes declared in store namespace _decl/notes",
+      "unit_declarations": "_decl/unit, _decl/unit/scope, _decl/unit/note and demo unit record",
+      "seeded_keys": [
+        "seed-get",
+        "seed-del",
+        "seed-list-a",
+        "seed-list-b",
+        "old-del",
+        "new-del"
+      ],
+      "old_driver_copy": "template .contexture/storage/drivers/posix/driver is a plain copy of the program of before"
+    },
+    "child_env": "built fresh per command: PATH, HOME, USER, TZ, LC_ALL, TMPDIR, TEMP, TMP inside scratch, CTX_CEILING_DIRECTORIES=<workspace>; no CTX_DIR, CTX_ROOT, CTX_STORE_ROOT, CTX_HELP, CTX_STORAGE_MOVE, CTX_SCRATCH_ROOT",
+    "batch_test_stop": "CTX_BATCH_TEST_STOP=action:1 on killed batch legs only"
+  },
+  "normalization": "record tree excludes .contexture/tmp; normalized tree replaces RFC3339 UTC timestamps with <TIMESTAMP> and fingerprint lines with <FINGERPRINT>; raw driver rows compare exact bytes, record-plan rows compare normalized tree bytes and exact stdout/stderr",
+  "selected_legs": [
+    "solo",
+    "concurrent",
+    "kills",
+    "forms"
+  ],
+  "solo": {
+    "rows": [
+      {
+        "name": "store.put",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "solo-put"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "a12d9c69cc0ec0c42210bc2458eade4b336e42c3595a523b11cc1d21cf7aa7d4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 364.603,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 364.768,
+          "tree_exact_sha256": "e3104914a76855dfb6b1494c8ff05def1a9d662267bb31e66f186e1f9c1bf172",
+          "tree_normalized_sha256": "a61b9488abb7d029d2055b717dc48461603295e98227e7538c6cade3975603c4",
+          "tree_files": 17
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "solo-put"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "a12d9c69cc0ec0c42210bc2458eade4b336e42c3595a523b11cc1d21cf7aa7d4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 251.655,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 251.725,
+          "tree_exact_sha256": "e3104914a76855dfb6b1494c8ff05def1a9d662267bb31e66f186e1f9c1bf172",
+          "tree_normalized_sha256": "a61b9488abb7d029d2055b717dc48461603295e98227e7538c6cade3975603c4",
+          "tree_files": 17
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "e3104914a76855dfb6b1494c8ff05def1a9d662267bb31e66f186e1f9c1bf172",
+        "old_tree_normalized_sha256": "a61b9488abb7d029d2055b717dc48461603295e98227e7538c6cade3975603c4",
+        "new_tree_exact_sha256": "e3104914a76855dfb6b1494c8ff05def1a9d662267bb31e66f186e1f9c1bf172",
+        "new_tree_normalized_sha256": "a61b9488abb7d029d2055b717dc48461603295e98227e7538c6cade3975603c4",
+        "timing_ms": {
+          "old": 381.026,
+          "new": 282.948
+        }
+      },
+      {
+        "name": "store.get",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "seed-get"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 11,
+              "stdout_sha256": "1bf858a2d4931d62cbfd25ceff050638838cd4168a10defd9354a0e0eb41beb9",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 171.302,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 171.327,
+          "tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+          "tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+          "tree_files": 16
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "seed-get"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 11,
+              "stdout_sha256": "1bf858a2d4931d62cbfd25ceff050638838cd4168a10defd9354a0e0eb41beb9",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.196,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 6.234,
+          "tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+          "tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+          "tree_files": 16
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+        "old_tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+        "new_tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+        "new_tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+        "timing_ms": {
+          "old": 188.172,
+          "new": 23.961
+        }
+      },
+      {
+        "name": "store.list",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 101,
+              "stdout_sha256": "47d388681cd760d412c3d57f2532ed75f830768a392666ac53cee716847405ba",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 161.458,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 161.48,
+          "tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+          "tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+          "tree_files": 16
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 101,
+              "stdout_sha256": "47d388681cd760d412c3d57f2532ed75f830768a392666ac53cee716847405ba",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.725,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 7.767,
+          "tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+          "tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+          "tree_files": 16
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+        "old_tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+        "new_tree_exact_sha256": "76fd46de18ba40d1a14a3dda42df1a3bcaea55560d04122a61d99a93a6491b83",
+        "new_tree_normalized_sha256": "eff2177d75d1327c6d846c29c282af1c2e36a7667a1c28902d4cf2dad4deb00b",
+        "timing_ms": {
+          "old": 179.453,
+          "new": 25.07
+        }
+      },
+      {
+        "name": "store.delete",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "seed-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "fe550737e4eff8af271240e1c395310da177d45ecf892f3812187ae19089c788",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 202.59,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 202.623,
+          "tree_exact_sha256": "f06b9dbb03a824beb188c59d97c9f55ae2882ba07b648394863cb13f3505a5b4",
+          "tree_normalized_sha256": "56de1fed8cad2f7f008059136b70d70b7d3f00903a63c5f3491da9ea3543a284",
+          "tree_files": 15
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "seed-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "fe550737e4eff8af271240e1c395310da177d45ecf892f3812187ae19089c788",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 10.665,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 10.7,
+          "tree_exact_sha256": "f06b9dbb03a824beb188c59d97c9f55ae2882ba07b648394863cb13f3505a5b4",
+          "tree_normalized_sha256": "56de1fed8cad2f7f008059136b70d70b7d3f00903a63c5f3491da9ea3543a284",
+          "tree_files": 15
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "f06b9dbb03a824beb188c59d97c9f55ae2882ba07b648394863cb13f3505a5b4",
+        "old_tree_normalized_sha256": "56de1fed8cad2f7f008059136b70d70b7d3f00903a63c5f3491da9ea3543a284",
+        "new_tree_exact_sha256": "f06b9dbb03a824beb188c59d97c9f55ae2882ba07b648394863cb13f3505a5b4",
+        "new_tree_normalized_sha256": "56de1fed8cad2f7f008059136b70d70b7d3f00903a63c5f3491da9ea3543a284",
+        "timing_ms": {
+          "old": 283.696,
+          "new": 30.504
+        }
+      },
+      {
+        "name": "store.batch",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 34,
+              "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 194.779,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 194.808,
+          "tree_exact_sha256": "8cc6ef7320dbe8847011cf3dd9132f7fad831a796b4bd9e4e17c3b231e154cf9",
+          "tree_normalized_sha256": "db11311594b1c58f388ea07cb958519a9cfcec5c9ed75acb27a8929d49b433f4",
+          "tree_files": 18
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 34,
+              "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 13.505,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 13.53,
+          "tree_exact_sha256": "8cc6ef7320dbe8847011cf3dd9132f7fad831a796b4bd9e4e17c3b231e154cf9",
+          "tree_normalized_sha256": "db11311594b1c58f388ea07cb958519a9cfcec5c9ed75acb27a8929d49b433f4",
+          "tree_files": 18
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "8cc6ef7320dbe8847011cf3dd9132f7fad831a796b4bd9e4e17c3b231e154cf9",
+        "old_tree_normalized_sha256": "db11311594b1c58f388ea07cb958519a9cfcec5c9ed75acb27a8929d49b433f4",
+        "new_tree_exact_sha256": "8cc6ef7320dbe8847011cf3dd9132f7fad831a796b4bd9e4e17c3b231e154cf9",
+        "new_tree_normalized_sha256": "db11311594b1c58f388ea07cb958519a9cfcec5c9ed75acb27a8929d49b433f4",
+        "timing_ms": {
+          "old": 212.967,
+          "new": 32.923
+        }
+      },
+      {
+        "name": "unit.note-add",
+        "normalized_tree": true,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/ctx",
+              "args": [
+                "unit",
+                "note",
+                "add",
+                "demo",
+                "--what=hello from two-versions",
+                "--about=none"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 229,
+              "stdout_sha256": "f7a8a2ab0556207d3ae925f3d228655c282e474a8226b654be4bd432d202e8df",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 372.4,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 372.423,
+          "tree_exact_sha256": "f25b987aa23d8944846e86f8f99104e5caeea1efd3c46bd1c35550d53403cc39",
+          "tree_normalized_sha256": "fabf99108068d744c229f4b6ee0c967a65566d43ef69bad9092878a6086e80e6",
+          "tree_files": 17
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/ctx",
+              "args": [
+                "unit",
+                "note",
+                "add",
+                "demo",
+                "--what=hello from two-versions",
+                "--about=none"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 229,
+              "stdout_sha256": "f7a8a2ab0556207d3ae925f3d228655c282e474a8226b654be4bd432d202e8df",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 136.946,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 136.972,
+          "tree_exact_sha256": "17c83886bef102ab71b679db6596137fd15b040a9eb5b54c3946cd40cd3e5ab7",
+          "tree_normalized_sha256": "fabf99108068d744c229f4b6ee0c967a65566d43ef69bad9092878a6086e80e6",
+          "tree_files": 17
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": false,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [
+          "differs: .contexture/units/demo/note/n1.md"
+        ],
+        "old_tree_exact_sha256": "f25b987aa23d8944846e86f8f99104e5caeea1efd3c46bd1c35550d53403cc39",
+        "old_tree_normalized_sha256": "fabf99108068d744c229f4b6ee0c967a65566d43ef69bad9092878a6086e80e6",
+        "new_tree_exact_sha256": "17c83886bef102ab71b679db6596137fd15b040a9eb5b54c3946cd40cd3e5ab7",
+        "new_tree_normalized_sha256": "fabf99108068d744c229f4b6ee0c967a65566d43ef69bad9092878a6086e80e6",
+        "timing_ms": {
+          "old": 391.47,
+          "new": 156.711
+        }
+      }
+    ],
+    "green": true
+  },
+  "concurrent": {
+    "batch_actions": 800,
+    "solo_writers": {
+      "old": {
+        "commands": [
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "old-put-1"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 140.663,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "old-put-2"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 9.506,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.delete",
+              "notes",
+              "old-del"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 38,
+            "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 8.766,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.batch",
+              "notes"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 36,
+            "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 220.083,
+            "timed_out": false,
+            "stderr_preview": ""
+          }
+        ],
+        "elapsed_ms": 379.112,
+        "tree_exact_sha256": "b3dbbd9cb0b392be6f5ebf403a2bf9276fd8f93cca7ad08f227b6b1129ecdb9b",
+        "tree_normalized_sha256": "061f5b14fe877db17896aa5425356448347d480d78cba2c60186ad7e567ff43e"
+      },
+      "new": {
+        "commands": [
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "new-put-1"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 5.403,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "new-put-2"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 5.929,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.delete",
+              "notes",
+              "new-del"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 38,
+            "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 3.509,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.batch",
+              "notes"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 36,
+            "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 101.693,
+            "timed_out": false,
+            "stderr_preview": ""
+          }
+        ],
+        "elapsed_ms": 116.622,
+        "tree_exact_sha256": "42cc89daf0c3846dd765dc60c75a139f0fa1f66c54729574fcd1f9bce0c45074",
+        "tree_normalized_sha256": "5b3729f6a05f842b4a90e650db227c423b200013ad9c0b24fe5c9a17dad70e83"
+      }
+    },
+    "sequential": {
+      "normal": {
+        "tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 153.772,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.567,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.073,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 151.062,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 320.59
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 9.019,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.256,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.76,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 168.866,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 189.96
+        }
+      },
+      "fallback": {
+        "tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 143.617,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.631,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.186,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 118.87,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 275.387
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.762,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.066,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.152,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 135.079,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 153.174
+        }
+      }
+    },
+    "rounds": [
+      {
+        "mode": "normal",
+        "round": 1,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 149.755,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.074,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.322,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 117.333,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 280.562
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.232,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.359,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.683,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 121.103,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 134.432
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.848,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.429,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.696,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.523,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 9.232,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.516,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r1/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r1/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r1/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 281.045,
+          "old_writer": 280.562,
+          "new_writer": 134.432
+        },
+        "writer_spans_ms": {
+          "old_start": 0.101,
+          "new_start": 1.116,
+          "old_end": 280.664,
+          "new_end": 135.548,
+          "overlap": 134.432
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 2,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 145.97,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.554,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.534,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 117.651,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 277.772
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.401,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.251,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.853,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 121.463,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 138.021
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.525,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.835,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.903,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.867,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.606,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.982,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r2/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r2/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r2/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 279.192,
+          "old_writer": 277.772,
+          "new_writer": 138.021
+        },
+        "writer_spans_ms": {
+          "old_start": 0.997,
+          "new_start": 0.002,
+          "old_end": 278.769,
+          "new_end": 138.024,
+          "overlap": 137.026
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 3,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 149.014,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.814,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.751,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 115.12,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 276.755
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.249,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.165,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.159,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 117.81,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 130.416
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.107,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.491,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.892,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.235,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.794,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.215,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r3/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r3/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r3/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 277.183,
+          "old_writer": 276.755,
+          "new_writer": 130.416
+        },
+        "writer_spans_ms": {
+          "old_start": 0.004,
+          "new_start": 1.016,
+          "old_end": 276.759,
+          "new_end": 131.432,
+          "overlap": 130.416
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 4,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 135.196,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.463,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.05,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 114.75,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 263.51
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.574,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.215,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.304,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 113.587,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 126.719
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.99,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.839,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.418,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.605,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.365,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.94,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r4/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r4/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r4/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 264.739,
+          "old_writer": 263.51,
+          "new_writer": 126.719
+        },
+        "writer_spans_ms": {
+          "old_start": 0.922,
+          "new_start": 0.002,
+          "old_end": 264.432,
+          "new_end": 126.722,
+          "overlap": 125.8
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 5,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 155.584,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.811,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.051,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 108.464,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 276.983
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.871,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.369,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.01,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 117.471,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 130.777
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.083,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.249,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.138,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.72,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.786,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.059,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r5/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r5/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-normal-r5/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 277.677,
+          "old_writer": 276.983,
+          "new_writer": 130.777
+        },
+        "writer_spans_ms": {
+          "old_start": 0.002,
+          "new_start": 1.291,
+          "old_end": 276.985,
+          "new_end": 132.067,
+          "overlap": 130.777
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 1,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 155.472,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.087,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.911,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 108.507,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 277.039
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.423,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.307,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.504,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 117.449,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 130.721
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.876,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.556,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.824,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.92,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.179,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.984,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r1/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r1/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r1/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 277.448,
+          "old_writer": 277.039,
+          "new_writer": 130.721
+        },
+        "writer_spans_ms": {
+          "old_start": 0.001,
+          "new_start": 0.973,
+          "old_end": 277.04,
+          "new_end": 131.694,
+          "overlap": 130.721
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 2,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 156.436,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.143,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.797,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 112.392,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 281.837
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.138,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.272,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.45,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 120.068,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 133.967
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.737,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.742,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.828,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.824,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.959,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.888,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r2/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r2/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r2/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 283.141,
+          "old_writer": 281.837,
+          "new_writer": 133.967
+        },
+        "writer_spans_ms": {
+          "old_start": 0.951,
+          "new_start": 0.001,
+          "old_end": 282.788,
+          "new_end": 133.968,
+          "overlap": 133.017
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 3,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 147.472,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.823,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.379,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 110.51,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 270.245
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.552,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.219,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.37,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 115.613,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 128.795
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.217,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.919,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.94,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.802,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.589,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.956,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r3/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r3/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r3/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 270.755,
+          "old_writer": 270.245,
+          "new_writer": 128.795
+        },
+        "writer_spans_ms": {
+          "old_start": 0.001,
+          "new_start": 1.087,
+          "old_end": 270.246,
+          "new_end": 129.882,
+          "overlap": 128.795
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 4,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 158.249,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.233,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.405,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 110.575,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 282.531
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.068,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.265,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.854,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 119.698,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 133.931
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 8.071,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.862,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.458,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.829,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.836,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.635,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r4/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r4/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r4/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 283.736,
+          "old_writer": 282.531,
+          "new_writer": 133.931
+        },
+        "writer_spans_ms": {
+          "old_start": 0.863,
+          "new_start": 0.001,
+          "old_end": 283.394,
+          "new_end": 133.933,
+          "overlap": 133.069
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 5,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 157.424,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.397,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.192,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 109.837,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 280.91
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.184,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.591,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.424,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 118.63,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 131.85
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "final_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "sequential_tree_exact_sha256": "90994cb53fbc18c4ec3e5ce679cf32d8476b6bbbfd67d07111edc11461418667",
+        "sequential_tree_normalized_sha256": "665372622c3fc2dedc29be8744e0a82e2e1179b57dc763d9fbcd49de10a9aa90",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.982,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.808,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.144,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.729,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.917,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.59,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r5/ws/.contexture/tmp",
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r5/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/step-five-two-versions/run/work/runs/concurrent-fallback-r5/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 281.271,
+          "old_writer": 280.91,
+          "new_writer": 131.85
+        },
+        "writer_spans_ms": {
+          "old_start": 0.001,
+          "new_start": 0.95,
+          "old_end": 280.912,
+          "new_end": 132.8,
+          "overlap": 131.85
+        }
+      }
+    ],
+    "green": true
+  },
+  "old_killed_new_recovers": {
+    "leg": "old_killed_new_recovers",
+    "killed": "old",
+    "recoverer": "new",
+    "batch_actions": 2,
+    "killed_batch": {
+      "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+      "args": [
+        "store.batch",
+        "notes"
+      ],
+      "rc": -1,
+      "signal": "SIGKILL",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "duration_ms": 306.611,
+      "timed_out": false,
+      "stderr_preview": "",
+      "wait_ms": 152.978,
+      "held_ready": true,
+      "alive_at_stop": true,
+      "group_killed": true,
+      "process_gone": true,
+      "lock_remained": true,
+      "stage_remained": true,
+      "lock_pid_bytes": "91152\n",
+      "header": "posix-batch 1 91152 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws\n"
+    },
+    "left_form": {
+      "pid": 91152,
+      "header_line": "posix-batch 1 91152 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "91152",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws",
+      "header_workspace_matches": true,
+      "pid_file": "91152\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws/.contexture/tmp/store-batch.cmKO2c",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "before_recovery_keys": {
+      "a": true,
+      "b": false
+    },
+    "recovery_solo": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "new-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "e7c86d578fc7d1f5fbba1b044dfcbfc44a9845018bc67fe84e78f0fbabb5e8ab",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 5.743,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 10.326,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 16.097
+    },
+    "recovery": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "new-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "e7c86d578fc7d1f5fbba1b044dfcbfc44a9845018bc67fe84e78f0fbabb5e8ab",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 5.139,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 10.667,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 15.827
+    },
+    "recovery_matches_solo": true,
+    "killed_keys_after": {
+      "a": false,
+      "b": false,
+      "all_or_nothing": true
+    },
+    "recovery_writes_exact": true,
+    "leftovers": {
+      "locks_left": [],
+      "stages_left": [],
+      "scanned": [
+        ".contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws/.contexture/tmp",
+        ".contexture/tmp/step-five-two-versions/run/work/runs/kill-old/tmp/contexture-ahmetegesel"
+      ],
+      "guard_files": [
+        ".contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws/.contexture/tmp/locks/store-notes.lock.take"
+      ]
+    },
+    "cross_reads": {
+      "old_get": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "new-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "f49f1de21e69791278517984b543a00452f25ffb152b6bf309dd0d7c7de226b7",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 5.987,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_get": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "new-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "f49f1de21e69791278517984b543a00452f25ffb152b6bf309dd0d7c7de226b7",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 3.343,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "old_list": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "8d88212b208018d5d46919d72824cd527b1dc63beeabc4f18f6033b40ae82150",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 7.136,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_list": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "8d88212b208018d5d46919d72824cd527b1dc63beeabc4f18f6033b40ae82150",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 2.758,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "expected_list_sha256": "8d88212b208018d5d46919d72824cd527b1dc63beeabc4f18f6033b40ae82150",
+      "equal_bytes": true
+    },
+    "reads_equal": true,
+    "process_gone": true,
+    "timing_ms": {
+      "total_ms": 364.134,
+      "kill_wait_ms": 152.978,
+      "recovery_ms": 15.827
+    },
+    "checks": {
+      "held_and_killed": true,
+      "process_gone": true,
+      "lock_stage_remain": true,
+      "disk_form": true,
+      "partial_before_recovery": true,
+      "recovery_exit_solo_bytes": true,
+      "killed_all_or_nothing": true,
+      "recovery_writes_exact": true,
+      "no_leftovers": true,
+      "reads_equal": true
+    }
+  },
+  "new_killed_old_recovers": {
+    "leg": "new_killed_old_recovers",
+    "killed": "new",
+    "recoverer": "old",
+    "batch_actions": 2,
+    "killed_batch": {
+      "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+      "args": [
+        "store.batch",
+        "notes"
+      ],
+      "rc": -1,
+      "signal": "SIGKILL",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "duration_ms": 163.967,
+      "timed_out": false,
+      "stderr_preview": "",
+      "wait_ms": 10.378,
+      "held_ready": true,
+      "alive_at_stop": true,
+      "group_killed": true,
+      "process_gone": true,
+      "lock_remained": true,
+      "stage_remained": true,
+      "lock_pid_bytes": "91180\n",
+      "header": "posix-batch 1 91180 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws\n"
+    },
+    "left_form": {
+      "pid": 91180,
+      "header_line": "posix-batch 1 91180 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "91180",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws",
+      "header_workspace_matches": true,
+      "pid_file": "91180\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws/.contexture/tmp/store-batch.TfcWH6",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "before_recovery_keys": {
+      "a": true,
+      "b": false
+    },
+    "recovery_solo": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "old-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "98a00e21807b4e45e65ebd5ed7b795c1cd4e0e116064bfce958249bd6bb70b2a",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 147.586,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 12.339,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 159.962
+    },
+    "recovery": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "old-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "98a00e21807b4e45e65ebd5ed7b795c1cd4e0e116064bfce958249bd6bb70b2a",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 272.564,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 10.934,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 283.53
+    },
+    "recovery_matches_solo": true,
+    "killed_keys_after": {
+      "a": false,
+      "b": false,
+      "all_or_nothing": true
+    },
+    "recovery_writes_exact": true,
+    "leftovers": {
+      "locks_left": [],
+      "stages_left": [],
+      "scanned": [
+        ".contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws/.contexture/tmp",
+        ".contexture/tmp/step-five-two-versions/run/work/runs/kill-new/tmp/contexture-ahmetegesel"
+      ],
+      "guard_files": [
+        ".contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws/.contexture/tmp/locks/store-notes.lock.take"
+      ]
+    },
+    "cross_reads": {
+      "old_get": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "old-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "66ff6d0b0c7b53e33fdf0400a39468c517903bfbb33d688b356928cebee74259",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 5.552,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_get": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "old-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "66ff6d0b0c7b53e33fdf0400a39468c517903bfbb33d688b356928cebee74259",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 2.997,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "old_list": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "d00c40e087738eea635e3c6f2d7d40db218a84e7cb6e3a06a258f929972d8640",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 6.485,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_list": {
+        "command": ".contexture/tmp/step-five-two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "d00c40e087738eea635e3c6f2d7d40db218a84e7cb6e3a06a258f929972d8640",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 2.54,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "expected_list_sha256": "d00c40e087738eea635e3c6f2d7d40db218a84e7cb6e3a06a258f929972d8640",
+      "equal_bytes": true
+    },
+    "reads_equal": true,
+    "process_gone": true,
+    "timing_ms": {
+      "total_ms": 630.878,
+      "kill_wait_ms": 10.378,
+      "recovery_ms": 283.53
+    },
+    "checks": {
+      "held_and_killed": true,
+      "process_gone": true,
+      "lock_stage_remain": true,
+      "disk_form": true,
+      "partial_before_recovery": true,
+      "recovery_exit_solo_bytes": true,
+      "killed_all_or_nothing": true,
+      "recovery_writes_exact": true,
+      "no_leftovers": true,
+      "reads_equal": true
+    }
+  },
+  "disk_form_interchange": {
+    "old_left": {
+      "pid": 91152,
+      "header_line": "posix-batch 1 91152 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "91152",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws",
+      "header_workspace_matches": true,
+      "pid_file": "91152\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-old/ws/.contexture/tmp/store-batch.cmKO2c",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "new_left": {
+      "pid": 91180,
+      "header_line": "posix-batch 1 91180 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "91180",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws",
+      "header_workspace_matches": true,
+      "pid_file": "91180\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/step-five-two-versions/run/work/runs/kill-new/ws/.contexture/tmp/store-batch.TfcWH6",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "old_shape": {
+      "token0": "posix-batch",
+      "token1": "1",
+      "token3": "notes",
+      "token_count": 5,
+      "header_ok": true,
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "new_shape": {
+      "token0": "posix-batch",
+      "token1": "1",
+      "token3": "notes",
+      "token_count": 5,
+      "header_ok": true,
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "stage_entries_equal": true,
+    "lock_entries_equal": true,
+    "version_is_1_both": true,
+    "namespace_is_notes_both": true,
+    "header_five_tokens_both": true,
+    "pid_file_one_field_both": true,
+    "workspace_matches_both": true,
+    "same_forms": true
+  },
+  "cleanup": {
+    "scratch": ".contexture/tmp/step-five-two-versions/run",
+    "removed": true
+  },
+  "failures": [],
+  "all_green": true
+}
