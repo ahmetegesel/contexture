@@ -1,0 +1,60 @@
+{
+  "command": "CARGO_TARGET_DIR=.contexture/tmp/step-one-trial-ties/target cargo test --locked --manifest-path .contexture/tmp/step-one-trial-ties/base/Cargo.toml -p ctx-storage --test trial_ties -- --nocapture --test-threads=1",
+  "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step-one-trial-ties/workspace",
+  "setup": {
+    "format": 2,
+    "namespace": "notes",
+    "data_file": "root: .contexture/notes\nkey: <id>\n",
+    "stored_key": "k1",
+    "seeded_by": "control driver store.put",
+    "seed_exit_code": 0,
+    "seed_stdout": "{\"namespace\":\"notes\",\"key\":\"k1\"}\n",
+    "seed_stderr": "",
+    "tmp_absent_before_get": true
+  },
+  "get": {
+    "exit_code": 0,
+    "returned": false,
+    "markers": {"before": "BEFORE get", "before_present": true, "after": "AFTER get", "after_present": false},
+    "stdout": "\nrunning 1 test\nBEFORE get\none\n",
+    "stderr": "",
+    "stdout_bytes": 31,
+    "stderr_bytes": 0,
+    "stdout_hex": "0a72756e6e696e67203120746573740a4245464f5245206765740a6f6e650a",
+    "stderr_hex": "",
+    "control": {"exit_code": 0, "stdout": "one\n", "stderr": "", "stdout_bytes": 4, "matches_child_answer": true}
+  },
+  "batch": {
+    "exit_code": 0,
+    "returned": false,
+    "stdin": "action=put\nkey=k2\nvalue_b64=dHdvCg==\n",
+    "markers": {"before": "BEFORE batch", "before_present": true, "after": "AFTER batch", "after_present": false},
+    "stdout": "\nrunning 1 test\nBEFORE batch\n{\"namespace\":\"notes\",\"actions\":1}\n",
+    "stderr": "",
+    "stdout_bytes": 63,
+    "stderr_bytes": 0,
+    "stdout_hex": "0a72756e6e696e67203120746573740a4245464f52452062617463680a7b226e616d657370616365223a226e6f746573222c22616374696f6e73223a317d0a",
+    "stderr_hex": "",
+    "control": {"exit_code": 0, "stdout": "{\"namespace\":\"notes\",\"actions\":1}\n", "stderr": "", "stdout_bytes": 34, "matches_child_answer": true},
+    "leftovers": {"lock_present": false, "stages": []}
+  },
+  "ties": [
+    {"id":"process_exit","file":"base/crates/storage/src/posix/mod.rs","symbol":"done / finish (std::process::exit); refuse / batch_refuse (finish); on_signal (sys::exit_now)","cases":["get","batch"],"observed":true,"note":"both child processes ended inside main_named with exit code 0; AFTER markers absent"},
+    {"id":"process_global_state","file":"base/crates/storage/src/posix/mod.rs","symbol":"STATE (static Mutex<State>), TRAPS (static Once), state(), lock::held (base/crates/storage/src/lock.rs)","cases":["get","batch"],"observed":true,"note":"store_data writes STATE.ws; batch writes STATE.stage/STATE.lock and cleanup clears them; TRAPS is set once per process"},
+    {"id":"signal_handlers_in_host","file":"base/crates/storage/src/posix/mod.rs","symbol":"Drv::store_data -> TRAPS.call_once(crate::sys::on_signals(on_signal)); sys::on_signals (base/crates/storage/src/sys.rs)","cases":["get","batch"],"observed":true,"note":"reached unconditionally in store_data for both calls; on unix it also blocks HUP/INT/TERM on the calling thread and spawns a sigwait thread"},
+    {"id":"answers_errors_global_fds","file":"base/crates/storage/src/posix/mod.rs","symbol":"Drv::answer, Drv::notice, Drv::refuse, Drv::batch_refuse; read.rs read::get -> Drv::out_write; sys::stdout_writer (base/crates/storage/src/sys.rs)","cases":["get","batch"],"observed":true,"note":"stdout fd 1 answer observed in both children (answer is a suffix of child stdout and equals control); stderr fd 2 refusal/notice branches are in the same exercised entry but were not triggered by these successful calls"},
+    {"id":"stdin_global_fd0_batch","file":"base/crates/storage/src/posix/batch.rs","symbol":"stdin_lines (posix/mod.rs) <- std::io::stdin().lock().read_to_end; sys::stdin_reader (base/crates/storage/src/sys.rs) used by write.rs write_put / cond","cases":["batch"],"observed":true,"note":"batch read the wire from fd 0 (one put action parsed, actions:1) and succeeded; get reads no stdin"},
+    {"id":"workspace_and_env_discovery","file":"base/crates/storage/src/posix/mod.rs, base/crates/storage/src/drawer.rs, base/crates/storage/src/store_data.rs, base/crates/storage/src/posix/undo.rs, base/crates/storage/src/posix/batch.rs, base/crates/storage/src/posix/write.rs","symbol":"find_workspace_root -> sys::shell_pwd (PWD or std::env::current_dir), drawer::find (CTX_DIR, CTX_CEILING_DIRECTORIES), store_data::raw_facts; tmp_found/tmp_dir/tmp_fallback/lock_dir (TMPDIR, USER); undo::recover_for_read (CTX_HELP); write::Drv::move_own (CTX_STORAGE_MOVE); batch::commit (CTX_BATCH_TEST_STOP)","cases":["get","batch"],"observed":true,"note":"get child had PWD removed so sys::shell_pwd used process cwd and tmp_found fell back to tmp_fallback reading TMPDIR/USER (workspace .contexture/tmp absent), and read CTX_HELP; batch child used PWD and tmp_dir made workspace .contexture/tmp (no TMPDIR/USER read), read CTX_STORAGE_MOVE and CTX_BATCH_TEST_STOP; both read CTX_CEILING_DIRECTORIES, CTX_DIR and raw_facts from the found workspace"},
+    {"id":"process_id_lock_holder","file":"base/crates/storage/src/posix/write.rs, base/crates/storage/src/posix/batch.rs, base/crates/storage/src/posix/mod.rs","symbol":"write.rs Drv::lock / try_lock (std::process::id lock holder); batch.rs head / commit (undo::header pid); posix/mod.rs unlock (std::process::id)","cases":["batch"],"observed":true,"note":"batch took and released the namespace lock under its own pid, wrote the stage undo header with its pid, and left no lock and no stage; get took no lock; undo.rs dead and sys::temp_tail also use std::process::id (named in hidden_ties)"},
+    {"id":"hardcoded_waits","file":"base/crates/storage/src/posix/mod.rs, base/crates/storage/src/lib.rs, base/crates/storage/src/lockdir.rs","symbol":"main_named -> Drv::new(&cmd, crate::LOCK_WAIT, ...); write.rs Drv::lock -> lockdir::take(&lock, &pid, self.wait); LOCK_WAIT 60 s","cases":["get","batch"],"observed":true,"note":"main_named has no wait parameter and always passes LOCK_WAIT (60 s); batch used it for the lock take (uncontended so zero polls); get did not wait because it takes no lock"},
+    {"id":"no_value_answer","file":"base/crates/storage/src/posix/mod.rs","symbol":"main_named(args, name, place) -> i32 with finish/refuse/batch_refuse returning !; answers only on global fds","cases":["get","batch"],"observed":true,"note":"main_named never returned: child processes exited with code 0 and the AFTER marker and second main_named call were never reached"}
+  ],
+  "withdrawn": [],
+  "added": ["hidden_temp_tail_seed", "hidden_signal_thread_and_mask"],
+  "hidden_ties": [
+    {"id":"hidden_temp_tail_seed","file":"base/crates/storage/src/sys.rs","symbol":"temp_tail (static SEED: AtomicU64, SystemTime::now, std::process::id) called by posix/batch.rs batch (stage folder name)","observed":true,"cases":["batch"],"provisional_answer":"Keep the temp-name nonce in the call's own state or hand it in; the bytes never reach an answer, but a library called inside the host should not own hidden global RNG and wall-clock state for a name the call could carry as a value."},
+    {"id":"hidden_process_liveness_probes","file":"base/crates/storage/src/sys.rs, base/crates/storage/src/posix/undo.rs, base/crates/storage/src/lockdir.rs","symbol":"sys::alive_lock / sys::alive_since / sys::alive (kill(pid,0) on unix, OpenProcess/WaitForSingleObject on Windows), sys::own_start_token (Windows process start time), undo::Drv::dead (std::process::id)","observed":false,"cases":[],"provisional_answer":"Not entered by the trial because no competing lock or foreign stage stood. In step five the library's in-memory registry judges its own locks and batches; the disk liveness probe stays only for foreign programs and is read through a value or probe handed in, never a process-global or own-process-id assumption."},
+    {"id":"hidden_stop_and_poll_waits","file":"base/crates/storage/src/lib.rs, base/crates/storage/src/sys.rs, base/crates/storage/src/lockdir.rs, base/crates/storage/src/posix/batch.rs","symbol":"TEST_STOP_HOLD 120 s and sys::hold_by_clock (Instant::now, thread::sleep) in batch.rs commit; lockdir::POLL_MS 100, GRACE 10, RELEASE_TRIES 100, RELEASE_MS 5 and thread::sleep in lockdir::take/release; sys::replace Windows sharing-retry loop up to 2 s with thread::sleep","observed":false,"cases":[],"provisional_answer":"The sleep branches were not entered (CTX_BATCH_TEST_STOP unset, lock uncontended). Step two hands every wait in as a value and step five hands short waits in; the test stop and its hold become call values, the poll cadence stays an internal constant inside the bound but no call blocks on hidden globals."},
+    {"id":"hidden_signal_thread_and_mask","file":"base/crates/storage/src/sys.rs, base/crates/storage/src/entry.rs","symbol":"sys::on_signals: pthread_sigmask(SIG_BLOCK) on the calling thread, spawned sigwait thread, crate::entry::blocked / MASK static recorded before main","observed":true,"cases":["get","batch"],"provisional_answer":"The trial reaches the call (the once per process ran) but cannot measure a signal in the exiting child. Step five J: the library arms nothing and spawns no signal thread; the app arms handlers before its first thread, and the process-wide registry the app drains stays with the app."}
+  ]
+}
