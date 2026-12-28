@@ -443,6 +443,55 @@ fn sweep_summary_and_items_name_kinds_emptied_left_and_skip_notes() {
 }
 
 #[test]
+fn the_record_sweep_views_name_records_of_no_declared_container_and_say_records() {
+    let walked = flat_json(
+        r#"{"mode":"move","dry_run":true,"root":{"state":"walked","kinds":{"stray_files":{"count":1,"bytes":5},"nonkey_folders":{"count":1,"bytes":2},"record_leftovers":{"count":0,"bytes":0}},"emptied":0,"left":0},"fallback":{"state":"absent"}}"#,
+    );
+    let merged = ctx_engine::views::with_record_leftovers(&walked, 2, 3, 1, None);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary_records(&merged)),
+        "stray files 1 (5 bytes), folders outside the key shape 1 (2 bytes), records of no declared container 2 (3 bytes); 1 folder emptied\n"
+    );
+    assert_eq!(ctx_engine::views::sweep_items(&merged), 4);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close_records(&[&merged])),
+        "dry run: would move 4 items (10 bytes) and empty 1 folder; nothing written\n"
+    );
+    let written_flat = flat_json(
+        r#"{"mode":"move","stamp":null,"root":{"state":"walked","kinds":{"stray_files":{"count":1,"bytes":5},"nonkey_folders":{"count":1,"bytes":2},"record_leftovers":{"count":0,"bytes":0}},"emptied":0,"left":0},"fallback":{"state":"absent"}}"#,
+    );
+    let written = ctx_engine::views::with_record_leftovers(
+        &written_flat,
+        2,
+        3,
+        1,
+        Some(b"20261228-000001-7"),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close_records(&[&written])),
+        "swept: moved 4 items (10 bytes) into the backup stamped 20261228-000001-7 and emptied 1 folder\n"
+    );
+    let empty = flat_json(r#"{"mode":"move","root":{"state":"walked"}}"#);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary_records(&empty)),
+        "nothing beyond the records\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close_records(&[&empty])),
+        "swept: nothing beyond the records; nothing moved\n"
+    );
+    // the older drawer wordings keep saying documents
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary(&empty)),
+        "nothing beyond the documents\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close(&[&empty])),
+        "swept: nothing beyond the documents; nothing moved\n"
+    );
+}
+
+#[test]
 fn the_record_listing_views_print_status_next_move_and_objective() {
     let answer = br#"{"store":"present","record":true,"units":[{"unit":"alpha","status":"active","objective":"First unit","repos":["alpha-repo"],"next_move":"the unit > s1"},{"unit":"beta","status":"active","objective":"Second unit","repos":["beta-repo"],"next_move":null},{"unit":"delta","status":"closed","objective":"Closed unit","repos":[],"next_move":null}]}"#;
     let (out, err, rc) = view("active", Inputs::default(), answer).unwrap();

@@ -149,7 +149,77 @@ pub fn record_segments(keys: &[Vec<u8>]) -> Vec<SweepSegment> {
     out
 }
 
+/// One segment's records of no declared container: their keys, their bytes, and the folders
+/// their removal leaves empty.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordSegment {
+    pub keys: Vec<Vec<u8>>,
+    pub bytes: usize,
+    pub folders: usize,
+}
+
+/// Whether a listed key lies in one sweep segment's scope.
+fn segment_scope(segment: &SweepSegment, key: &[u8]) -> bool {
+    match segment {
+        SweepSegment::Unit(name) | SweepSegment::Prefix(name) => {
+            key == name.as_slice() || (key.starts_with(name) && key.get(name.len()) == Some(&b'/'))
+        }
+        SweepSegment::Top => !key.contains(&b'/'),
+    }
+}
+
+/// The records of no declared container in one segment from a namespace listing: every admitted
+/// key whose shape names no declared record container, its bytes from the parallel sizes asked
+/// in listing order, and the count of folders their removal empties. A folder holding a declared
+/// record beneath it is never counted, and the reserved declaration and trace areas are skipped.
+pub fn record_segment_targets(
+    keys: &[Vec<u8>],
+    sizes: &[usize],
+    segment: &SweepSegment,
+) -> RecordSegment {
+    let size_at = |i: usize| sizes.get(i).copied().unwrap_or(0);
+    let mut out_keys = Vec::new();
+    let mut bytes = 0usize;
+    let mut dirs: Vec<Vec<u8>> = Vec::new();
+    for (i, key) in keys.iter().enumerate() {
+        if reserved_area(key).is_some() || unit_record_key(key) || !segment_scope(segment, key) {
+            continue;
+        }
+        out_keys.push(key.clone());
+        bytes += size_at(i);
+        // the directories of the record file <key>.md: every proper segment prefix of the key
+        let mut at = 0usize;
+        for seg in key.split(|&c| c == b'/') {
+            if at + seg.len() == key.len() {
+                break; // the last segment is the file's name
+            }
+            at += seg.len() + 1;
+            let dir = key[..at - 1].to_vec();
+            if !dirs.iter().any(|d| d == &dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    let folders = dirs
+        .iter()
+        .filter(|dir| {
+            !keys.iter().any(|key| {
+                unit_record_key(key)
+                    && key.as_slice().starts_with(dir.as_slice())
+                    && key.get(dir.len()) == Some(&b'/')
+            })
+        })
+        .count();
+    RecordSegment {
+        keys: out_keys,
+        bytes,
+        folders,
+    }
+}
+
 /// The plan call's segments: the two listings' keys derive them, or the listing's own failure.
+/// On a record-shaped namespace the listing's keys are the records, named units are bare record
+/// keys, and one listing derives every segment.
 fn plan_segments(job: &SweepPlan, data: &Data) -> Result<Vec<SweepSegment>, Box<Refusal>> {
     if job.all {
         let listing = Key::new(Vec::new());
@@ -164,6 +234,9 @@ fn plan_segments(job: &SweepPlan, data: &Data) -> Result<Vec<SweepSegment>, Box<
             }
             None => return Err(Box::new(listing_missing())),
         };
+        if job.record {
+            return Ok(record_segments(keys));
+        }
         let second = match data.prefix_at(&listing, 1) {
             Some(ListAnswer::Keys(keys)) => keys,
             Some(ListAnswer::Failed(f)) => {
@@ -179,7 +252,8 @@ fn plan_segments(job: &SweepPlan, data: &Data) -> Result<Vec<SweepSegment>, Box<
     }
     let mut segments = Vec::new();
     for unit in &job.units {
-        match data.group(&[state_key(unit)]) {
+        let key = held_key(job, unit);
+        match data.group(std::slice::from_ref(&key)) {
             Some(GroupAnswer::Keys(values)) => {
                 if values.first().is_none_or(Option::is_none) {
                     return Err(Box::new(not_found(unit)));
@@ -206,6 +280,16 @@ fn plan_segments(job: &SweepPlan, data: &Data) -> Result<Vec<SweepSegment>, Box<
         segments.push(SweepSegment::Unit(unit.clone()));
     }
     Ok(segments)
+}
+
+/// The key that holds a unit at the drawer's shape: the old state document, or on a
+/// record-shaped namespace the unit's own record key.
+fn held_key(job: &SweepPlan, unit: &[u8]) -> Key {
+    if job.record {
+        Key::new(unit.to_vec())
+    } else {
+        state_key(unit)
+    }
 }
 
 /// The listing read that a plan's data never carried, as a fixed read refusal.
@@ -239,17 +323,19 @@ pub fn decide_sweep_plan(job: &SweepPlan, data: &Data) -> Decision {
             }
             Some(ListAnswer::Keys(_)) => {}
         }
-        let listing = Key::new(Vec::new());
-        match data.prefix_at(&listing, 1) {
-            None => return Decision::Lacked(Lacked::Prefix { prefix: listing }),
-            Some(ListAnswer::Failed(f)) => {
-                return Decision::refused(Refusal::unreadable(
-                    Function::UnitSweep,
-                    ReadCall::List,
-                    f.clone(),
-                ))
+        if !job.record {
+            let listing = Key::new(Vec::new());
+            match data.prefix_at(&listing, 1) {
+                None => return Decision::Lacked(Lacked::Prefix { prefix: listing }),
+                Some(ListAnswer::Failed(f)) => {
+                    return Decision::refused(Refusal::unreadable(
+                        Function::UnitSweep,
+                        ReadCall::List,
+                        f.clone(),
+                    ))
+                }
+                Some(ListAnswer::Keys(_)) => {}
             }
-            Some(ListAnswer::Keys(_)) => {}
         }
         return match plan_segments(job, data) {
             Ok(_) => Decision::Planned(Plan::read()),
@@ -264,7 +350,7 @@ pub fn decide_sweep_plan(job: &SweepPlan, data: &Data) -> Decision {
                 RefusalKind::MalformedUnit { unit: unit.clone() },
             ));
         }
-        let key = state_key(unit);
+        let key = held_key(job, unit);
         match data.group(std::slice::from_ref(&key)) {
             None => return Decision::Lacked(Lacked::Group { keys: vec![key] }),
             Some(GroupAnswer::Keys(values)) => {
