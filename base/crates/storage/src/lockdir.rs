@@ -115,6 +115,7 @@ fn attempt(
     start: Option<u64>,
     grace: usize,
     miss: &mut usize,
+    own_pid: Option<&[u8]>,
 ) -> Result<Step, Fail> {
     let Some(_g) = guard(lock) else {
         return Ok(Step::Busy);
@@ -129,6 +130,9 @@ fn attempt(
             if *miss < grace {
                 return Ok(Step::Busy);
             }
+            *miss = 0;
+            remove_tree(lock);
+        } else if own_pid.is_some_and(|own| p.as_slice() == own) {
             *miss = 0;
             remove_tree(lock);
         } else if alive_lock(&p, lock) {
@@ -165,12 +169,31 @@ pub fn take_steps(
     wait: Duration,
     steps: LockSteps,
 ) -> Result<(), Fail> {
+    take_steps_owned(lock, pid, start, wait, steps, None)
+}
+
+/// The lock taken with the wait steps and start time handed in, and with an own process id
+/// whose standing lock folder is treated as dead because the caller's in-memory turn shows no
+/// other change of this program holds it.
+///
+/// # Errors
+///
+/// Returns [`Fail::HolderPid`] when the lock folder was made but its holder pid could not be
+/// written, and [`Fail::Timeout`] when a live holder kept the lock for the whole wait.
+pub fn take_steps_owned(
+    lock: &[u8],
+    pid: &[u8],
+    start: Option<u64>,
+    wait: Duration,
+    steps: LockSteps,
+    own_pid: Option<&[u8]>,
+) -> Result<(), Fail> {
     let mut miss = 0;
     let poll_ms = u64::try_from(steps.poll.as_millis())
         .unwrap_or(u64::MAX)
         .max(1);
     for _ in 0..crate::polls(wait, poll_ms) {
-        match attempt(lock, pid, start, steps.grace, &mut miss)? {
+        match attempt(lock, pid, start, steps.grace, &mut miss, own_pid)? {
             Step::Held => return Ok(()),
             Step::Busy => {}
         }
@@ -182,8 +205,17 @@ pub fn take_steps(
 /// The lock taken once, without waiting: a lock whose holder died is removed and taken, a live
 /// holder's or a pid-less one is left. False when not taken.
 pub fn try_take(lock: &[u8], pid: &[u8], start: Option<u64>) -> bool {
+    try_take_owned(lock, pid, start, None)
+}
+
+/// The lock taken once with an own process id whose standing lock folder is treated as dead
+/// under the caller's in-memory turn.
+pub fn try_take_owned(lock: &[u8], pid: &[u8], start: Option<u64>, own_pid: Option<&[u8]>) -> bool {
     let mut miss = 0;
-    matches!(attempt(lock, pid, start, GRACE, &mut miss), Ok(Step::Held))
+    matches!(
+        attempt(lock, pid, start, GRACE, &mut miss, own_pid),
+        Ok(Step::Held)
+    )
 }
 
 /// The lock given back: removed under the guard only while its pid names the releaser, so a lock
@@ -285,13 +317,13 @@ mod tests {
         let mut miss = 0;
         for _ in 0..GRACE - 1 {
             assert!(matches!(
-                super::attempt(&lock, &mine, None, GRACE, &mut miss),
+                super::attempt(&lock, &mine, None, GRACE, &mut miss, None),
                 Ok(super::Step::Busy)
             ));
         }
         assert_eq!(miss, GRACE - 1);
         assert!(matches!(
-            super::attempt(&lock, &mine, None, GRACE, &mut miss),
+            super::attempt(&lock, &mine, None, GRACE, &mut miss, None),
             Ok(super::Step::Held)
         ));
         assert_eq!(holder(&lock), mine);

@@ -21,7 +21,7 @@
 
 mod batch;
 mod call;
-mod held;
+pub(crate) mod held;
 mod read;
 pub(crate) use read::b64;
 mod signal;
@@ -30,8 +30,8 @@ mod undo;
 mod walk;
 mod write;
 
-pub(crate) use call::End;
 pub use call::{Answer, Call, Nonce, Sink, Waits, Workspace};
+pub(crate) use call::{End, FreezeGate};
 pub use write::{take_namespace_lock, NamespaceLockFail};
 
 use std::collections::{HashMap, HashSet};
@@ -143,11 +143,18 @@ pub(crate) struct Drv<'a> {
     /// folder listings a read only walk reuses within the call
     pub cache: Option<FolderCache>,
     pub held: held::Guard,
+    change: u64,
+    track: bool,
+    freeze: Option<FreezeGate>,
     _registration: Option<signal::Registration>,
 }
 
 impl<'a> Drv<'a> {
     fn new(call: Call<'a>, wait: Duration) -> Self {
+        Self::new_gated(call, wait, None)
+    }
+
+    fn new_gated(call: Call<'a>, wait: Duration, freeze: Option<FreezeGate>) -> Self {
         let fname = call.args.first().cloned().unwrap_or_default();
         let Call {
             workspace,
@@ -173,6 +180,7 @@ impl<'a> Drv<'a> {
         };
         let held = held::Guard::new(&ws, &fallback_tmp, &pid, waits);
         let registration = arm.map(|_| signal::register(held.cell()));
+        let track = arm.is_some() || crate::registry::app_handled();
         Drv {
             fname,
             ws,
@@ -197,8 +205,30 @@ impl<'a> Drv<'a> {
             err,
             cache: None,
             held,
+            change: crate::registry::change_id(),
+            track,
+            freeze,
             _registration: registration,
         }
+    }
+
+    /// Registers the guard cell cleanup hold when the shell or app handler is armed.
+    pub(crate) fn ensure_hold(&self) {
+        if self.track {
+            self.held.ensure_hold();
+        }
+    }
+
+    /// Records that a batch that could not be rolled back keeps its lock and stage and names
+    /// itself.
+    pub(crate) fn retain_lock_notice(&mut self) {
+        let ns = self.sd.ns.clone();
+        self.held.with(|st| {
+            st.retain_lock = true;
+            if st.notice.is_none() {
+                st.notice = Some(held::notice_line(&ns));
+            }
+        });
     }
 
     fn into_answer(mut self, end: End) -> Answer {
@@ -273,9 +303,13 @@ impl<'a> Drv<'a> {
         End(0)
     }
 
-    /// Gives back what the call holds now.
+    /// Gives back what the call holds now, then appends the retained notice line when the
+    /// call failed to roll a batch back.
     pub fn settle(&mut self) {
         self.held.settle();
+        if let Some(line) = self.held.take_notice() {
+            let _ = self.err.write_all(&line);
+        }
     }
 
     /// The declaration facts of the namespace, read in process by the data reader without
@@ -312,6 +346,8 @@ impl<'a> Drv<'a> {
             }
         }
         self.ws = ws;
+        let ns = self.sd.ns.clone();
+        self.held.with(|st| st.ns = ns);
         if matches!(fname, b"store.list" | b"store.get" | b"store.scan") {
             self.recover_for_read()?;
         }
@@ -384,13 +420,22 @@ pub(crate) use crate::text::unescape;
 /// bytes, and the error's bytes; ends no process; the guard gives back what the call held on
 /// every way out, a panic included, rolling back before it releases the lock.
 pub fn call(call: Call<'_>) -> Answer {
+    call_gated(call, None)
+}
+
+/// Runs one file driver call with the front door's freeze gate carried in, checked again after
+/// the in-memory driver wait and before the namespace lock is taken on disk.
+pub(crate) fn call_gated(call: Call<'_>, gate: Option<FreezeGate>) -> Answer {
     let cmd = call.args.first().cloned().unwrap_or_default();
     let rest: Vec<Vec<u8>> = call.args.iter().skip(1).cloned().collect();
     let wait = match &call.workspace {
         Ok(w) => w.waits.lock,
         Err(_) => Waits::product().lock,
     };
-    let mut d = Drv::new(call, wait);
+    let mut d = match gate {
+        Some(g) => Drv::new_gated(call, wait, Some(g)),
+        None => Drv::new(call, wait),
+    };
     let end = call::dispatch(&mut d, &cmd, &rest);
     d.into_answer(end)
 }

@@ -14,6 +14,7 @@ const POSIX_SIGNAL: &str = include_str!("../src/posix/signal.rs");
 const POSIX_SWEEP: &str = include_str!("../src/posix/sweep.rs");
 const POSIX_UNDO: &str = include_str!("../src/posix/undo.rs");
 const POSIX_WALK: &str = include_str!("../src/posix/walk.rs");
+const REGISTRY: &str = include_str!("../src/registry.rs");
 
 fn production(src: &str) -> &str {
     src.split("#[cfg(test)]").next().unwrap_or(src)
@@ -39,14 +40,18 @@ fn lockdir_call_path_takes_the_start_token_as_a_value() {
     let prod = production(LOCKDIR);
     let make = between(prod, "fn make(", "fn attempt(");
     let attempt = between(prod, "fn attempt(", "pub fn take(");
-    let take_steps = between(prod, "pub fn take_steps(", "pub fn try_take(");
-    let try_take = between(prod, "pub fn try_take(", "pub fn release(");
+    let take_steps = between(prod, "pub fn take_steps(", "pub fn take_steps_owned(");
+    let take_steps_owned = between(prod, "pub fn take_steps_owned(", "pub fn try_take(");
+    let try_take = between(prod, "pub fn try_take(", "pub fn try_take_owned(");
+    let try_take_owned = between(prod, "pub fn try_take_owned(", "pub fn release(");
     let release_steps = between(prod, "pub fn release_steps(", "#[cfg(test)]");
     for (name, body) in [
         ("make", make),
         ("attempt", attempt),
         ("take_steps", take_steps),
+        ("take_steps_owned", take_steps_owned),
         ("try_take", try_take),
+        ("try_take_owned", try_take_owned),
         ("release_steps", release_steps),
     ] {
         assert!(!body.is_empty(), "the {name} source slice is found");
@@ -56,12 +61,18 @@ fn lockdir_call_path_takes_the_start_token_as_a_value() {
         );
     }
     assert!(compact(make).contains("fnmake(lock:&[u8],pid:&[u8],start:Option<u64>)"));
-    assert!(compact(attempt)
-        .contains("fnattempt(lock:&[u8],pid:&[u8],start:Option<u64>,grace:usize,miss:&mutusize,)"));
-    assert!(compact(take_steps).contains(
-        "pubfntake_steps(lock:&[u8],pid:&[u8],start:Option<u64>,wait:Duration,steps:LockSteps,)"
+    assert!(compact(attempt).contains(
+        "fnattempt(lock:&[u8],pid:&[u8],start:Option<u64>,grace:usize,miss:&mutusize,own_pid:Option<&[u8]>,)"
     ));
-    assert!(compact(try_take).contains("pubfntry_take(lock:&[u8],pid:&[u8],start:Option<u64>)"));
+    assert!(compact(attempt).contains("own_pid.is_some_and(|own|p.as_slice()==own)"));
+    assert!(compact(take_steps).contains("take_steps_owned(lock,pid,start,wait,steps,None)"));
+    assert!(compact(take_steps_owned).contains(
+        "pubfntake_steps_owned(lock:&[u8],pid:&[u8],start:Option<u64>,wait:Duration,steps:LockSteps,own_pid:Option<&[u8]>,)"
+    ));
+    assert!(compact(try_take).contains("try_take_owned(lock,pid,start,None)"));
+    assert!(compact(try_take_owned).contains(
+        "pubfntry_take_owned(lock:&[u8],pid:&[u8],start:Option<u64>,own_pid:Option<&[u8]>,)"
+    ));
     let take_wrapper = between(prod, "pub fn take(", "pub fn take_steps(");
     assert!(
         !take_wrapper.is_empty(),
@@ -108,10 +119,25 @@ fn posix_call_path_hands_the_start_token_and_reads_it_only_at_the_edge() {
     }
     assert!(compact(recording)
         .contains("lock_step(crate::lockdir::take_steps(&lock,&pid,start,wait,steps))?;"));
-    assert!(compact(lock).contains("(self.pid.clone(),self.start_token)"));
+    let lock_compact = compact(lock);
+    assert!(lock_compact
+        .contains("crate::registry::acquire(crate::registry::Floor::Driver,&lock,self.wait)"));
+    assert!(lock_compact.contains("crate::lockdir::take_steps_owned("));
+    assert!(lock_compact.contains("Some(&self.pid)"));
+    assert!(lock_compact.contains("crate::resolver::freeze::recheck_passes(&gate)"));
+    let acquire_at = lock.find("crate::registry::acquire(").unwrap_or(usize::MAX);
+    let recheck_at = lock.find("recheck_passes(&gate)").unwrap_or(0);
+    let disk_at = lock.find("take_steps_owned(").unwrap_or(0);
     assert!(
-        compact(try_lock).contains("crate::lockdir::try_take(&lock,&self.pid,self.start_token)")
+        acquire_at < recheck_at && recheck_at < disk_at,
+        "the memory wait and freeze recheck come before the disk lock"
     );
+    assert!(!lock_compact.contains("crate::lockdir::take_steps("));
+    let try_lock_compact = compact(try_lock);
+    assert!(try_lock_compact
+        .contains("crate::registry::try_acquire(crate::registry::Floor::Driver,&lock)"));
+    assert!(try_lock_compact.contains("crate::lockdir::try_take_owned("));
+    assert!(try_lock_compact.contains("Some(&self.pid)"));
     let wrapper = between(write_prod, "pub fn take_namespace_lock(", "impl Drv");
     assert!(!wrapper.is_empty());
     assert!(compact(wrapper).contains("own_start_token()"));
@@ -170,4 +196,84 @@ fn write_lift_batch_commit_and_parse_pass_the_handed_sharing_waits() {
     assert!(batch.contains(
         "crate::sys::replace_with(&log,&q(&[stage,b\"/\",undo::DONE]),waits.sharing_budget,waits.sharing_cap,)"
     ));
+}
+
+#[test]
+fn registry_holds_the_poison_recovery_and_the_lists_without_a_panic_path() {
+    let registry = production(REGISTRY);
+    assert!(!registry.is_empty());
+    for forbidden in [
+        ".unwrap(",
+        ".expect(",
+        "panic!",
+        "unreachable!",
+        "todo!",
+        "unimplemented!",
+    ] {
+        assert!(
+            !registry.contains(forbidden),
+            "registry.rs production code names {forbidden}"
+        );
+    }
+    assert!(registry.contains("unwrap_or_else(|e| e.into_inner())"));
+    assert!(registry.contains("wait_timeout"));
+}
+
+#[test]
+fn batch_claims_stage_before_mkdir_and_the_guard_releases_the_lease_after_disk_unlock() {
+    let batch = production(POSIX_BATCH);
+    let stage_loop = between(batch, "let stage = {", "let mut headed = false;");
+    assert!(
+        !stage_loop.is_empty(),
+        "the batch stage loop slice is found"
+    );
+    let claim_at = stage_loop
+        .find("crate::registry::claim_batch(")
+        .unwrap_or(usize::MAX);
+    let mkdir_at = stage_loop.find("crate::sys::mkdir_private(").unwrap_or(0);
+    assert!(
+        claim_at < mkdir_at,
+        "the batch claim is made before the stage folder is made"
+    );
+    assert!(
+        stage_loop
+            .matches("crate::registry::release_batch(&key)")
+            .count()
+            >= 2,
+        "a failed candidate and a mkdir error release the claim"
+    );
+
+    let held = production(POSIX_HELD);
+    let settle = between(held, "fn settle_state(", "/// The call's RAII guard");
+    assert!(!settle.is_empty(), "the settle_state slice is found");
+    let disk_at = settle.find("disk_unlock(st)").unwrap_or(0);
+    let lease_at = settle.find("r.lease = st.lease.take()").unwrap_or(0);
+    assert!(
+        disk_at > 0 && lease_at > disk_at,
+        "the disk lock is given back before the memory lease is taken to drop"
+    );
+    let guard_settle = between(
+        held,
+        "pub(crate) fn settle(&self)",
+        "pub(crate) fn take_notice",
+    );
+    assert!(!guard_settle.is_empty());
+    let cell_at = guard_settle
+        .find("with_cell(&self.cell, settle_state)")
+        .unwrap_or(usize::MAX);
+    let release_at = guard_settle.find("release_released(r)").unwrap_or(0);
+    assert!(
+        cell_at < release_at,
+        "the lease and hold are released outside the cell lock"
+    );
+
+    let freeze = production(include_str!("../src/resolver/freeze.rs"));
+    let recheck = between(
+        freeze,
+        "pub(crate) fn recheck_passes(",
+        "/// The freeze drain refusal",
+    );
+    assert!(!recheck.is_empty());
+    assert!(recheck.contains("gate.source_batch"));
+    assert!(recheck.contains("alive_since"));
 }

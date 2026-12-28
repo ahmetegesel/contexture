@@ -245,17 +245,31 @@ pub(crate) fn batch(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     }
     let stage = {
         let base = tmp_dir(&d.ws, &d.fallback_tmp);
+        d.ensure_hold();
         let mut made = None;
         for _ in 0..100 {
             let s = q(&[&base, b"/store-batch.", &d.nonce.tail()]);
+            let key = crate::registry::identity(&s);
+            if !crate::registry::claim_batch(&key, d.change) {
+                continue;
+            }
             match crate::sys::mkdir_private(&s) {
                 Ok(()) => {
-                    d.held.with(|st| st.stage = Some(s.clone()));
+                    d.held.with(|st| {
+                        st.stage = Some(s.clone());
+                        st.batch = Some(key);
+                    });
                     made = Some(s);
                     break;
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(_) => break,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    crate::registry::release_batch(&key);
+                    continue;
+                }
+                Err(_) => {
+                    crate::registry::release_batch(&key);
+                    break;
+                }
             }
         }
         match made {

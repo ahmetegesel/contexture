@@ -170,6 +170,19 @@ pub struct Call<'a> {
     pub err: Sink,
 }
 
+/// The storage moving freeze checked again after a memory wait and before the namespace lock
+/// is taken on disk: the marker path, the call's method label, the move token, the driver this
+/// call addresses, and whether the front door already accepted this batch as the move holder's
+/// delete only source batch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FreezeGate {
+    pub marker: Vec<u8>,
+    pub method: Vec<u8>,
+    pub token: Vec<u8>,
+    pub target: Vec<u8>,
+    pub source_batch: bool,
+}
+
 /// The internal exit value every operation answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct End(pub i32);

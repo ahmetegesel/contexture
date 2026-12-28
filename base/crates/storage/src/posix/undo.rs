@@ -268,11 +268,16 @@ impl Drv<'_> {
         logs
     }
 
-    /// Whether a stage header's writer counts as dead: the pid is the call's own, or the pid no
-    /// longer names the process that wrote the stage (its file's time tells a reused pid off
-    /// unix).
+    /// Whether a stage header's writer counts as dead: a header pid equal to the call's own is
+    /// dead only when this process's in-flight batch list does not name its stage, and any
+    /// other pid counts dead when it no longer names the process that wrote the stage.
     fn dead(&self, pid: &[u8], stage: &[u8]) -> bool {
-        pid == self.pid.as_slice() || !alive_since(pid, stage)
+        if pid == self.pid.as_slice() {
+            let key = crate::registry::identity(stage);
+            !crate::registry::batch_in_flight(&key)
+        } else {
+            !alive_since(pid, stage)
+        }
     }
 
     /// Every stage of this namespace and workspace whose writer is dead: the lock's pid rule, a
@@ -323,6 +328,7 @@ impl Drv<'_> {
             ));
         }
         if !settle_all(settle.into_iter().map(|(_, log)| log).collect()) {
+            self.retain_lock_notice();
             return Err(self.refuse(
                 2,
                 WRITE,
@@ -339,15 +345,18 @@ impl Drv<'_> {
     /// A data read's recovery: when a dead writer's stage of the namespace stands, the lock is
     /// taken once without waiting and the stage settled as a writer settles it, so a read never
     /// serves a batch its dead writer left half done. A lock a live writer holds is left to that
-    /// writer, which settles the stage once it wins; a lock or a rollback that cannot be had
-    /// leaves the read to answer from what the store holds. In help mode (CTX_HELP=1) a read
-    /// settles nothing, since help writes nothing.
-    pub(crate) fn recover_for_read(&self) -> Result<(), End> {
+    /// writer, which settles the stage once it wins; a rollback that cannot be had keeps the
+    /// lock and stage, records the naming notice, and leaves the read to answer from what the
+    /// store holds. In help mode (CTX_HELP=1) a read settles nothing, since help writes nothing.
+    pub(crate) fn recover_for_read(&mut self) -> Result<(), End> {
         if self.help || self.dead_stages().is_empty() || !self.try_lock() {
             return Ok(());
         }
-        self.settle_dead();
-        self.unlock();
+        if self.settle_dead() {
+            self.unlock();
+        } else {
+            self.retain_lock_notice();
+        }
         Ok(())
     }
 }

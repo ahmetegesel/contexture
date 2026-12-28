@@ -216,6 +216,30 @@ fn first_line(p: &[u8]) -> Vec<u8> {
     l
 }
 
+/// The freeze checked again after an in-memory wait and before the namespace lock is taken on
+/// disk: no marker or a dead holder passes, the move holder's own call to the move target
+/// passes, and the holder's delete only source batch passes as the front door accepted it;
+/// every other call refuses.
+pub(crate) fn recheck_passes(gate: &crate::posix::FreezeGate) -> bool {
+    if !is_dir(&gate.marker) {
+        return true;
+    }
+    let pid = first_line(&q(&[&gate.marker, b"/pid"]));
+    let target = first_line(&q(&[&gate.marker, b"/target"]));
+    let source = first_line(&q(&[&gate.marker, b"/source"]));
+    if digits(&pid) && !alive_since(&pid, &q(&[&gate.marker, b"/pid"])) {
+        return true;
+    }
+    if digits(&pid) && gate.token == pid && gate.target == target {
+        return true;
+    }
+    digits(&pid)
+        && gate.token == pid
+        && gate.method == b"store.batch"
+        && gate.target == source
+        && gate.source_batch
+}
+
 /// The take's absolute form of a path, as given beside the working folder.
 fn absolute(pwd: &[u8], p: &[u8]) -> Vec<u8> {
     if crate::sys::root_len(p) > 0 {

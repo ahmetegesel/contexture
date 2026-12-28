@@ -130,43 +130,94 @@ impl Drv<'_> {
     }
 
     /// The namespace lock, a folder under the drawer's lock folder holding its holder pid,
-    /// shared by every writer of the namespace: a waiter takes over a holder that died under the
-    /// lock guard, gives a lock with no pid ten polls of grace for its holder to write one, and
-    /// refuses a live holder rc 2 ERR_STORAGE_LOCKED past the wait handed in. The lock is the
-    /// call's only once the folder is made, so an interrupted waiter removes nothing. Once won,
-    /// every batch of the namespace a dead writer left is settled before the call goes on, and a
-    /// batch whose writer pid lives without the lock refuses the call ERR_STORAGE_LOCKED.
+    /// shared by every writer of the namespace. The in-memory driver lease is taken first come
+    /// first served by the lock folder's identity; after a wait in memory the freeze is checked
+    /// again and the remaining wait passes to the disk lock, where a holder pid of this call
+    /// unknown to the memory list is removed as dead. Once won, every batch of the namespace a
+    /// dead writer left is settled before the call goes on, and a batch whose writer pid lives
+    /// without the lock refuses the call ERR_STORAGE_LOCKED.
     pub fn lock(&mut self, tail: &[u8]) -> Result<(), End> {
-        // The lock is recorded before the take: a signal that lands while the take makes the
-        // folder would otherwise find nothing to give back and leave the folder behind. The
-        // release removes it only while its holder pid is this process's, so a waiter that never
-        // won the lock still removes nothing.
-        let taken = take_namespace_lock_recording(
-            &self.ws,
-            &self.sd.ns,
-            self.wait,
-            self.waits.lock_steps(),
-            &self.fallback_tmp,
-            || (self.pid.clone(), self.start_token),
-            |lock| self.held.with(|st| st.lock = Some(lock.to_vec())),
-        );
-        if taken.is_err() {
-            self.held.with(|st| st.lock = None);
+        let lock = match namespace_lock_folder(&self.ws, &self.fallback_tmp, &self.sd.ns) {
+            Ok(l) => l,
+            Err(f) => {
+                let (code, msg) = f.refusal(&self.sd.ns, tail);
+                return Err(self.refuse(2, code, &msg));
+            }
+        };
+        self.ensure_hold();
+        let lease = match crate::registry::acquire(crate::registry::Floor::Driver, &lock, self.wait)
+        {
+            Ok(l) => l,
+            Err(_) => {
+                let (code, msg) = NamespaceLockFail::Timeout.refusal(&self.sd.ns, tail);
+                return Err(self.refuse(2, code, &msg));
+            }
+        };
+        if let Some(gate) = self.freeze.clone() {
+            if !crate::resolver::freeze::recheck_passes(&gate) {
+                drop(lease);
+                return Err(self.refuse(
+                    2,
+                    "ERR_STORAGE_LOCKED",
+                    b"storage is being moved to another driver; retry after the move ends",
+                ));
+            }
         }
-        if let Err(f) = taken {
+        let remaining = lease.remaining();
+        let disk_wait = if remaining.is_zero() {
+            self.waits.poll
+        } else {
+            remaining
+        };
+        // The lock and its memory lease are recorded before the disk take: a signal that lands
+        // while the take makes the folder would otherwise find nothing to give back.
+        self.held.with(|st| {
+            st.lock = Some(lock.clone());
+            st.lease = Some(lease);
+        });
+        if let Err(f) = crate::lockdir::take_steps_owned(
+            &lock,
+            &self.pid,
+            self.start_token,
+            disk_wait,
+            self.waits.lock_steps(),
+            Some(&self.pid),
+        ) {
+            let lease = self.held.with(|st| {
+                st.lock = None;
+                st.lease.take()
+            });
+            drop(lease);
+            let f = match f {
+                crate::lockdir::Fail::HolderPid => NamespaceLockFail::HolderPid,
+                crate::lockdir::Fail::Timeout => NamespaceLockFail::Timeout,
+            };
             let (code, msg) = f.refusal(&self.sd.ns, tail);
             return Err(self.refuse(2, code, &msg));
         }
         self.recover(tail)
     }
 
-    /// The namespace lock taken once, without waiting and without refusing: a lock whose holder
-    /// died is removed and taken; a live holder's or a pid-less one is left. False when not taken.
-    pub fn try_lock(&self) -> bool {
+    /// The namespace lock taken once, without waiting and without refusing: the in-memory lease
+    /// is tried non-blocking, and a lock whose holder died or whose pid is this call's own
+    /// unknown to the list is removed and taken. False when not taken.
+    pub fn try_lock(&mut self) -> bool {
         let lock = self.lock_path();
-        self.held.with(|st| st.lock = Some(lock.clone()));
-        if !crate::lockdir::try_take(&lock, &self.pid, self.start_token) {
-            self.held.with(|st| st.lock = None);
+        self.ensure_hold();
+        let lease = match crate::registry::try_acquire(crate::registry::Floor::Driver, &lock) {
+            Ok(l) => l,
+            Err(_) => return false,
+        };
+        self.held.with(|st| {
+            st.lock = Some(lock.clone());
+            st.lease = Some(lease);
+        });
+        if !crate::lockdir::try_take_owned(&lock, &self.pid, self.start_token, Some(&self.pid)) {
+            let lease = self.held.with(|st| {
+                st.lock = None;
+                st.lease.take()
+            });
+            drop(lease);
             return false;
         }
         true

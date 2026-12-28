@@ -48,6 +48,7 @@ pub mod lockdir;
 pub mod mover;
 pub mod posix;
 pub mod records;
+pub mod registry;
 pub mod resolver;
 pub mod sha256;
 pub mod store_data;

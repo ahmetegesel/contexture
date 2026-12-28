@@ -522,7 +522,14 @@ impl<'a> Front<'a> {
                 out,
                 err,
             };
-            let ans = crate::posix::call(c);
+            let gate = crate::posix::FreezeGate {
+                marker: self.mark.clone(),
+                method: self.method.clone(),
+                token: self.move_token.clone(),
+                target: self.target.clone(),
+                source_batch: self.source_pass,
+            };
+            let ans = crate::posix::call_gated(c, Some(gate));
             let rc = ans.rc;
             self.direct = Some(ans);
             return if rc != 0 { Err(End(rc)) } else { Ok(()) };

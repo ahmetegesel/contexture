@@ -2426,7 +2426,7 @@ fn batch_rollback_and_failed_rollback_match_function_and_shell() {
         direct_fail,
         answer_fail(
             2,
-            "store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\n"
+            "store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'notes' could not be rolled back; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n"
         )
     );
     let stage_of = |r: &Path| -> String {

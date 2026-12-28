@@ -492,7 +492,7 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
         answer,
         answer_fail(
             2,
-            "store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\n"
+            "store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'notes' could not be rolled back; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n"
         )
     );
     let mut nonce = Nonce::fixed(1);
