@@ -36507,5 +36507,5 @@
       "reason": "the entry keys exceed GET_ARGV_BUDGET (16 KiB) so store.get_many splits them into ordered chunks, expected chunking and not one by one; the rhythm reader batches all six listed keys in one record.get on both cycles"
     }
   ],
-  "profile_note": "The live drawer grew after step one froze before.json: the copy holds 35172 unit namespace keys vs vs 34797 before, and one-wave-records-and-commands holds 391 entry keys vs 349 before (traces show entry batches 241+150 keys vs 240+109). So 8 of 15 before.json stdout hashes differ by data growth, not by the code; the same-state comparison runs the kept program of before (cut 624f5d85) and the head binary over this same copy and all 15 rows are rc/stdout/stderr byte-equal."
+  "profile_note": "The live drawer grew after step one froze before.json: the copy holds 35172 unit namespace keys vs 34797 before, and one-wave-records-and-commands holds 390 entry keys vs 349 before (traces show entry batches 240+150 keys vs 240+109). So 8 of 15 before.json stdout hashes differ by data growth, not by the code; the same-state comparison runs the kept program of before (cut 624f5d85) and the head binary over this same copy and all 15 rows are rc/stdout/stderr byte-equal."
 }

@@ -333,8 +333,9 @@ block from `count-log.ts --machine-case`, `same_state` (the kept program of befo
 624f5d85, against the head binary on the same copy: every row rc/stdout/stderr byte-equal), and
 `remaining_repeated_reads` naming each repeat the last page still makes with its reason. The live
 drawer grew after `before.json` froze, so before.json hashes differ on rows whose data grew
-(for example the one-wave entry batches in the traced page); `same_state` is the equality proof
-for the code, and the recorded traces show the key counts.
+(for example the one-wave entry batches 240+150 = 390 keys in the traced page against 240+109 =
+349 before); `same_state` is the equality proof for the code, and the recorded traces show the
+key counts.
 
 ## Self-tests
 
