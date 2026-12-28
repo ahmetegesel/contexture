@@ -671,3 +671,4 @@ write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint folder und
 write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint written under the migration's resume state after its batch landed	std::fs::write(path_of(&at), body).is_ok()
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy config read as current format 2 so its hook's private read passes the format 1 gate	std::fs::write(path_of(&at), &out).is_ok()
 write	overlay	base/crates/engine/src/migrate/upgrade.rs	an old format-1 document at an incoming migrated record key removed before landing, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
+write	scratch	base/crates/storage/src/count.rs	the standing storage-call, census trace, and child-start files appended under the test-only CTX_TEST_* paths	let mut f = std::fs::OpenOptions::new()

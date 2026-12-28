@@ -33,6 +33,7 @@ pub(crate) fn polls(wait: Duration, poll_ms: u64) -> usize {
 pub mod behavior;
 pub mod clear;
 pub mod conf;
+mod count;
 pub mod datafile;
 pub mod drawer;
 pub mod entry;

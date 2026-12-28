@@ -19,7 +19,7 @@ pub mod record;
 pub use freeze::{declared_namespaces, drain_namespaces, freeze_drain, DrainFail};
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 use std::time::Duration;
@@ -200,6 +200,8 @@ pub(crate) struct Res {
     /// the front-door admission this call carries: strict for module data programs and plain
     /// store paths, RecordPath for the shared logic's record path
     admission: gate::Admission,
+    /// a batch's raw stdin bytes read once at the entry
+    input: Option<Vec<u8>>,
 }
 
 impl Res {
@@ -576,10 +578,37 @@ fn find_ctx_dir(pwd: &[u8]) -> Result<Vec<u8>, crate::drawer::LookupError> {
     crate::drawer::find(pwd)
 }
 
+/// Reads all of standard input for a batch call: the bytes and whether the read completed.
+fn read_input() -> (Vec<u8>, bool) {
+    let mut bytes = Vec::new();
+    let Ok(mut input) = crate::sys::stdin_reader() else {
+        return (bytes, false);
+    };
+    let complete = input.read_to_end(&mut bytes).is_ok();
+    (bytes, complete)
+}
+
 /// The resolver's entry: its own commands, or one function dispatched to the configured
 /// driver after every gate in order.
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let op: &[u8] = match a.first() {
+        Some(v) => v,
+        None => &[],
+    };
+    let rest_args: &[Vec<u8>] = if a.is_empty() { &[] } else { &a[1..] };
+    let mut input = None;
+    let writes = if op == b"store.batch" {
+        let (bytes, complete) = read_input();
+        let count = crate::count::action_lines(&bytes);
+        if complete {
+            input = Some(bytes);
+        }
+        Some(count)
+    } else {
+        None
+    };
+    crate::count::storage_call(op, rest_args, writes);
     let me = self_path(argv0);
     let pwd = shell_pwd();
     let ctx = match find_ctx_dir(&pwd).map(card::strip_nl) {
@@ -607,6 +636,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         decl: gate::Decl::default(),
         staged: gate::Staged::default(),
         admission: gate::Admission::Module,
+        input,
     };
     let mut i = 0;
     let mut command: Vec<u8> = Vec::new();

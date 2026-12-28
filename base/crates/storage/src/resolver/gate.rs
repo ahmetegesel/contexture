@@ -336,30 +336,31 @@ impl Res {
         self.staged.file = Some(path);
         drop(h);
         let mut kept = wire.then(Vec::new);
-        let mut buf = vec![0u8; 1 << 16];
         let mut size = 0u64;
-        let Ok(mut input) = crate::sys::stdin_reader() else {
-            self.kv_fail(2, WRITE, b"cannot stage the payload")
-        };
-        loop {
-            let n = match input.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(_) => self.kv_fail(2, WRITE, b"cannot stage the payload"),
-            };
-            let chunk: Vec<u8>;
-            let bytes = if let Some(k) = kept.as_mut() {
-                chunk = buf[..n].iter().copied().filter(|&c| c != 0).collect();
-                k.extend_from_slice(&chunk);
-                &chunk[..]
-            } else {
-                &buf[..n]
-            };
-            if file.write_all(bytes).is_err() {
-                self.kv_fail(2, WRITE, b"cannot stage the payload");
+        if let Some(bytes) = self.input.take() {
+            for chunk in bytes.chunks(1 << 16) {
+                let Some(n) = write_staged(&mut file, &mut kept, chunk) else {
+                    self.kv_fail(2, WRITE, b"cannot stage the payload")
+                };
+                size += n;
             }
-            size += bytes.len() as u64;
+        } else {
+            let mut buf = vec![0u8; 1 << 16];
+            let Ok(mut input) = crate::sys::stdin_reader() else {
+                self.kv_fail(2, WRITE, b"cannot stage the payload")
+            };
+            loop {
+                let n = match input.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => self.kv_fail(2, WRITE, b"cannot stage the payload"),
+                };
+                let Some(written) = write_staged(&mut file, &mut kept, &buf[..n]) else {
+                    self.kv_fail(2, WRITE, b"cannot stage the payload")
+                };
+                size += written;
+            }
         }
         self.staged.wire = kept;
         size
@@ -566,6 +567,18 @@ impl Res {
         let mut h = held();
         h.stage = None;
         h.armed = false;
+    }
+}
+
+fn write_staged(file: &mut std::fs::File, kept: &mut Option<Vec<u8>>, raw: &[u8]) -> Option<u64> {
+    if let Some(k) = kept.as_mut() {
+        let chunk: Vec<u8> = raw.iter().copied().filter(|&c| c != 0).collect();
+        k.extend_from_slice(&chunk);
+        file.write_all(&chunk).ok()?;
+        Some(chunk.len() as u64)
+    } else {
+        file.write_all(raw).ok()?;
+        Some(raw.len() as u64)
     }
 }
 
