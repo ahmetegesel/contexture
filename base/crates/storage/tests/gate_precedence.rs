@@ -385,7 +385,7 @@ fn registered_faster_mode_forwards_raw_stdin_and_answer_bytes() {
     assert_eq!(rc, 0, "{}", s(&err));
     assert_eq!(out, answer);
     assert_eq!(err, notice);
-    let data = sb.join(".contexture/storage/drivers/posix/driver.d");
+    let data = sb.join(".contexture/extensions/storage/drivers/fake/driver.d");
     assert_eq!(
         std::fs::read(data.join("store.search.stdin")).expect("test setup or child"),
         raw
@@ -434,7 +434,7 @@ fn unregistered_mode_refuses_with_stdin_held_open() {
         "store.search: error: mode 'hybrid' is not registered; registered modes: exact (ERR_CAPABILITY_UNSUPPORTED)\n"
     );
     assert!(!sb
-        .join(".contexture/storage/drivers/posix/driver.d/store.search.stdin")
+        .join(".contexture/extensions/storage/drivers/fake/driver.d/store.search.stdin")
         .exists());
     let _ = std::fs::remove_dir_all(&sb);
 }

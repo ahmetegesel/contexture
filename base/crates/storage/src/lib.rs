@@ -40,6 +40,7 @@ pub mod entry;
 pub mod fail;
 pub mod fields;
 pub mod flags;
+pub mod front;
 pub mod json;
 pub mod keyrule;
 mod lock;

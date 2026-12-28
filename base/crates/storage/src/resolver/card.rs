@@ -2,8 +2,9 @@
 //! handshake every driver but the core posix path proves before it serves, the require and has
 //! probes, and the verdicts cached in the drawer's scratch while fresh.
 
-use super::{err_line, held, Res};
-use crate::sys::{find, is_file, mkdir_p, mktemp, path_of, placed, q, searchable};
+use crate::front::Front;
+use crate::posix::End;
+use crate::sys::{find, is_file, mkdir_p, path_of, placed, q, searchable};
 
 const STORE_FUNCTIONS: &[u8] = b"list get put delete batch scan";
 
@@ -332,7 +333,7 @@ fn newer(a: &[u8], b: &[u8]) -> bool {
     matches!((mtime(a), mtime(b)), (Some(x), Some(y)) if x > y)
 }
 
-impl Res {
+impl<'a> Front<'a> {
     fn verdicts(&self) -> Vec<u8> {
         q(&[&self.ctx, b"/tmp/driver-verdicts"])
     }
@@ -356,53 +357,46 @@ impl Res {
         if !mkdir_p(&self.verdicts()) {
             return;
         }
-        let tmp = q(&[file, b".", std::process::id().to_string().as_bytes()]);
+        let tmp = q(&[file, b".", &self.pid]);
         if std::fs::write(path_of(&tmp), line).is_ok() && crate::sys::replace(&tmp, file).is_err() {
             let _ = std::fs::remove_file(path_of(&tmp));
         }
     }
 
-    /// The driver's card: `<driver> capability` from /dev/null, its stderr held in a scratch file
-    /// of the drawer; a failing driver refuses with its first stderr line, else its exit code.
-    fn card(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
-        let errf = {
-            let mut h = held();
-            let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) {
-                mktemp(&q(&[&self.ctx, b"/tmp/cap-err."]))
-            } else {
-                None
-            };
-            h.errf = errf.as_ref().map(|(p, _)| p.clone());
-            errf
-        };
-        let (rc, out) = self.capture(path, errf.as_ref().map(|(_, f)| f));
-        let first = errf.as_ref().map(|(p, _)| {
-            let b = std::fs::read(path_of(p)).unwrap_or_default();
-            let _ = std::fs::remove_file(path_of(p));
-            held().errf = None;
-            let mut l = b.split(|&c| c == b'\n').next().unwrap_or_default().to_vec();
-            l.retain(|&c| c != 0);
-            l
-        });
+    /// The driver's card: `<driver> capability` from /dev/null; a failing driver refuses with
+    /// its first stderr line, else its exit code.
+    fn card(&mut self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, End> {
+        let (rc, out, err) = self.run_driver(path, &[b"capability"], None);
         if rc == 0 {
-            return Ok(out);
+            let mut card = out;
+            card.retain(|&c| c != 0);
+            return Ok(strip_nl(card));
         }
-        match first {
-            Some(l) if !l.is_empty() => err_line(&q(&[
+        let mut first = err
+            .split(|&c| c == b'\n')
+            .next()
+            .unwrap_or_default()
+            .to_vec();
+        first.retain(|&c| c != 0);
+        if !first.is_empty() {
+            let line = q(&[
                 b"driver-resolver: ERROR: capability handshake failed for driver '",
                 name,
                 b"': ",
-                &l,
-            ])),
-            _ => err_line(&q(&[
+                &first,
+            ]);
+            self.err_line(&line);
+        } else {
+            let line = q(&[
                 b"driver-resolver: ERROR: capability handshake failed for driver '",
                 name,
                 b"' with exit code ",
                 rc.to_string().as_bytes(),
                 b" (ERR_DRIVER_PROTOCOL)",
-            ])),
+            ]);
+            self.err_line(&line);
         }
-        Err(())
+        Err(End(2))
     }
 
     /// verify_capabilities: the contract 6 card, the six store data names in the fixed order,
@@ -412,23 +406,25 @@ impl Res {
     ///
     /// # Errors
     ///
-    /// Returns the unit error after the refusal line when the executable is missing or the
+    /// Returns the refusal exit after the refusal line when the executable is missing or the
     /// card breaks the contract.
-    pub fn verify_capabilities(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
+    pub fn verify_capabilities(&mut self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, End> {
         if !searchable(path) {
-            err_line(&q(&[
+            let line = q(&[
                 b"driver-resolver: ERROR: driver executable '",
                 path,
                 b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
-            ]));
-            return Err(());
+            ]);
+            self.err_line(&line);
+            return Err(End(2));
         }
         let card = self.card(path, name)?;
         match verify_card(&card, name) {
             Ok(()) => Ok(card),
             Err(tail) => {
-                err_line(&q(&[b"driver-resolver: ERROR: ", &tail]));
-                Err(())
+                let line = q(&[b"driver-resolver: ERROR: ", &tail]);
+                self.err_line(&line);
+                Err(End(2))
             }
         }
     }
@@ -438,8 +434,8 @@ impl Res {
     ///
     /// # Errors
     ///
-    /// Returns the unit error of [`Self::verify_capabilities`] when the driver's card refuses.
-    pub fn handshake_at_dispatch(&self, path: &[u8], name: &[u8]) -> Result<(), ()> {
+    /// Returns the refusal exit of [`Self::verify_capabilities`] when the driver's card refuses.
+    pub fn handshake_at_dispatch(&mut self, path: &[u8], name: &[u8]) -> Result<(), End> {
         if path == placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])) {
             return Ok(());
         }
@@ -459,14 +455,14 @@ impl Res {
     ///
     /// # Errors
     ///
-    /// Returns the unit error when the driver cannot answer its card.
+    /// Returns the refusal exit when the driver cannot answer its card.
     pub fn require_caps(
-        &self,
+        &mut self,
         quiet: bool,
         path: &[u8],
         name: &[u8],
         caps: &[Vec<u8>],
-    ) -> Result<bool, ()> {
+    ) -> Result<bool, End> {
         let mut set = caps.to_vec();
         set.sort();
         set.dedup();
@@ -479,17 +475,19 @@ impl Res {
             &tag,
         ]);
         if !searchable(path) {
-            err_line(&q(&[
+            let line = q(&[
                 b"driver-resolver: ERROR: driver executable '",
                 path,
                 b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
-            ]));
-            return Err(());
+            ]);
+            self.err_line(&line);
+            return Err(End(2));
         }
         if self.verdict_fresh(&file, path) {
             return Ok(true);
         }
-        let have = driver_caps(&self.card(path, name)?);
+        let card = self.card(path, name)?;
+        let have = driver_caps(&card);
         let missing: Vec<&Vec<u8>> = set.iter().filter(|c| !have.contains(c)).collect();
         if !missing.is_empty() {
             if !quiet {
@@ -503,7 +501,7 @@ impl Res {
                     line.extend_from_slice(m);
                 }
                 line.extend_from_slice(b" (ERR_CAPABILITY_UNSUPPORTED)");
-                err_line(&line);
+                self.err_line(&line);
             }
             return Ok(false);
         }

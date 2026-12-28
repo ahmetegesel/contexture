@@ -2,15 +2,14 @@
 //! through the pure key rule and the namespace pattern, the exact search run over the driver's
 //! raw scan values, and the health verdict computed from the driver's plain facts.
 
-use std::io::{Read, Write};
-
 use ctx_core::store_rule::key::key_admits_for;
 use ctx_core::store_rule::{
     check_registered_mode, check_search_limit, exact_search, health_verdict, key_admits,
     query_from_lines, search_answer, HealthDetail, HealthFacts, HealthState, SearchSchema,
 };
 
-use super::{card, Res};
+use crate::front::Front;
+use crate::posix::End;
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -241,18 +240,9 @@ pub(super) fn parse_healths(out: &[u8], names: &[Vec<u8>]) -> Result<Vec<bool>, 
     Ok(locked)
 }
 
-fn err_all(b: &[u8]) {
-    if !b.is_empty() {
-        let _ = std::io::stderr().write_all(b);
-    }
-}
-
 fn search_err(b: &[u8]) -> Vec<u8> {
     let mut o = Vec::with_capacity(b.len());
-    for (i, line) in b.split_inclusive(|&c| c == b'\n').enumerate() {
-        if i > 0 {
-            // split_inclusive keeps every byte in its line
-        }
+    for line in b.split_inclusive(|&c| c == b'\n') {
         if let Some(rest) = line.strip_prefix(b"store.scan:") {
             o.extend_from_slice(b"store.search:");
             o.extend_from_slice(rest);
@@ -263,45 +253,49 @@ fn search_err(b: &[u8]) -> Vec<u8> {
     o
 }
 
-impl Res {
+impl<'a> Front<'a> {
     /// The answer on stdout under the dispatched function's own refusal line when the output
     /// refuses it, as the driver itself printed before the front door answered.
-    fn emit(&self, b: &[u8]) {
-        let ok = crate::sys::stdout_writer()
-            .and_then(|mut w| w.write_all(b).and_then(|_| w.flush()))
-            .is_ok();
-        if !ok {
-            super::err_line(&crate::sys::q(&[
+    fn emit(&mut self, b: &[u8]) -> Result<(), End> {
+        if self.out.write_all(b).is_err() {
+            let line = crate::sys::q(&[
                 &self.method,
                 b": error: the answer cannot be written (ERR_STORAGE_WRITE)",
-            ]));
-            super::bail(2);
+            ]);
+            self.err_line(&line);
+            return Err(End(2));
         }
+        Ok(())
     }
 
-    fn forward(&self, out: &[u8], err: &[u8], rc: i32) -> ! {
+    fn forward(&mut self, out: &[u8], err: &[u8], rc: i32) -> Result<(), End> {
         if !out.is_empty() {
-            self.emit(out);
+            self.emit(out)?;
         }
-        err_all(err);
-        super::bail(rc)
+        self.err_raw(err);
+        if rc != 0 {
+            Err(End(rc))
+        } else {
+            Ok(())
+        }
     }
 
     /// store.list: the driver's raw key listing filtered through the pure key rule and pattern.
     /// The move engine's preflight asks move-list, which reaches the driver's raw listing itself.
-    pub(super) fn door_list(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
-        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
+    pub(super) fn door_list(&mut self, path: &[u8], a: &[Vec<u8>]) -> Result<(), End> {
+        let method = self.method.clone();
+        let args: Vec<&[u8]> = std::iter::once(method.as_slice())
             .chain(a.iter().map(Vec::as_slice))
             .collect();
         let (rc, out, err) = self.run_driver(path, &args, None);
         if rc != 0 {
-            self.forward(&out, &err, rc);
+            return self.forward(&out, &err, rc);
         }
         let Some(keys) = parse_list(&out) else {
-            self.forward(&out, &err, 0);
+            return self.forward(&out, &err, 0);
         };
         let facts = self.decl.facts();
-        let reserved = self.admission == super::gate::Admission::RecordPath;
+        let reserved = self.admission == crate::front::Admission::RecordPath;
         let kept: Vec<Vec<u8>> = keys
             .into_iter()
             .filter(|k| key_admits_for(&facts, k, reserved).is_ok())
@@ -321,22 +315,23 @@ impl Res {
             o.push(b'"');
         }
         o.extend_from_slice(b"]}\n");
-        self.emit(&o);
-        err_all(&err);
-        super::bail(0)
+        self.emit(&o)?;
+        self.err_raw(&err);
+        Ok(())
     }
 
     /// store.scan: the driver's raw scan filtered through the pure key rule and pattern.
-    pub(super) fn door_scan(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
-        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
+    pub(super) fn door_scan(&mut self, path: &[u8], a: &[Vec<u8>]) -> Result<(), End> {
+        let method = self.method.clone();
+        let args: Vec<&[u8]> = std::iter::once(method.as_slice())
             .chain(a.iter().map(Vec::as_slice))
             .collect();
         let (rc, out, err) = self.run_driver(path, &args, None);
         if rc != 0 {
-            self.forward(&out, &err, rc);
+            return self.forward(&out, &err, rc);
         }
         let Some(items) = parse_scan(&out) else {
-            self.forward(&out, &err, 0);
+            return self.forward(&out, &err, 0);
         };
         let facts = self.decl.facts();
         let ns = a.first().map_or(&[][..], Vec::as_slice);
@@ -363,23 +358,24 @@ impl Res {
             ]));
         }
         o.extend_from_slice(b"]}\n");
-        self.emit(&o);
-        err_all(&err);
-        super::bail(0)
+        self.emit(&o)?;
+        self.err_raw(&err);
+        Ok(())
     }
 
     /// storage.health: the driver's plain facts turned into today's verdict, detail, and JSON
     /// answer through the pure health table.
-    pub(super) fn door_health(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
-        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
+    pub(super) fn door_health(&mut self, path: &[u8], a: &[Vec<u8>]) -> Result<(), End> {
+        let method = self.method.clone();
+        let args: Vec<&[u8]> = std::iter::once(method.as_slice())
             .chain(a.iter().map(Vec::as_slice))
             .collect();
         let (rc, out, err) = self.run_driver(path, &args, None);
         if rc != 0 {
-            self.forward(&out, &err, rc);
+            return self.forward(&out, &err, rc);
         }
         let Some(f) = parse_facts(&out) else {
-            self.forward(&out, &err, 0);
+            return self.forward(&out, &err, 0);
         };
         let facts = HealthFacts {
             made: f.made,
@@ -435,9 +431,9 @@ impl Res {
             store,
             b"\"}\n",
         ]);
-        self.emit(&o);
-        err_all(&err);
-        super::bail(0)
+        self.emit(&o)?;
+        self.err_raw(&err);
+        Ok(())
     }
 
     /// store.search: arguments, mode, limit, and declaration are already validated at the gate;
@@ -445,19 +441,17 @@ impl Res {
     /// query wire is read here for the exact mode, and the exact mode runs the pure engine over
     /// the driver's raw scan values; a registered faster mode forwards the raw stdin to the
     /// driver's own store.search and answers its bytes and exit code.
-    pub(super) fn door_search(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
+    pub(super) fn door_search(&mut self, path: &[u8], a: &[Vec<u8>]) -> Result<(), End> {
         let (ns, mode) = (&a[0], &a[1]);
         let limit = match check_search_limit(a.get(2).map(Vec::as_slice)) {
             Ok(l) => l,
-            Err(r) => self.search_fail(r, &[]),
+            Err(r) => return Err(self.search_fail(r, &[])),
         };
         let exact = mode.as_slice() == b"exact";
         if !exact {
-            let card = match self.verify_capabilities(path, &self.target) {
-                Ok(c) => c,
-                Err(()) => super::bail(2),
-            };
-            let pairs = card::desc_modes(&card).unwrap_or_default();
+            let target = self.target.clone();
+            let card = self.verify_capabilities(path, &target)?;
+            let pairs = crate::resolver::card::desc_modes(&card).unwrap_or_default();
             let mut names: Vec<Vec<u8>> = Vec::new();
             for line in pairs.split(|&c| c == b'\n') {
                 if line.is_empty() {
@@ -472,18 +466,19 @@ impl Res {
             }
             let refs: Vec<&[u8]> = names.iter().map(Vec::as_slice).collect();
             if let Err(r) = check_registered_mode(mode, &refs) {
-                self.search_fail(r, &refs);
+                return Err(self.search_fail(r, &refs));
             }
             let mut raw = Vec::new();
-            let _ = std::io::stdin().lock().read_to_end(&mut raw);
+            let _ = self.reader.read_to_end(&mut raw);
+            let method = self.method.clone();
             let mut args: Vec<&[u8]> = Vec::with_capacity(a.len() + 1);
-            args.push(self.method.as_slice());
+            args.push(method.as_slice());
             args.extend(a.iter().map(Vec::as_slice));
             let (rc, out, err) = self.run_driver(path, &args, Some(&raw));
-            self.forward(&out, &err, rc);
+            return self.forward(&out, &err, rc);
         }
         let mut raw = Vec::new();
-        let _ = std::io::stdin().lock().read_to_end(&mut raw);
+        let _ = self.reader.read_to_end(&mut raw);
         let mut all = raw.clone();
         all.retain(|&c| c != 0);
         let mut lines: Vec<Vec<u8>> = all.split(|&c| c == b'\n').map(|l| l.to_vec()).collect();
@@ -492,14 +487,14 @@ impl Res {
         }
         let query = match query_from_lines(&lines) {
             Ok(q) => q,
-            Err(r) => self.search_fail(r, &[b"exact".as_slice()]),
+            Err(r) => return Err(self.search_fail(r, &[b"exact".as_slice()])),
         };
         let (rc, out, err) = self.run_driver(path, &[b"store.scan", ns.as_slice()], None);
         if rc != 0 {
-            self.forward(&out, &search_err(&err), rc);
+            return self.forward(&out, &search_err(&err), rc);
         }
         let Some(items) = parse_scan(&out) else {
-            self.forward(&out, &search_err(&err), 0);
+            return self.forward(&out, &search_err(&err), 0);
         };
         let facts = self.decl.facts();
         let mut values: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -508,7 +503,7 @@ impl Res {
                 continue;
             }
             let Some(val) = b64_decode(&b64) else {
-                self.forward(&out, &search_err(&err), 0);
+                return self.forward(&out, &search_err(&err), 0);
             };
             values.push((key, val));
         }
@@ -518,12 +513,12 @@ impl Res {
         };
         let result = match exact_search(&schema, &values, &query, limit) {
             Ok(r) => r,
-            Err(r) => self.search_fail(r, &[b"exact".as_slice()]),
+            Err(r) => return Err(self.search_fail(r, &[b"exact".as_slice()])),
         };
         let answer = search_answer(ns, &query, &result);
-        self.emit(&answer);
-        err_all(&search_err(&err));
-        super::bail(0)
+        self.emit(&answer)?;
+        self.err_raw(&search_err(&err));
+        Ok(())
     }
 }
 

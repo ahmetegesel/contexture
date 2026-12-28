@@ -1,0 +1,411 @@
+//! The storage front door as one function: the values a call carries, its entry counter and
+//! format re-read, the exact gate order, the file driver called in process, an extension driver
+//! started as a child, and the record path's admission as a value of the call.
+
+use std::io::Read;
+use std::sync::{Arc, Mutex, MutexGuard, Once};
+use std::time::Duration;
+
+use crate::drawer::LookupError;
+use crate::posix::{Answer, End, Nonce, Sink, Waits};
+use crate::sys::{cat, path_of, q, remove_tree, stop_child};
+
+/// What is opened for a call, with no environment read inside: the workspace root, the drawer,
+/// the temporary fallback, the waits, and the file driver's relative place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrontWorkspace {
+    pub root: Vec<u8>,
+    pub drawer: Vec<u8>,
+    pub fallback_tmp: Vec<u8>,
+    pub waits: Waits,
+    pub place: Vec<u8>,
+}
+
+/// Which front-door admission a call carries: module data programs and plain store paths keep
+/// the strict key rule and namespace pattern, while the shared logic's record path admits valid
+/// keys under storage's reserved `_decl` and `_trace` areas ahead of both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Admission {
+    #[default]
+    Module,
+    RecordPath,
+}
+
+/// The environment values an extension child's start reads on hosts that resolve programs from
+/// them, read at the shell edge and passed as values.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EnvPaths {
+    pub path: Option<Vec<u8>>,
+    pub pathext: Option<Vec<u8>>,
+    pub system_root: Option<Vec<u8>>,
+}
+
+/// One driver invocation handed to a [`DriverValue`] seam.
+pub struct DriverCall<'a> {
+    pub name: &'a [u8],
+    pub path: &'a [u8],
+    pub args: &'a [Vec<u8>],
+    pub input: &'a [u8],
+}
+
+/// A driver handed in by a caller for direct tests: the front door invokes it where it would
+/// call the file driver or start an extension child.
+pub trait DriverValue {
+    fn call(&self, call: DriverCall<'_>) -> Answer;
+}
+
+/// One front door call's values.
+pub struct FrontCall<'a> {
+    pub workspace: Result<FrontWorkspace, LookupError>,
+    pub pwd: Vec<u8>,
+    pub me: Vec<u8>,
+    pub admission: Admission,
+    pub args: &'a [Vec<u8>],
+    pub input: &'a mut dyn Read,
+    pub help: bool,
+    pub move_token: Vec<u8>,
+    pub env_driver: Vec<u8>,
+    pub scratch_root: Vec<u8>,
+    pub test_stop: Option<usize>,
+    pub pid: Vec<u8>,
+    pub start_token: Option<u64>,
+    pub nonce: Nonce,
+    pub local_time: fn(&str) -> Vec<u8>,
+    pub env_paths: EnvPaths,
+    pub arm: Option<&'a (dyn Fn() + Sync)>,
+    pub driver: Option<&'a dyn DriverValue>,
+    pub out: Sink,
+    pub err: Sink,
+}
+
+/// What one call holds for a hangup, interrupt, or termination: the armed flag, the staged file,
+/// the child in flight, the handshake's scratch file, and the take's own marker.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub(crate) armed: bool,
+    pub(crate) stage: Option<Vec<u8>>,
+    pub(crate) child: i32,
+    pub(crate) errf: Option<Vec<u8>>,
+    pub(crate) marker: Option<Vec<u8>>,
+}
+
+pub(crate) fn release_held(h: &mut Held) {
+    if h.child > 0 {
+        stop_child(h.child);
+        h.child = 0;
+    }
+    if let Some(f) = h.errf.take() {
+        let _ = std::fs::remove_file(path_of(&f));
+    }
+    if let Some(s) = h.stage.take() {
+        let _ = std::fs::remove_file(path_of(&s));
+    }
+    if let Some(m) = h.marker.take() {
+        remove_tree(&m);
+    }
+}
+
+static SHELL_CELLS: Mutex<Vec<Arc<Mutex<Held>>>> = Mutex::new(Vec::new());
+static SHELL_ARMED: Once = Once::new();
+
+fn shell_on_signal(code: i32) -> ! {
+    let cells = crate::lock::held(&SHELL_CELLS);
+    let mut any = false;
+    for cell in cells.iter() {
+        let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
+        if h.armed {
+            any = true;
+            release_held(&mut h);
+        }
+    }
+    drop(cells);
+    if !any {
+        crate::sys::die_by(code - 128);
+    }
+    crate::sys::exit_now(code)
+}
+
+/// The started shell's arm hook, called when a call first stages a payload or takes the freeze.
+pub(crate) fn shell_arm_hook() {
+    SHELL_ARMED.call_once(|| crate::sys::on_signals(shell_on_signal));
+}
+
+struct ShellRegistration {
+    cell: Arc<Mutex<Held>>,
+}
+
+impl ShellRegistration {
+    fn register(cell: Arc<Mutex<Held>>) -> ShellRegistration {
+        crate::lock::held(&SHELL_CELLS).push(Arc::clone(&cell));
+        ShellRegistration { cell }
+    }
+}
+
+impl Drop for ShellRegistration {
+    fn drop(&mut self) {
+        let mut cells = crate::lock::held(&SHELL_CELLS);
+        cells.retain(|cell| !Arc::ptr_eq(cell, &self.cell));
+    }
+}
+
+/// The working value of one front door call.
+pub(crate) struct Front<'a> {
+    pub(crate) ws: FrontWorkspace,
+    pub(crate) ctx: Vec<u8>,
+    pub(crate) pwd: Vec<u8>,
+    pub(crate) me: Vec<u8>,
+    pub(crate) admission: Admission,
+    pub(crate) reader: &'a mut dyn Read,
+    pub(crate) input: Option<Vec<u8>>,
+    pub(crate) help: bool,
+    pub(crate) move_token: Vec<u8>,
+    pub(crate) env_driver: Vec<u8>,
+    pub(crate) scratch_root: Vec<u8>,
+    pub(crate) test_stop: Option<usize>,
+    pub(crate) pid: Vec<u8>,
+    pub(crate) start_token: Option<u64>,
+    pub(crate) nonce: Nonce,
+    pub(crate) local_time: fn(&str) -> Vec<u8>,
+    pub(crate) env_paths: EnvPaths,
+    pub(crate) arm: Option<&'a (dyn Fn() + Sync)>,
+    pub(crate) driver: Option<&'a dyn DriverValue>,
+    pub(crate) out: Sink,
+    pub(crate) err: Sink,
+    pub(crate) direct: Option<Answer>,
+    held: Arc<Mutex<Held>>,
+    _registration: Option<ShellRegistration>,
+    pub(crate) cli: Vec<u8>,
+    pub(crate) target: Vec<u8>,
+    pub(crate) method: Vec<u8>,
+    pub(crate) raw_list: bool,
+    pub(crate) mark: Vec<u8>,
+    pub(crate) wait: Duration,
+    pub(crate) cwd: Option<Vec<u8>>,
+    pub(crate) env: Vec<(Vec<u8>, Vec<u8>)>,
+    pub(crate) mv: crate::resolver::freeze::Marker,
+    pub(crate) source_pass: bool,
+    pub(crate) decl: crate::resolver::gate::Decl,
+    pub(crate) staged: crate::resolver::gate::Staged,
+}
+
+impl<'a> Front<'a> {
+    fn new(call: FrontCall<'a>, ws: FrontWorkspace) -> Front<'a> {
+        let FrontCall {
+            workspace: _,
+            pwd,
+            me,
+            admission,
+            args: _,
+            input,
+            help,
+            move_token,
+            env_driver,
+            scratch_root,
+            test_stop,
+            pid,
+            start_token,
+            nonce,
+            local_time,
+            env_paths,
+            arm,
+            driver,
+            out,
+            err,
+        } = call;
+        let ctx = ws.drawer.clone();
+        let mark = q(&[&ctx, b"/tmp/locks/storage-moving"]);
+        let env = vec![(b"CTX_DIR".to_vec(), ctx.clone())];
+        let held = Arc::new(Mutex::new(Held::default()));
+        let registration = arm.map(|_| ShellRegistration::register(Arc::clone(&held)));
+        Front {
+            ws,
+            ctx,
+            pwd,
+            me,
+            admission,
+            reader: input,
+            input: None,
+            help,
+            move_token,
+            env_driver,
+            scratch_root,
+            test_stop,
+            pid,
+            start_token,
+            nonce,
+            local_time,
+            env_paths,
+            arm,
+            driver,
+            out,
+            err,
+            direct: None,
+            held,
+            _registration: registration,
+            cli: Vec::new(),
+            target: Vec::new(),
+            method: Vec::new(),
+            raw_list: false,
+            mark,
+            wait: crate::LOCK_WAIT,
+            cwd: None,
+            env,
+            mv: crate::resolver::freeze::Marker::default(),
+            source_pass: false,
+            decl: crate::resolver::gate::Decl::default(),
+            staged: crate::resolver::gate::Staged::default(),
+        }
+    }
+
+    pub(crate) fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn arm(&mut self) {
+        {
+            let mut h = self.held();
+            h.armed = true;
+        }
+        if let Some(hook) = self.arm {
+            hook();
+        }
+    }
+
+    pub(crate) fn err_line(&mut self, line: &[u8]) {
+        let _ = self.err.write_all(&cat(line, b"\n"));
+    }
+
+    pub(crate) fn err_raw(&mut self, bytes: &[u8]) {
+        if !bytes.is_empty() {
+            let _ = self.err.write_all(bytes);
+        }
+    }
+
+    pub(crate) fn own_out(&mut self, b: &[u8]) -> Result<(), End> {
+        if self.out.write_all(b).is_err() {
+            self.err_line(
+                b"driver-resolver: ERROR: the answer cannot be written (ERR_STORAGE_WRITE)",
+            );
+            return Err(End(2));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn take_sinks(&mut self) -> (Sink, Sink) {
+        (
+            std::mem::replace(&mut self.out, Sink::capture()),
+            std::mem::replace(&mut self.err, Sink::capture()),
+        )
+    }
+
+    pub(crate) fn mktemp_nonce(&mut self, prefix: &[u8]) -> Option<(Vec<u8>, std::fs::File)> {
+        for _ in 0..100 {
+            let p = cat(prefix, &self.nonce.tail());
+            let mut o = std::fs::OpenOptions::new();
+            o.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                o.mode(0o600);
+            }
+            match o.open(path_of(&p)) {
+                Ok(f) => return Some((p, f)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+
+    pub(crate) fn finish(mut self, end: End) -> Answer {
+        {
+            let mut h = self.held();
+            release_held(&mut h);
+        }
+        if let Some(mut a) = self.direct.take() {
+            a.rc = end.0;
+            return a;
+        }
+        let stdout = std::mem::replace(&mut self.out, Sink::capture()).bytes();
+        let stderr = std::mem::replace(&mut self.err, Sink::capture()).bytes();
+        Answer {
+            rc: end.0,
+            stdout,
+            stderr,
+        }
+    }
+}
+
+/// The record format re-read at every call: unreadable, malformed, and newer than the highest
+/// format this ctx reads refuse with the lookup's line, while format 0 and 1 stay admitted.
+fn format_gate(drawer: &[u8]) -> Result<u64, LookupError> {
+    let format = crate::drawer::format(drawer)?;
+    if format > 2 {
+        let written_by = crate::conf::get_file(&q(&[drawer, b"/config"]), b"record.written-by")
+            .ok()
+            .flatten()
+            .filter(|v| !v.is_empty());
+        return Err(LookupError::Newer {
+            format,
+            written_by,
+            reads: 2,
+        });
+    }
+    Ok(format)
+}
+
+/// The front door's one entry: the counter and batch entry read, the format re-read, then the
+/// resolver's own commands and the dispatch gate order.
+pub fn call(call: FrontCall<'_>) -> Answer {
+    let a: Vec<Vec<u8>> = call.args.to_vec();
+    let op: &[u8] = a.first().map_or(&[][..], Vec::as_slice);
+    let rest_args: &[Vec<u8>] = if a.is_empty() { &[] } else { &a[1..] };
+    let ws = match call.workspace.clone() {
+        Err(e) => {
+            let input = call.input;
+            if op == b"store.batch" {
+                let mut bytes = Vec::new();
+                let _ = input.read_to_end(&mut bytes);
+                crate::count::storage_call(op, rest_args, Some(crate::count::action_lines(&bytes)));
+            } else {
+                crate::count::storage_call(op, rest_args, None);
+            }
+            let mut err = call.err;
+            let line = q(&[b"driver-resolver: error: ", &e.line(), b"\n"]);
+            let _ = err.write_all(&line);
+            return Answer {
+                rc: e.rc(),
+                stdout: Vec::new(),
+                stderr: err.bytes(),
+            };
+        }
+        Ok(ws) => ws,
+    };
+    let mut f = Front::new(call, ws);
+    if op == b"store.batch" {
+        if f.arm.is_some() {
+            f.stage_placeholder();
+        }
+        let mut bytes = Vec::new();
+        let complete = f.reader.read_to_end(&mut bytes).is_ok();
+        if f.arm.is_some() {
+            f.clear_placeholder();
+        }
+        let count = crate::count::action_lines(&bytes);
+        if complete {
+            f.input = Some(bytes);
+        }
+        crate::count::storage_call(op, rest_args, Some(count));
+    } else {
+        crate::count::storage_call(op, rest_args, None);
+    }
+    let drawer = f.ws.drawer.clone();
+    if let Err(e) = format_gate(&drawer) {
+        f.err_line(&q(&[b"driver-resolver: error: ", &e.line()]));
+        return f.finish(End(e.rc()));
+    }
+    match crate::resolver::run(&mut f, &a) {
+        Ok(end) => f.finish(end),
+        Err(end) => f.finish(end),
+    }
+}
