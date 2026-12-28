@@ -6,7 +6,6 @@
 
 use ctx_core::contract::{Answer as CoreAnswer, HookTell, Notice, Refusal};
 use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
-use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
@@ -242,8 +241,11 @@ pub fn finish_with(
                 sink.err(&err);
             }
             if !tells.is_empty() {
-                let bin = inputs.ctx_bin.clone();
-                let told = hooks::tell(&bin, &inputs.root, &tells);
+                let d = crate::listing::Drawer {
+                    dir: inputs.drawer.clone(),
+                    root: inputs.root.clone(),
+                };
+                let told = crate::hooks::tell_in_process(&d, &tells, sink);
                 if let Some(failed) = told.iter().find(|h| !h.told) {
                     let msg = cat(&[
                         b"ERROR: ",

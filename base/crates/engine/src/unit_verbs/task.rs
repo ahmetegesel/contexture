@@ -8,7 +8,6 @@ use crate::stream::Output;
 use crate::views;
 use ctx_core::contract::{HookTell, Notice};
 use ctx_core::job::{Add, Caller, Complete, Drop, Job, List, Move, Refs, Show, Update};
-use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
@@ -595,7 +594,11 @@ fn carry(
     out(&body, sink);
     // the answer is out; the hooks are told now, though the landing gave the turn back before it
     // returned, so today's order holds: answer, hook output, the rule, the notice
-    let told = hooks::tell(&inputs.ctx_bin.clone(), &inputs.root, &ran.tells);
+    let d = crate::listing::Drawer {
+        dir: inputs.drawer.clone(),
+        root: inputs.root.clone(),
+    };
+    let told = crate::hooks::tell_in_process(&d, &ran.tells, sink);
     if told.iter().any(|h| !h.told) {
         // the record's rule: a block hook after its landing keeps the answer and the write, ends
         // the command rc 1 with this line, and the notice is not relayed

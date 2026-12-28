@@ -14,6 +14,7 @@
 use std::ffi::OsString;
 use std::process::Command;
 
+use ctx_core::contract::{HookOutcome, HookTell};
 use ctx_storage::sys::{env_bytes, is_dir, is_file, os_bytes, path_of, q, remove_scratch};
 
 use crate::listing::{module_dir, scan, Drawer};
@@ -78,6 +79,60 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         pairs.push((name, value));
         rest = more;
     }
+    run_checked(d, point, &pairs, false, sink)
+}
+
+/// Run one point's hooks in this process by its bytes and pairs, with the point's hook programs
+/// started on a null standard input, as a started `_hooks` child's null input handed them.
+pub fn run_point(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], sink: &mut Output) -> i32 {
+    for (name, _) in pairs {
+        if !name_ok(name) {
+            say(&q(&[b"_hooks: malformed context name: ", name]), sink);
+            return 1;
+        }
+    }
+    run_checked(d, point, pairs, true, sink)
+}
+
+/// Tell every point the plan names in this process, one after another in the plan's order:
+/// the point and pair bytes converted as a started `_hooks` child's argument vector converted
+/// them, the point's hooks told with a null standard input, and the outcome told only on rc 0.
+pub fn tell_in_process(d: &Drawer, tells: &[HookTell], sink: &mut Output) -> Vec<HookOutcome> {
+    tells
+        .iter()
+        .map(|t| {
+            let point = String::from_utf8_lossy(t.point.name())
+                .into_owned()
+                .into_bytes();
+            let pairs: Vec<(Vec<u8>, Vec<u8>)> = t
+                .pairs
+                .iter()
+                .map(|(k, v)| {
+                    (
+                        String::from_utf8_lossy(k).into_owned().into_bytes(),
+                        String::from_utf8_lossy(v).into_owned().into_bytes(),
+                    )
+                })
+                .collect();
+            let refs: Vec<(&[u8], &[u8])> = pairs
+                .iter()
+                .map(|(k, v)| (k.as_slice(), v.as_slice()))
+                .collect();
+            HookOutcome {
+                point: t.point,
+                told: run_point(d, &point, &refs, sink) == 0,
+            }
+        })
+        .collect()
+}
+
+fn run_checked(
+    d: &Drawer,
+    point: &[u8],
+    pairs: &[(&[u8], &[u8])],
+    stdin_null: bool,
+    sink: &mut Output,
+) -> i32 {
     if ctx_storage::sys::enter(&d.root).is_none() {
         say(&q(&[b"cannot enter workspace root: ", &d.root]), sink);
         return 1;
@@ -89,7 +144,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         crate::children::scratch_root(&d.tmp(), sink)
     };
     let scratch = own.clone().unwrap_or(inherited);
-    let rc = run(d, point, &pairs, &scratch, sink);
+    let rc = run(d, point, pairs, &scratch, stdin_null, sink);
     if let Some(o) = own {
         remove_scratch(&o);
     }
@@ -426,6 +481,7 @@ fn run(
     point: &[u8],
     pairs: &[(&[u8], &[u8])],
     scratch: &[u8],
+    stdin_null: bool,
     sink: &mut Output,
 ) -> i32 {
     let r = d.reserved();
@@ -442,7 +498,7 @@ fn run(
         };
         for h in m.hooks.into_iter().filter(|h| h.point == point) {
             let setup = |c: &mut Command| hook_env(c, d, &n, &nd, point, pairs, scratch);
-            let rc = crate::program::run_sink(&nd, &h.program, &h.args, false, &setup, sink);
+            let rc = crate::program::run_sink(&nd, &h.program, &h.args, stdin_null, &setup, sink);
             if let Some(rc) = failed(point, &n, &h.program, rc, h.block, sink) {
                 return rc;
             }

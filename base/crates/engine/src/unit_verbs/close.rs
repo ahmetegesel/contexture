@@ -6,7 +6,6 @@
 
 use crate::views::Inputs;
 use ctx_core::job::{Caller, Close, Job, RecordFlag};
-use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
@@ -123,7 +122,11 @@ fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
                 }
                 Err(rc) => return rc,
             }
-            let told = hooks::tell(&bin, root, &tells);
+            let d = crate::listing::Drawer {
+                dir: inputs.drawer.clone(),
+                root: inputs.root.clone(),
+            };
+            let told = crate::hooks::tell_in_process(&d, &tells, sink);
             if told.iter().any(|h| !h.told) {
                 line(b"ERROR: close point failed (block hook)", sink);
                 return 1;

@@ -2,10 +2,6 @@
 //! hooks; a failing block hook fails the verb when the audit was clean. Each read runs the same
 //! core and shared loop as its own verb, and this file composes their two answers as today.
 
-use std::process::{Command, Stdio};
-
-use ctx_storage::sys::path_of;
-
 use crate::stream::Output;
 
 use super::audit;
@@ -13,7 +9,6 @@ use super::board;
 use super::wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let [slug] = args else {
         wire::line(b"usage: ctx unit refresh <slug>", sink);
         return 1;
@@ -49,19 +44,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
         Err(rc) => rrc = rc,
     }
-    let bin = inputs.ctx_bin.clone();
-    let mut c = Command::new(path_of(&bin));
-    ctx_storage::entry::child(&mut c);
-    let ok = c
-        .arg("_hooks")
-        .arg("refresh")
-        .arg("CTX_UNIT")
-        .arg(String::from_utf8_lossy(slug).as_ref())
-        .current_dir(path_of(root))
-        .stdin(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
+    let d = crate::listing::Drawer {
+        dir: inputs.drawer.clone(),
+        root: inputs.root.clone(),
+    };
+    let ok = crate::hooks::run_point(&d, b"refresh", &[(b"CTX_UNIT", slug)], sink) == 0;
     if !ok && rrc == 0 {
         rrc = 1;
     }

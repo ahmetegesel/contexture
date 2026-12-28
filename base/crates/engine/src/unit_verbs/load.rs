@@ -3,8 +3,6 @@
 //! which finding is left out, which receipt is short, and the counts the footers need; the views
 //! make today's text from that answer, and this file prints it.
 
-use std::process::{Command, Stdio};
-
 use crate::stream::Output;
 use crate::views::{Flat, Inputs};
 use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
@@ -13,7 +11,6 @@ use ctx_core::load::{paginate, PagePlan};
 use ctx_core::unit_records::load::section_key;
 use ctx_loop::store::Store;
 use ctx_record::refusal::{self, Form};
-use ctx_storage::sys::path_of;
 
 use super::records_wire;
 use super::wire::{self, line, out};
@@ -220,7 +217,7 @@ fn pages_record(
     if page > npages {
         return range_error(page, npages, sink);
     }
-    if !hook(inputs, unit, b"load-pre", page) {
+    if !hook(inputs, unit, b"load-pre", page, sink) {
         line(b"ERROR: load-pre point failed (block hook)", sink);
         return 1;
     }
@@ -233,7 +230,7 @@ fn pages_record(
         o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
-    if !hook(inputs, unit, b"load-post", page) {
+    if !hook(inputs, unit, b"load-post", page, sink) {
         line(b"ERROR: load-post point failed (block hook)", sink);
         return 1;
     }
@@ -287,7 +284,7 @@ fn pages_record(
     o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
     o.push(b'\n');
     out(&o, sink);
-    if !hook(inputs, unit, b"load-end", page) {
+    if !hook(inputs, unit, b"load-end", page, sink) {
         line(b"ERROR: load-end point failed (block hook)", sink);
         return 1;
     }
@@ -714,7 +711,7 @@ fn pages_main(
     if page > npages {
         return range_error(page, npages, sink);
     }
-    if !hook(inputs, slug, b"load-pre", page) {
+    if !hook(inputs, slug, b"load-pre", page, sink) {
         line(b"ERROR: load-pre point failed (block hook)", sink);
         return 1;
     }
@@ -727,7 +724,7 @@ fn pages_main(
         o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
-    if !hook(inputs, slug, b"load-post", page) {
+    if !hook(inputs, slug, b"load-post", page, sink) {
         line(b"ERROR: load-post point failed (block hook)", sink);
         return 1;
     }
@@ -775,7 +772,7 @@ fn pages_main(
     o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
     o.push(b'\n');
     out(&o, sink);
-    if !hook(inputs, slug, b"load-end", page) {
+    if !hook(inputs, slug, b"load-end", page, sink) {
         line(b"ERROR: load-end point failed (block hook)", sink);
         return 1;
     }
@@ -835,24 +832,29 @@ fn pages_refs(plan: &PagePlan, refstr: &[u8], page: usize, sink: &mut Output) ->
     0
 }
 
-/// The point's hooks through the drawer's own ctx, when it is at hand; false on a failing block
-/// hook.
-fn hook(inputs: &crate::inputs::Inputs, slug: &[u8], point: &[u8], page: usize) -> bool {
-    let mut c = Command::new(path_of(&inputs.ctx_bin));
-    ctx_storage::entry::child(&mut c);
-    let status = c
-        .arg("_hooks")
-        .arg(String::from_utf8_lossy(point).as_ref())
-        .arg("CTX_UNIT")
-        .arg(String::from_utf8_lossy(slug).as_ref())
-        .arg("CTX_LOAD_FORM")
-        .arg("main")
-        .arg("CTX_LOAD_PAGE")
-        .arg(page.to_string())
-        .current_dir(path_of(&inputs.root))
-        .stdin(Stdio::null())
-        .status();
-    matches!(status, Ok(s) if s.success())
+/// The point's hooks in this process; false on a failing block hook.
+fn hook(
+    inputs: &crate::inputs::Inputs,
+    slug: &[u8],
+    point: &[u8],
+    page: usize,
+    sink: &mut Output,
+) -> bool {
+    let d = crate::listing::Drawer {
+        dir: inputs.drawer.clone(),
+        root: inputs.root.clone(),
+    };
+    let page = page.to_string();
+    crate::hooks::run_point(
+        &d,
+        point,
+        &[
+            (b"CTX_UNIT", slug),
+            (b"CTX_LOAD_FORM", b"main"),
+            (b"CTX_LOAD_PAGE", page.as_bytes()),
+        ],
+        sink,
+    ) == 0
 }
 
 fn text(b: &[u8]) -> &str {

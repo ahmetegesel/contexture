@@ -476,10 +476,6 @@ launch	command	base/crates/engine/src/search.rs	a builtin module's search verb t
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child	Command::new(path_of(&file))
 launch	extension	base/crates/engine/src/search.rs	a module's search verb that is not executable, run by sh as the shell ran it, as a bounded child	let mut c = Command::new("sh");
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child, the platform no other arm names	Command::new(path_of(&file))
-launch	command	base/crates/engine/src/unit_verbs/load.rs	the drawer's own ctx, the load point hooks load-pre, load-post, and load-end	let mut c = Command::new(path_of(&inputs.ctx_bin));
-launch	command	base/crates/engine/src/unit_verbs/refresh.rs	the drawer's own ctx, the refresh point hook	let mut c = Command::new(path_of(&bin));
-launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's own ctx, a write verb's point hooks, close, stamp, or task-landing	let mut c = Command::new(path_of(&bin));
-launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the point hooks run to their exit, the caller's streams inherited	let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
 launch	command	base/crates/ctx-loop/src/address.rs	the drawer's own ctx, the address walk's owner class through the private _owner reader	let mut c = Command::new(path_of(bin));
 launch	command	base/crates/ctx-loop/src/address.rs	the owner class's answer read	let out = c.output().ok()?;
 launch	command	base/crates/ctx-loop/src/address.rs	the drawer's own ctx, a reference owner's own get child	let mut c = Command::new(path_of(bin));
