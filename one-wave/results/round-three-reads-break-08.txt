@@ -1,0 +1,23 @@
+
+running 1 test
+test get_prints_an_old_lane_journal_entry_multiline_what_as_lines ... FAILED
+
+failures:
+
+---- get_prints_an_old_lane_journal_entry_multiline_what_as_lines stdout ----
+
+thread 'get_prints_an_old_lane_journal_entry_multiline_what_as_lines' (1008157177) panicked at crates/ctx-core/tests/unit_records_reads.rs:2396:5:
+assertion `left == right` failed
+  left: "unit#u/lane/l1/journal/e1: first line\n  date: 2026-09-18\n"
+ right: "unit#u/lane/l1/journal/e1: first line\n  second line\n  date: 2026-09-18\n"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    get_prints_an_old_lane_journal_entry_multiline_what_as_lines
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.14s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`

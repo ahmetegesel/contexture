@@ -1,0 +1,23 @@
+
+running 1 test
+test history_names_part_status_on_a_status_move_for_every_kind ... FAILED
+
+failures:
+
+---- history_names_part_status_on_a_status_move_for_every_kind stdout ----
+
+thread 'history_names_part_status_on_a_status_move_for_every_kind' (1008152616) panicked at crates/ctx-core/tests/unit_records_reads.rs:1047:5:
+history of unit#u/scope/s
+  2026-12-25 09:05 part status, not said; before: Do the thing
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    history_names_part_status_on_a_status_move_for_every_kind
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.17s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`

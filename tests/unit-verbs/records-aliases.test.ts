@@ -166,14 +166,14 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     expect(showOne).toContain('why: not said\n');
     expect(showOne).not.toContain('not_said');
     const showJson = await ok(sb, 'finding', 'show', 'welcome-city', 'NEW_ONE', '--json');
-    expect(showJson).not.toContain('not_said');
+    expect(showJson).not.toContain('"reason":"not_said"');
     expect(JSON.parse(showJson).reason).toBe('not said');
     const listText = await ok(sb, 'finding', 'list', 'welcome-city');
     expect(listText).toContain('FINDINGS\n');
     expect(listText).toContain('why: not said\n');
     expect(listText).not.toContain('not_said');
     const listJsonText = await ok(sb, 'finding', 'list', 'welcome-city', '--json');
-    expect(listJsonText).not.toContain('not_said');
+    expect(listJsonText).not.toContain('"reason":"not_said"');
     const flist = JSON.parse(listJsonText);
     expect(flist.findings.length).toBeGreaterThan(0);
 

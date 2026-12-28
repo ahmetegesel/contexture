@@ -1,0 +1,22 @@
+
+running 1 test
+test load_json_shows_the_four_mechanical_fields_for_every_record_null_where_unknown ... FAILED
+
+failures:
+
+---- load_json_shows_the_four_mechanical_fields_for_every_record_null_where_unknown stdout ----
+
+thread 'load_json_shows_the_four_mechanical_fields_for_every_record_null_where_unknown' (1008161800) panicked at crates/ctx-core/tests/unit_records_load.rs:1739:5:
+{"unit":"u","objective":"A unit","status":"active","part_of":null,"next":null,"new_from_outside":[],"part_of_units":null,"ref_units":[],"in_hand":[],"waiting":[],"open_waits":[],"about_no_scope":[{"id":"n1","text":"A note","said_by":"","about":[],"puts_right":null,"status":"in_front","left_why":null,"refs":[]}],"findings":[],"concluded_or_dropped":[],"old_entries":[],"rhythm":"rhythm none in force in u: the design loop runs until the human confirms a rhythm (ctx rhythm list)"}
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    load_json_shows_the_four_mechanical_fields_for_every_record_null_where_unknown
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running tests/unit_records_load.rs (target/debug/deps/unit_records_load-f8e4f6cc38d0bcdd)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_load`

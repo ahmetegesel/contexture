@@ -696,11 +696,14 @@ describe('ctx migrate: format 2 records step', () => {
       expect(got.stdout).toContain(needle);
     }
     const absent = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/report/ABSENT']);
-    expect([absent.code, absent.stderr]).toEqual([0, '']);
-    expect(absent.stdout).toBe('unit#u1/lane/lane-one/report/ABSENT: \n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([
+      1,
+      '',
+      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; check the address\n',
+    ]);
   });
 
-  it('resolves old @head report sections before and after strict sections and leaves an absent head empty', async () => {
+  it('resolves old @head report sections before and after strict sections and refuses an absent head naming the address', async () => {
     const sb = stageFormatOne('posix', 'records-head-sections');
     plantUnit(sb, 'u1');
     put(
@@ -719,8 +722,11 @@ describe('ctx migrate: format 2 records step', () => {
       expect(got.stdout).toContain(needle);
     }
     const absent = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/report/ABSENT']);
-    expect([absent.code, absent.stderr]).toEqual([0, '']);
-    expect(absent.stdout).toBe('unit#u1/lane/lane-one/report/ABSENT: \n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([
+      1,
+      '',
+      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; check the address\n',
+    ]);
   });
 
   it('migrates a real docs-discipline 1.16.1 format 1 corpus over colliding old markdown docs and lands null-time records', async () => {

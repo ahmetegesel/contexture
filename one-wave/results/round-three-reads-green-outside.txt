@@ -1,0 +1,24 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+
+[passed tests collapsed: 7]
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+   Start at  13:42:59
+   Duration  1.52s (tests 98%, setup 1%, transform 1%)
+
+
+timing: 6 tests in 1 projects, 1.1 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 1.1 s (0.0 s to 1.1 s) 1 files 6 tests
+timing: slowest tests:
+  1.1 s unit-verbs unit-verbs/records-reads-fixes.test.ts > round three reads fixes on a record drawer > load fixes: referenced heading, write scope names the referenced units or none, and an open wait shows once under OPEN WAITS naming its scope by id
+  1.0 s unit-verbs unit-verbs/records-reads-fixes.test.ts > round three reads fixes on a record drawer > the kept refs form answers named units read only at format 2 and fires no load hook
+  0.9 s unit-verbs unit-verbs/records-reads-fixes.test.ts > round three reads fixes on a record drawer > a missing report section and every other kind of miss refuse rc 1, the section naming its address in text and json
+  0.8 s unit-verbs unit-verbs/records-reads-fixes.test.ts > round three reads fixes on a record drawer > history reads a store records traces and its removed when and why, and refuses another owners address
+  0.7 s unit-verbs unit-verbs/records-reads-fixes.test.ts > round three reads fixes on a record drawer > unit get and load machine forms carry the four mechanical fields for every record, null where unknown
+  0.1 s unit-verbs unit-verbs/records-reads-fixes.test.ts > round three reads fixes on a record drawer > the guides name the referenced heading and the waiting fall of the next move
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

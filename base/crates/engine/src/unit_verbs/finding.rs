@@ -640,6 +640,7 @@ fn alias_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         return 1;
     }
     let mut json = false;
+    let mut active_only = false;
     const FLAGS: &[flags::Flag] = &[flags::word(b"json"), flags::word(b"active-only")];
     let mut rd = flags::Reader::new(FLAGS, &rest[1..]);
     while let Some(item) = rd.next_item() {
@@ -653,37 +654,46 @@ fn alias_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
                 name: b"active-only",
                 value: None,
                 ..
-            }) => {}
+            }) => active_only = true,
             Ok(flags::Item::Short(s)) => return unknown(b"finding list", s, sink),
             Ok(flags::Item::Word(w)) => return unknown(b"finding list", w, sink),
             Ok(flags::Item::Flag { raw, .. }) => return unknown(b"finding list", raw, sink),
             Err(raw) => return unknown(b"finding list", raw, sink),
         }
     }
-    if json {
-        let (body, _) = match alias::load_or_print(inputs, unit, true, sink) {
-            Ok(v) => v,
-            Err(rc) => return rc,
-        };
-        let items = alias::json_array_objects(&body, b"findings");
-        let mut outb = b"{\"unit\":\"".to_vec();
-        outb.extend_from_slice(unit);
-        outb.extend_from_slice(b"\",\"findings\":[");
-        for (i, item) in items.iter().enumerate() {
-            if i > 0 {
-                outb.push(b',');
-            }
-            outb.extend_from_slice(item);
-        }
-        outb.extend_from_slice(b"]}\n");
-        out(&outb, sink);
-        return 0;
+    if !super::records_wire::unit_record_exists(inputs, unit) {
+        let _ = alias::load_or_print(inputs, unit, json, sink);
+        return 1;
     }
-    let (body, _) = match alias::load_or_print(inputs, unit, false, sink) {
-        Ok(v) => v,
-        Err(rc) => return rc,
+    let prefix = cat(&[unit, b"/finding/"]);
+    let store = Store::open(&inputs.root, b"unit");
+    let keys = store.record_list(&prefix).unwrap_or_default();
+    let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let vals = store.record_get_many(&refs).unwrap_or_default();
+    let mut rows: Vec<(Vec<u8>, Vec<u8>, ctx_core::store_text::Record)> = Vec::new();
+    for (key, val) in keys.into_iter().zip(vals) {
+        let Some(bytes) = val else { continue };
+        let Ok(rec) = ctx_core::store_text::parse(&bytes) else {
+            continue;
+        };
+        rows.push((key, bytes, rec));
+    }
+    rows.sort_by(|a, b| {
+        let ba = a.2.value(b"_born");
+        let bb = b.2.value(b"_born");
+        match (ba.is_empty(), bb.is_empty()) {
+            (false, false) => ba.cmp(&bb).then_with(|| a.0.cmp(&b.0)),
+            (true, true) => a.0.cmp(&b.0),
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+        }
+    });
+    let body = if json {
+        ctx_core::unit_records::reads::finding_list_json(unit, &rows, active_only)
+    } else {
+        ctx_core::unit_records::reads::finding_list_text(&rows, active_only)
     };
-    out(&alias::findings_block(&body), sink);
+    out(&body, sink);
     0
 }
 

@@ -161,7 +161,7 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
     const load = await ok(sb, 'load', 'signup-city');
     expect(load).not.toContain('NEW FROM OUTSIDE');
     const events = await ok(sb, 'events', 'signup-city');
-    expect(events).toMatch(/\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} wait w1 arrived: the ruling, read at the finding CITY_OPTIONAL\n/);
+    expect(events).toMatch(/\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC wait w1 arrived: the ruling, read at the finding CITY_OPTIONAL\n/);
     await ok(
       sb,
       'scope',
@@ -562,7 +562,7 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
       '--set=Numbers restart each month',
       '--wrong=the contract says month',
     );
-    const noTime = (s: string) => s.replace(/^  \d{4}-\d{2}-\d{2} \d{2}:\d{2} /gm, '  ');
+    const noTime = (s: string) => s.replace(/^  \d{4}-\d{2}-\d{2} \d{2}:\d{2}(?: UTC)? /gm, '  ');
     const history = await ok(sb, 'history', 'unit#signup-city/finding/NUMBER_RULE');
     expect(history).toMatch(/^history of unit#signup-city\/finding\/NUMBER_RULE\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
     expect(noTime(history)).toBe(
@@ -570,7 +570,7 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
         '  part statement, it was wrong: the contract says month; before: Numbers restart each January\n',
     );
     const events = await ok(sb, 'events', 'signup-city');
-    expect(events).toMatch(/^events of signup-city in order of time:\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
+    expect(events).toMatch(/^events of signup-city in order of time:\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC /);
     expect(noTime(events)).toBe(
       'events of signup-city in order of time:\n' +
         '  unit begun: Ship the form\n' +
@@ -609,7 +609,7 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
     );
     await ok(sb, 'scope', 'park', 'signup-city', 'find-the-drop');
     const parkedHistory = await ok(sb, 'history', 'unit#signup-city/scope/find-the-drop');
-    expect(noTime(parkedHistory)).toContain('  part status, not said; before: Find where the city is lost\n');
+    expect(noTime(parkedHistory)).toContain('  part status, not said; before: in_hand\n');
     expect(await ok(sb, 'events', 'unit#signup-city')).toMatch(/^events of signup-city in order of time:\n/);
   });
 
