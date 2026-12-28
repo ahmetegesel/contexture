@@ -662,7 +662,7 @@ launch	resolver	base/crates/ctx-loop/src/store.rs	the configuration hook's child
 write	backups	base/crates/engine/src/migrate/records.rs	the parent folder of one record or rhythm file copied into the migration backup before the format 2 step	if !mkdir_p(&parent) {
 write	backups	base/crates/engine/src/migrate/records.rs	one old unit, store, or idea record copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
 write	backups	base/crates/engine/src/migrate/records.rs	one old rhythm file copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
-write	backups	base/crates/engine/src/migrate/records.rs	one old builtin module data file copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
+write	backups	base/crates/engine/src/migrate/records.rs	one existing payload text copied into the migration backup before the record format step replaces it	if !ensure_parent(&to) || std::fs::write(path_of(&to), &bytes).is_err() {
 write	overlay	base/crates/engine/src/migrate/records.rs	the new unit and rhythm module data declarations written before their records land	if !ensure_parent(&at) || std::fs::write(path_of(&at), bytes).is_err() {
 write	overlay	base/crates/engine/src/migrate/records.rs	an old installed rhythm file removed after the format switch, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
 write	overlay	base/crates/engine/src/migrate/records.rs	the old installed rhythm folder removed after its files, the backup holding them	let _ = remove_tree(&ext_dir);

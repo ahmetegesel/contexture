@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -87,6 +88,53 @@ function plantNoRhythmAndMalformed(sb: string): void {
 
 const backupDir = (sb: string): string =>
   join(sb, '.contexture/backups', backups(sb)[0]!);
+const PAYLOAD_FILES = [
+  '.contexture/laws/core.md',
+  '.contexture/modules/unit/module',
+  '.contexture/modules/unit/laws',
+  '.contexture/modules/unit/data',
+  '.contexture/modules/unit/README.md',
+  '.contexture/modules/store/module',
+  '.contexture/modules/store/laws',
+  '.contexture/modules/store/data',
+  '.contexture/modules/lane/module',
+  '.contexture/modules/lane/laws',
+  '.contexture/modules/rhythm/module',
+  '.contexture/modules/rhythm/data',
+  '.contexture/modules/rhythm/README.md',
+  '.contexture/storage/config',
+  '.contexture/ONBOARDING.md',
+] as const;
+const OLD_LAW_SLUGS: Record<string, string> = {
+  '.contexture/modules/unit/laws': 'old-unit-payload',
+  '.contexture/modules/store/laws': 'old-store-payload',
+  '.contexture/modules/lane/laws': 'old-lane-payload',
+};
+// The old payload a format 1 workspace carries before this release: its law texts teach the old
+// commands, its unit data declaration uses the old key pattern, and its rhythm module ships no
+// data declaration yet. Every file the migration replaces differs from the release payload.
+function plantOldPayload(sb: string): void {
+  const base = (rel: string): string => readFileSync(join(ROOT, 'base', rel), 'utf8');
+  const core = base('.contexture/laws/core.md').replaceAll('ctx unit scope begin', 'ctx unit task add');
+  expect(core).not.toBe(base('.contexture/laws/core.md'));
+  put(join(sb, '.contexture/laws/core.md'), core);
+  for (const rel of PAYLOAD_FILES) {
+    if (rel === '.contexture/laws/core.md' || rel === '.contexture/modules/rhythm/data') continue;
+    const body = base(rel);
+    if (OLD_LAW_SLUGS[rel] !== undefined) {
+      put(join(sb, rel), `${body}\n@append @laws\n  ${OLD_LAW_SLUGS[rel]}: an old payload clause\n`);
+    } else if (rel.endsWith('/module')) {
+      put(join(sb, rel), body.replace(/^# summary: (.*)$/m, '# summary: $1 (old payload)'));
+    } else if (rel === '.contexture/modules/unit/data') {
+      const old = body.replace('key: <unit...>', 'key: <unit>/<path...>');
+      expect(old).not.toBe(body);
+      put(join(sb, rel), old);
+    } else if (rel.endsWith('/README.md') || rel === '.contexture/ONBOARDING.md') {
+      put(join(sb, rel), `${body}\nold payload marker\n`);
+    }
+  }
+  rmSync(join(sb, '.contexture/modules/rhythm/data'), { force: true });
+}
 const recordField = (sb: string, name: string, field: string): string | undefined =>
   new RegExp(`^${field} (.+)$`, 'm').exec(
     readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
@@ -754,6 +802,20 @@ describe('ctx migrate: format 2 records step', () => {
 
   it('walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0', async () => {
     const sb = stageFormatOne('posix', 'records-adoption-walk');
+    const workspaceOverlay = '@append @laws\n  workspace-stays: the workspace rule stays\n';
+    const localOverlay = '@append @laws\n  local-stays: the local rule stays\n';
+    const notesModule = '# summary: the workspace notes module\n# version: 0.1.0\n';
+    const notesLaws = '@append @laws\n  notes-stays: the workspace module law stays\n';
+    put(join(sb, 'AGENTS.workspace.md'), workspaceOverlay);
+    put(join(sb, 'AGENTS.local.md'), localOverlay);
+    put(join(sb, '.contexture/modules/notes/module'), notesModule);
+    put(join(sb, '.contexture/modules/notes/laws'), notesLaws);
+    plantOldPayload(sb);
+    const oldPayload = new Map<string, string>();
+    for (const rel of PAYLOAD_FILES) {
+      if (rel === '.contexture/modules/rhythm/data') continue;
+      oldPayload.set(rel, readFileSync(join(sb, rel), 'utf8'));
+    }
     plantUnit(sb, 'u1');
     await installHeldDocs(sb);
     await mergeLongLivedLineFirst(sb);
@@ -763,15 +825,59 @@ describe('ctx migrate: format 2 records step', () => {
     expect(install.code, install.stdout + install.stderr).toBe(0);
     expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
     expect(existsSync(join(sb, '.contexture/extensions/modules/docs/declarations/doc'))).toBe(true);
+    const mergedOverlay = readFileSync(join(sb, 'AGENTS.workspace.md'), 'utf8');
+    // the old composition still teaches the old command before the migration
+    expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('ctx unit task add');
     // the guide's plan step
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect(dry.code, dry.stderr).toBe(0);
     expect(dry.stdout).toContain('docs: data format 1 -> 2');
-    // the guide's migrate step
+    expect(dry.stdout).toContain("seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx");
+    // the guide's migrate step: ctx migrate itself brings the new payload texts and composes
     const r = await run(sb, ['migrate']);
     expect(r.code, r.stderr).toBe(0);
     expect(cfg(sb)).toContain('record.format: 2');
     expect(r.stdout).toContain('extension-data-format: docs upgraded to 2');
+    expect(r.stdout).toContain('record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed');
+    // every release payload text equals the binary's payload, and the rhythm data created stands too
+    for (const rel of PAYLOAD_FILES) {
+      expect(readFileSync(join(sb, rel)).equals(readFileSync(join(ROOT, 'base', rel))), rel).toBe(true);
+    }
+    // the workspace's own overlays and module are untouched
+    expect(readFileSync(join(sb, 'AGENTS.workspace.md'), 'utf8')).toBe(mergedOverlay);
+    expect(readFileSync(join(sb, 'AGENTS.local.md'), 'utf8')).toBe(localOverlay);
+    expect(readFileSync(join(sb, '.contexture/modules/notes/module'), 'utf8')).toBe(notesModule);
+    expect(readFileSync(join(sb, '.contexture/modules/notes/laws'), 'utf8')).toBe(notesLaws);
+    // the backup holds every payload file the migration replaced, byte for byte
+    const kept = backupDir(sb);
+    for (const [rel, old] of oldPayload) {
+      expect(readFileSync(join(kept, 'payload', rel), 'utf8'), rel).toBe(old);
+    }
+    expect(existsSync(join(kept, 'payload/.contexture/modules/rhythm/data'))).toBe(false);
+    // the guide's Verify compose check reads current without any separate apply or compose
+    const composed = await run(sb, ['compose', '--check']);
+    expect([composed.code, composed.stdout, composed.stderr]).toEqual([0, '', '']);
+    const layer = readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8');
+    expect(layer).toContain('ctx unit scope begin');
+    expect(layer).not.toContain('ctx unit task add');
+    expect(layer).toContain('notes-stays: the workspace module law stays');
+    const census = spawnSync(
+      'bun',
+      ['one-wave/text-census.ts', `--extra=${join(sb, 'AGENTS.generated.md')}`],
+      { cwd: ROOT, encoding: 'utf8' },
+    );
+    const censusOut = census.stdout + census.stderr;
+    const violations = censusOut
+      .split('\n')
+      .filter((line) =>
+        /^(unknown-command|removed-name|removed-flag|lane-flag|forbidden-word|storage-token|old-alias|prompt-brief): /.test(line),
+      );
+    // The composed laws hold the stored value not_said, which the census's extra-file mode
+    // counts as a printed-help token; every command and alias claim is clean.
+    expect(violations.every((line) => line.startsWith('storage-token:'))).toBe(true);
+    expect(violations.every((line) => line.includes('AGENTS.generated.md'))).toBe(true);
+    expect(censusOut).not.toMatch(/^(unknown-command|old-alias):/m);
+    expect(censusOut).toContain('canonical: 37 ctx unit, 5 ctx rhythm');
     // the corpus is declared records and the guide's post reads answer
     const doc = readFileSync(join(sb, '.contexture/docs/workspace/demo.md'), 'utf8');
     expect(doc).toContain('_change: "not_said"');

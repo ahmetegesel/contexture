@@ -36,11 +36,10 @@ fn line(b: &[u8], sink: &mut Output) {
     sink.put(To::Out, &out);
 }
 
-/// The builtin unit module's data declaration as the binary ships it: the record key pattern
-/// `<unit...>` admitting a unit's own record and its nested records.
-const UNIT_DATA: &[u8] = include_bytes!("../../../../.contexture/modules/unit/data");
-/// The rhythm module's data declaration as the binary ships it.
-const RHYTHM_DATA: &[u8] = include_bytes!("../../../../.contexture/modules/rhythm/data");
+/// One builtin module data declaration as the binary ships it.
+fn payload_data(rel: &[u8]) -> Option<&'static [u8]> {
+    crate::init::payload_text(rel)
+}
 
 /// One unit's migrated record counts by container, for the dry run's per-unit lines.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1272,9 +1271,10 @@ fn read_file(path: &[u8]) -> Option<Vec<u8>> {
     std::fs::read(path_of(path)).ok()
 }
 
-/// Back up every old unit document, store declaration and record, idea, rhythm file, and the
-/// builtin module data files the records step replaces, under the migration's backup folder
-/// before any write or removal.
+/// Back up every old unit document, store declaration and record, idea, rhythm file, and every
+/// existing payload text the record migration replaces (the core law source, the builtin modules'
+/// files, the storage schema, and the onboarding text), under the migration's backup folder before
+/// any write or removal.
 pub(crate) fn backup_records(
     d: &Drawer,
     p: &RecordsPlan,
@@ -1318,29 +1318,34 @@ pub(crate) fn backup_records(
             ));
         }
     }
-    for rel in [
-        b".contexture/modules/unit/data".as_slice(),
-        b".contexture/modules/rhythm/data".as_slice(),
-    ] {
-        let from = q(&[&d.root, b"/", rel]);
+    backup_payload(d, dir, sink)?;
+    Ok(())
+}
+
+/// Copy every payload text that stands in the workspace into `<backup>/payload/`, relative to the
+/// workspace root, before any step replaces it; a payload text the workspace does not hold yet
+/// (the rhythm module's data file in a pre-format-2 drawer, for one) is created, not replaced, and
+/// has nothing to back up. Answers how many payload texts were backed up.
+pub(crate) fn backup_payload(d: &Drawer, dir: &[u8], sink: &mut Output) -> Result<usize, i32> {
+    let mut copied = 0usize;
+    for (rel, _) in crate::init::payload_texts() {
+        let at = q(&[b".contexture/", rel]);
+        let from = q(&[&d.root, b"/", &at]);
         let Some(bytes) = read_file(&from) else {
             continue;
         };
-        let at = q(&[
-            dir,
-            b"/modules/",
-            rel.strip_prefix(b".contexture/modules/").unwrap_or(rel),
-        ]);
-        if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
+        let to = q(&[dir, b"/payload/", &at]);
+        if !ensure_parent(&to) || std::fs::write(path_of(&to), &bytes).is_err() {
             return Err(super::refuse_now(
                 2,
                 WRITE,
-                &q(&[b"cannot back '", &from, b"' up"]),
+                &q(&[b"cannot back '", &at, b"' up"]),
                 sink,
             ));
         }
+        copied += 1;
     }
-    Ok(())
+    Ok(copied)
 }
 
 fn write_module_data(rel: &[u8], bytes: &[u8], d: &Drawer, sink: &mut Output) -> Result<(), i32> {
@@ -1403,11 +1408,21 @@ pub(crate) fn run_records(
     let frozen = token.map(|t| t.to_vec());
     // The new unit and rhythm data declarations stand before their records are written; the
     // old unit and rhythm data files are held by the backup.
-    if let Err(rc) = write_module_data(b".contexture/modules/unit/data", UNIT_DATA, d, sink) {
-        return rc;
-    }
-    if let Err(rc) = write_module_data(b".contexture/modules/rhythm/data", RHYTHM_DATA, d, sink) {
-        return rc;
+    for rel in [
+        b"modules/unit/data".as_slice(),
+        b"modules/rhythm/data".as_slice(),
+    ] {
+        let Some(bytes) = payload_data(rel) else {
+            return super::refuse_now(
+                2,
+                INVALID,
+                &q(&[b"the payload text '", rel, b"' is absent"]),
+                sink,
+            );
+        };
+        if let Err(rc) = write_module_data(&q(&[b".contexture/", rel]), bytes, d, sink) {
+            return rc;
+        }
     }
     let ideas_present = namespace_present(d, IDEAS_NS);
     let unit_store = Store::open(&d.root, UNIT_NS).with_freeze(frozen.clone());
@@ -1660,10 +1675,15 @@ pub(crate) fn backup_counts(p: &RecordsPlan) -> (usize, usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{gather_rhythms, kept_data_line, kept_data_modules, undeclared_modules, KeptData};
+    use super::{
+        backup_records, gather_rhythms, kept_data_line, kept_data_modules, undeclared_modules,
+        KeptData, RecordsPlan,
+    };
     use crate::listing::Drawer;
+    use crate::stream::Output;
     use ctx_storage::sys::{os_bytes, q};
-    use std::path::Path;
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
 
     fn put(at: &Path, body: &str) {
         if let Some(parent) = at.parent() {
@@ -1765,6 +1785,78 @@ mod tests {
         let resumed = gather_rhythms(&drawer, 2, true);
         assert_eq!(resumed.files.len(), 1);
         assert_eq!(resumed.cleanup, 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn payload_backup_copies_every_existing_payload_text_and_leaves_overlays_and_own_modules_alone()
+    {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-payload-backup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut expected: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        for (rel, _) in crate::init::payload_texts() {
+            // A pre-format-2 drawer carries no rhythm module data file: it is created, not replaced.
+            if rel == b"modules/rhythm/data" {
+                continue;
+            }
+            let old = q(&[b"old bytes of ", rel]);
+            let at = q(&[b".contexture/", rel]);
+            put(
+                &root.join(String::from_utf8(at.clone()).expect("utf8")),
+                std::str::from_utf8(&old).expect("utf8"),
+            );
+            expected.push((at, old));
+        }
+        let overlay = b"@append @laws\n  overlay-rule: a workspace rule\n";
+        let own_module = b"# summary: the notes module\n# version: 0.1.0\n";
+        put(
+            &root.join("AGENTS.workspace.md"),
+            std::str::from_utf8(overlay).expect("utf8"),
+        );
+        put(
+            &root.join(".contexture/modules/notes/module"),
+            std::str::from_utf8(own_module).expect("utf8"),
+        );
+        put(&root.join(".contexture/config"), "record.format: 1\n");
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        let backup = q(&[&drawer.dir, b"/backups/migrate-test"]);
+        let plan = RecordsPlan {
+            converted: Default::default(),
+            unit_counts: BTreeMap::new(),
+            old_unit_keys: Vec::new(),
+            old_store_keys: Vec::new(),
+            old_idea_keys: Vec::new(),
+            old_rhythm_paths: Vec::new(),
+            left_rhythms: Vec::new(),
+            undeclared_modules: Vec::new(),
+            kept_data: Vec::new(),
+            cleanup_old_docs: 0,
+            cleanup_old_rhythms: 0,
+        };
+        let mut sink = Output::capture();
+        backup_records(&drawer, &plan, &backup, &mut sink).expect("payload backups");
+        for (at, old) in &expected {
+            let kept = q(&[&backup, b"/payload/", at]);
+            let kept = PathBuf::from(String::from_utf8(kept).expect("utf8"));
+            assert_eq!(std::fs::read(kept).expect("backup bytes"), *old);
+        }
+        for absent in [
+            b"/payload/.contexture/modules/rhythm/data".as_slice(),
+            b"/payload/AGENTS.workspace.md".as_slice(),
+            b"/payload/.contexture/modules/notes/module".as_slice(),
+            b"/payload/.contexture/config".as_slice(),
+        ] {
+            let at = PathBuf::from(String::from_utf8(q(&[&backup, absent])).expect("utf8"));
+            assert!(!at.exists());
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

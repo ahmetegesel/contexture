@@ -1,0 +1,24 @@
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
+     Running unittests src/lib.rs (base/target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 3 tests
+test migrate::records::tests::rhythm_files_of_extensions_are_current_payload_at_format_two_unless_a_migration_resumes ... ok
+test migrate::tests::the_record_payload_seeds_the_release_texts_and_composes_leaving_overlays_and_own_modules ... FAILED
+test migrate::records::tests::payload_backup_copies_every_existing_payload_text_and_leaves_overlays_and_own_modules_alone ... ok
+
+failures:
+
+---- migrate::tests::the_record_payload_seeds_the_release_texts_and_composes_leaving_overlays_and_own_modules stdout ----
+
+thread 'migrate::tests::the_record_payload_seeds_the_release_texts_and_composes_leaving_overlays_and_own_modules' (1005167969) panicked at crates/engine/src/migrate.rs:3830:79:
+layer: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    migrate::tests::the_record_payload_seeds_the_release_texts_and_composes_leaving_overlays_and_own_modules
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 167 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
