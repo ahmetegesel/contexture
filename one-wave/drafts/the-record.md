@@ -9,7 +9,7 @@
     id: the-record-o-own1
   - "Defines liveness per container: status values, natural leave, arrivals, and the open work a load shows; every change in place whose content differs leaves one trace and the four mechanical fields are filled by the shared logic, never by a write"
     id: the-record-o-live1
-  - "Owns the unit record's reading and writing surface: the 37 ctx unit commands and today's quiet aliases, the five ctx rhythm commands, the load's sections and pages, get and the reads, the check, the migration of old shapes into records with the original block, and the one splitting convention joined with +"
+  - "Owns the unit record's reading and writing surface: the 37 commands of ctx unit and today's quiet aliases, the five commands of ctx rhythm, the load's sections and pages, get and the reads, the check, the migration of old shapes into records with the original block, and the one splitting convention joined with +"
     id: the-record-o-surf1
 
 @contract
@@ -86,7 +86,7 @@
 @dependencies
   - target: "unit module"
     nature: internal
-    why: "Carries every record command: the pure core's unit_records, record_write, and rhythm_records decide, the shared loop carries the turn, one batch, and the answer, and the ctx unit verbs and their quiet aliases render the text"
+    why: "Carries every record command: the pure core's unit_records, record_write, and rhythm_records decide, the shared loop carries the turn, one batch, and the answer, and the verbs of ctx unit and their quiet aliases render the text"
   - target: "docs module"
     nature: internal
     why: "The close gate (ctx docs gate) chains the corpus audit and the change-delta check before a unit closes"

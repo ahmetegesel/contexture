@@ -654,16 +654,19 @@ lines), the idea declaration example without moves and without `never` on `dumpe
 answer, scope update outcome and dropped_why gating, transfer's two-command refusal, the record
 sweep's dry run, load ref_units and arrivals and withdrawn findings, events order, lane brief
 fixed blocks, history part status, not_said display, and the format 1 admitted catalog verbs)
-in `commands.md` and `unit-containers.md`.
+in `commands.md` and `unit-containers.md`, and again on 2026-12-28 for the round three refs-row
+sync of `commands.md` at branch head `834a7956` (scope update and finding update
+`--part=refs` take `--add` and `--replace` with `--with` beside `--set`, reflected in the
+Requires, Refuses, section 1.5, and section 3 rows).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
 | `unit-containers.md` | 865 | 144,272 | `ed08e1fb9316d0cf820bd495602826eff4b5f6155fb216c438ba05ddf0005ed1` |
-| `commands.md` | 1,832 | 309,815 | `c5660d6e46259cd32a02f57337afb1e7ad4ab5e9b580fc2b5c14181b2c59e16f` |
+| `commands.md` | 1,832 | 311,713 | `236293343ba8d8771dd6ac42d86f8b11aaffcf92aa39fce729ea99799ae4b829` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,839 | 146,463 | `e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020` |
-| **Total (five tables)** | **5,711** | **793,696** | |
+| **Total (five tables)** | **5,711** | **795,594** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.
