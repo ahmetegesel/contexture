@@ -153,6 +153,8 @@ pub struct Call<'a> {
     pub test_stop: Option<usize>,
     /// decimal process id bytes, read at the edge
     pub pid: Vec<u8>,
+    /// this process's start time, read at the edge; none off Windows
+    pub start_token: Option<u64>,
     pub nonce: Nonce,
     /// the clock of the sweep's default stamp
     pub local_time: fn(&str) -> Vec<u8>,

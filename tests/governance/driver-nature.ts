@@ -17,13 +17,16 @@ import { walk } from './walk';
 
 export const SRC = 'base/crates/storage/src/posix';
 export const ROOTS = [SRC] as const;
-export const PER_ROOT_FLOOR = 7;
+export const PER_ROOT_FLOOR = 10;
 export const FLOOR = PER_ROOT_FLOOR * ROOTS.length;
 
 export const EXPECTED_FILES = [
   `${SRC}/batch.rs`,
+  `${SRC}/call.rs`,
+  `${SRC}/held.rs`,
   `${SRC}/mod.rs`,
   `${SRC}/read.rs`,
+  `${SRC}/signal.rs`,
   `${SRC}/sweep.rs`,
   `${SRC}/undo.rs`,
   `${SRC}/walk.rs`,

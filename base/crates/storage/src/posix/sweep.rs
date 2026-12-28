@@ -1259,6 +1259,7 @@ mod tests {
             scratch_root: Vec::new(),
             test_stop: None,
             pid: b"4242".to_vec(),
+            start_token: None,
             nonce: Nonce::fixed(1),
             local_time: fixed,
             arm: None,

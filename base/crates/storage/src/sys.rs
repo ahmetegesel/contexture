@@ -870,10 +870,26 @@ pub fn replace_with(
 /// mv: a rename, or across file systems a copy of the entry (its mode and times kept) and the
 /// removal of the source.
 pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
-    match replace(from, to) {
+    move_entry_with(
+        from,
+        to,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// mv with the sharing retry's budget and backoff cap handed in as values: a rename, or across
+/// file systems a copy of the entry and the removal of the source under the same values.
+pub fn move_entry_with(
+    from: &[u8],
+    to: &[u8],
+    budget: std::time::Duration,
+    cap: std::time::Duration,
+) -> bool {
+    match replace_with(from, to, budget, cap) {
         Ok(()) => true,
         Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => {
-            copy_tree(from, to) && remove_tree(from)
+            copy_tree(from, to) && remove_tree_with(from, budget, cap)
         }
         Err(_) => false,
     }

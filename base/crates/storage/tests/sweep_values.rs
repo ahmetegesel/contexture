@@ -105,6 +105,7 @@ fn direct_ws(
         scratch_root: Vec::new(),
         test_stop: None,
         pid: pid.to_vec(),
+        start_token: None,
         nonce: Nonce::fixed(7),
         local_time,
         arm: None,

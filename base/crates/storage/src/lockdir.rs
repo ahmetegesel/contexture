@@ -91,7 +91,7 @@ fn pid_ok(pid: &[u8]) -> bool {
 }
 
 /// The lock folder made and its holder pid written, under the guard the caller holds.
-fn make(lock: &[u8], pid: &[u8]) -> Result<Step, Fail> {
+fn make(lock: &[u8], pid: &[u8], start: Option<u64>) -> Result<Step, Fail> {
     if fs::create_dir(path_of(lock)).is_err() {
         return Ok(Step::Busy);
     }
@@ -101,7 +101,7 @@ fn make(lock: &[u8], pid: &[u8]) -> Result<Step, Fail> {
     }
     // The holder's start time, written last and newline ended, so a waiter tells a reused pid
     // from the holder; a torn or absent write is no token, and the pid file's own time decides.
-    if let Some(token) = own_start_token() {
+    if let Some(token) = start {
         let _ = fs::write(path_of(&q(&[lock, b"/start"])), format!("{token}\n"));
     }
     Ok(Step::Held)
@@ -109,13 +109,19 @@ fn make(lock: &[u8], pid: &[u8]) -> Result<Step, Fail> {
 
 /// One guarded attempt: with the guard held, a lock that stands with no live holder is removed
 /// and the lock is made; a live holder's lock, or one in its pid-less grace, is left.
-fn attempt(lock: &[u8], pid: &[u8], grace: usize, miss: &mut usize) -> Result<Step, Fail> {
+fn attempt(
+    lock: &[u8],
+    pid: &[u8],
+    start: Option<u64>,
+    grace: usize,
+    miss: &mut usize,
+) -> Result<Step, Fail> {
     let Some(_g) = guard(lock) else {
         return Ok(Step::Busy);
     };
     for _ in 0..2 {
         if !is_dir(lock) {
-            return make(lock, pid);
+            return make(lock, pid, start);
         }
         let p = holder(lock);
         if !pid_ok(&p) {
@@ -143,22 +149,28 @@ fn attempt(lock: &[u8], pid: &[u8], grace: usize, miss: &mut usize) -> Result<St
 /// Returns [`Fail::HolderPid`] when the lock folder was made but its holder pid could not be
 /// written, and [`Fail::Timeout`] when a live holder kept the lock for the whole wait.
 pub fn take(lock: &[u8], pid: &[u8], wait: Duration) -> Result<(), Fail> {
-    take_steps(lock, pid, wait, LockSteps::product())
+    take_steps(lock, pid, own_start_token(), wait, LockSteps::product())
 }
 
-/// The lock taken with the wait steps handed in as values.
+/// The lock taken with the wait steps and the holder's own start time handed in as values.
 ///
 /// # Errors
 ///
 /// Returns [`Fail::HolderPid`] when the lock folder was made but its holder pid could not be
 /// written, and [`Fail::Timeout`] when a live holder kept the lock for the whole wait.
-pub fn take_steps(lock: &[u8], pid: &[u8], wait: Duration, steps: LockSteps) -> Result<(), Fail> {
+pub fn take_steps(
+    lock: &[u8],
+    pid: &[u8],
+    start: Option<u64>,
+    wait: Duration,
+    steps: LockSteps,
+) -> Result<(), Fail> {
     let mut miss = 0;
     let poll_ms = u64::try_from(steps.poll.as_millis())
         .unwrap_or(u64::MAX)
         .max(1);
     for _ in 0..crate::polls(wait, poll_ms) {
-        match attempt(lock, pid, steps.grace, &mut miss)? {
+        match attempt(lock, pid, start, steps.grace, &mut miss)? {
             Step::Held => return Ok(()),
             Step::Busy => {}
         }
@@ -169,9 +181,9 @@ pub fn take_steps(lock: &[u8], pid: &[u8], wait: Duration, steps: LockSteps) -> 
 
 /// The lock taken once, without waiting: a lock whose holder died is removed and taken, a live
 /// holder's or a pid-less one is left. False when not taken.
-pub fn try_take(lock: &[u8], pid: &[u8]) -> bool {
+pub fn try_take(lock: &[u8], pid: &[u8], start: Option<u64>) -> bool {
     let mut miss = 0;
-    matches!(attempt(lock, pid, GRACE, &mut miss), Ok(Step::Held))
+    matches!(attempt(lock, pid, start, GRACE, &mut miss), Ok(Step::Held))
 }
 
 /// The lock given back: removed under the guard only while its pid names the releaser, so a lock
@@ -197,7 +209,7 @@ pub fn release_steps(lock: &[u8], pid: &[u8], steps: LockSteps) {
 
 #[cfg(test)]
 mod tests {
-    use super::{holder, release, take, try_take, GRACE};
+    use super::{holder, release, take, take_steps, try_take, LockSteps, GRACE};
     use crate::sys::{mkdir_p, path_of, q, remove_tree};
 
     fn scratch(name: &str) -> Vec<u8> {
@@ -273,13 +285,13 @@ mod tests {
         let mut miss = 0;
         for _ in 0..GRACE - 1 {
             assert!(matches!(
-                super::attempt(&lock, &mine, GRACE, &mut miss),
+                super::attempt(&lock, &mine, None, GRACE, &mut miss),
                 Ok(super::Step::Busy)
             ));
         }
         assert_eq!(miss, GRACE - 1);
         assert!(matches!(
-            super::attempt(&lock, &mine, GRACE, &mut miss),
+            super::attempt(&lock, &mine, None, GRACE, &mut miss),
             Ok(super::Step::Held)
         ));
         assert_eq!(holder(&lock), mine);
@@ -311,13 +323,52 @@ mod tests {
         let mine = std::process::id().to_string().into_bytes();
         assert!(std::fs::create_dir(path_of(&lock)).is_ok());
         assert!(std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[&mine, b"\n"])).is_ok());
-        assert!(!try_take(&lock, b"999998"));
+        assert!(!try_take(&lock, b"999998", None));
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         assert!(!crate::sys::is_dir(&lock));
-        assert!(try_take(&lock, b"999998"));
+        assert!(try_take(&lock, b"999998", None));
         assert_eq!(holder(&lock), b"999998");
         release(&lock, b"999998");
+        let _ = remove_tree(&dir);
+    }
+
+    #[test]
+    fn a_chosen_start_token_is_written_beside_the_lock_pid_and_none_writes_none() {
+        let dir = scratch("start-token");
+        let mine = std::process::id().to_string().into_bytes();
+        let with_token = q(&[&dir, b"/store-token.lock"]);
+        assert_eq!(
+            take_steps(
+                &with_token,
+                &mine,
+                Some(123_456),
+                crate::LOCK_WAIT,
+                LockSteps::product()
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            std::fs::read(path_of(&q(&[&with_token, b"/start"]))).ok(),
+            Some(b"123456\n".to_vec())
+        );
+        release(&with_token, &mine);
+        assert!(!crate::sys::is_dir(&with_token));
+
+        let without = q(&[&dir, b"/store-none.lock"]);
+        assert_eq!(
+            take_steps(
+                &without,
+                &mine,
+                None,
+                crate::LOCK_WAIT,
+                LockSteps::product()
+            ),
+            Ok(())
+        );
+        assert!(!crate::sys::exists(&q(&[&without, b"/start"])));
+        release(&without, &mine);
+        assert!(!crate::sys::is_dir(&without));
         let _ = remove_tree(&dir);
     }
 }

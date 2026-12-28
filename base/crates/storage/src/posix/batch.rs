@@ -471,7 +471,11 @@ fn parse(d: &mut Drv<'_>, stage: &[u8], headed: &mut bool) -> Result<Vec<Action>
             // lands in it
             let staged = *headed && d.held.with(|_st| fs::write(path_of(&path), &v).is_ok());
             if !staged {
-                let _ = crate::sys::remove_file(&path);
+                let _ = crate::sys::remove_file_with(
+                    &path,
+                    d.waits.sharing_budget,
+                    d.waits.sharing_cap,
+                );
                 return Err(d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value"));
             }
             acts.push(Action {
@@ -779,8 +783,13 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
     for (i, s) in steps.iter().enumerate() {
         let ok = d.held.with(|_st| match s.rec.kind {
             b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
-            b'p' => crate::sys::move_entry(&s.src, &s.abs),
-            _ => crate::sys::remove_file(&s.abs) && !is_file(&s.abs),
+            b'p' => {
+                crate::sys::move_entry_with(&s.src, &s.abs, waits.sharing_budget, waits.sharing_cap)
+            }
+            _ => {
+                crate::sys::remove_file_with(&s.abs, waits.sharing_budget, waits.sharing_cap)
+                    && !is_file(&s.abs)
+            }
         });
         if !ok {
             return Err(d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed()));
@@ -818,7 +827,13 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
     }
     d.drop_listings();
     let committed = d.held.with(|st| {
-        let ok = crate::sys::replace(&log, &q(&[stage, b"/", undo::DONE])).is_ok();
+        let ok = crate::sys::replace_with(
+            &log,
+            &q(&[stage, b"/", undo::DONE]),
+            waits.sharing_budget,
+            waits.sharing_cap,
+        )
+        .is_ok();
         if let Some(l) = st.undo.as_mut().filter(|_| ok) {
             l.mark = undo::DONE;
         }

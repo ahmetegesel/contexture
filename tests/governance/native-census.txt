@@ -334,13 +334,9 @@ write	scratch	base/crates/storage/src/mover.rs	the run folder (tmp/store-move, o
 write	scratch	base/crates/storage/src/posix/batch.rs	a batch's stage folder in the drawer's scratch folder (mkdir_private)	match crate::sys::mkdir_private(&s) {
 write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its header, written before the first staged value	.with(|_st| fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok())
 write	scratch	base/crates/storage/src/posix/batch.rs	a staged value written into the stage, or removed when the stage refuses it	let staged = *headed && d.held.with(|_st| fs::write(path_of(&path), &v).is_ok());
-write	store	base/crates/storage/src/posix/batch.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&path);
 write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its records appended under the namespace lock, the header with them when no value was staged	let f = fs::OpenOptions::new()
 write	scratch	base/crates/storage/src/posix/batch.rs	a stored file's undo copy in the stage (a hard link, else a copy), each made before the first act	fs::hard_link(path_of(&s.abs), path_of(&b)).is_ok() || crate::sys::copy_file(&s.abs, &b)
 write	store	base/crates/storage/src/posix/batch.rs	the commit's acts in record order: a folder a put needs, a staged value moved onto its key's path, a deleted key's file removed	b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
-write	store	base/crates/storage/src/posix/batch.rs	the commit's acts in record order: a folder a put needs, a staged value moved onto its key's path, a deleted key's file removed	b'p' => crate::sys::move_entry(&s.src, &s.abs),
-write	store	base/crates/storage/src/posix/batch.rs	a rename or removal through the retrying host helper	_ => crate::sys::remove_file(&s.abs) && !is_file(&s.abs),
-write	store	base/crates/storage/src/posix/batch.rs	a rename or removal through the retrying host helper	let ok = crate::sys::replace(&log, &q(&[stage, b"/", undo::DONE])).is_ok();
 write	scratch	base/crates/storage/src/posix/mod.rs	the drawer's scratch folder, made when absent	if (is_dir(&t) && writable(&t)) || (mkdir_p(&t) && writable(&t)) {
 write	tmp-fallback	base/crates/storage/src/posix/mod.rs	the system temp's contexture-<user> folder when the drawer's scratch folder cannot be made, as the shell driver fell back	mkdir_p(fallback_tmp);
 write	lock	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder, made when absent	mkdir_p(&d);
@@ -352,7 +348,6 @@ write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its u
 write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	let _ = fs::remove_dir(path_of(stage));
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if !mkdir_p(&dirname(&lock)) {
 write	store	base/crates/storage/src/posix/write.rs	the fallback lift: a key prefix moved from the fallback root into the root, its parent made	if !is_dir(&parent) && !mkdir_p(&parent) {
-write	store	base/crates/storage/src/posix/write.rs	the fallback lift: a key prefix moved from the fallback root into the root, its parent made	if !crate::sys::move_entry(&from, &to) {
 write	store	base/crates/storage/src/posix/write.rs	the emptied fallback root removed	let _ = fs::remove_dir(path_of(&self.fallback_dir()));
 write	store	base/crates/storage/src/posix/write.rs	an emptied folder pruned after a delete	if fs::remove_dir(path_of(&q(&[base, b"/", r]))).is_err() {
 write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	if !mkdir_p(&dir) {
@@ -389,7 +384,7 @@ write	helper	base/crates/storage/src/sys.rs	the body of mkdir_private, a helper 
 write	helper	base/crates/storage/src/sys.rs	the body of mkdir_private, a helper whose every call is listed as its caller's write	fs::create_dir(path_of(p))
 write	store	base/crates/storage/src/sys.rs	the body of replace, a helper whose every call is listed as its caller's write	fs::rename(path_of(from), path_of(to))
 write	store	base/crates/storage/src/sys.rs	the body of replace, a helper whose every call is listed as its caller's write	match fs::rename(path_of(from), path_of(to)) {
-write	helper	base/crates/storage/src/sys.rs	the body of move_entry, a helper whose every call is listed as its caller's write	copy_tree(from, to) && remove_tree(from)
+write	store	base/crates/storage/src/sys.rs	the cross-volume branch of move_entry_with, the value-taking move helper	copy_tree(from, to) && remove_tree_with(from, budget, cap)
 write	scratch	base/crates/storage/src/sys.rs	the body of remove_file, a helper whose every call is listed as its caller's write	match fs::remove_file(path_of(p)) {
 write	scratch	base/crates/storage/src/sys.rs	the body of remove_file, a helper whose every call is listed as its caller's write	match fs::remove_file(path_of(p)) {
 write	helper	base/crates/storage/src/sys.rs	the body of copy_tree, a helper whose every call is listed as its caller's write	return std::os::unix::fs::symlink(t, path_of(to)).is_ok();

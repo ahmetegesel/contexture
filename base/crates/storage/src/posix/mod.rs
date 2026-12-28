@@ -130,6 +130,7 @@ pub(crate) struct Drv<'a> {
     pub move_token: Vec<u8>,
     pub test_stop: Option<usize>,
     pub pid: Vec<u8>,
+    pub start_token: Option<u64>,
     pub nonce: Nonce,
     pub local_time: fn(&str) -> Vec<u8>,
     pub arm: Option<&'a (dyn Fn() + Sync)>,
@@ -156,6 +157,7 @@ impl<'a> Drv<'a> {
             scratch_root: _,
             test_stop,
             pid,
+            start_token,
             nonce,
             local_time,
             arm,
@@ -184,6 +186,7 @@ impl<'a> Drv<'a> {
             move_token,
             test_stop,
             pid,
+            start_token,
             nonce,
             local_time,
             arm,
@@ -442,6 +445,7 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
         .and_then(|r| r.parse::<usize>().ok());
     let pid_num = std::process::id();
     let pid = pid_num.to_string().into_bytes();
+    let start_token = crate::sys::own_start_token();
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -470,6 +474,7 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
         scratch_root,
         test_stop,
         pid,
+        start_token,
         nonce,
         local_time: crate::sys::local_time,
         arm: Some(arm),

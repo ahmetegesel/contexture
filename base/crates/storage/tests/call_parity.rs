@@ -139,6 +139,7 @@ fn direct_full(
         scratch_root: Vec::new(),
         test_stop: None,
         pid: b"4242".to_vec(),
+        start_token: None,
         nonce: Nonce::fixed(1),
         local_time: fixed_time,
         arm: None,
@@ -1311,6 +1312,7 @@ fn direct_with(
     args: &[&str],
     input: &mut dyn Read,
     pid: &[u8],
+    start_token: Option<u64>,
 ) -> Answer {
     let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
     call(Call {
@@ -1324,6 +1326,7 @@ fn direct_with(
         scratch_root: Vec::new(),
         test_stop: None,
         pid: pid.to_vec(),
+        start_token,
         nonce: Nonce::fixed(1),
         local_time: fixed_time,
         arm: None,
@@ -1334,7 +1337,7 @@ fn direct_with(
 
 fn direct_write(workspace: Result<Workspace, LookupError>, args: &[&str], input: &[u8]) -> Answer {
     let mut cursor = Cursor::new(input.to_vec());
-    direct_with(workspace, args, &mut cursor, b"4242")
+    direct_with(workspace, args, &mut cursor, b"4242", None)
 }
 
 fn workspace_waits(root: &Path, waits: Waits) -> Workspace {
@@ -1563,7 +1566,13 @@ fn lock_timeout_short_wait_answers_the_60s_line_rc2() {
     let ws = workspace_waits(&root, waits);
     let mut cursor = Cursor::new(b"never lands\n".to_vec());
     let t0 = Instant::now();
-    let answer = direct_with(Ok(ws), &["store.put", "notes", "k9"], &mut cursor, b"4242");
+    let answer = direct_with(
+        Ok(ws),
+        &["store.put", "notes", "k9"],
+        &mut cursor,
+        b"4242",
+        None,
+    );
     let elapsed = t0.elapsed();
     assert_eq!(
         answer,
@@ -1596,7 +1605,9 @@ fn lock_timeout_short_wait_answers_the_60s_line_rc2() {
 
 struct LockPidProbe {
     pid_path: PathBuf,
+    start_path: PathBuf,
     seen: Option<Vec<u8>>,
+    seen_start: Option<Vec<u8>>,
     payload: Vec<u8>,
     pos: usize,
 }
@@ -1609,6 +1620,7 @@ impl Read for LockPidProbe {
                 b.pop();
             }
             self.seen = Some(b);
+            self.seen_start = fs::read(&self.start_path).ok();
         }
         let rest = &self.payload[self.pos..];
         if rest.is_empty() {
@@ -1626,14 +1638,23 @@ fn payload_is_read_under_the_namespace_lock_with_call_pid() {
     let root = scratch("write-lock-pid");
     let lock = root.join(".contexture/tmp/locks/store-notes.lock");
     let pid_path = lock.join("pid");
+    let start_path = lock.join("start");
     let mut probe = LockPidProbe {
         pid_path,
+        start_path,
         seen: None,
+        seen_start: None,
         payload: b"probe value\n".to_vec(),
         pos: 0,
     };
     let ws = workspace_value(&root);
-    let answer = direct_with(Ok(ws), &["store.put", "notes", "k3"], &mut probe, b"777777");
+    let answer = direct_with(
+        Ok(ws),
+        &["store.put", "notes", "k3"],
+        &mut probe,
+        b"777777",
+        None,
+    );
     assert_eq!(
         answer,
         Answer {
@@ -1647,10 +1668,54 @@ fn payload_is_read_under_the_namespace_lock_with_call_pid() {
         Some(b"777777".to_vec()),
         "the lock pid is the call's pid bytes while the payload is read"
     );
+    assert_eq!(
+        probe.seen_start, None,
+        "a direct call with no start token writes no start file"
+    );
     assert!(!lock.exists());
     assert_eq!(
         fs::read(root.join(".contexture/notes/k3")).expect("k3"),
         b"probe value\n"
+    );
+}
+
+#[test]
+fn chosen_start_token_is_written_beside_the_direct_call_lock_pid() {
+    let root = scratch("write-lock-start");
+    let lock = root.join(".contexture/tmp/locks/store-notes.lock");
+    let mut probe = LockPidProbe {
+        pid_path: lock.join("pid"),
+        start_path: lock.join("start"),
+        seen: None,
+        seen_start: None,
+        payload: b"chosen token value\n".to_vec(),
+        pos: 0,
+    };
+    let ws = workspace_value(&root);
+    let answer = direct_with(
+        Ok(ws),
+        &["store.put", "notes", "k4"],
+        &mut probe,
+        b"777777",
+        Some(987_654_321),
+    );
+    assert_eq!(
+        answer,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"k4\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        probe.seen_start,
+        Some(b"987654321\n".to_vec()),
+        "the lock start file carries the call's chosen start token while the payload is read"
+    );
+    assert!(!lock.exists());
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/k4")).expect("k4"),
+        b"chosen token value\n"
     );
 }
 

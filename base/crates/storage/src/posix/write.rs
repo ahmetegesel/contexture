@@ -78,13 +78,13 @@ fn take_namespace_lock_recording(
     wait: Duration,
     steps: crate::lockdir::LockSteps,
     fallback_tmp: &[u8],
-    pid: impl FnOnce() -> Vec<u8>,
+    owner: impl FnOnce() -> (Vec<u8>, Option<u64>),
     record: impl FnOnce(&[u8]),
 ) -> Result<Vec<u8>, NamespaceLockFail> {
     let lock = namespace_lock_folder(ws, fallback_tmp, ns)?;
-    let pid = pid();
+    let (pid, start) = owner();
     record(&lock);
-    lock_step(crate::lockdir::take_steps(&lock, &pid, wait, steps))?;
+    lock_step(crate::lockdir::take_steps(&lock, &pid, start, wait, steps))?;
     Ok(lock)
 }
 
@@ -113,7 +113,7 @@ pub fn take_namespace_lock(
         wait,
         crate::lockdir::LockSteps::product(),
         &fallback_tmp,
-        || pid.to_vec(),
+        || (pid.to_vec(), crate::sys::own_start_token()),
         |_| {},
     )
 }
@@ -147,7 +147,7 @@ impl Drv<'_> {
             self.wait,
             self.waits.lock_steps(),
             &self.fallback_tmp,
-            || self.pid.clone(),
+            || (self.pid.clone(), self.start_token),
             |lock| self.held.with(|st| st.lock = Some(lock.to_vec())),
         );
         if taken.is_err() {
@@ -165,7 +165,7 @@ impl Drv<'_> {
     pub fn try_lock(&self) -> bool {
         let lock = self.lock_path();
         self.held.with(|st| st.lock = Some(lock.clone()));
-        if !crate::lockdir::try_take(&lock, &self.pid) {
+        if !crate::lockdir::try_take(&lock, &self.pid, self.start_token) {
             self.held.with(|st| st.lock = None);
             return false;
         }
@@ -197,7 +197,12 @@ impl Drv<'_> {
         if !is_dir(&parent) && !mkdir_p(&parent) {
             return Err(2);
         }
-        if !crate::sys::move_entry(&from, &to) {
+        if !crate::sys::move_entry_with(
+            &from,
+            &to,
+            self.waits.sharing_budget,
+            self.waits.sharing_cap,
+        ) {
             return Err(2);
         }
         self.fallback_drop();

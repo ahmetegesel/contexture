@@ -77,6 +77,7 @@ fn direct_full(
         scratch_root: Vec::new(),
         test_stop,
         pid: pid.to_vec(),
+        start_token: None,
         nonce: Nonce::fixed(1),
         local_time: fixed_time,
         arm: None,
