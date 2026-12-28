@@ -5,12 +5,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::time::Duration;
 
 use super::walk::entries;
 use super::{esc, q, Drv, End, INVALID, READ, WRITE};
 use crate::keyrule::{admits, pattern_admits, segments, whole_prefix_ok};
 use crate::sys::{
-    exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable,
+    copy_tree, exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree_with,
+    replace_with, searchable, CROSS_VOLUME,
 };
 use ctx_core::store_rule::key::{key_admits_for, reserved_area};
 use ctx_core::store_rule::KeyFacts;
@@ -33,6 +35,16 @@ type Sets<'a> = (
 const SCRATCH_FAILED: &[u8] = b"cannot write the driver's scratch file";
 const SW_BATCH: usize = 1000;
 const SW_WEIGHT: u64 = 4000;
+
+fn sw_move(from: &[u8], to: &[u8], budget: Duration, cap: Duration) -> bool {
+    match replace_with(from, to, budget, cap) {
+        Ok(()) => true,
+        Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => {
+            copy_tree(from, to) && remove_tree_with(from, budget, cap)
+        }
+        Err(_) => false,
+    }
+}
 
 fn parent(p: &[u8]) -> &[u8] {
     match p.iter().rposition(|&c| c == b'/') {
@@ -811,7 +823,11 @@ impl Drv<'_> {
         self.sw_guard(s, label, dir, batch)?;
         if s.delete {
             for it in batch {
-                remove_tree(&q(&[dir, b"/", &it.p]));
+                remove_tree_with(
+                    &q(&[dir, b"/", &it.p]),
+                    self.waits.sharing_budget,
+                    self.waits.sharing_cap,
+                );
             }
         } else {
             let mut made: Option<(Vec<u8>, bool)> = None;
@@ -827,7 +843,12 @@ impl Drv<'_> {
                     made = Some((to.clone(), ok));
                 }
                 if made.as_ref().is_some_and(|(_, ok)| *ok) {
-                    crate::sys::move_entry(&q(&[dir, b"/", &it.p]), &q(&[&to, b"/", base(&it.p)]));
+                    sw_move(
+                        &q(&[dir, b"/", &it.p]),
+                        &q(&[&to, b"/", base(&it.p)]),
+                        self.waits.sharing_budget,
+                        self.waits.sharing_cap,
+                    );
                 }
             }
         }
@@ -1198,7 +1219,89 @@ pub(crate) fn sweep(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
 
 #[cfg(test)]
 mod tests {
-    use super::{ancestors, lockname, tempname};
+    use super::{ancestors, lockname, tempname, Drv, End, Item, Sweep};
+    use crate::posix::{Call, Nonce, Sd, Sink, Waits, Workspace};
+    use crate::sys::{os_bytes, path_of, q};
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    fn fixed(_format: &str) -> Vec<u8> {
+        b"20260101-000000".to_vec()
+    }
+
+    fn guard_driver(label: &str, docs: &[u8]) -> (Drv<'static>, PathBuf) {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root_p = std::env::temp_dir().join(format!(
+            "ctx-sweep-guard-{label}-{}-{n}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root_p);
+        fs::create_dir_all(root_p.join(".contexture/notes/u")).expect("the guard scratch");
+        let root = os_bytes(root_p.as_os_str());
+        let args = Box::leak(Box::new(vec![b"storage.sweep".to_vec()]));
+        let input: &'static mut dyn std::io::Read = Box::leak(Box::new(std::io::empty()));
+        let call = Call {
+            workspace: Ok(Workspace {
+                root: root.clone(),
+                drawer: q(&[&root, b"/.contexture"]),
+                fallback_tmp: q(&[&root, b"/.contexture/tmp"]),
+                waits: Waits::product(),
+            }),
+            name: b"posix".to_vec(),
+            place: Vec::new(),
+            args,
+            input,
+            help: false,
+            move_token: Vec::new(),
+            scratch_root: Vec::new(),
+            test_stop: None,
+            pid: b"4242".to_vec(),
+            nonce: Nonce::fixed(1),
+            local_time: fixed,
+            arm: None,
+            out: Sink::capture(),
+            err: Sink::capture(),
+        };
+        let mut d = Drv::new(call, Waits::product().lock);
+        d.fname = b"storage.sweep".to_vec();
+        d.sd = Sd {
+            ns: b"notes".to_vec(),
+            root: b".contexture/notes".to_vec(),
+            suffix: b".md".to_vec(),
+            keypat: b"<u>/<path...>".to_vec(),
+            fallback: Vec::new(),
+            docs: docs.to_vec(),
+        };
+        (d, root_p)
+    }
+
+    fn sweep_state(root: &[u8]) -> Sweep {
+        Sweep {
+            delete: false,
+            backup: q(&[root, b"/.contexture/backups/sweep-t/notes"]),
+            done: 0,
+            emptied: 0,
+            held: false,
+        }
+    }
+
+    fn folder_item(p: &[u8]) -> Item {
+        Item {
+            kind: "nonkey_folders",
+            n: 1,
+            e: 0,
+            w: 2,
+            t: b'd',
+            p: p.to_vec(),
+        }
+    }
+
+    fn err_bytes(d: &mut Drv<'_>) -> Vec<u8> {
+        std::mem::replace(&mut d.err, Sink::capture()).bytes()
+    }
 
     #[test]
     fn remnant_names() {
@@ -1216,5 +1319,59 @@ mod tests {
     fn ancestors_stop_below_the_root() {
         assert_eq!(ancestors(b"a/b/c"), vec![&b"a/b"[..], b"a"]);
         assert!(ancestors(b"a").is_empty());
+    }
+
+    #[test]
+    fn sw_guard_stops_at_a_document_in_a_planned_folder() {
+        let (mut d, root_p) = guard_driver("doc", b"<u>/state\tstate\tentry\t-\n");
+        let dir = q(&[&os_bytes(root_p.as_os_str()), b"/.contexture/notes"]);
+        fs::write(path_of(&q(&[&dir, b"/u/state.md"])), b"doc\n").expect("the document");
+        let s = sweep_state(&os_bytes(root_p.as_os_str()));
+        let result = d.sw_guard(&s, b"root", &dir, &[folder_item(b"u")]);
+        assert_eq!(result, Err(End(2)));
+        assert_eq!(
+            err_bytes(&mut d),
+            b"storage.sweep: error: one of the items the sweep planned is or holds a document, so it stopped (0 items swept before it) (ERR_STORAGE_WRITE)\n".to_vec()
+        );
+        let _ = fs::remove_dir_all(&root_p);
+    }
+
+    #[test]
+    fn sw_guard_allows_a_shadowed_fallback_document_the_root_still_holds() {
+        let (mut d, root_p) = guard_driver("shadow", b"<u>/state\tstate\tentry\t-\n");
+        let root = os_bytes(root_p.as_os_str());
+        let dir = q(&[&root, b"/.contexture/notes"]);
+        fs::write(path_of(&q(&[&dir, b"/u/state.md"])), b"doc\n").expect("the document");
+        d.sd.fallback = b".contexture/legacy".to_vec();
+        let fallback_dir = q(&[&root, b"/.contexture/legacy"]);
+        fs::create_dir_all(path_of(&q(&[&fallback_dir, b"/u"]))).expect("the fallback root");
+        fs::write(path_of(&q(&[&fallback_dir, b"/u/state.md"])), b"old\n").expect("the shadowed");
+        let s = sweep_state(&root);
+        let item = Item {
+            kind: "shadowed_keys",
+            n: 1,
+            e: 0,
+            w: 1,
+            t: b'f',
+            p: b"u/state.md".to_vec(),
+        };
+        assert_eq!(d.sw_guard(&s, b"root", &dir, &[item.clone()]), Err(End(2)));
+        assert!(d.sw_guard(&s, b"fallback", &fallback_dir, &[item]).is_ok());
+        let _ = fs::remove_dir_all(&root_p);
+    }
+
+    #[test]
+    fn sw_guard_stops_at_a_newline_name_in_a_planned_folder() {
+        let (mut d, root_p) = guard_driver("newline", b"<u>/state\tstate\tentry\t-\n");
+        let dir = q(&[&os_bytes(root_p.as_os_str()), b"/.contexture/notes"]);
+        fs::write(path_of(&q(&[&dir, b"/u/a\nb"])), b"ab").expect("the newline name");
+        let s = sweep_state(&os_bytes(root_p.as_os_str()));
+        let result = d.sw_guard(&s, b"root", &dir, &[folder_item(b"u")]);
+        assert_eq!(result, Err(End(2)));
+        assert_eq!(
+            err_bytes(&mut d),
+            b"storage.sweep: error: a name holding a newline appeared in one of the items the sweep planned, so it stopped (0 items swept before it) (ERR_STORAGE_WRITE)\n".to_vec()
+        );
+        let _ = fs::remove_dir_all(&root_p);
     }
 }
