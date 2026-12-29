@@ -24,7 +24,9 @@ asset inside the module, enforced by the write verbs), and the workspace gets it
 storage driver holds them as declared records (the doc, member_source, rule, entry,
 and repo_version containers in the docs namespace, beside the other modules' data,
 so the repository's own `docs/` folder belongs to people; a store driver package's
-driver in its own storage) and every verb reaches them through it; the write verbs
+driver in its own storage; driver extensions are off until the storage move is
+reworked, so a driver extension's install refuses at either record format) and every
+verb reaches them through it; the write verbs
 change a doc block by block; `ctx docs search` finds the entities a term names and `ctx docs get` prints one; `ctx docs query` serves the index, the projections, the lookups, and the
 rule and pitfall views; `ctx docs check` compares a git change delta against
 the corpus (coverage, freshness, and dead sources: a deleted file a doc still
@@ -216,9 +218,11 @@ into an existing file; `seed` means it is starting content to adapt; and
    is its own path to ignore. A workspace may instead commit its corpus to
    share it through git (drop the `.contexture/docs/` line, or whitelist
    `!/.contexture/docs/` and `!/.contexture/docs/**` where the drawer is denied):
-   the check then keeps its STALE DOC and FRESH verdicts, and installing a store
-   driver later moves the corpus out of that folder, which git sees as deleted
-   files, so the switch is a team decision.
+   the check then keeps its STALE DOC and FRESH verdicts, and a later store driver
+   install would move the corpus out of that folder, which git sees as deleted
+   files, so the switch is a team decision. Driver extensions are off until the
+   storage move is reworked, so a driver extension's install refuses at either
+   record format before any file lands.
 
    ```gitignore
    # the extension drawer: the module (its grammar rides inside it); scratch and the
@@ -446,8 +450,10 @@ it walk below runs every one of these.
 - A driver that does not serve the store contract (without the capability `store`)
   makes every read verb refuse rc 2 with the storage layer's refusal, which
   names the missing store family.
-- Under a driver package the corpus leaves the repository's `docs/` folder and
-  no driver keeps a change log, so the check and the gate read git's delta as
+- Under a driver package (driver extensions are off until the storage move is
+  reworked, so a driver extension's install refuses at either record format) the
+  corpus leaves the repository's `docs/` folder and no driver keeps a change log,
+  so the check and the gate read git's delta as
   they do under posix with an untracked corpus: a doc write rides no git delta
   unless the workspace tracks the corpus at the declared folder; where the
   driver answers no place (a store keeping no corpus file, the sentinel
@@ -630,8 +636,10 @@ the check reads claimants untracked and reports the process-owned verdict;
 the audit needs no repository). The verbs, hooks and readiness check are the
 extension's own prebuilt Rust binary, installed from the six `# binary:` lines,
 so no Rust toolchain, shell or awk is needed on the adopter's machine. A store
-driver package brings its own needs. Nothing is installed: no runtime, no
-network. The optional ast-doc-graph extension pairs with this one: its docs
+driver package brings its own needs; driver extensions are off until the storage
+move is reworked, so a driver extension's install refuses at either record
+format. Nothing is installed: no runtime, no network. The optional ast-doc-graph
+extension pairs with this one: its docs
 extractor reads the corpus grammar.
 
 ## Contributing
@@ -676,8 +684,10 @@ at its `bin/docs`, the corpus at the docs namespace's root in the drawer; it
 commits the corpus in a repository of its own, since the check reads a claimant
 outside git as untracked (the process-owned verdict) and never as stale. The
 commands then run through the staged `ctx` (in an adopted workspace the same
-commands run as `ctx docs ...`). The first part runs on posix, the second under
-a store driver.
+commands run as `ctx docs ...`). The first part runs on posix; the second, under
+a store driver, is kept for the storage move's rework: driver extensions are off
+until then, so a driver extension's install refuses at either record format and
+that second part does not run at this release.
 
 ```sh
 (cd ../../tests && bun run build:native)
@@ -823,7 +833,7 @@ through `ctx unit` instead):
 ```
 
 ```text
-[CONTEXT NUDGE: Task 'install-and-run-local']
+[CONTEXT NUDGE: Scope 'install-and-run-local']
 Matched Docs: demo-orders/operational, demo-orders/order-flow, demo-web/cart-ui
 Setup (demo-orders/operational):
   run: Install dependencies; Start the dev server
@@ -1095,11 +1105,14 @@ kept a block scalar, the new rule placed after its neighbor):
     evidence: "publishOrderAccepted"
 ```
 
-The same corpus under a store driver (here the test suite's fixture driver
-package, a thin second driver that runs the product file driver under another
-name at another place below its own folder of the drawer; any driver package
-reads the same). Installing the driver
-package moves the corpus with the rest of the record: the installer copies every
+The same corpus under a store driver: this walk is kept for after the storage
+move's rework and does not run at this release, since driver extensions are off
+until then and a driver extension's install refuses at either record format
+before any file lands (here the test suite's fixture driver package, a thin
+second driver that runs the product file driver under another name at another
+place below its own folder of the drawer; any driver package reads the same when
+driver extensions are on again). When on again, installing the driver package
+moves the corpus with the rest of the record: the installer copies every
 namespace from posix into the driver's store, verifies it, switches the driver,
 and deletes the old posix copy as the
 human answered (here `--delete-old`, given ahead), so the corpus files leave the

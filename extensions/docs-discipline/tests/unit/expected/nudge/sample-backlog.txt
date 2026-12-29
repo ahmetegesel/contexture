@@ -1,4 +1,4 @@
-[CONTEXT NUDGE: Task 'install-and-run-local']
+[CONTEXT NUDGE: Scope 'install-and-run-local']
 Matched Docs: demo-orders/operational, demo-orders/order-flow, demo-web/cart-ui
 Setup (demo-orders/operational):
   run: Install dependencies; Start the dev server

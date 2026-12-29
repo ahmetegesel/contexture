@@ -250,23 +250,23 @@ describe('the nudge tasks through its unit', { concurrent: true }, () => {
     const r = await docs(fresh(multi), ['nudge', 'nudge-multi']);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout.split('\n').filter((l) => l === CONVENTIONS_LINE)).toHaveLength(1);
-    expect(r.stdout.split('\n').filter((l) => l.startsWith('[CONTEXT NUDGE: Task '))).toEqual(["[CONTEXT NUDGE: Task 'alpha']", "[CONTEXT NUDGE: Task 'beta']"]);
+    expect(r.stdout.split('\n').filter((l) => l.startsWith('[CONTEXT NUDGE: Scope '))).toEqual(["[CONTEXT NUDGE: Scope 'alpha']", "[CONTEXT NUDGE: Scope 'beta']"]);
   });
 
   it('RS5c [docs-module-r26] --task names the tasks, repeatable', async () => {
     const one = await docs(fresh(multi), ['nudge', 'nudge-multi', '--task=alpha']);
     expect([one.code, one.stderr]).toEqual([0, '']);
-    expect(one.stdout).toContain("[CONTEXT NUDGE: Task 'alpha']");
-    expect(one.stdout).not.toContain("Task 'beta'");
+    expect(one.stdout).toContain("[CONTEXT NUDGE: Scope 'alpha']");
+    expect(one.stdout).not.toContain("Scope 'beta'");
     const two = await docs(fresh(multi), ['nudge', 'nudge-multi', '--task=alpha', '--task=beta']);
     expect(two.code, two.stderr).toBe(0);
-    expect(two.stdout.match(/^\[CONTEXT NUDGE: Task '/gm)).toHaveLength(2);
+    expect(two.stdout.match(/^\[CONTEXT NUDGE: Scope '/gm)).toHaveLength(2);
   });
 
   it('RS5c [docs-module-r26] a named task nudges whatever its status (the force)', async () => {
     const r = await docs(fresh(multi), ['nudge', 'nudge-multi', '--task=gamma']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toContain("[CONTEXT NUDGE: Task 'gamma']");
+    expect(r.stdout).toContain("[CONTEXT NUDGE: Scope 'gamma']");
   });
 
   it('RS5c [docs-module-r26] no named task and none in progress prints nothing rc 0; a named one still nudges', async () => {
@@ -274,7 +274,7 @@ describe('the nudge tasks through its unit', { concurrent: true }, () => {
     expect([none.code, none.stdout, none.stderr]).toEqual([0, '', '']);
     const named = await docs(fresh(multi), ['nudge', 'nudge-idle', '--task=later']);
     expect([named.code, named.stderr]).toEqual([0, '']);
-    expect(named.stdout).toContain("[CONTEXT NUDGE: Task 'later']");
+    expect(named.stdout).toContain("[CONTEXT NUDGE: Scope 'later']");
   });
 
   it('RS5c [docs-module-r26] an idle unit with an empty corpus prints nothing rc 0 without scanning, while an in-progress or named task refuses rc 1', async () => {
