@@ -451,8 +451,8 @@ uncovered call carries null storage, a log whose every call carries null storage
 that storage calls read zero with the ceiling still governing, and `tests/ledger/baseline.tsv` stays frozen from cut `de8ffb61` (sha256
 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`) with its raw-logs-absent
 `--check` fallback and the recorded ruling of 2026-12-19 that it is no longer regenerable from its
-inputs, a limit the final report names. The whole-suite closed list at this change stands at 2,456
-rows (1,688 starting cases, 87 hook starts, 206 cargo starts, 21 projects).
+inputs, a limit the final report names. The whole-suite closed list at this change stands at 2,478
+rows (1,710 starting cases, 87 hook starts, 206 cargo starts, 21 projects).
 
 ## The flake policy
 
