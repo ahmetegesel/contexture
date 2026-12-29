@@ -1180,7 +1180,7 @@ fn arrivals_show_until_the_owner_acts_and_name_child_and_read_at() {
     assert_eq!(shown[0].kind, b"handback".to_vec());
     assert_eq!(shown[0].on_phrase, b"on unit orders-csv".to_vec());
     assert_eq!(shown[0].about_label, b"orders-export".to_vec());
-    assert_eq!(shown[0].time, b"2026-12-16 09:10".to_vec());
+    assert_eq!(shown[0].time, b"2026-12-16 09:10 UTC".to_vec());
     assert_eq!(shown[0].read_at, b"unit#orders-csv".to_vec());
 
     // Pinned NEW FROM OUTSIDE lines through the load.
@@ -1231,7 +1231,7 @@ fn arrivals_show_until_the_owner_acts_and_name_child_and_read_at() {
         .expect("new section");
     let expected = "\
 NEW FROM OUTSIDE (shown until you act there)
-  orders-export: handback on w1 (on unit orders-csv), 2026-12-16 09:10: export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a
+  orders-export: handback on w1 (on unit orders-csv), 2026-12-16 09:10 UTC: export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a
     read at unit#orders-csv";
     assert_eq!(lines[at..at + 3].join("\n"), expected);
 

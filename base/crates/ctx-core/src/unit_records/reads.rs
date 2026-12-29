@@ -660,6 +660,9 @@ fn render_record_body(out: &mut Vec<u8>, kind: TargetKind, rec: &Record) {
         if mechanical(&f.name) {
             continue;
         }
+        if kind == TargetKind::Unit && f.name == b"outcome" && rec.value(b"status") == b"active" {
+            continue;
+        }
         if f.name == b"ref" {
             refs.extend(f.values.clone());
             continue;
@@ -1041,6 +1044,12 @@ fn json_record(target: &Target, rec: &Record) -> Vec<u8> {
         if mechanical(&f.name) {
             continue;
         }
+        if target.kind == TargetKind::Unit
+            && f.name == b"outcome"
+            && rec.value(b"status") == b"active"
+        {
+            continue;
+        }
         out.push(b',');
         out.extend_from_slice(&jstr(&f.name));
         out.push(b':');
@@ -1330,36 +1339,7 @@ fn trace_before(trace: &TraceView, part: &[u8]) -> Vec<u8> {
         return trace.whole.clone();
     };
     if !part.is_empty() {
-        if let Some(f) = old.field(part) {
-            return display_field_value(&old, f);
-        }
-        let base_part = crate::entry_text::base_part_label(part);
-        if base_part != part {
-            if let Some(f) = old.field(base_part) {
-                return display_field_value(&old, f);
-            }
-        }
-        if let Some(rest) = part.strip_prefix(rt::PLAN_LINE_PREFIX) {
-            let line_no = std::str::from_utf8(rest)
-                .ok()
-                .and_then(|s| s.parse::<usize>().ok());
-            if let Some(n) = line_no {
-                let lines = old
-                    .field(b"plan")
-                    .filter(|f| f.shape == Shape::Block)
-                    .and_then(|f| parse_plan(&f.body).ok())
-                    .unwrap_or_default();
-                if let Some(line) = lines.get(n.saturating_sub(1)) {
-                    let mut out = if line.ticked {
-                        b"[x] ".to_vec()
-                    } else {
-                        b"[ ] ".to_vec()
-                    };
-                    out.extend_from_slice(&line.text);
-                    return out;
-                }
-            }
-        }
+        return part_before(&old, part);
     }
     let summary = record_summary_for_key_bytes(&old);
     if summary.is_empty() {
@@ -1367,6 +1347,175 @@ fn trace_before(trace: &TraceView, part: &[u8]) -> Vec<u8> {
     } else {
         summary
     }
+}
+
+/// One field's display for a history before value, or `none` when the field stood empty.
+fn display_or_none(rec: &Record, f: &Field) -> Vec<u8> {
+    let display = display_field_value(rec, f);
+    if display.is_empty() {
+        rt::none().to_vec()
+    } else {
+        display
+    }
+}
+
+/// What stood in the named part of one old record, or `none` where that part stood empty.
+fn part_before(old: &Record, part: &[u8]) -> Vec<u8> {
+    if part == b"refs" {
+        let refs = old.values(b"ref");
+        if refs.is_empty() {
+            return rt::none().to_vec();
+        }
+        return join_bytes(&refs, b", ");
+    }
+    if let Some(f) = old.field(part) {
+        return display_or_none(old, f);
+    }
+    let base_part = crate::entry_text::base_part_label(part);
+    if base_part != part {
+        if let Some(f) = old.field(base_part) {
+            return display_or_none(old, f);
+        }
+    }
+    if let Some(rest) = part.strip_prefix(rt::PLAN_LINE_PREFIX) {
+        let line_no = std::str::from_utf8(rest)
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok());
+        if let Some(n) = line_no {
+            let lines = old
+                .field(b"plan")
+                .filter(|f| f.shape == Shape::Block)
+                .and_then(|f| parse_plan(&f.body).ok())
+                .unwrap_or_default();
+            if let Some(line) = lines.get(n.saturating_sub(1)) {
+                let mut out = if line.ticked {
+                    b"[x] ".to_vec()
+                } else {
+                    b"[ ] ".to_vec()
+                };
+                out.extend_from_slice(&line.text);
+                return out;
+            }
+            return rt::none().to_vec();
+        }
+    }
+    rt::none().to_vec()
+}
+
+/// The status a status move left behind, with the why read from the new record's own field:
+/// `dropped: <dropped_why>`, `let go: <why or left_why>`, `withdrawn: <withdrawn_why>`.
+fn status_move_phrase(old: &Record, new: Option<&Record>, change: &[u8], why: &[u8]) -> Vec<u8> {
+    let Some(new) = new else {
+        return rt::change_phrase(change, why);
+    };
+    if old.value(b"status") == new.value(b"status") {
+        return rt::change_phrase(change, why);
+    }
+    let (act, reason): (&[u8], Vec<u8>) = match new.value(b"status").as_slice() {
+        b"dropped" => (rt::status_act_dropped(), new.value(b"dropped_why")),
+        b"withdrawn" => (rt::status_act_withdrawn(), new.value(b"withdrawn_why")),
+        b"let_go" => {
+            let w = if !new.value(b"why").is_empty() {
+                new.value(b"why")
+            } else {
+                let left = new.value(b"left_why");
+                left.strip_prefix(rt::LEFT_LET_GO_PREFIX)
+                    .unwrap_or(&left)
+                    .to_vec()
+            };
+            (rt::status_act_let_go(), w)
+        }
+        b"left" => {
+            let left = new.value(b"left_why");
+            (
+                rt::status_act_let_go(),
+                left.strip_prefix(rt::LEFT_LET_GO_PREFIX)
+                    .unwrap_or(&left)
+                    .to_vec(),
+            )
+        }
+        _ => return rt::change_phrase(change, why),
+    };
+    let plain = unit_text::said_plain(&reason).to_vec();
+    rt::status_move_phrase(act, &plain)
+}
+
+/// The non-mechanical field names whose shape, values, or body differ between two records, in
+/// the old record's field order and then any new-only field.
+fn changed_fields(old: &Record, new: &Record) -> Vec<Vec<u8>> {
+    let mut names: Vec<Vec<u8>> = Vec::new();
+    for f in &old.fields {
+        if mechanical(&f.name) || names.contains(&f.name) {
+            continue;
+        }
+        names.push(f.name.clone());
+    }
+    for f in &new.fields {
+        if mechanical(&f.name) || names.contains(&f.name) {
+            continue;
+        }
+        names.push(f.name.clone());
+    }
+    let mut changed = Vec::new();
+    for name in names {
+        let of = old.field(&name);
+        let nf = new.field(&name);
+        let same = match (of, nf) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.shape == b.shape && a.values == b.values && a.body == b.body,
+            _ => false,
+        };
+        if !same {
+            changed.push(name);
+        }
+    }
+    changed
+}
+
+fn brief_body_of(rec: &Record) -> Vec<u8> {
+    rec.field(b"brief")
+        .map(|f| f.body.clone())
+        .unwrap_or_default()
+}
+
+fn report_body_of(rec: &Record) -> Vec<u8> {
+    rec.field(b"report")
+        .map(|f| f.body.clone())
+        .unwrap_or_default()
+}
+
+fn brief_value_of(rec: &Record, key: &[u8]) -> Vec<u8> {
+    let values: Vec<Vec<u8>> = record_brief(rec)
+        .into_iter()
+        .filter(|l| l.key == key)
+        .map(|l| l.value)
+        .collect();
+    join_bytes(&values, b", ")
+}
+
+fn nonempty_or_none(v: Vec<u8>) -> Vec<u8> {
+    if v.is_empty() {
+        rt::none().to_vec()
+    } else {
+        v
+    }
+}
+
+/// A block body's lines flattened onto one line: whitespace trimmed, a single blank between
+/// non-empty lines.
+fn one_line_flat(v: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for line in v.split(|&c| c == b'\n') {
+        let t = line.trim_ascii();
+        if t.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(b' ');
+        }
+        out.extend_from_slice(t);
+    }
+    out
 }
 
 fn record_summary_for_key_bytes(rec: &Record) -> Vec<u8> {
@@ -1389,7 +1538,7 @@ fn record_summary_for_key_bytes(rec: &Record) -> Vec<u8> {
 struct HistoryBuilt {
     target: Target,
     traces: Vec<TraceView>,
-    current_status: Option<Vec<u8>>,
+    current_rec: Option<Record>,
 }
 
 /// Whether an address names another owner than the unit and the store: its prefix before `#`.
@@ -1428,8 +1577,8 @@ fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision>
             rt::history_names_nothing(raw),
         ));
     };
-    let current_status = match fetch_target(data, &target, HISTORY, HISTORY_ACT)? {
-        Some(FetchedTarget::Present { rec, .. }) => Some(rec.value(b"status")),
+    let current_rec = match fetch_target(data, &target, HISTORY, HISTORY_ACT)? {
+        Some(FetchedTarget::Present { rec, .. }) => Some(rec),
         Some(FetchedTarget::UnwrittenReport { target }) => {
             return Err(refuse_unwritten_report(HISTORY, HISTORY_ACT, &target))
         }
@@ -1446,7 +1595,7 @@ fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision>
     Ok(HistoryBuilt {
         target,
         traces,
-        current_status,
+        current_rec,
     })
 }
 
@@ -1462,6 +1611,84 @@ pub fn decide_history(job: &RecordJob, data: &Data) -> Decision {
     }
 }
 
+/// One lane part's history slot label and before value from the old lane record, or None when
+/// the trace did not change that part.
+fn lane_part_history(
+    trace: &TraceView,
+    old: &Record,
+    new: &Record,
+    kind: TargetKind,
+    section: Option<&[u8]>,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    match kind {
+        TargetKind::LaneBrief => {
+            let old_body = brief_body_of(old);
+            let new_body = brief_body_of(new);
+            if old_body == new_body && trace.part != b"brief" {
+                return None;
+            }
+            Some((
+                b"brief".to_vec(),
+                nonempty_or_none(one_line_flat(&old_body)),
+            ))
+        }
+        TargetKind::LaneBriefSection => {
+            let key = section.unwrap_or(b"");
+            let old_v = brief_value_of(old, key);
+            let new_v = brief_value_of(new, key);
+            if old_v == new_v {
+                return None;
+            }
+            let mut slot = b"brief/".to_vec();
+            slot.extend_from_slice(key);
+            Some((slot, nonempty_or_none(old_v)))
+        }
+        TargetKind::LaneReport => {
+            let old_body = report_body_of(old);
+            let new_body = report_body_of(new);
+            if old_body == new_body && trace.part != b"report" {
+                return None;
+            }
+            Some((
+                b"report".to_vec(),
+                nonempty_or_none(one_line_flat(&old_body)),
+            ))
+        }
+        TargetKind::LaneReportSection => {
+            let want = section.unwrap_or(b"");
+            let old_text = report_section_text(old, want).unwrap_or_default();
+            let new_text = report_section_text(new, want).unwrap_or_default();
+            if old_text == new_text {
+                return None;
+            }
+            let mut slot = b"report/".to_vec();
+            slot.extend_from_slice(want);
+            Some((slot, nonempty_or_none(one_line_flat(&old_text))))
+        }
+        _ => None,
+    }
+}
+
+/// A whole lane's history line: the part that changed between two lane records, brief first,
+/// then report.
+fn lane_whole_history(trace: &TraceView, old: &Record, new: &Record) -> Option<(Vec<u8>, Vec<u8>)> {
+    let old_brief = brief_body_of(old);
+    if old_brief != brief_body_of(new) || trace.part == b"brief" {
+        return Some((
+            b"brief".to_vec(),
+            nonempty_or_none(one_line_flat(&old_brief)),
+        ));
+    }
+    let old_report = report_body_of(old);
+    if old_report != report_body_of(new) || trace.part == b"report" {
+        return Some((
+            b"report".to_vec(),
+            nonempty_or_none(one_line_flat(&old_report)),
+        ));
+    }
+    None
+}
+
 /// Answer `ctx unit history` after its read decision.
 pub fn answer_history(
     job: &RecordJob,
@@ -1473,33 +1700,99 @@ pub fn answer_history(
         return None;
     }
     let built = build_history(job, data).ok()?;
-    let status_of = |whole: &[u8]| {
-        store_text::parse(whole)
-            .ok()
-            .map(|rec| rec.value(b"status"))
-    };
-    let mut status_after: std::collections::HashMap<u64, Option<Vec<u8>>> =
-        std::collections::HashMap::new();
-    for t in &built.traces {
-        status_after.insert(t.version, status_of(&t.whole));
-    }
     let mut out = rt::history_head(&built.target.address);
     for t in &built.traces {
-        let time = format_minute(&t.at);
-        let mut part = t.part.clone();
-        if part.is_empty() {
-            let before_status = status_of(&t.whole);
-            let after_status = match status_after.get(&t.version.saturating_add(1)) {
-                Some(s) => s.clone(),
-                None => built.current_status.clone(),
+        let time = rt::event_time_utc(&format_minute(&t.at));
+        let old_rec = store_text::parse(&t.whole).ok();
+        let next_rec = built
+            .traces
+            .iter()
+            .find(|u| u.version == t.version.saturating_add(1))
+            .and_then(|u| store_text::parse(&u.whole).ok())
+            .or_else(|| built.current_rec.clone());
+        if matches!(
+            built.target.kind,
+            TargetKind::LaneBrief
+                | TargetKind::LaneBriefSection
+                | TargetKind::LaneReport
+                | TargetKind::LaneReportSection
+        ) {
+            let (Some(old), Some(new)) = (old_rec.as_ref(), next_rec.as_ref()) else {
+                continue;
             };
+            let Some((label, before)) = lane_part_history(
+                t,
+                old,
+                new,
+                built.target.kind,
+                built.target.section.as_deref(),
+            ) else {
+                continue;
+            };
+            let slot = rt::history_slot(Some(&label));
+            let phrase = rt::change_phrase(&t.change, &t.why);
+            out.extend_from_slice(&rt::history_line_with(&time, &slot, &phrase, &before));
+            continue;
+        }
+        let mut part = t.part.clone();
+        let mut status_move = false;
+        if part.is_empty() {
+            let before_status = old_rec.as_ref().map(|r| r.value(b"status"));
+            let after_status = next_rec.as_ref().map(|r| r.value(b"status"));
             if before_status.is_some() && after_status.is_some() && before_status != after_status {
                 part = b"status".to_vec();
+                status_move = true;
             }
         }
-        let slot = rt::history_slot(if part.is_empty() { None } else { Some(&part) });
-        let before = trace_before(t, &part);
-        out.extend_from_slice(&rt::history_line(&time, &slot, &t.change, &t.why, &before));
+        let (part_label, before) = if built.target.kind == TargetKind::Lane {
+            match (old_rec.as_ref(), next_rec.as_ref()) {
+                (Some(old), Some(new)) => match lane_whole_history(t, old, new) {
+                    Some((label, before)) => (Some(label), before),
+                    None => {
+                        let before = trace_before(t, &part);
+                        (
+                            if part.is_empty() {
+                                None
+                            } else {
+                                Some(part.clone())
+                            },
+                            before,
+                        )
+                    }
+                },
+                _ => {
+                    let before = trace_before(t, &part);
+                    (
+                        if part.is_empty() {
+                            None
+                        } else {
+                            Some(part.clone())
+                        },
+                        before,
+                    )
+                }
+            }
+        } else {
+            let before = trace_before(t, &part);
+            (
+                if part.is_empty() {
+                    None
+                } else {
+                    Some(part.clone())
+                },
+                before,
+            )
+        };
+        let slot = rt::history_slot(part_label.as_deref());
+        let phrase = if status_move {
+            match old_rec.as_ref() {
+                Some(old) => status_move_phrase(old, next_rec.as_ref(), &t.change, &t.why),
+                None => rt::change_phrase(&t.change, &t.why),
+            }
+        } else {
+            rt::change_phrase(&t.change, &t.why)
+        };
+        out.extend_from_slice(&rt::history_line_with(&time, &slot, &phrase, &before));
     }
     Some(record_answer(HISTORY, out, Vec::new()))
 }
@@ -1541,20 +1834,22 @@ fn store_trace_views(trace_rows: &[(Vec<u8>, Vec<u8>)]) -> Vec<TraceView> {
     out
 }
 
-/// Answer `ctx unit history store#<container>/<id>` from the store's own record, traces, and fixed
-/// removal record: its version traces in order, and a removed record's when and why. A store
-/// address with neither a standing record, a trace, nor a removal record names nothing. Pure over
-/// the bytes handed in; the app fetches the store's rows.
+/// The field-diff history of one store record or store declaration record: each trace's old
+/// record compared with the next record (or the standing one) field by field and on its ref
+/// lines, one line per changed field naming what stood in it; a removal trace is not printed as
+/// a not-said line, the removed act ending the history instead; a declaration standing with no
+/// traces answers `no traces`.
 ///
 /// # Errors
 ///
 /// Returns the refusal for a missing address or a malformed standing removal record.
-pub fn store_history_lines(
+pub(crate) fn record_history_lines(
     raw: &[u8],
     key: &[u8],
     current: Option<&[u8]>,
     trace_rows: &[(Vec<u8>, Vec<u8>)],
     removed_bytes: Option<&[u8]>,
+    declaration: bool,
 ) -> Result<Vec<u8>, Box<crate::contract::Refusal>> {
     let traces = store_trace_views(trace_rows);
     let removed = removed_answer(HISTORY, key, removed_bytes)?;
@@ -1570,36 +1865,90 @@ pub fn store_history_lines(
         )));
     }
     let current_rec = current.and_then(|bytes| store_text::parse(bytes).ok());
-    let status_of = |rec: Option<&Record>| rec.map(|r| r.value(b"status"));
-    let mut status_after: std::collections::HashMap<u64, Option<Vec<u8>>> =
-        std::collections::HashMap::new();
-    for t in &traces {
-        let parsed = store_text::parse(&t.whole).ok();
-        status_after.insert(t.version, status_of(parsed.as_ref()));
-    }
-    let current_status = status_of(current_rec.as_ref());
     let mut out = rt::history_head(raw);
-    for t in &traces {
-        let time = format_minute(&t.at);
-        let mut part = t.part.clone();
-        if part.is_empty() {
-            let before_status = status_of(store_text::parse(&t.whole).ok().as_ref());
-            let after_status = match status_after.get(&t.version.saturating_add(1)) {
-                Some(s) => s.clone(),
-                None => current_status.clone(),
-            };
-            if before_status.is_some() && after_status.is_some() && before_status != after_status {
-                part = b"status".to_vec();
+    let mut lines = 0usize;
+    for (i, t) in traces.iter().enumerate() {
+        let Ok(old) = store_text::parse(&t.whole) else {
+            continue;
+        };
+        let time = rt::event_time_utc(&format_minute(&t.at));
+        let removal_act =
+            !declaration && t.change == b"not_said" && t.part.is_empty() && !t.why.is_empty();
+        if removal_act {
+            if removed.is_some() {
+                continue;
             }
+            out.extend_from_slice(&rt::history_removed_line(&t.at, &t.why));
+            lines += 1;
+            continue;
         }
-        let slot = rt::history_slot(if part.is_empty() { None } else { Some(&part) });
-        let before = trace_before(t, &part);
-        out.extend_from_slice(&rt::history_line(&time, &slot, &t.change, &t.why, &before));
+        let new_rec = traces
+            .get(i + 1)
+            .and_then(|n| store_text::parse(&n.whole).ok())
+            .or_else(|| current_rec.clone())
+            .unwrap_or_default();
+        let changed = changed_fields(&old, &new_rec);
+        if changed.is_empty() {
+            let slot = rt::history_slot(if t.part.is_empty() {
+                None
+            } else {
+                Some(&t.part)
+            });
+            let before = if t.part.is_empty() {
+                rt::none().to_vec()
+            } else {
+                part_before(&old, &t.part)
+            };
+            let phrase = rt::change_phrase(&t.change, &t.why);
+            out.extend_from_slice(&rt::history_line_with(&time, &slot, &phrase, &before));
+            lines += 1;
+            continue;
+        }
+        for name in changed {
+            let before = match old.field(&name) {
+                Some(f) => display_or_none(&old, f),
+                None => rt::none().to_vec(),
+            };
+            let label = rt::field_label_owned(&name);
+            let slot = rt::history_slot(Some(&label));
+            let phrase = if declaration && name == b"state" && new_rec.value(b"state") == b"dropped"
+            {
+                let why = unit_text::said_plain(&t.why).to_vec();
+                rt::status_move_phrase(rt::status_act_dropped(), &why)
+            } else {
+                rt::change_phrase(&t.change, &t.why)
+            };
+            out.extend_from_slice(&rt::history_line_with(&time, &slot, &phrase, &before));
+            lines += 1;
+        }
     }
     if let Some(r) = removed {
         out.extend_from_slice(&rt::history_removed_line(&r.at, &r.why));
+        lines += 1;
+    }
+    if declaration && lines == 0 && present {
+        out.extend_from_slice(&rt::history_no_traces_line());
     }
     Ok(out)
+}
+
+/// Answer `ctx unit history store#<container>/<id>` from the store's own record, traces, and fixed
+/// removal record: its version traces in order, each changed field and ref line named with what
+/// stood in it, and a removed record's when and why. A store address with neither a standing
+/// record, a trace, nor a removal record names nothing. Pure over the bytes handed in; the app
+/// fetches the store's rows.
+///
+/// # Errors
+///
+/// Returns the refusal for a missing address or a malformed standing removal record.
+pub fn store_history_lines(
+    raw: &[u8],
+    key: &[u8],
+    current: Option<&[u8]>,
+    trace_rows: &[(Vec<u8>, Vec<u8>)],
+    removed_bytes: Option<&[u8]>,
+) -> Result<Vec<u8>, Box<crate::contract::Refusal>> {
+    record_history_lines(raw, key, current, trace_rows, removed_bytes, false)
 }
 
 /// Whether a finding record still stands: neither withdrawn nor replaced.
@@ -1974,10 +2323,26 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
         }
     }
     if rows.is_empty() && unit_referrers.is_empty() {
+        let closed_unit = if !all && full.owner == b"unit" {
+            let unit_part = canonical_path
+                .split(|&c| c == b'/')
+                .next()
+                .unwrap_or(&canonical_path);
+            match load_unit(data, unit_part, REFERS, REFERS_ACT)? {
+                Some(u) => u.rec.value(b"status") == b"closed",
+                None => false,
+            }
+        } else {
+            false
+        };
         return Err(refuse(
             REFERS,
             ERR_ENTITY_NOT_FOUND,
-            rt::refers_nothing_refers(&canonical),
+            if closed_unit {
+                rt::refers_nothing_refers_closed(&canonical)
+            } else {
+                rt::refers_nothing_refers(&canonical)
+            },
         ));
     }
     Ok(RefersBuilt {
@@ -2326,7 +2691,7 @@ fn collect_events(
                                 k,
                                 rt::ev_scope_dropped(&name, &new.value(b"dropped_why")),
                             ),
-                            (b"concluded" | b"dropped", b"in_hand") => {
+                            (b"concluded" | b"dropped", b"waiting" | b"in_hand") => {
                                 push(time.clone(), k, rt::ev_reopened(&addr, &change, &why))
                             }
                             _ => push(

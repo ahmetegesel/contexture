@@ -149,7 +149,9 @@ describe.concurrent('round three reads fixes on a record drawer', () => {
   it('the guides name the referenced heading and the waiting fall of the next move', () => {
     const lanes = readFileSync(join(ROOT, 'docs/units-and-lanes.md'), 'utf8');
     expect(lanes).toContain('`REFERENCED <unit> (read only)` for a referenced unit');
-    expect(lanes).toContain('`OPEN WAITS` each open wait once, naming each scope it is about by its id');
+    expect(lanes).toContain(
+      '`OPEN WAITS` each open wait once, one whose child is a lane naming the lane as `on lane <lane>` and one whose child is a unit as `on unit <unit>`, naming each scope it is about by its id',
+    );
     const record = readFileSync(join(ROOT, 'docs/the-record.md'), 'utf8');
     expect(record).toContain("the innermost scope in hand's chain, else the first waiting scope's chain, else `no open scope`");
     expect(record).toContain('the referenced units under `REFERENCED <unit> (read only)`');

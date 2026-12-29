@@ -2927,7 +2927,11 @@ pub mod unit_text {
             out.extend_from_slice(&cat(&[b"  read at ", read_at]));
             out.push(b'\n');
         }
-        out.extend_from_slice(b"next: if what came rules something, settle it; if it changes what is left, edit the plan\n");
+        if finding_name.is_some() {
+            out.extend_from_slice(b"next: carry on\n");
+        } else {
+            out.extend_from_slice(b"next: if what came rules something, settle it; if it changes what is left, edit the plan\n");
+        }
         gate_lines(&mut out, gate);
         out
     }
@@ -4269,6 +4273,23 @@ pub mod reads_text {
         )
     }
 
+    /// `refused: refers: nothing refers to <address>; closed units were left out (add --all); check the address or read it whole (ctx unit get <address>)`.
+    pub fn refers_nothing_refers_closed(address: &[u8]) -> RefusalText {
+        rt(
+            ACT_REFERS,
+            cat(&[
+                b"nothing refers to ",
+                address,
+                b"; closed units were left out (add --all)",
+            ]),
+            cat(&[
+                b"check the address or read it whole (ctx unit get ",
+                address,
+                b")",
+            ]),
+        )
+    }
+
     /// `refused: events: unit <unit> names nothing; check the name (ctx unit list)`.
     pub fn events_unit_missing(unit: &[u8]) -> RefusalText {
         rt(
@@ -4629,18 +4650,53 @@ pub mod reads_text {
         why: &[u8],
         before: &[u8],
     ) -> Vec<u8> {
+        history_line_with(time, slot, &change_phrase(change, why), before)
+    }
+
+    /// One history line whose change phrase is already composed, as the status moves' act and
+    /// why are.
+    pub fn history_line_with(time: &[u8], slot: &[u8], phrase: &[u8], before: &[u8]) -> Vec<u8> {
         let mut out = cat(&[
             b"  ",
             time,
             b" ",
             slot,
             b", ",
-            &change_phrase(change, why),
+            phrase,
             b"; before: ",
             before,
         ]);
         out.push(b'\n');
         out
+    }
+
+    /// The history closing line of a declaration that stands with no trace.
+    pub fn history_no_traces_line() -> Vec<u8> {
+        b"  no traces\n".to_vec()
+    }
+
+    /// The status move act label for a dropped scope.
+    pub fn status_act_dropped() -> &'static [u8] {
+        b"dropped"
+    }
+
+    /// The status move act label for a note, old entry, or wait let go.
+    pub fn status_act_let_go() -> &'static [u8] {
+        b"let go"
+    }
+
+    /// The status move act label for a withdrawn finding.
+    pub fn status_act_withdrawn() -> &'static [u8] {
+        b"withdrawn"
+    }
+
+    /// The status move phrase `<act>: <why>` or `<act>` when the why is empty.
+    pub fn status_move_phrase(act: &[u8], why: &[u8]) -> Vec<u8> {
+        if why.is_empty() {
+            act.to_vec()
+        } else {
+            cat(&[act, b": ", why])
+        }
     }
 
     /// The history closing line of a removed record: when it was removed and why.

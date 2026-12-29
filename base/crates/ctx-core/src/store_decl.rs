@@ -81,6 +81,32 @@ pub struct StoreRemoved {
     pub at: Vec<u8>,
 }
 
+/// Answer `ctx unit history store#containers/<name>` from the declaration record's own bytes,
+/// its traces under the declaration's trace prefix, and a standing removal record: each changed
+/// declaration field named with what stood in it, `no traces` when the declaration stands with
+/// none, and the removed or dropped state kept. Pure over the bytes handed in; the app fetches
+/// the declaration's rows.
+///
+/// # Errors
+///
+/// Returns the refusal for a missing address or a malformed standing removal record.
+pub fn declaration_history_lines(
+    raw: &[u8],
+    current: Option<&[u8]>,
+    trace_rows: &[(Vec<u8>, Vec<u8>)],
+    removed_bytes: Option<&[u8]>,
+) -> Result<Vec<u8>, Box<Refusal>> {
+    let key = raw.strip_prefix(b"store#").unwrap_or(raw);
+    crate::unit_records::reads::record_history_lines(
+        raw,
+        key,
+        current,
+        trace_rows,
+        removed_bytes,
+        true,
+    )
+}
+
 /// Read the removed answer of a store record: a standing removal record's `why` and `at`, or a
 /// legacy declaration's retired list answering that the id was retired before the migration with
 /// an empty `at`. A malformed removal record or a missing id answers None, so the caller keeps its

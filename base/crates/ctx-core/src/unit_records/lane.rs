@@ -931,7 +931,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         today,
     };
     let mut plans = Vec::new();
-    match plan_fields(data, &lb, &actions, old_refs, None, None, None) {
+    match plan_fields(data, &lb, &actions, old_refs, None, None, Some(b"brief")) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
@@ -1336,7 +1336,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
         today,
     };
     let mut plans = Vec::new();
-    match plan_fields(data, &lb, &actions, old_refs, None, None, None) {
+    match plan_fields(data, &lb, &actions, old_refs, None, None, Some(b"report")) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }

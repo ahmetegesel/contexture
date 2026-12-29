@@ -1,5 +1,5 @@
 #!/bin/sh
 # summary: the events of one unit in order of time
 # usage: ctx unit events <unit>
-# help: reads the unit's records and their traces and lists every event in order of time: unit begun, closed, reopened, updated; scope begun, turned to, parked, concluded, dropped, reopened, updated; plan added and ticked; note added, let go, updated; wait on, arrived, let go, updated; finding settled, replaces, withdrawn, updated; lane delegated, journal entry, report written
+# help: reads the unit's records and their traces and lists every event in order of time, every time marked UTC: unit begun, closed, reopened, updated; scope begun, turned to, parked, concluded, dropped, reopened, updated; plan added and ticked; note added, let go, updated; wait on, arrived, let go, updated; finding settled, replaces, withdrawn, updated; lane delegated, journal entry, report written; a scope reopened reads reopened
 # help: a unit naming nothing refuses rc 1 with refused: events: unit <unit> names nothing; check the name (ctx unit list)

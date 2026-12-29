@@ -897,7 +897,7 @@ fn wait_arrived_joined_finding_settle_is_one_write_and_turns_nothing_but_settles
     };
     assert_eq!(
         out,
-        "arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: if what came rules something, settle it; if it changes what is left, edit the plan\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n"
+        "arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: carry on\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n"
     );
 
     let job = job_of(

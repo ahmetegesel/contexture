@@ -520,7 +520,7 @@ fn history_shows_a_details_change_with_its_part_and_before_body() {
     );
     assert_eq!(
         text_answer(&f, &job),
-        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 part details, changed: the contract's clause 4 says 26 days; before: the contract's clause 4 said 25 days\n"
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 UTC part details, changed: the contract's clause 4 says 26 days; before: the contract's clause 4 said 25 days\n"
     );
 }
 
@@ -614,7 +614,7 @@ fn history_prints_old_details_body_for_set_add_and_replace() {
     let out = text_answer(&f, &job);
     assert_eq!(
         out,
-        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 part details, changed: set the details; before: alpha beta\n  2026-12-17 14:41 part details (exact stretch), changed: replaced a stretch; before: alpha gamma\n  2026-12-17 14:42 part details (text added at the end), changed: added text at the end; before: alpha gamma before\n"
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 UTC part details, changed: set the details; before: alpha beta\n  2026-12-17 14:41 UTC part details (exact stretch), changed: replaced a stretch; before: alpha gamma\n  2026-12-17 14:42 UTC part details (text added at the end), changed: added text at the end; before: alpha gamma before\n"
     );
 }
 
@@ -1350,7 +1350,7 @@ fn history_names_part_status_on_a_status_move_for_every_kind() {
     let (job, _) = job_of(Job::RecordHistory, &["unit#u/finding/F"], &[]);
     let out = text_answer(&f, &job);
     assert!(
-        out.contains("part status, not said; before: stands"),
+        out.contains("part status, withdrawn: settled too early; before: stands"),
         "{out}"
     );
 }
@@ -1428,7 +1428,7 @@ fn history_prints_traces_in_time_order_with_part_change_and_before() {
     let out = text_answer(&f, &job);
     assert_eq!(
         out,
-        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 part statement, it was wrong: the contract says 26 days; 25 was misread; before: Each person has 25 days of paid leave a year\n  2026-12-17 14:42 part statement, it was wrong: the earlier correction read the draft contract; the signed contract says 25; before: Each person has 26 days of paid leave a year\n"
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 UTC part statement, it was wrong: the contract says 26 days; 25 was misread; before: Each person has 25 days of paid leave a year\n  2026-12-17 14:42 UTC part statement, it was wrong: the earlier correction read the draft contract; the signed contract says 25; before: Each person has 26 days of paid leave a year\n"
     );
 }
 
@@ -2643,7 +2643,7 @@ fn store_history_lines_answers_versions_and_a_removed_record_with_when_and_why()
     assert!(text.starts_with("history of store#memo/m2\n"), "{text}");
     assert!(
         text.contains(
-            "  2026-12-15 10:02 part title, changed: the title moved; before: Old title\n"
+            "  2026-12-15 10:02 UTC part title, changed: the title moved; before: Old title\n"
         ),
         "{text}"
     );
@@ -3139,4 +3139,1045 @@ fn lane_journal_json_carries_entries_and_report_section_json_is_section_alone() 
             "a report section carries no lane field {absent}: {section}"
         );
     }
+}
+
+// ---------------------------------------------------------------- round five task seven
+
+#[test]
+fn history_before_walks_every_declared_part_of_every_kind_and_none_when_empty() {
+    struct Kind {
+        name: &'static str,
+        address: &'static str,
+        key: &'static str,
+        fields: fn() -> Vec<Vec<u8>>,
+    }
+    let kinds = [
+        Kind {
+            name: "unit",
+            address: "unit#u",
+            key: "u",
+            fields: ctx_core::wire::unit_decl::unit_fields,
+        },
+        Kind {
+            name: "scope",
+            address: "unit#u/scope/s",
+            key: "u/scope/s",
+            fields: ctx_core::wire::unit_decl::scope_fields,
+        },
+        Kind {
+            name: "note",
+            address: "unit#u/note/n1",
+            key: "u/note/n1",
+            fields: ctx_core::wire::unit_decl::note_fields,
+        },
+        Kind {
+            name: "wait",
+            address: "unit#u/wait/w1",
+            key: "u/wait/w1",
+            fields: ctx_core::wire::unit_decl::wait_fields,
+        },
+        Kind {
+            name: "finding",
+            address: "unit#u/finding/F",
+            key: "u/finding/F",
+            fields: ctx_core::wire::unit_decl::finding_fields,
+        },
+        Kind {
+            name: "entry",
+            address: "unit#u/entry/e1",
+            key: "u/entry/e1",
+            fields: ctx_core::wire::unit_decl::entry_fields,
+        },
+        Kind {
+            name: "lane",
+            address: "unit#u/lane/l1",
+            key: "u/lane/l1",
+            fields: ctx_core::wire::unit_decl::lane_fields,
+        },
+        Kind {
+            name: "journal",
+            address: "unit#u/lane/l1/journal/j1",
+            key: "u/lane/l1/journal/j1",
+            fields: ctx_core::wire::unit_decl::journal_fields,
+        },
+    ];
+    let decl_name = |line: &[u8]| -> String {
+        let end = line.iter().position(|&c| c == b':').unwrap_or(line.len());
+        String::from_utf8_lossy(&line[..end]).trim().to_string()
+    };
+    let is_block = |line: &[u8]| line.windows(5).any(|w| w == b"block");
+    let summary_names = ["objective", "statement", "text", "what", "for", "title"];
+    let baseline = |kind: &str, field: &str| -> Vec<Field> {
+        let distractor = summary_names
+            .iter()
+            .find(|n| **n != field)
+            .copied()
+            .unwrap_or("objective");
+        let mut fields = vec![line_field(distractor, &["THE OTHER PART"])];
+        if kind == "lane" && field != "handed_from" {
+            fields.push(line_field("handed_from", &["unit#u"]));
+        }
+        fields
+    };
+    let field_of = |line: &[u8], value: &str| -> Field {
+        let name = decl_name(line);
+        if is_block(line) {
+            block_field(&name, value)
+        } else {
+            line_field(&name, &[value])
+        }
+    };
+    for k in &kinds {
+        for line in (k.fields)() {
+            let field = decl_name(&line);
+            let old_val = format!("OLD-{field}");
+            let new_val = format!("NEW-{field}");
+            let mut old_fields = baseline(k.name, &field);
+            old_fields.push(field_of(&line, &old_val));
+            let old_bytes = record(old_fields, Some("2026-12-20T09:00:00.000001Z"), 1).emit(&[]);
+            let mut cur_fields = baseline(k.name, &field);
+            cur_fields.push(field_of(&line, &new_val));
+            let mut f = Fake::new();
+            f.record(
+                k.key,
+                &record(cur_fields, Some("2026-12-20T09:00:00.000001Z"), 2),
+            );
+            f.put(
+                &format!("_trace/{}/1", k.key),
+                &trace_bytes(
+                    "unit",
+                    k.key,
+                    1,
+                    "2026-12-29T12:54:00.000000Z",
+                    Change::Changed,
+                    Some("sample"),
+                    Some(&field),
+                    &old_bytes,
+                ),
+            );
+            let (job, _) = job_of(Job::RecordHistory, &[k.address], &[]);
+            let out = text_answer(&f, &job);
+            let want = format!(
+                "  2026-12-29 12:54 UTC part {field}, changed: sample; before: {old_val}\n"
+            );
+            assert!(out.contains(&want), "{} {field}: {out}", k.name);
+
+            let mut f2 = Fake::new();
+            let mut cur_fields = baseline(k.name, &field);
+            cur_fields.push(field_of(&line, &new_val));
+            f2.record(
+                k.key,
+                &record(cur_fields, Some("2026-12-20T09:00:00.000001Z"), 2),
+            );
+            let empty_old = record(
+                baseline(k.name, &field),
+                Some("2026-12-20T09:00:00.000001Z"),
+                1,
+            )
+            .emit(&[]);
+            f2.put(
+                &format!("_trace/{}/1", k.key),
+                &trace_bytes(
+                    "unit",
+                    k.key,
+                    1,
+                    "2026-12-29T12:54:00.000000Z",
+                    Change::Changed,
+                    Some("sample"),
+                    Some(&field),
+                    &empty_old,
+                ),
+            );
+            let (job, _) = job_of(Job::RecordHistory, &[k.address], &[]);
+            let out = text_answer(&f2, &job);
+            let want =
+                format!("  2026-12-29 12:54 UTC part {field}, changed: sample; before: none\n");
+            assert!(
+                out.contains(&want),
+                "{} {field} empty before: {out}",
+                k.name
+            );
+        }
+
+        let old_refs = [line_field("ref", &["old-a", "old-b"])];
+        let new_refs = [line_field("ref", &["new-a"])];
+        let mut old_fields = baseline(k.name, "refs");
+        old_fields.extend(old_refs.iter().cloned());
+        let old_bytes = record(old_fields, Some("2026-12-20T09:00:00.000001Z"), 1).emit(&[]);
+        let mut cur_fields = baseline(k.name, "refs");
+        cur_fields.extend(new_refs.iter().cloned());
+        let mut f = Fake::new();
+        f.record(
+            k.key,
+            &record(cur_fields, Some("2026-12-20T09:00:00.000001Z"), 2),
+        );
+        f.put(
+            &format!("_trace/{}/1", k.key),
+            &trace_bytes(
+                "unit",
+                k.key,
+                1,
+                "2026-12-29T12:54:00.000000Z",
+                Change::Changed,
+                Some("sample"),
+                Some("refs"),
+                &old_bytes,
+            ),
+        );
+        let (job, _) = job_of(Job::RecordHistory, &[k.address], &[]);
+        let out = text_answer(&f, &job);
+        assert!(
+            out.contains(
+                "  2026-12-29 12:54 UTC part refs, changed: sample; before: old-a, old-b\n"
+            ),
+            "{} refs: {out}",
+            k.name
+        );
+        let mut f2 = Fake::new();
+        let mut cur_fields = baseline(k.name, "refs");
+        cur_fields.extend(new_refs.iter().cloned());
+        f2.record(
+            k.key,
+            &record(cur_fields, Some("2026-12-20T09:00:00.000001Z"), 2),
+        );
+        let empty_old = record(
+            baseline(k.name, "refs"),
+            Some("2026-12-20T09:00:00.000001Z"),
+            1,
+        )
+        .emit(&[]);
+        f2.put(
+            &format!("_trace/{}/1", k.key),
+            &trace_bytes(
+                "unit",
+                k.key,
+                1,
+                "2026-12-29T12:54:00.000000Z",
+                Change::Changed,
+                Some("sample"),
+                Some("refs"),
+                &empty_old,
+            ),
+        );
+        let (job, _) = job_of(Job::RecordHistory, &[k.address], &[]);
+        let out = text_answer(&f2, &job);
+        assert!(
+            out.contains("  2026-12-29 12:54 UTC part refs, changed: sample; before: none\n"),
+            "{} refs empty: {out}",
+            k.name
+        );
+    }
+
+    let mut f = Fake::new();
+    f.record(
+        "u/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["O"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+                block_field("plan", "[ ] one\n[x] two"),
+            ],
+            Some("2026-12-20T09:00:00.000001Z"),
+            2,
+        ),
+    );
+    let old_plan = record(
+        vec![
+            line_field("objective", &["O"]),
+            line_field("status", &["in_hand"]),
+            line_field("part_of", &["unit#u"]),
+            block_field("plan", "[ ] one\n[ ] two"),
+        ],
+        Some("2026-12-20T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/scope/s/1",
+        &trace_bytes(
+            "unit",
+            "u/scope/s",
+            1,
+            "2026-12-29T12:54:00.000000Z",
+            Change::Changed,
+            Some("ticked"),
+            Some("plan line 2"),
+            &old_plan,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordHistory, &["unit#u/scope/s"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.contains("  2026-12-29 12:54 UTC part plan line 2, changed: ticked; before: [ ] two\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn finding_details_set_first_time_history_before_is_none() {
+    let mut f = Fake::new();
+    f.record(
+        "garden/finding/READ_RATE",
+        &record(
+            vec![
+                line_field("statement", &["Readings every five minutes"]),
+                line_field("status", &["stands"]),
+                block_field("details", "Deep detail body"),
+            ],
+            Some("2026-12-29T09:00:00.000001Z"),
+            2,
+        ),
+    );
+    let old = record(
+        vec![
+            line_field("statement", &["Readings every five minutes"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-29T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/garden/finding/READ_RATE/1",
+        &trace_bytes(
+            "unit",
+            "garden/finding/READ_RATE",
+            1,
+            "2026-12-29T12:55:00.000000Z",
+            Change::Changed,
+            Some("first"),
+            Some("details"),
+            &old,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordHistory, &["unit#garden/finding/READ_RATE"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "history of unit#garden/finding/READ_RATE\n  2026-12-29 12:55 UTC part details, changed: first; before: none\n"
+    );
+}
+
+#[test]
+fn store_history_diffs_each_changed_field_and_removed_act_without_not_said_line() {
+    let old1 = record(
+        vec![
+            line_field("title", &["Second memo"]),
+            line_field("body", &["stands"]),
+        ],
+        Some("2026-12-29T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let old2 = record(
+        vec![
+            line_field("title", &["Second memo, better"]),
+            line_field("body", &["stands"]),
+        ],
+        Some("2026-12-29T09:00:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    let cur = record(
+        vec![
+            line_field("title", &["Second memo, better"]),
+            line_field("body", &["stands, better"]),
+        ],
+        Some("2026-12-29T09:00:00.000001Z"),
+        3,
+    )
+    .emit(&[]);
+    let rows = vec![
+        (
+            b"_trace/memo/m2/1".to_vec(),
+            trace_bytes(
+                "store",
+                "memo/m2",
+                1,
+                "2026-12-29T12:53:00.000000Z",
+                Change::NotSaid,
+                None,
+                None,
+                &old1,
+            ),
+        ),
+        (
+            b"_trace/memo/m2/2".to_vec(),
+            trace_bytes(
+                "store",
+                "memo/m2",
+                2,
+                "2026-12-29T12:54:00.000000Z",
+                Change::NotSaid,
+                None,
+                None,
+                &old2,
+            ),
+        ),
+    ];
+    let out = store_history_lines(b"store#memo/m2", b"memo/m2", Some(&cur), &rows, None)
+        .expect("store history answers");
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "history of store#memo/m2\n  2026-12-29 12:53 UTC part title, not said; before: Second memo\n  2026-12-29 12:54 UTC part body, not said; before: stands\n"
+    );
+
+    let old_absent = record(
+        vec![line_field("title", &["New memo"])],
+        Some("2026-12-29T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let cur_body = record(
+        vec![
+            line_field("title", &["New memo"]),
+            line_field("body", &["stands"]),
+        ],
+        Some("2026-12-29T09:00:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    let rows_absent = vec![(
+        b"_trace/memo/m3/1".to_vec(),
+        trace_bytes(
+            "store",
+            "memo/m3",
+            1,
+            "2026-12-29T12:53:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &old_absent,
+        ),
+    )];
+    let out = store_history_lines(
+        b"store#memo/m3",
+        b"memo/m3",
+        Some(&cur_body),
+        &rows_absent,
+        None,
+    )
+    .expect("store history answers");
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .contains("  2026-12-29 12:53 UTC part body, not said; before: none\n"),
+        "absent field before none"
+    );
+
+    let old_ref = record(
+        vec![line_field("title", &["T"]), line_field("ref", &["unit#a"])],
+        Some("2026-12-29T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let cur_ref = record(
+        vec![line_field("title", &["T"]), line_field("ref", &["unit#b"])],
+        Some("2026-12-29T09:00:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    let rows_ref = vec![(
+        b"_trace/memo/m4/1".to_vec(),
+        trace_bytes(
+            "store",
+            "memo/m4",
+            1,
+            "2026-12-29T12:53:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &old_ref,
+        ),
+    )];
+    let out = store_history_lines(
+        b"store#memo/m4",
+        b"memo/m4",
+        Some(&cur_ref),
+        &rows_ref,
+        None,
+    )
+    .expect("store history answers");
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .contains("  2026-12-29 12:53 UTC part refs, not said; before: unit#a\n"),
+        "refs line before its old address"
+    );
+
+    let first = record(
+        vec![line_field("title", &["First title"])],
+        Some("2026-12-29T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let second = record(
+        vec![line_field("title", &["Second title"])],
+        Some("2026-12-29T09:00:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    let removal_at = "2026-12-29T12:54:56.982597Z";
+    let removed = build_removal_record(b"let it go", removal_at.as_bytes());
+    let rows_removed = vec![
+        (
+            b"_trace/memo/m1/1".to_vec(),
+            trace_bytes(
+                "store",
+                "memo/m1",
+                1,
+                "2026-12-29T12:53:00.000000Z",
+                Change::Changed,
+                Some("title moved"),
+                Some("title"),
+                &first,
+            ),
+        ),
+        (
+            b"_trace/memo/m1/2".to_vec(),
+            trace_bytes(
+                "store",
+                "memo/m1",
+                2,
+                removal_at,
+                Change::NotSaid,
+                Some("let it go"),
+                None,
+                &second,
+            ),
+        ),
+    ];
+    let out = store_history_lines(
+        b"store#memo/m1",
+        b"memo/m1",
+        None,
+        &rows_removed,
+        Some(&removed),
+    )
+    .expect("removed store history answers");
+    let text = String::from_utf8(out).unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "history of store#memo/m1\n  2026-12-29 12:53 UTC part title, changed: title moved; before: First title\n  removed at {removal_at}: let it go\n"
+        )
+    );
+    assert!(!text.contains("not said"), "{text}");
+}
+
+#[test]
+fn store_declaration_history_answers_field_lines_no_traces_and_dropped_state() {
+    use ctx_core::record_write::declaration::DeclarationRecord;
+    use ctx_core::store_decl::declaration_history_lines;
+    let decl = |desc: &str, state: Option<&str>, version: u64| -> Vec<u8> {
+        let mut dr = DeclarationRecord::new(b"store", b"", b"memo", desc.as_bytes(), b"given")
+            .with_fields(vec![b"title: required line".to_vec()])
+            .with_remove_never()
+            .with_mechanical(vec![
+                line_field("_born", &["2026-12-20T09:00:00.000001Z"]),
+                line_field("_changed", &["2026-12-20T09:00:00.000001Z"]),
+                line_field("_change", &["not_said"]),
+                line_field("_version", &[&version.to_string()]),
+            ]);
+        dr.state = state.map(|s| s.as_bytes().to_vec());
+        dr.emit()
+    };
+    let current = decl("Short memos", None, 1);
+    let out = declaration_history_lines(b"store#containers/memo", Some(&current), &[], None)
+        .expect("declaration history answers");
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "history of store#containers/memo\n  no traces\n"
+    );
+    let old = decl("Short memos", None, 1);
+    let current2 = decl("Short memos, better", None, 2);
+    let trace = trace_bytes(
+        "store",
+        "_decl/memo",
+        1,
+        "2026-12-29T12:53:00.000000Z",
+        Change::NotSaid,
+        None,
+        None,
+        &old,
+    );
+    let out = declaration_history_lines(
+        b"store#containers/memo",
+        Some(&current2),
+        &[(b"_trace/_decl/memo/1".to_vec(), trace)],
+        None,
+    )
+    .expect("declaration history answers");
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "history of store#containers/memo\n  2026-12-29 12:53 UTC part description, not said; before: Short memos\n"
+    );
+    let old_live = decl("Short memos, better", None, 2);
+    let dropped = decl("Short memos, better", Some("dropped"), 3);
+    let drop_trace = trace_bytes(
+        "store",
+        "_decl/memo",
+        2,
+        "2026-12-29T12:54:00.000000Z",
+        Change::NotSaid,
+        Some("let it go"),
+        None,
+        &old_live,
+    );
+    let removed = build_removal_record(b"let it go", b"2026-12-29T12:54:00.000000Z");
+    let out = declaration_history_lines(
+        b"store#containers/memo",
+        Some(&dropped),
+        &[(b"_trace/_decl/memo/2".to_vec(), drop_trace)],
+        Some(&removed),
+    )
+    .expect("dropped declaration history answers");
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "history of store#containers/memo\n  2026-12-29 12:54 UTC part state, dropped: let it go; before: none\n  removed at 2026-12-29T12:54:00.000000Z: let it go\n"
+    );
+    let err = declaration_history_lines(b"store#containers/nope", None, &[], None)
+        .expect_err("missing declaration names nothing");
+    assert_eq!(
+        refusal_line(&err),
+        "refused: history: store#containers/nope names nothing; check the address"
+    );
+}
+
+#[test]
+fn status_act_history_shows_the_act_and_why_from_the_record() {
+    let make = |unit: &str,
+                kind: &str,
+                id: &str,
+                old_fields: Vec<Field>,
+                new_fields: Vec<Field>|
+     -> String {
+        let mut f = Fake::new();
+        f.record(
+            unit,
+            &record(
+                vec![
+                    line_field("objective", &["A unit"]),
+                    line_field("status", &["active"]),
+                ],
+                Some("2026-12-25T09:00:00.000001Z"),
+                1,
+            ),
+        );
+        let key = format!("{unit}/{kind}/{id}");
+        f.record(
+            &key,
+            &record(new_fields, Some("2026-12-25T09:01:00.000002Z"), 2),
+        );
+        let old = record(old_fields, Some("2026-12-25T09:01:00.000002Z"), 1).emit(&[]);
+        f.put(
+            &format!("_trace/{key}/1"),
+            &trace_bytes(
+                "unit",
+                &key,
+                1,
+                "2026-12-29T12:54:00.000000Z",
+                Change::NotSaid,
+                None,
+                None,
+                &old,
+            ),
+        );
+        let address = format!("unit#{key}");
+        let (job, _) = job_of(Job::RecordHistory, &[&address], &[]);
+        text_answer(&f, &job)
+    };
+    let scope = make(
+        "u",
+        "scope",
+        "winter",
+        vec![
+            line_field("objective", &["Do the thing"]),
+            line_field("status", &["waiting"]),
+            line_field("part_of", &["unit#u"]),
+        ],
+        vec![
+            line_field("objective", &["Do the thing"]),
+            line_field("status", &["dropped"]),
+            line_field("part_of", &["unit#u"]),
+            line_field("dropped_why", &["nowhere"]),
+        ],
+    );
+    assert!(
+        scope.contains("  2026-12-29 12:54 UTC part status, dropped: nowhere; before: waiting\n"),
+        "{scope}"
+    );
+    let wait = make(
+        "u",
+        "wait",
+        "w2",
+        vec![
+            line_field("on", &["human"]),
+            line_field("for", &["the ruling"]),
+            line_field("status", &["open"]),
+        ],
+        vec![
+            line_field("on", &["human"]),
+            line_field("for", &["the ruling"]),
+            line_field("status", &["let_go"]),
+            line_field("why", &["no budget"]),
+        ],
+    );
+    assert!(
+        wait.contains("part status, let go: no budget; before: open\n"),
+        "{wait}"
+    );
+    let finding = make(
+        "u",
+        "finding",
+        "SENSOR_MODEL",
+        vec![
+            line_field("statement", &["A finding"]),
+            line_field("status", &["stands"]),
+        ],
+        vec![
+            line_field("statement", &["A finding"]),
+            line_field("status", &["withdrawn"]),
+            line_field("withdrawn_why", &["wrong material"]),
+        ],
+    );
+    assert!(
+        finding.contains("part status, withdrawn: wrong material; before: stands\n"),
+        "{finding}"
+    );
+    let note = make(
+        "u",
+        "note",
+        "n1",
+        vec![
+            block_field("text", "A note"),
+            line_field("status", &["in_front"]),
+        ],
+        vec![
+            block_field("text", "A note"),
+            line_field("status", &["let_go"]),
+            line_field("left_why", &["let go: stale"]),
+        ],
+    );
+    assert!(
+        note.contains("part status, let go: stale; before: in_front\n"),
+        "{note}"
+    );
+    let entry = make(
+        "u",
+        "entry",
+        "e1",
+        vec![
+            line_field("what", &["An old entry"]),
+            line_field("date", &["2026-12-01"]),
+            line_field("status", &["in_front"]),
+        ],
+        vec![
+            line_field("what", &["An old entry"]),
+            line_field("date", &["2026-12-01"]),
+            line_field("status", &["left"]),
+            line_field("left_why", &["let go: dismissed"]),
+        ],
+    );
+    assert!(
+        entry.contains("part status, let go: dismissed; before: in_front\n"),
+        "{entry}"
+    );
+}
+
+#[test]
+fn scope_reopen_event_reads_reopened() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-29T08:00:00.000001Z"),
+            1,
+        ),
+    );
+    let v1 = record(
+        vec![
+            line_field("objective", &["Winter work"]),
+            line_field("status", &["waiting"]),
+            line_field("part_of", &["unit#u"]),
+        ],
+        Some("2026-12-29T08:01:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let v2 = record(
+        vec![
+            line_field("objective", &["Winter work"]),
+            line_field("status", &["dropped"]),
+            line_field("part_of", &["unit#u"]),
+            line_field("dropped_why", &["nowhere"]),
+        ],
+        Some("2026-12-29T08:01:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    let cur = record(
+        vec![
+            line_field("objective", &["Winter work"]),
+            line_field("status", &["waiting"]),
+            line_field("part_of", &["unit#u"]),
+            line_field("dropped_why", &["nowhere"]),
+        ],
+        Some("2026-12-29T08:01:00.000001Z"),
+        3,
+    );
+    f.record("u/scope/winter", &cur);
+    f.put(
+        "_trace/u/scope/winter/1",
+        &trace_bytes(
+            "unit",
+            "u/scope/winter",
+            1,
+            "2026-12-29T12:53:00.000000Z",
+            Change::NotSaid,
+            Some("nowhere"),
+            None,
+            &v1,
+        ),
+    );
+    f.put(
+        "_trace/u/scope/winter/2",
+        &trace_bytes(
+            "unit",
+            "u/scope/winter",
+            2,
+            "2026-12-29T12:54:00.000000Z",
+            Change::Changed,
+            Some("back"),
+            None,
+            &v2,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordEvents, &["u"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(out.contains("scope winter dropped: nowhere\n"), "{out}");
+    assert!(
+        out.contains("reopened unit#u/scope/winter, changed: back\n"),
+        "{out}"
+    );
+    assert!(
+        !out.contains("part status, changed: back"),
+        "a reopened scope reads reopened, never an update: {out}"
+    );
+}
+
+#[test]
+fn lane_brief_report_and_section_history_show_their_part_alone() {
+    let handed = line_field("handed_from", &["unit#u/scope/s"]);
+    let v1 = record(
+        vec![
+            block_field("brief", "goal: Old goal\nbranch: main"),
+            handed.clone(),
+        ],
+        Some("2026-12-29T08:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let v2 = record(
+        vec![
+            block_field("brief", "goal: New goal\nbranch: main"),
+            handed.clone(),
+        ],
+        Some("2026-12-29T08:00:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    let v3 = record(
+        vec![
+            block_field("brief", "goal: New goal\nbranch: main"),
+            block_field("report", "RESULT ::\n  3.3 V supply"),
+            handed.clone(),
+        ],
+        Some("2026-12-29T08:00:00.000001Z"),
+        3,
+    )
+    .emit(&[]);
+    let cur = record(
+        vec![
+            block_field("brief", "goal: New goal\nbranch: main"),
+            block_field("report", "RESULT ::\n  5 V supply"),
+            handed,
+        ],
+        Some("2026-12-29T08:00:00.000001Z"),
+        4,
+    );
+    let mut f = Fake::new();
+    f.record("u/lane/l1", &cur);
+    f.put(
+        "_trace/u/lane/l1/1",
+        &trace_bytes(
+            "unit",
+            "u/lane/l1",
+            1,
+            "2026-12-29T12:50:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &v1,
+        ),
+    );
+    f.put(
+        "_trace/u/lane/l1/2",
+        &trace_bytes(
+            "unit",
+            "u/lane/l1",
+            2,
+            "2026-12-29T12:51:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &v2,
+        ),
+    );
+    f.put(
+        "_trace/u/lane/l1/3",
+        &trace_bytes(
+            "unit",
+            "u/lane/l1",
+            3,
+            "2026-12-29T12:52:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &v3,
+        ),
+    );
+    let brief = text_answer(
+        &f,
+        &job_of(Job::RecordHistory, &["unit#u/lane/l1/brief"], &[]).0,
+    );
+    assert_eq!(
+        brief,
+        "history of unit#u/lane/l1/brief\n  2026-12-29 12:50 UTC part brief, not said; before: goal: Old goal branch: main\n"
+    );
+    assert!(!brief.contains("handed_from"), "{brief}");
+    let report = text_answer(
+        &f,
+        &job_of(Job::RecordHistory, &["unit#u/lane/l1/report"], &[]).0,
+    );
+    assert_eq!(
+        report,
+        "history of unit#u/lane/l1/report\n  2026-12-29 12:51 UTC part report, not said; before: none\n  2026-12-29 12:52 UTC part report, not said; before: RESULT :: 3.3 V supply\n"
+    );
+    assert!(!report.contains("handed_from"), "{report}");
+    let section = text_answer(
+        &f,
+        &job_of(Job::RecordHistory, &["unit#u/lane/l1/report/RESULT"], &[]).0,
+    );
+    assert_eq!(
+        section,
+        "history of unit#u/lane/l1/report/RESULT\n  2026-12-29 12:51 UTC part report/RESULT, not said; before: none\n  2026-12-29 12:52 UTC part report/RESULT, not said; before: 3.3 V supply\n"
+    );
+    assert!(!section.contains("handed_from"), "{section}");
+}
+
+#[test]
+fn reopened_active_unit_get_omits_outcome_until_closed() {
+    let mut f = Fake::new();
+    f.record(
+        "gone",
+        &record(
+            vec![
+                line_field("title", &["gone"]),
+                line_field("objective", &["A unit that closes"]),
+                line_field("status", &["active"]),
+                line_field("outcome", &["nothing was needed"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            3,
+        ),
+    );
+    let active = text_answer(&f, &job_of(Job::RecordGet, &["unit#gone"], &[]).0);
+    assert!(active.contains("  status: active\n"), "{active}");
+    assert!(!active.contains("outcome:"), "{active}");
+    let active_json = json_get_answer(&f, &["unit#gone"]);
+    assert!(!active_json.contains("\"outcome\""), "{active_json}");
+    f.record(
+        "gone",
+        &record(
+            vec![
+                line_field("title", &["gone"]),
+                line_field("objective", &["A unit that closes"]),
+                line_field("status", &["closed"]),
+                line_field("outcome", &["nothing was needed"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            4,
+        ),
+    );
+    let closed = text_answer(&f, &job_of(Job::RecordGet, &["unit#gone"], &[]).0);
+    assert!(
+        closed.contains("  outcome: nothing was needed\n"),
+        "{closed}"
+    );
+    let closed_json = json_get_answer(&f, &["unit#gone"]);
+    assert!(
+        closed_json.contains("\"outcome\":\"nothing was needed\""),
+        "{closed_json}"
+    );
+}
+
+#[test]
+fn refers_closed_unit_refusal_notes_closed_units_left_out() {
+    let mut f = Fake::new();
+    f.record(
+        "closedu",
+        &record(
+            vec![
+                line_field("objective", &["Closed unit"]),
+                line_field("status", &["closed"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "closedu/scope/first",
+        &record(
+            vec![
+                line_field("objective", &["First scope"]),
+                line_field("status", &["concluded"]),
+                line_field("part_of", &["unit#closedu"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "closedu/finding/F",
+        &record(
+            vec![
+                line_field("statement", &["Refers to first"]),
+                line_field("status", &["stands"]),
+                line_field("ref", &["unit#closedu/scope/first"]),
+            ],
+            Some("2026-12-25T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordRefers, &["unit#closedu/scope/first"], &[]);
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: refers: nothing refers to unit#closedu/scope/first; closed units were left out (add --all); check the address or read it whole (ctx unit get unit#closedu/scope/first)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    let (all_job, _) = job_of(
+        Job::RecordRefers,
+        &["unit#closedu/scope/first"],
+        &[("all", None)],
+    );
+    assert_eq!(
+        text_answer(&f, &all_job),
+        "what refers to unit#closedu/scope/first:\n  unit#closedu/finding/F\n"
+    );
 }

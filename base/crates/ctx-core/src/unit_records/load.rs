@@ -261,6 +261,7 @@ fn format_time(changed: &[u8]) -> Vec<u8> {
             *pos = b' ';
         }
     }
+    out.extend_from_slice(b" UTC");
     out
 }
 

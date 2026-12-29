@@ -12661,3 +12661,92 @@ fn lane_alias_views_refuse_an_unwritten_report_and_read_the_lane_load_line() {
         );
     }
 }
+
+#[test]
+fn unit_history_of_a_store_declaration_reads_decl_and_its_traces() {
+    let _serial = support::serial();
+    let decl_old = "module: \"store\"\nparent: \"\"\nname: \"memo\"\ndescription: \"Short memos\"\nminting: \"given\"\nfields: \"title: required line\"\nremove: \"never\"\n_born: \"2026-12-20T09:00:00.000001Z\"\n_changed: \"2026-12-20T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let decl_new = "module: \"store\"\nparent: \"\"\nname: \"memo\"\ndescription: \"Short memos, better\"\nminting: \"given\"\nfields: \"title: required line\"\nremove: \"never\"\n_born: \"2026-12-20T09:00:00.000001Z\"\n_changed: \"2026-12-29T12:53:00.000000Z\"\n_change: \"not_said\"\n_version: \"2\"\n";
+    let case = support::case("history-store-decl");
+    write_under(&case, ".contexture/store/_decl/memo", decl_new.as_bytes());
+    let trace =
+        ctx_core::record_write::trace::build_trace(&ctx_core::record_write::trace::TraceSpec {
+            module: b"store",
+            record_name: b"_decl/memo",
+            version: 1,
+            at: b"2026-12-29T12:53:00.000000Z",
+            change: ctx_core::record_write::mechanical::Change::NotSaid,
+            why: None,
+            part: None,
+            caller: None,
+            unit: None,
+            scope: None,
+            old_bytes: decl_old.as_bytes(),
+        });
+    write_under(&case, ".contexture/store/_trace/_decl/memo/1", &trace);
+    let got = case.cli(&["unit", "history", "store#containers/memo"]);
+    assert_eq!(
+        (got.2, text(&got.0), text(&got.1)),
+        (
+            0,
+            "history of store#containers/memo\n  2026-12-29 12:53 UTC part description, not said; before: Short memos\n".to_string(),
+            String::new(),
+        ),
+        "declaration history with a trace"
+    );
+    let untraced = support::case("history-store-decl-empty");
+    write_under(
+        &untraced,
+        ".contexture/store/_decl/memo",
+        decl_new.as_bytes(),
+    );
+    let got = untraced.cli(&["unit", "history", "store#containers/memo"]);
+    assert_eq!(
+        (got.2, text(&got.0), text(&got.1)),
+        (
+            0,
+            "history of store#containers/memo\n  no traces\n".to_string(),
+            String::new(),
+        ),
+        "declaration history with no traces"
+    );
+}
+
+#[test]
+fn help_of_history_get_refers_events_and_load_carries_the_round_five_lines() {
+    let _serial = support::serial();
+    let case = support::case("help-round-five-reads");
+    for (verb, needles) in [
+        (
+            "history",
+            vec![
+                "every time marked UTC",
+                "never another part's text",
+                "a store record's lines name each changed field and refs",
+                "a store declaration answers its field lines or no traces",
+                "a lane's brief, report, and report section show that part alone",
+            ],
+        ),
+        (
+            "get",
+            vec!["a reopened active unit omits outcome while it is active"],
+        ),
+        ("refers", vec!["closed units were left out (add --all)"]),
+        (
+            "events",
+            vec!["every time marked UTC", "a scope reopened reads reopened"],
+        ),
+        ("load", vec!["every time the load prints marked UTC"]),
+    ] {
+        let help = case.cli(&["unit", "help", verb]);
+        assert_eq!(help.2, 0, "{verb} help rc");
+        assert_eq!(text(&help.1), "", "{verb} help stderr");
+        for needle in needles {
+            assert!(
+                text(&help.0).contains(needle),
+                "{verb} help missing {needle:?}: {}",
+                text(&help.0)
+            );
+        }
+    }
+}
