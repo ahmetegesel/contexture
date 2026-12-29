@@ -107,7 +107,7 @@ pub enum UsageError {
 }
 
 /// One command an alias's summary names: its module, verb, and declared subcommand when the
-/// summary names one (`ctx unit note add`, `ctx unit lane report`, `ctx unit start`).
+/// summary names one (`ctx unit note add`, `ctx unit lane report`, `ctx unit load`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct UsageTarget {
     module: Vec<u8>,
