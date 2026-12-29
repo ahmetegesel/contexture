@@ -504,7 +504,8 @@ impl Store {
     }
 
     /// One configuration hook call in process: the store's opened workspace with no
-    /// `CTX_STORAGE_DRIVER` value, no freeze token, the edge's help mode, and its stderr dropped.
+    /// `CTX_STORAGE_DRIVER` value, no freeze token, and the edge's help mode, its driver
+    /// stderr kept for the configuration hook's relay.
     fn hook_call(&self, args: Vec<Vec<u8>>) -> ResolverAnswer {
         let mut reader: &[u8] = b"";
         let answer = self.opened.call(
@@ -526,7 +527,7 @@ impl Store {
         ResolverAnswer {
             code: answer.rc,
             out: answer.stdout,
-            err: Vec::new(),
+            err: answer.stderr,
         }
     }
 

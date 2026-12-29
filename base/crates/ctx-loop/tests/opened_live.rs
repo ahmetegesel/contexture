@@ -1,6 +1,6 @@
 //! The opened storage live in one process: format and configured driver re-read at every call,
 //! option values a snapshot of the edge, the freeze token, the help override, the hook family's
-//! scrub and stderr drop, the notice and absent rules, modes/has/data_reader/diagnose in process,
+//! scrub and stderr kept, the notice and absent rules, modes/has/data_reader/diagnose in process,
 //! and no child started by any of them.
 
 #![cfg(test)]
@@ -275,7 +275,7 @@ fn modes_has_data_reader_and_diagnose_answer_in_process() {
 }
 
 #[test]
-fn hook_family_scrubs_edge_env_driver_keeps_edge_help_and_drops_stderr() {
+fn hook_family_scrubs_edge_env_driver_keeps_edge_help_and_keeps_driver_stderr() {
     let root = scratch("hook");
     let (opened, mut edge) = common::opened(&root);
     edge.env_driver = b"ghost".to_vec();
@@ -299,11 +299,14 @@ fn hook_family_scrubs_edge_env_driver_keeps_edge_help_and_drops_stderr() {
     assert!(String::from_utf8_lossy(&decls.out).contains("note"));
     let bad = store.resolve_driver(b"../bad");
     assert_ne!(bad.code, 0);
-    assert!(bad.err.is_empty(), "the hook family drops stderr");
+    assert!(
+        !bad.err.is_empty(),
+        "the hook family keeps the driver's stderr"
+    );
     let ghost = store.resolve_driver(b"ghost");
     assert_eq!(ghost.code, 2);
     assert_eq!(ghost.out, Vec::<u8>::new());
-    assert!(ghost.err.is_empty());
+    assert_eq!(ghost.err, GHOST);
     remove_tree(&root);
 }
 
@@ -382,8 +385,8 @@ fn store_diagnose_and_opened_call_paths_read_no_environment_and_start_no_process
         "the hook family scrubs the edge driver value"
     );
     assert!(
-        hook_slice.contains("err: Vec::new()"),
-        "the hook family drops stderr"
+        hook_slice.contains("err: answer.stderr"),
+        "the hook family keeps the driver's stderr for the configuration hook's relay"
     );
     let diag_src = include_str!("../src/diagnose.rs");
     let diag_prod = diag_src.split("#[cfg(test)]").next().unwrap_or(diag_src);

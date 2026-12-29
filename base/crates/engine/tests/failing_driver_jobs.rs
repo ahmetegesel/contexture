@@ -51,6 +51,7 @@ const HELD_CONFIG: &str =
 
 const STORE_DECL: &[u8] = b"module: \"store\"\nparent: \"\"\nname: \"items\"\ndescription: \"items\"\nminting: \"given\"\nfields: \"what: required line\"\n_born: \"2026-12-25T09:40:03.120544Z\"\n_changed: \"2026-12-25T09:40:03.120544Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
 const STORE_OLD: &[u8] = b"what: \"old\"\n_change: \"not_said\"\n_version: \"1\"\n";
+const CARD: &[u8] = br#"{"driver":"held","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"exact match"}]}"#;
 
 const RHYTHM_TEXT: &[u8] = b"@rhythm probe\n  use when: the test needs a probe\n  activation: propose\n  1. OPEN: open it\n  2. CLOSE: close it\n";
 
@@ -83,6 +84,13 @@ impl DriverValue for FaultDriver {
     fn call(&self, call: DriverCall<'_>) -> Answer {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let method = call.args.first().map(Vec::as_slice).unwrap_or(b"");
+        if method == b"capability" {
+            return Answer {
+                rc: 0,
+                stdout: CARD.to_vec(),
+                stderr: Vec::new(),
+            };
+        }
         let mut stderr = method.to_vec();
         stderr.extend_from_slice(b": error: driver refused (ERR_STORAGE_READ)\n");
         Answer {
@@ -746,7 +754,7 @@ fn configuration_write_ends_with_the_storage_line_and_gives_the_turn_back() {
     assert_eq!(got.2, 2, "config write exit code 2");
     assert_eq!(
         String::from_utf8_lossy(&got.1),
-        "ctx store config: error: the storage layer list failed (ERR_STORAGE_READ)\n",
+        "ctx store config: error: driver refused (ERR_STORAGE_READ)\n",
         "config write exact relay line"
     );
     assert_eq!(
