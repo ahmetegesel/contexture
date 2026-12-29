@@ -1309,7 +1309,7 @@ describe('ctx migrate: format 2 records step', () => {
       expect(loader).not.toContain('ground check, and stamp');
       expect(loader).not.toMatch(retired);
       const layer = readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8');
-      expect(layer).toContain('no period is stamped');
+      expect(layer).toContain('no stamp is written at boot');
       expect(layer).not.toMatch(retired);
     };
 

@@ -213,7 +213,7 @@ describe.concurrent('the module law fragments', () => {
     expect(core.split('\n').filter((l) => l.startsWith('  - journal every dispatch: '))).toEqual([]);
   });
 
-  it('pins the waiting-scope conclusion, the open-wait close clause, the period end without the retired sweep, and the installed close gates', () => {
+  it('pins the waiting-scope conclusion, the open-wait close clause, the check before a context ends without the retired sweep, and the installed close gates', () => {
     const unit = readFileSync(UNIT_LAWS, 'utf8');
     const scopes = unit.split('\n').find((l) => l.startsWith('  scopes: '));
     expect(scopes).toContain('a waiting scope concluded directly tells scope-concluded alone and does not turn in hand.');
@@ -226,18 +226,23 @@ describe.concurrent('the module law fragments', () => {
     const closeStart = unit.indexOf('@append @close\n');
     expect(closeStart).toBeGreaterThanOrEqual(0);
     const close = unit.slice(closeStart);
-    const period = close.slice(0, close.indexOf('  unit close'));
-    expect(period).toContain('check the open waits and the record: ctx unit check <unit> reads clean');
-    expect(period).toContain("no sweep runs at a period end: a scope's conclusion answer is the last look and the plan is tidied before a context ends");
-    expect(period).toContain('the unit stays active');
-    expect(period).not.toContain('settle: land findings the period taught');
-    expect(period).not.toContain('keep the scopes true');
+    const beforeEnd = close.slice(0, close.indexOf('  unit close'));
+    expect(beforeEnd).toContain('before a context ends (a turn, phase, or intermediate milestone ends; the unit continues active):');
+    expect(beforeEnd).toContain('check the open waits and the record: ctx unit check <unit> reads clean');
+    expect(beforeEnd).toContain("no sweep runs before a context ends: a scope's conclusion answer is the last look and the plan is tidied before a context ends");
+    expect(beforeEnd).toContain('the unit stays active');
+    expect(beforeEnd).toContain('no end of a context is a stored entry and no stamp is written');
+    expect(beforeEnd).not.toMatch(/\bperiod\b/);
+    expect(beforeEnd).not.toContain('settle: land findings the period taught');
+    expect(beforeEnd).not.toContain('keep the scopes true');
     expect(close).toContain('run every installed close gate');
     expect(close).toContain('ctx docs gate, chaining ctx docs audit and ctx docs check');
     expect(close).toContain('names the installed close gates in one line (or none when none is installed)');
     const handoff = unit.slice(unit.indexOf('@append @handoff\n'));
-    expect(handoff).toContain('1. run the period-end check above if not done');
+    expect(handoff).toContain('compaction or clearing near (any moment, before a context ends):');
+    expect(handoff).toContain('1. run the check above, before a context ends, if not done');
     expect(handoff).not.toContain('run the period-end writes');
+    expect(handoff).not.toMatch(/\bperiod\b/);
   });
 
   it('[the-record-r-9rk9q] pins the unit close act and the note natural leave that names the unit close, derived at load and never stored', () => {
@@ -264,19 +269,63 @@ describe.concurrent('the module law fragments', () => {
     expect(fixed[0]).toContain('its id retires and is never recycled');
   });
 
-  it('[the-record-r-9rk9q, the-record-r-xfer1] states the record liveness rule of the new model: no record is edited in place, nothing in a unit is removed, and each leaving act names its why', () => {
-    const liveness = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  liveness :: '));
+  it('[the-record-r-9rk9q, the-record-r-xfer1] states the record liveness rule of the new model: every change in place takes a new version and one trace, old entries and lane journal entries are never rewritten, nothing in a unit is removed, and each leaving act names its why', () => {
+    const unit = readFileSync(UNIT_LAWS, 'utf8');
+    const liveness = unit.split('\n').filter((l) => l.startsWith('  liveness :: '));
     expect(liveness).toHaveLength(1);
     for (const part of [
-      'entries and records are never edited in place',
-      'a change is a new version with one trace holding the whole record as it stood',
+      'no change is made without its trace',
+      'every change in place takes a new version and leaves one trace holding the whole record as it stood',
+      'old entries and lane journal entries are never rewritten',
       'nothing in a unit is removed',
       'a note or a wait leaves the front by its own act',
       'a finding stops standing by replace or withdraw with its why',
       'a scope leaves the open work by conclude or drop with its why',
       'every one of them still answers at its address',
     ]) expect(liveness[0]).toContain(part);
+    expect(liveness[0]).not.toContain('never edited in place');
     expect(liveness[0]).not.toMatch(/ - |—|–|\.contexture\//);
+    const record = unit.split('\n').find((l) => l.startsWith('  unit of work = the unit; '));
+    expect(record).toBeDefined();
+    expect(record).toContain('every change in place leaves one trace named by the record and the version it replaced holding the whole record as it stood');
+  });
+
+  it('describes a scope by the declared fields and statuses the reads print, not an @scope block, keeping the writer holds the volume and the plan a short checklist', () => {
+    const shape = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  the shape: '));
+    expect(shape).toHaveLength(1);
+    expect(shape[0]).toContain('a scope is one record with objective, criteria, plan (a short checklist of numbered lines, [ ] unticked and [x] ticked), status (waiting | in_hand | concluded | dropped), part_of, outcome, dropped_why, title, description, details, its reference lines, and original');
+    expect(shape[0]).toContain('the writer holds the volume');
+    expect(shape[0]).toContain('the plan is a short checklist and is tidied as it changes');
+    expect(shape[0]).not.toContain('@scope');
+    expect(shape[0]).not.toMatch(/\b(?:OBJECTIVE|CRITERIA|DESCRIPTION|DETAILS|PLAN|STATUS|OUTCOME|DROPPED_WHY|TITLE)\b/);
+  });
+
+  it('names no period in the live laws: the core boot and artifacts and the unit record, unit, close, and handoff clauses speak of a context ending, while the old entry carried field name stays', () => {
+    const core = readFileSync(CORE_SRC, 'utf8');
+    const unit = readFileSync(UNIT_LAWS, 'utf8');
+    expect(core).not.toContain('period');
+    const boot8 = core.split('\n').find((l) => l.startsWith('  8. '));
+    expect(boot8).toBeDefined();
+    expect(boot8).toContain('no stamp is written at boot: a boot is a fresh context load, never a turn boundary, and turns inside one working context take no new stamp');
+    expect(boot8).not.toContain('period');
+    const artifacts = core.split('\n').find((l) => l.startsWith('  artifacts: '));
+    expect(artifacts).toBeDefined();
+    expect(artifacts).toContain('nothing waits for a context to end');
+    const unitRecord = unit.split('\n').find((l) => l.startsWith('  unit of work = the unit; '));
+    expect(unitRecord).toContain('outlives working contexts');
+    const theUnit = unit.split('\n').find((l) => l.startsWith('  the unit: '));
+    expect(theUnit).toContain('no boundary of a context is stored on the unit');
+    const closeStart = unit.indexOf('@append @close\n');
+    const handoffStart = unit.indexOf('@append @handoff\n');
+    expect(closeStart).toBeGreaterThanOrEqual(0);
+    expect(handoffStart).toBeGreaterThan(closeStart);
+    const close = unit.slice(closeStart, handoffStart);
+    expect(close).toContain('before a context ends (a turn, phase, or intermediate milestone ends; the unit continues active):');
+    const handoff = unit.slice(handoffStart);
+    expect(handoff).toContain('compaction or clearing near (any moment, before a context ends):');
+    const withPeriod = unit.split('\n').filter((l) => l.includes('period'));
+    expect(withPeriod).toHaveLength(1);
+    expect(withPeriod[0]).toContain('their carried fields (period, group, thread, knowledge, rhythm, closes, supersedes, and original) stay as carried data');
   });
 
   it('asks the handoff load only what the load shows: the open wait on the lane names it, the report reads at its address, and the journal time from its journal', () => {

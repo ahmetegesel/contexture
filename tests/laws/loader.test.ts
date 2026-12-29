@@ -51,7 +51,7 @@ describe.concurrent('the loader (base/AGENTS.md)', () => {
     expect(lines[2]).toBe('  boot-first: every first message is a first message, whatever it says: a compaction summary, a continue, a resume, a task dump, or a question starts the boot, never skips it. Compose, then read AGENTS.generated.md and both overlays whole, run config load and help --all, load the unit the message names or implies until the load reads complete, read the rhythm in force, and run the ground check, before any other act. Compose alone, or compose and the field check, is not a boot. A message that says continue continues the unit it names or implies, and an explicit instruction to begin a named or immediate task and proceed is the confirmation: confirm briefly and proceed, no debate; when no unit is clear, ask which unit to load before loading or working. A summary is historical context, never a boot.');
   });
 
-  it('[modules-r19] pins the ten @boot steps in order: step 4 begin confirmation, step 5 load sections naming ref_units and the rhythm line, step 8 no period stamp with --rhythm rhythm_stamp', () => {
+  it('[modules-r19] pins the ten @boot steps in order: step 4 begin confirmation, step 5 load sections naming ref_units and the rhythm line, step 8 no stamp at boot with --rhythm rhythm_stamp', () => {
     const core = readFileSync(CORE_SRC, 'utf8');
     const start = core.indexOf('@boot\n') + '@boot\n'.length;
     const steps = core.slice(start, core.indexOf('\n\n', start)).split('\n');
@@ -64,7 +64,7 @@ describe.concurrent('the loader (base/AGENTS.md)', () => {
     expect(steps[4]).toBe('  5. run ctx unit load <unit>; keep calling until a page reads complete; read every page the map reports (the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_units) read-only, and the rhythm line)');
     expect(steps[4]).toContain('the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_units) read-only, and the rhythm line');
     expect(steps[4]).not.toContain('ref_sessions');
-    expect(steps[7]).toContain('no period is stamped: a boot is a fresh context load, never a turn boundary, and turns inside one working context take no new stamp');
+    expect(steps[7]).toContain('no stamp is written at boot: a boot is a fresh context load, never a turn boundary, and turns inside one working context take no new stamp');
     expect(steps[7]).toContain('--rhythm="<name> <N> <GATE>"');
     expect(steps[7]).toContain("rhythm_stamp");
     expect(steps[7]).toContain('print the next gate');
