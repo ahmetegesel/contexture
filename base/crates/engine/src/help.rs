@@ -100,6 +100,65 @@ fn carries_alias_mark(text: &[u8]) -> bool {
             .any(|w| w == b"quiet alias of")
 }
 
+/// What the usage form failed to print: an undeclared verb, or an empty collection.
+pub enum UsageError {
+    Unknown(Vec<u8>),
+    Empty,
+}
+
+/// One command an alias's summary names: its module, verb, and declared subcommand when the
+/// summary names one (`ctx unit note add`, `ctx unit lane report`, `ctx unit start`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct UsageTarget {
+    module: Vec<u8>,
+    verb: Vec<u8>,
+    sub: Option<Vec<u8>>,
+}
+
+impl UsageTarget {
+    fn depth(&self) -> usize {
+        1 + usize::from(self.sub.is_some())
+    }
+}
+
+/// The words of a summary, split on everything outside a command word.
+fn summary_words(text: &[u8]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut cur = Vec::new();
+    for &c in text {
+        if c.is_ascii_alphanumeric() || c == b'_' || c == b'-' {
+            cur.push(c);
+        } else if !cur.is_empty() {
+            out.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// The gone usage line of a gone verb: its compact one-line answer, saying gone and where the
+/// reader goes instead.
+fn gone_usage_line(module: &[u8], verb: &[u8], summary: &[u8]) -> Vec<u8> {
+    if module == b"unit" {
+        match verb {
+            b"audit" => {
+                return b"ctx unit audit: gone (the old unit audit; ctx unit check <unit>)".to_vec()
+            }
+            b"stamp" => {
+                return b"ctx unit stamp: gone (the stamp is the --rhythm flag on an act that writes into the unit; ctx rhythm current <unit>)".to_vec()
+            }
+            b"refresh" => {
+                return b"ctx unit refresh: gone (no refresh sweep; ctx unit load <unit>)".to_vec()
+            }
+            _ => {}
+        }
+    }
+    let rest = summary.strip_prefix(b"gone: ").unwrap_or(summary);
+    q(&[b"ctx ", module, b" ", verb, b": gone (", rest, b")"])
+}
+
 /// A verb's header block or a help file read once: its summary, its lines before the first
 /// subcommand section the verb's, the usage and help lines after one that section's until the
 /// next, its computed help marker, and the section defects.
@@ -276,19 +335,29 @@ impl Head {
     /// two spaces under one line. The usage form is a teaching card for the new commands, so it
     /// lists no old alias: a verb whose summary carries the alias mark contributes nothing, and
     /// an alias section of a mixed verb (its description marked) is skipped.
+    #[cfg(test)]
     fn usage(&self, o: &mut Vec<u8>) {
+        let mut lines = Vec::new();
+        self.own_usage(&mut lines);
+        for line in lines {
+            o.extend_from_slice(&q(&[b"  ", &line, b"\n"]));
+        }
+    }
+
+    /// The verb's own usage lines and its unmarked declared sections' usage lines, in order.
+    fn own_usage(&self, out: &mut Vec<Vec<u8>>) {
         if carries_alias_mark(&self.summary) {
             return;
         }
         for line in self.kept(b"", b'u') {
-            o.extend_from_slice(&q(&[b"  ", line, b"\n"]));
+            out.push(line.clone());
         }
         for (s, t) in &self.subs {
             if carries_alias_mark(t) {
                 continue;
             }
             for line in self.kept(s, b'u') {
-                o.extend_from_slice(&q(&[b"  ", line, b"\n"]));
+                out.push(line.clone());
             }
         }
     }
@@ -479,32 +548,183 @@ impl<'a> Help<'a> {
         self.said = q(&[md, b"/", v]);
     }
 
+    /// The one-line usage lines of a resolved target: a target naming a subcommand takes that
+    /// section's lines alone, a bare target its verb's own lines.
+    fn target_usage(&self, t: &UsageTarget) -> Vec<Vec<u8>> {
+        let md = self.dir_of(&t.module);
+        if !self.verb_exists(&md, &t.verb) {
+            return Vec::new();
+        }
+        let h = self.read_head(&md, &t.verb);
+        match &t.sub {
+            Some(sub) => h.kept(sub, b'u').to_vec(),
+            None => h.kept(b"", b'u').to_vec(),
+        }
+    }
+
+    /// The commands an alias's summary or section text names, from its `quiet old alias of` or
+    /// `quiet alias of` phrase: each `ctx <module> <verb> [<subcommand>]` mention, the longer
+    /// path before a shorter one within one text so a specific command stands before the generic
+    /// read beside it, or a single bare word naming a declared verb or subcommand.
+    fn usage_targets(&self, m: &[u8], v: &[u8], head: &Head, text: &[u8]) -> Vec<UsageTarget> {
+        let words = summary_words(text);
+        let mut start = None;
+        for (i, w) in words.iter().enumerate() {
+            let old = w == b"quiet"
+                && words.get(i + 1).map(Vec::as_slice) == Some(b"old")
+                && words.get(i + 2).map(Vec::as_slice) == Some(b"alias")
+                && words.get(i + 3).map(Vec::as_slice) == Some(b"of");
+            let plain = w == b"quiet"
+                && words.get(i + 1).map(Vec::as_slice) == Some(b"alias")
+                && words.get(i + 2).map(Vec::as_slice) == Some(b"of");
+            if old {
+                start = Some(i + 4);
+                break;
+            }
+            if plain {
+                start = Some(i + 3);
+                break;
+            }
+        }
+        let Some(start) = start else {
+            return Vec::new();
+        };
+        let rest = &words[start..];
+        let mut targets: Vec<UsageTarget> = Vec::new();
+        if rest.len() == 1 && rest[0] != b"ctx" {
+            let word = rest[0].clone();
+            if head.subs.iter().any(|(n, _)| *n == word) {
+                targets.push(UsageTarget {
+                    module: m.to_vec(),
+                    verb: v.to_vec(),
+                    sub: Some(word),
+                });
+            } else {
+                let md = self.dir_of(m);
+                if self.verb_exists(&md, &word) {
+                    targets.push(UsageTarget {
+                        module: m.to_vec(),
+                        verb: word,
+                        sub: None,
+                    });
+                }
+            }
+            return targets;
+        }
+        let mut i = 0;
+        while i < rest.len() {
+            if rest[i] != b"ctx" || i + 2 >= rest.len() {
+                i += 1;
+                continue;
+            }
+            let module = rest[i + 1].clone();
+            let verb = rest[i + 2].clone();
+            let md = self.dir_of(&module);
+            if !self.verb_exists(&md, &verb) {
+                i += 3;
+                continue;
+            }
+            let th = self.read_head(&md, &verb);
+            let mut sub = None;
+            let mut taken = 3;
+            if let Some(cand) = rest.get(i + 3) {
+                if th.subs.iter().any(|(n, _)| n == cand) {
+                    sub = Some(cand.clone());
+                    taken = 4;
+                }
+            }
+            targets.push(UsageTarget { module, verb, sub });
+            i += taken;
+        }
+        targets.sort_by_key(|t| std::cmp::Reverse(t.depth()));
+        targets
+    }
+
+    fn verb_is_old(&self, md: &[u8], v: &[u8]) -> bool {
+        let h = self.read_head(md, v);
+        h.summary.starts_with(b"gone:") || carries_alias_mark(&h.summary)
+    }
+
+    /// Push one usage line unless already collected, keeping first-seen order.
+    fn push_usage_line(lines: &mut Vec<Vec<u8>>, line: Vec<u8>) {
+        if !line.is_empty() && !lines.iter().any(|l| l.as_slice() == line.as_slice()) {
+            lines.push(line);
+        }
+    }
+
     /// usage: `ctx <module> help --usage [<verb>...]` renders only the declared usage lines from the
     /// builtin header blocks or the module's help files, named verbs in argv order or every module
     /// verb in table order when none, each verb's declared subcommand usage lines after it, no
-    /// summaries or help prose and no help-from hook; Err names the first undeclared verb.
+    /// summaries or help prose and no help-from hook. An old alias explicitly asked for resolves
+    /// to the usage lines of the command it stands for (a group alias to the distinct target lines
+    /// of its alias subcommands in section order), a gone verb prints its gone line, and a call
+    /// that collects no line refuses rc 1 instead of printing an empty list. Err names the first
+    /// undeclared verb.
     pub fn usage(
         &mut self,
         m: &[u8],
         md: &[u8],
         verbs: &[Vec<u8>],
         sink: &mut Output,
-    ) -> Result<(), Vec<u8>> {
+    ) -> Result<(), UsageError> {
         let selected: Vec<Vec<u8>> = if verbs.is_empty() {
-            self.verbs(md)
+            let all = self.verbs(md);
+            let own: Vec<Vec<u8>> = all
+                .iter()
+                .filter(|v| !self.verb_is_old(md, v))
+                .cloned()
+                .collect();
+            if own.is_empty() {
+                all
+            } else {
+                own
+            }
         } else {
             verbs.to_vec()
         };
         for v in &selected {
             if !self.verb_exists(md, v) {
-                return Err(v.clone());
+                return Err(UsageError::Unknown(v.clone()));
             }
         }
-        let mut o = b"usage:\n".to_vec();
+        let mut lines: Vec<Vec<u8>> = Vec::new();
         for v in &selected {
             let h = self.head(m, md, v, self.quiet(md, v), sink);
-            h.usage(&mut o);
             self.mark(md, v);
+            if h.summary.starts_with(b"gone:") {
+                Self::push_usage_line(&mut lines, gone_usage_line(m, v, &h.summary));
+                continue;
+            }
+            if carries_alias_mark(&h.summary) {
+                let mut targets = self.usage_targets(m, v, &h, &h.summary);
+                if targets.is_empty() {
+                    for (_sub, text) in &h.subs {
+                        if carries_alias_mark(text) {
+                            let mut found = self.usage_targets(m, v, &h, text);
+                            targets.append(&mut found);
+                        }
+                    }
+                }
+                for target in targets {
+                    for line in self.target_usage(&target) {
+                        Self::push_usage_line(&mut lines, line);
+                    }
+                }
+                continue;
+            }
+            h.own_usage(&mut lines);
+        }
+        if lines.is_empty() {
+            sink.err(&q(&[
+                b"refused: help usage: ",
+                m,
+                b" has no usage lines to show\n",
+            ]));
+            return Err(UsageError::Empty);
+        }
+        let mut o = b"usage:\n".to_vec();
+        for line in &lines {
+            o.extend_from_slice(&q(&[b"  ", line, b"\n"]));
         }
         sink.put(To::Out, &o);
         Ok(())

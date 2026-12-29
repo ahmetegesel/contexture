@@ -333,7 +333,7 @@ fn write_refuses_text_that_is_no_rhythm_a_foreign_header_and_a_bad_name() {
     );
     assert_eq!(
         line,
-        "refused: rhythm write: the text is no rhythm; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)"
+        "refused: rhythm write: the text is no rhythm, line 1: the first line is not @rhythm <name>; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)"
     );
     assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
 
@@ -356,6 +356,39 @@ fn write_refuses_text_that_is_no_rhythm_a_foreign_header_and_a_bad_name() {
         "refused: rhythm write: docs/work is not a rhythm name; a letter or digit, then letters, digits, underscore, or dash"
     );
     assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    // A rhythm text's refusal names its line and the defect, and a missing piece names what is
+    // missing: the stamp line reads not as the generated hint for this name.
+    for (text, want) in [
+        (
+            "@rhythm work\n  use when: a work request arrives\n  activation: propose\n  1. GO: go\nstamp: pass --rhythm=\"other <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n",
+            "refused: rhythm write: the text is no rhythm, line 5: the stamp line reads not as the generated hint for work; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)",
+        ),
+        (
+            "@rhythm work\n  activation: propose\n  1. GO: go\n",
+            "refused: rhythm write: the text is no rhythm, no use when line; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)",
+        ),
+        (
+            "@rhythm work\n  use when: a work request arrives\n  1. GO: go\n",
+            "refused: rhythm write: the text is no rhythm, no activation line; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)",
+        ),
+        (
+            "@rhythm work\n  use when: a work request arrives\n  activation: propose\n",
+            "refused: rhythm write: the text is no rhythm, no numbered steps; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)",
+        ),
+        (
+            "@rhythm work\n  use when: a work request arrives\n  activation: propose\n  1. GO: one\n  3. END: three\n",
+            "refused: rhythm write: the text is no rhythm, line 5: step 3 is out of order; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)",
+        ),
+        (
+            "@rhythm work\n  use when: a work request arrives\n  activation: propose\n  1. GO: one\n  2. go: two\n",
+            "refused: rhythm write: the text is no rhythm, line 5: the gate go is not an upper case gate name; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)",
+        ),
+    ] {
+        let (line, code) = refused(&fake, Job::RecordRhythmWrite(rj(&["work"], text)));
+        assert_eq!(line, want, "text: {text:?}");
+        assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+    }
 }
 
 #[test]

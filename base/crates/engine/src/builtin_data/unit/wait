@@ -8,7 +8,7 @@
 # help: exit codes: 0 wait opened; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: arrived say what came on an open wait
 # usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
-# usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--details="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." [--reason="<why>"] [--digests=<note|address>...] [--ruled-out="..."] [--details="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
 # help: the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what; --read-at names the address that came, checked through its owner's get when it is a reference; --rhythm stamps the unit checked against the rhythm copy in effect
 # help: exit codes: 0 arrival recorded (and the finding settled in the joined form); 1 a refusal or bad argument; 2 a storage failure
 # subcommand: let-go let go an open wait with its why

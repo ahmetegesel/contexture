@@ -46,6 +46,9 @@ pub fn run_waiting(
         return usage(sink);
     };
     if !wire::slug_ok(unit) {
+        if unit.first() == Some(&b'-') && records_wire::record_world(inputs) {
+            return unknown(b"record", &alias::flag_name(unit), sink);
+        }
         return usage(sink);
     }
     if records_wire::unit_takes_records(inputs, unit) {

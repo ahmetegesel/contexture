@@ -77,6 +77,9 @@ fn alias_entry_get(
         line(&cat(&[&label[..], b": error: missing unit argument"]), sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(&label, &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(&label, unit, sink) != 0 {
         return 1;
     }
@@ -84,6 +87,9 @@ fn alias_entry_get(
         line(&cat(&[&label[..], b": error: missing entry slug"]), sink);
         return 1;
     };
+    if slug.first() == Some(&b'-') {
+        return unknown(&label, &alias::flag_name(slug), sink);
+    }
     let mut json = false;
     const JSON_FLAGS: &[flags::Flag] = &[flags::word(b"json")];
     let mut rd = flags::Reader::new(JSON_FLAGS, &rest[2..]);
@@ -115,6 +121,9 @@ fn alias_entry_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut
         line(b"entry list: error: missing unit argument", sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"entry list", &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(b"entry list", unit, sink) != 0 {
         return 1;
     }

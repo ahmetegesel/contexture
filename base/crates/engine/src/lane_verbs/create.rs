@@ -68,6 +68,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     }
     let unit = args[0].clone();
     let lane = args[1].clone();
+    if unit.first() == Some(&b'-') {
+        return wire::unknown(&lbl, &crate::unit_verbs::alias::flag_name(&unit), sink);
+    }
+    if lane.first() == Some(&b'-') {
+        return wire::unknown(&lbl, &crate::unit_verbs::alias::flag_name(&lane), sink);
+    }
     if !wire::slug_ok(&unit) {
         return fail(&lbl, &cat(&[b"malformed unit '", &unit, b"'"]), sink);
     }

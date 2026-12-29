@@ -16,6 +16,14 @@ use super::wire::{self, cat, line, out};
 use super::write_wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if let Some(flag) = super::alias::positional_flag(args) {
+        return super::alias::refuse_positional_flag(
+            b"refs",
+            &flag,
+            b"name units by place: ctx unit refs <unit> [<unit> ...]",
+            sink,
+        );
+    }
     let word = args.first().map(Vec::as_slice).unwrap_or(b"");
     if records_wire::unit_takes_records(inputs, word) {
         return record_run(inputs, args, sink);

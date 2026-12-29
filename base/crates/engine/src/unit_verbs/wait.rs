@@ -118,7 +118,7 @@ fn arrived(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     };
     if right_parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }

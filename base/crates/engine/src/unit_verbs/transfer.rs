@@ -19,7 +19,7 @@ const USAGE: &[u8] = b"ctx unit transfer <source> <target> [--task=<slug>]... [-
 
 /// The record-world refusal: write in the right unit first, then let go, withdraw, or drop the
 /// thing in the wrong unit; two commands that parse, never a joined form.
-pub(crate) const RETIRED_REFUSAL: &[u8] = b"refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command";
+pub(crate) const RETIRED_REFUSAL: &[u8] = b"refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command";
 
 fn bad(msg: &[u8], sink: &mut Output) -> i32 {
     line(
@@ -232,7 +232,7 @@ mod tests {
     fn retired_refusal_names_the_write_first_then_the_let_go_as_two_writes_and_teaches_no_join() {
         assert_eq!(
             String::from_utf8_lossy(RETIRED_REFUSAL),
-            "refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command"
+            "refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command"
         );
         assert!(!RETIRED_REFUSAL.contains(&b'+'));
         let text: &[u8] = RETIRED_REFUSAL;
@@ -246,9 +246,15 @@ mod tests {
             write_first < let_go_after,
             "the write stands before the let go"
         );
+        let wait_on = position(text, b"ctx unit wait on");
+        assert!(
+            wait_on > write_first && wait_on < let_go_after,
+            "the wait on stands in the right-unit list"
+        );
         for needle in [
             &b"ctx unit note add"[..],
             &b"ctx unit scope begin"[..],
+            &b"ctx unit wait on"[..],
             &b"ctx unit finding settle"[..],
             &b"ctx unit note let-go"[..],
             &b"ctx unit wait let-go"[..],

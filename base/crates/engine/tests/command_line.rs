@@ -234,7 +234,7 @@ fn transfer_help_flags_print_the_help_table() {
         "ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]",
         &[
             "transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is written in the right one first, then let go, withdrawn, or dropped in the wrong one, in two writes, or left where it is",
-            "the refusal names the acts in that order: first write it in the right unit (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command; no joined form is parsed",
+            "the refusal names the acts in that order: first write it in the right unit (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command; no joined form is parsed",
             "exit codes: 1 the retired refusal (ERR_INVALID_ARGUMENT); nothing written",
             "example: ctx unit transfer signup-city onboarding-week --task=find-the-drop",
         ],
@@ -353,7 +353,7 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     assert_eq!(
         String::from_utf8_lossy(&got.0),
-        "usage:\n",
+        "usage:\n  ctx unit stamp: gone (the stamp is the --rhythm flag on an act that writes into the unit; ctx rhythm current <unit>)\n  ctx unit note add <unit> --what=\"...\" [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<unit#<unit>/note/<note>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n",
         "usage named aliases stdout"
     );
     let task = case.cli(&["unit", "help", "--usage", "task"]);
@@ -366,7 +366,7 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     assert_eq!(String::from_utf8_lossy(&task.1), "", "usage task stderr");
     assert_eq!(
         String::from_utf8_lossy(&task.0),
-        "usage:\n",
+        "usage:\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: part_of) [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n  ctx unit get <address>... [--json]\n",
         "usage task stdout"
     );
     let new_only = case.cli(&["unit", "help", "--usage", "scope", "finding", "plan"]);
@@ -5501,7 +5501,7 @@ fn lane_create_help_forms_print_the_table_and_refuse_misplaced_flags() {
     failed(
         "lane create help after unit",
         case.cli(&["lane", "create", "sem-unit", "--help"]),
-        "lane create: error: malformed lane '--help' (ERR_INVALID_ARGUMENT)\n",
+        "lane create: error: unknown option '--help' (ERR_INVALID_ARGUMENT)\n",
         1,
     );
     failed(
@@ -11851,7 +11851,7 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
     assert_eq!(settle_help.2, 0, "finding settle help rc");
     assert_eq!(text(&settle_help.1), "", "finding settle help stderr");
     for line in [
-        "  ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]",
+        "  ctx unit finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"]",
         "the statement, the reason, and what was ruled out are the truth in front whole, and a statement says when its details are to be read",
         "--details holds what is behind them, how it came, its cases, and the words of the day, stays out of the load and prints whole by ctx unit get, marked there by one short line, and nothing that binds an act stands in the details alone",
     ] {
@@ -11864,7 +11864,7 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
     let replace_help = case.cli(&["unit", "help", "finding", "replace"]);
     assert_eq!(replace_help.2, 0, "finding replace help rc");
     for line in [
-        "  ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]",
+        "  ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"]",
         "a replaced finding keeps its own details and its successor inherits none unless --details is passed",
         "nothing that binds an act stands in the details alone",
     ] {
@@ -11911,7 +11911,7 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
     assert_eq!(settle_usage.2, 1, "finding settle missing operand rc");
     assert!(
         text(&settle_usage.1).contains(
-            "Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]"
+            "Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"]"
         ),
         "finding settle usage line lacks details: {}",
         text(&settle_usage.1)
@@ -11920,7 +11920,7 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
     assert_eq!(replace_usage.2, 1, "finding replace missing operand rc");
     assert!(
         text(&replace_usage.1).contains(
-            "Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]"
+            "Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"]"
         ),
         "finding replace usage line lacks details: {}",
         text(&replace_usage.1)
@@ -11949,7 +11949,7 @@ fn family_three_commands_help_usage_and_direct_refusals() {
         "  ctx unit wait <subcommand> <unit> [args...]",
         "  ctx unit wait on <unit> --on=human|<name> --for=\"...\" --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]",
-        "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait let-go <unit> <wait> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: on, about, read_at, finding) [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: settled_in, digests) [--rhythm=\"<name> <N> <GATE>\"]",
@@ -12749,4 +12749,1459 @@ fn help_of_history_get_refers_events_and_load_carries_the_round_five_lines() {
             );
         }
     }
+}
+
+fn t9_record_case(label: &str) -> support::Case {
+    let case = support::case(label);
+    case.use_noop_hooks();
+    let now = b"2026-12-25T08:00:00.000000Z";
+    for d in ctx_core::unit_records::declarations::unit_declarations(now) {
+        let key = d.key().expect("declaration key");
+        let mut path = case.root.join(".contexture/units");
+        for seg in String::from_utf8_lossy(&key).split('/') {
+            path = path.join(seg);
+        }
+        let file = std::path::PathBuf::from(format!("{}.md", path.display()));
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent).expect("declaration folder");
+        }
+        std::fs::write(&file, d.emit()).expect("declaration record");
+    }
+    case.write(
+        ".contexture/rhythms/probe.md",
+        b"name: \"probe\"\nuse_when: \"the suite needs an index line\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: the workspace probe gate\n  2. CLOSE: the workspace probe close gate\nstatus: \"in_use\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    case.plant_rhythm_module();
+    case.plant_lane_module();
+    case
+}
+
+fn t9_walk(base: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(String, Vec<u8>)>) {
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                t9_walk(base, &p, out);
+            } else if p.is_file() {
+                let rel = p
+                    .strip_prefix(base)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .into_owned();
+                out.push((rel, std::fs::read(&p).unwrap_or_default()));
+            }
+        }
+    }
+}
+
+fn t9_units(case: &support::Case) -> Vec<(String, Vec<u8>)> {
+    let root = case.root.join(".contexture/units");
+    let mut out = Vec::new();
+    t9_walk(&root, &root, &mut out);
+    out.sort();
+    out
+}
+
+fn t9_record(case: &support::Case, key: &str) -> String {
+    std::fs::read_to_string(
+        case.root
+            .join(".contexture/units")
+            .join(format!("{key}.md")),
+    )
+    .unwrap_or_default()
+}
+
+fn t9_ok(case: &support::Case, label: &str, words: &[&str], needle: &str) -> Vec<u8> {
+    let got = case.cli(words);
+    assert_eq!(
+        got.2,
+        0,
+        "{label} rc, stdout: {} stderr: {}",
+        text(&got.0),
+        text(&got.1)
+    );
+    assert_eq!(text(&got.1), "", "{label} stderr");
+    assert!(
+        text(&got.0).contains(needle),
+        "{label} stdout missing {needle:?}: {}",
+        text(&got.0)
+    );
+    got.0
+}
+
+fn t9_unchanged_refusal(case: &support::Case, label: &str, words: &[&str], needle: &str) {
+    let before = t9_units(case);
+    let got = case.cli(words);
+    assert_eq!(
+        got.2,
+        1,
+        "{label} rc, stdout: {} stderr: {}",
+        text(&got.0),
+        text(&got.1)
+    );
+    assert!(
+        got.0.is_empty(),
+        "{label} stdout on a refusal: {}",
+        text(&got.0)
+    );
+    assert!(
+        text(&got.1).contains(needle),
+        "{label} stderr missing {needle:?}: {}",
+        text(&got.1)
+    );
+    assert_eq!(before, t9_units(case), "{label} changed the state");
+}
+
+#[test]
+fn alias_walk_of_unit_aliases_refuses_untaken_flags_and_gone_verbs_answer_gone() {
+    let _serial = support::serial();
+    let case = t9_record_case("t9-unit-alias");
+    assert_eq!(
+        case.cli(&["unit", "begin", "upt", "--objective=Unit T"]).2,
+        0
+    );
+    assert_eq!(
+        case.cli(&["unit", "begin", "other", "--objective=Other unit"])
+            .2,
+        0
+    );
+
+    for (arg, flag) in [
+        ("--objective=alias born", "--objective"),
+        ("--note=first", "--note"),
+        ("--part-of=none", "--part-of"),
+        ("--rhythm=probe 1 OPEN", "--rhythm"),
+    ] {
+        let before = t9_units(&case);
+        let got = case.cli(&["unit", "bootstrap", "u4", arg]);
+        let want = format!(
+            "refused: bootstrap: {flag} is not a flag of the alias; write the objective by place: ctx unit bootstrap <slug> \"<objective>\" [<repos>]\n"
+        );
+        failed("bootstrap positional flag", got, &want, 1);
+        assert_eq!(
+            before,
+            t9_units(&case),
+            "bootstrap refusal changed state for {arg}"
+        );
+    }
+    t9_ok(
+        &case,
+        "bootstrap by place",
+        &["unit", "bootstrap", "born", "An objective", "repo-a,repo-b"],
+        "begun unit born: An objective",
+    );
+    let born = t9_record(&case, "born");
+    assert!(born.contains("objective: \"An objective\"\n"), "{born}");
+    assert!(
+        born.contains("repos: \"repo-a\"\nrepos: \"repo-b\"\n"),
+        "{born}"
+    );
+    for (arg, flag) in [
+        ("--part=objective", "--part"),
+        ("--replace=x", "--replace"),
+        ("--with=y", "--with"),
+        ("--add=z", "--add"),
+        ("--set=w", "--set"),
+        ("--changed=c", "--changed"),
+        ("--wrong=w", "--wrong"),
+        ("--rhythm=probe 1 OPEN", "--rhythm"),
+    ] {
+        let before = t9_units(&case);
+        let got = case.cli(&["unit", "objective", "upt", arg]);
+        let want = format!(
+            "refused: objective: {flag} is not a flag of the alias; write the objective by place: ctx unit objective <unit> \"<objective>\"\n"
+        );
+        failed("objective positional flag", got, &want, 1);
+        assert_eq!(
+            before,
+            t9_units(&case),
+            "objective refusal changed state for {arg}"
+        );
+    }
+    t9_ok(
+        &case,
+        "objective by place",
+        &["unit", "objective", "upt", "New objective"],
+        "updated unit#upt, part objective: not said",
+    );
+    assert!(t9_record(&case, "upt").contains("objective: \"New objective\"\n"));
+    for (arg, flag) in [
+        ("--part=ref_units", "--part"),
+        ("--replace=x", "--replace"),
+        ("--with=y", "--with"),
+        ("--add=z", "--add"),
+        ("--set=other", "--set"),
+        ("--changed=c", "--changed"),
+        ("--wrong=w", "--wrong"),
+        ("--rhythm=probe 1 OPEN", "--rhythm"),
+    ] {
+        let before = t9_units(&case);
+        let got = case.cli(&["unit", "refs", "upt", arg]);
+        let want = format!(
+            "refused: refs: {flag} is not a flag of the alias; name units by place: ctx unit refs <unit> [<unit> ...]\n"
+        );
+        failed("refs positional flag", got, &want, 1);
+        assert_eq!(
+            before,
+            t9_units(&case),
+            "refs refusal changed state for {arg}"
+        );
+    }
+    t9_ok(
+        &case,
+        "refs by place",
+        &["unit", "refs", "upt", "other"],
+        "now: unit#other",
+    );
+    assert!(t9_record(&case, "upt").contains("ref_units: \"unit#other\"\n"));
+    for arg in ["--json", "--lane=l1", "--bogus=x"] {
+        let flag = arg.split('=').next().unwrap_or(arg);
+        t9_unchanged_refusal(&case, "board flag", &["unit", "board", "upt", arg], flag);
+    }
+    t9_ok(&case, "board", &["unit", "board", "upt"], "New objective");
+    t9_ok(
+        &case,
+        "refs-to --all",
+        &["unit", "refs-to", "unit#other", "--all"],
+        "what refers",
+    );
+    let rj = case.cli(&["unit", "refs-to", "unit#other", "--json"]);
+    assert_eq!(rj.2, 0, "refs-to json rc stderr: {}", text(&rj.1));
+    assert!(!rj.0.is_empty(), "refs-to json empty");
+    t9_unchanged_refusal(
+        &case,
+        "refs-to flag",
+        &["unit", "refs-to", "unit#other", "--bogus=x"],
+        "--bogus",
+    );
+
+    for arg in [
+        "--said-by=human",
+        "--about=none",
+        "--puts-right=unit#upt/note/n1",
+        "--thread=the human",
+        "--closes=n1 (done: closed)",
+        "--supersedes=n1 (done: replaced)",
+        "--knowledge",
+    ] {
+        let flag = arg.split('=').next().unwrap_or(arg);
+        t9_unchanged_refusal(
+            &case,
+            "record untaken flag",
+            &["unit", "record", "upt", "--what=a note", arg],
+            flag,
+        );
+    }
+    let rec = t9_ok(
+        &case,
+        "record pass-through",
+        &[
+            "unit",
+            "record",
+            "upt",
+            "--what=a note",
+            "--ref=file#.contexture/config",
+            "--rhythm=probe 1 OPEN",
+            "--thread=none",
+            "--group=g",
+            "--slug=s",
+        ],
+        "accepted and not carried: --thread=none, --group, --slug",
+    );
+    assert!(
+        text(&rec).contains("noted n1, about no scope\n"),
+        "{}",
+        text(&rec)
+    );
+    assert!(text(&rec).contains("next gate: 2 CLOSE: the workspace probe close gate\n"));
+    let note = t9_record(&case, "upt/note/n1");
+    assert!(note.contains("text: \"a note\"\n"), "{note}");
+    assert!(
+        note.contains("ref: \"file#.contexture/config\"\n"),
+        "{note}"
+    );
+
+    let stamp_line = |u: &str| {
+        format!(
+            "ctx unit stamp is gone: the stamp is the --rhythm flag on an act that writes into the unit, and ctx rhythm current {u} names where it stands; carry on (ctx rhythm current {u})\n"
+        )
+    };
+    let audit_line = |u: &str| {
+        format!(
+            "ctx unit audit is gone: checks live at the command that can put a thing right, and the unit audit is no more; carry on (ctx unit check {u})\n"
+        )
+    };
+    let refresh_line = |u: &str| {
+        format!(
+            "ctx unit refresh is gone: no refresh sweep; a conclusion's answer is the last look and the plan is tidied before a context ends; carry on (ctx unit load {u})\n"
+        )
+    };
+    for (args, want) in [
+        (vec!["unit", "stamp"], stamp_line("<unit>")),
+        (
+            vec!["unit", "stamp", "u1", "authoring 1 X"],
+            stamp_line("u1"),
+        ),
+        (vec!["unit", "stamp", "--bogus"], stamp_line("<unit>")),
+        (vec!["unit", "audit"], audit_line("<unit>")),
+        (
+            vec!["unit", "audit", "a1", "extra", "--json"],
+            audit_line("a1"),
+        ),
+        (vec!["unit", "audit", "--bogus=x"], audit_line("<unit>")),
+        (vec!["unit", "refresh"], refresh_line("<unit>")),
+        (
+            vec!["unit", "refresh", "r1", "now", "--x"],
+            refresh_line("r1"),
+        ),
+        (vec!["unit", "refresh", "--bogus"], refresh_line("<unit>")),
+    ] {
+        let before = t9_units(&case);
+        let got = case.cli(&args);
+        ok(&format!("gone verb {args:?}"), got, &want);
+        assert_eq!(before, t9_units(&case), "gone verb {args:?} wrote state");
+    }
+    let retired = b"refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n";
+    for args in [
+        vec!["unit", "transfer"],
+        vec!["unit", "transfer", "a", "b", "--task=x"],
+        vec!["unit", "transfer", "--bogus"],
+    ] {
+        let before = t9_units(&case);
+        let got = case.cli(&args);
+        assert_eq!(got.2, 1, "transfer {args:?} rc");
+        assert!(got.0.is_empty(), "transfer {args:?} stdout");
+        assert_eq!(got.1, retired.to_vec(), "transfer {args:?} stderr");
+        assert_eq!(before, t9_units(&case), "transfer {args:?} wrote state");
+    }
+    let dump = t9_units(&case);
+    let all_stored: String = dump
+        .iter()
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    for text_flag in [
+        "--objective=alias born",
+        "--plan=",
+        "--lane=",
+        "--bogus",
+        "--said-by=",
+        "--about=",
+        "--puts-right=",
+        "--thread=",
+        "--closes=",
+        "--supersedes=",
+    ] {
+        assert!(
+            !all_stored.contains(text_flag),
+            "stored state holds flag text {text_flag}"
+        );
+    }
+}
+
+#[test]
+fn alias_walk_of_task_and_finding_aliases_takes_and_refuses_each_flag_by_name() {
+    let _serial = support::serial();
+    let case = t9_record_case("t9-task-finding-alias");
+    assert_eq!(
+        case.cli(&["unit", "begin", "upt", "--objective=Unit T"]).2,
+        0
+    );
+    assert_eq!(
+        case.cli(&["unit", "begin", "other", "--objective=Other unit"])
+            .2,
+        0
+    );
+    assert_eq!(
+        case.cli(&[
+            "unit",
+            "scope",
+            "begin",
+            "upt",
+            "s1",
+            "--objective=Objective one"
+        ])
+        .2,
+        0
+    );
+    assert_eq!(
+        case.cli(&[
+            "unit",
+            "scope",
+            "begin",
+            "upt",
+            "s2",
+            "--objective=Objective two",
+            "--later",
+            "--part-of=none"
+        ])
+        .2,
+        0
+    );
+    assert_eq!(
+        case.cli(&[
+            "unit",
+            "scope",
+            "begin",
+            "upt",
+            "s3",
+            "--objective=Objective three",
+            "--later",
+            "--part-of=none"
+        ])
+        .2,
+        0
+    );
+    assert_eq!(
+        case.cli(&[
+            "unit",
+            "finding",
+            "settle",
+            "upt",
+            "F1",
+            "--statement=First fact",
+            "--reason=because"
+        ])
+        .2,
+        0
+    );
+
+    for (arg, flag) in [
+        ("--plan=secret-plan", "--plan"),
+        ("--later", "--later"),
+        ("--part-of=none", "--part-of"),
+        ("--ref=file#.contexture/config", "--ref"),
+        ("--rhythm=probe 1 OPEN", "--rhythm"),
+    ] {
+        t9_unchanged_refusal(
+            &case,
+            "task add untaken flag",
+            &[
+                "unit",
+                "task",
+                "add",
+                "upt",
+                "ta-untaken",
+                "--objective=Obj",
+                arg,
+            ],
+            flag,
+        );
+    }
+    assert!(
+        !std::path::Path::new(&format!(
+            "{}/.contexture/units/upt/scope/ta-untaken.md",
+            case.root.display()
+        ))
+        .exists(),
+        "task add refusal created a scope"
+    );
+    t9_ok(
+        &case,
+        "task add taken flags",
+        &[
+            "unit",
+            "task",
+            "add",
+            "upt",
+            "ta-1",
+            "--objective=Obj",
+            "--criteria=Crit",
+            "--desc=Desc",
+            "--details=Det",
+            "--refs=file#.contexture/config",
+        ],
+        "begun scope ta-1, in hand: Obj",
+    );
+    let ta = t9_record(&case, "upt/scope/ta-1");
+    for needle in [
+        "objective: \"Obj\"\n",
+        "criteria: \"Crit\"\n",
+        "description: \"Desc\"\n",
+        "details: \"Det\"\n",
+        "ref: \"file#.contexture/config\"\n",
+    ] {
+        assert!(
+            ta.contains(needle),
+            "task add stored missing {needle:?}: {ta}"
+        );
+    }
+    assert_eq!(
+        case.cli(&[
+            "unit",
+            "scope",
+            "update",
+            "upt",
+            "ta-1",
+            "--part=part_of",
+            "--set=none",
+            "--changed=not part of s1"
+        ])
+        .2,
+        0,
+        "detach ta-1 from s1"
+    );
+    for (arg, flag) in [
+        ("--part=objective", "--part"),
+        ("--replace=Obj", "--replace"),
+        ("--with=New", "--with"),
+        ("--add=x", "--add"),
+        ("--set=y", "--set"),
+        ("--changed=c", "--changed"),
+        ("--wrong=w", "--wrong"),
+        ("--line=1", "--line"),
+        ("--rhythm=probe 1 OPEN", "--rhythm"),
+    ] {
+        t9_unchanged_refusal(
+            &case,
+            "task update untaken flag",
+            &["unit", "task", "update", "upt", "ta-1", arg],
+            flag,
+        );
+    }
+    t9_ok(
+        &case,
+        "task update taken flags",
+        &[
+            "unit",
+            "task",
+            "update",
+            "upt",
+            "ta-1",
+            "--objective=Obj2",
+            "--desc=Desc2",
+            "--criteria=Crit2",
+            "--details=Det2",
+            "--refs=file#.contexture/config",
+        ],
+        "updated unit#upt/scope/ta-1, part objective: not said",
+    );
+    let ta = t9_record(&case, "upt/scope/ta-1");
+    for needle in [
+        "objective: \"Obj2\"\n",
+        "criteria: \"Crit2\"\n",
+        "description: \"Desc2\"\n",
+        "details: \"Det2\"\n",
+    ] {
+        assert!(
+            ta.contains(needle),
+            "task update stored missing {needle:?}: {ta}"
+        );
+    }
+    t9_unchanged_refusal(
+        &case,
+        "task start untaken flag",
+        &[
+            "unit",
+            "task",
+            "start",
+            "upt",
+            "s2",
+            "--rhythm=probe 1 OPEN",
+        ],
+        "--rhythm",
+    );
+    let started = case.cli(&["unit", "task", "start", "upt", "s2", "--json"]);
+    assert_eq!(started.2, 0, "task start json rc: {}", text(&started.1));
+    assert!(text(&started.0).starts_with('{'), "{}", text(&started.0));
+    assert!(t9_record(&case, "upt/scope/s2").contains("status: \"in_hand\"\n"));
+    for (arg, flag) in [
+        ("--outcome=secret-outcome", "--outcome"),
+        ("--met=secret-met", "--met"),
+        ("--digests=secret-digests", "--digests"),
+        ("--rhythm=probe 1 OPEN", "--rhythm"),
+    ] {
+        t9_unchanged_refusal(
+            &case,
+            "task complete untaken flag",
+            &[
+                "unit",
+                "task",
+                "complete",
+                "upt",
+                "s1",
+                "--evidence=done",
+                arg,
+            ],
+            flag,
+        );
+    }
+    t9_ok(
+        &case,
+        "task complete taken flag",
+        &[
+            "unit",
+            "task",
+            "complete",
+            "upt",
+            "s1",
+            "--evidence=the evidence",
+        ],
+        "concluded s1",
+    );
+    let s1 = t9_record(&case, "upt/scope/s1");
+    assert!(s1.contains("status: \"concluded\"\n"), "{s1}");
+    assert!(s1.contains("outcome: \"the evidence\"\n"), "{s1}");
+    for (arg, flag) in [
+        ("--changed=secret-changed", "--changed"),
+        ("--wrong=secret-wrong", "--wrong"),
+        ("--rhythm=probe 1 OPEN", "--rhythm"),
+    ] {
+        t9_unchanged_refusal(
+            &case,
+            "task reopen untaken flag",
+            &["unit", "task", "reopen", "upt", "s2", arg],
+            flag,
+        );
+    }
+    t9_ok(
+        &case,
+        "task reopen parks in hand",
+        &["unit", "task", "reopen", "upt", "s2"],
+        "parked s2",
+    );
+    assert!(t9_record(&case, "upt/scope/s2").contains("status: \"waiting\"\n"));
+    t9_ok(
+        &case,
+        "task reopen reopens concluded",
+        &["unit", "task", "reopen", "upt", "s1"],
+        "reopened s1",
+    );
+    assert!(t9_record(&case, "upt/scope/s1").contains("status: \"waiting\"\n"));
+    t9_unchanged_refusal(
+        &case,
+        "task drop untaken why",
+        &["unit", "task", "drop", "upt", "s3", "--why=secret-why"],
+        "--why",
+    );
+    t9_unchanged_refusal(
+        &case,
+        "task drop untaken rhythm",
+        &["unit", "task", "drop", "upt", "s3", "--rhythm=probe 1 OPEN"],
+        "--rhythm",
+    );
+    t9_ok(
+        &case,
+        "task drop taken reason",
+        &[
+            "unit",
+            "task",
+            "drop",
+            "upt",
+            "s3",
+            "--reason=no longer needed",
+        ],
+        "dropped scope s3",
+    );
+    let s3 = t9_record(&case, "upt/scope/s3");
+    assert!(s3.contains("status: \"dropped\"\n"), "{s3}");
+    assert!(s3.contains("dropped_why: \"no longer needed\"\n"), "{s3}");
+    t9_unchanged_refusal(
+        &case,
+        "task list untaken lane",
+        &["unit", "task", "list", "upt", "--lane=l1"],
+        "--lane",
+    );
+    let listed = case.cli(&["unit", "task", "list", "upt", "--status=all", "--json"]);
+    assert_eq!(listed.2, 0, "task list json rc: {}", text(&listed.1));
+    assert!(
+        text(&listed.0).contains("\"scopes\""),
+        "{}",
+        text(&listed.0)
+    );
+    t9_unchanged_refusal(
+        &case,
+        "task show untaken flag",
+        &["unit", "task", "show", "upt", "ta-1", "--bogus=x"],
+        "--bogus",
+    );
+    let shown = case.cli(&["unit", "task", "show", "upt", "ta-1", "--json"]);
+    assert_eq!(shown.2, 0, "task show json rc: {}", text(&shown.1));
+    assert!(text(&shown.0).starts_with('{'), "{}", text(&shown.0));
+
+    for (arg, flag) in [
+        ("--reason=secret-reason", "--reason"),
+        ("--digests=secret-digests", "--digests"),
+        ("--ruled-out=secret-ruled", "--ruled-out"),
+        ("--details=secret-details", "--details"),
+        ("--said-by=human", "--said-by"),
+        ("--in=s1", "--in"),
+    ] {
+        t9_unchanged_refusal(
+            &case,
+            "finding add untaken flag",
+            &[
+                "unit",
+                "finding",
+                "add",
+                "upt",
+                "F_ADD",
+                "--summary=Statement",
+                arg,
+            ],
+            flag,
+        );
+    }
+    let added = case.cli(&[
+        "unit",
+        "finding",
+        "add",
+        "upt",
+        "F2",
+        "--summary=Second fact",
+        "--ref=unit#upt/scope/s2",
+        "--rhythm=probe 1 OPEN",
+        "--json",
+    ]);
+    assert_eq!(added.2, 0, "finding add json rc: {}", text(&added.1));
+    assert!(text(&added.0).starts_with('{'), "{}", text(&added.0));
+    let f2 = t9_record(&case, "upt/finding/F2");
+    assert!(f2.contains("statement: \"Second fact\"\n"), "{f2}");
+    assert!(f2.contains("ref: \"unit#upt/scope/s2\"\n"), "{f2}");
+    assert!(
+        t9_record(&case, "upt").contains("rhythm_stamp ::\n  name: \"probe\"\n"),
+        "finding add did not stamp"
+    );
+    let fshow = case.cli(&["unit", "finding", "show", "upt", "F2", "--json"]);
+    assert_eq!(fshow.2, 0, "finding show json rc: {}", text(&fshow.1));
+    assert!(text(&fshow.0).starts_with('{'), "{}", text(&fshow.0));
+    t9_unchanged_refusal(
+        &case,
+        "finding show untaken flag",
+        &["unit", "finding", "show", "upt", "F2", "--bogus=x"],
+        "--bogus",
+    );
+    t9_unchanged_refusal(
+        &case,
+        "finding show positional flag",
+        &["unit", "finding", "show", "upt", "--json"],
+        "--json",
+    );
+    t9_ok(
+        &case,
+        "finding update old flags",
+        &[
+            "unit",
+            "finding",
+            "update",
+            "upt",
+            "F2",
+            "--summary=Second fact two",
+            "--ref=unit#upt/scope/s2",
+            "--rhythm=probe 1 OPEN",
+        ],
+        "part statement: not said",
+    );
+    assert!(t9_record(&case, "upt/finding/F2").contains("statement: \"Second fact two\"\n"));
+    t9_ok(
+        &case,
+        "finding update new flags",
+        &[
+            "unit",
+            "finding",
+            "update",
+            "upt",
+            "F2",
+            "--part=reason",
+            "--set=reason set by test",
+            "--changed=reason known",
+        ],
+        "part reason: changed: reason known",
+    );
+    assert!(t9_record(&case, "upt/finding/F2").contains("reason: \"reason set by test\"\n"));
+    t9_unchanged_refusal(
+        &case,
+        "finding update untaken flag",
+        &["unit", "finding", "update", "upt", "F2", "--bogus=x"],
+        "--bogus",
+    );
+    for (arg, flag) in [
+        ("--reason=secret-reason", "--reason"),
+        ("--digests=secret-digests", "--digests"),
+        ("--ruled-out=secret-ruled", "--ruled-out"),
+        ("--details=secret-details", "--details"),
+        ("--said-by=human", "--said-by"),
+        ("--in=s1", "--in"),
+    ] {
+        t9_unchanged_refusal(
+            &case,
+            "finding supersede untaken flag",
+            &[
+                "unit",
+                "finding",
+                "supersede",
+                "upt",
+                "F2",
+                "F3",
+                "--summary=Replacement",
+                arg,
+            ],
+            flag,
+        );
+    }
+    let superseded = case.cli(&[
+        "unit",
+        "finding",
+        "supersede",
+        "upt",
+        "F2",
+        "F3",
+        "--summary=Replacement",
+        "--ref=unit#upt/scope/s1",
+        "--rhythm=probe 1 OPEN",
+        "--json",
+    ]);
+    assert_eq!(
+        superseded.2,
+        0,
+        "finding supersede json rc: {}",
+        text(&superseded.1)
+    );
+    assert!(
+        text(&superseded.0).starts_with('{'),
+        "{}",
+        text(&superseded.0)
+    );
+    let f3 = t9_record(&case, "upt/finding/F3");
+    assert!(f3.contains("statement: \"Replacement\"\n"), "{f3}");
+    assert!(t9_record(&case, "upt/finding/F2").contains("status: \"replaced\"\n"));
+    t9_unchanged_refusal(
+        &case,
+        "finding drop untaken why",
+        &["unit", "finding", "drop", "upt", "F3", "--why=secret-why"],
+        "--why",
+    );
+    t9_ok(
+        &case,
+        "finding drop taken json",
+        &["unit", "finding", "drop", "upt", "F3", "--json"],
+        "\"name\":\"F3\"",
+    );
+    let f3 = t9_record(&case, "upt/finding/F3");
+    assert!(f3.contains("status: \"withdrawn\"\n"), "{f3}");
+    t9_unchanged_refusal(
+        &case,
+        "finding list untaken lane",
+        &["unit", "finding", "list", "upt", "--lane=l1"],
+        "--lane",
+    );
+    let flist = case.cli(&["unit", "finding", "list", "upt", "--active-only", "--json"]);
+    assert_eq!(flist.2, 0, "finding list json rc: {}", text(&flist.1));
+    assert!(
+        text(&flist.0).contains("\"findings\""),
+        "{}",
+        text(&flist.0)
+    );
+    let dump = t9_units(&case);
+    let all_stored: String = dump
+        .iter()
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    for text_flag in [
+        "--plan=",
+        "--outcome=",
+        "--met=",
+        "--lane=",
+        "--reason=",
+        "--ruled-out=",
+        "--details=",
+        "--why=",
+        "--changed=",
+        "--wrong=",
+        "--part=",
+        "--bogus",
+    ] {
+        assert!(
+            !all_stored.contains(text_flag),
+            "stored state holds flag text {text_flag}"
+        );
+    }
+}
+
+#[test]
+fn alias_walk_of_entry_and_lane_aliases_takes_and_refuses_each_flag_by_name() {
+    let _serial = support::serial();
+    let case = t9_record_case("t9-entry-lane-alias");
+    assert_eq!(
+        case.cli(&["unit", "begin", "upt", "--objective=Unit T"]).2,
+        0
+    );
+    assert_eq!(
+        case.cli(&["unit", "scope", "begin", "upt", "s", "--objective=Scope S"])
+            .2,
+        0
+    );
+    case.write(
+        ".contexture/units/upt/entry/2026-10-02-boot-a1.md",
+        b"what: \"Boot at A1: unit begun\"\ndate: \"2026-10-02\"\nperiod: \"A1\"\ngroup: \"boot\"\nknowledge: \"false\"\nstatus: \"in_front\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+
+    let eshow_json = case.cli(&[
+        "unit",
+        "entry",
+        "show",
+        "upt",
+        "2026-10-02-boot-a1",
+        "--json",
+    ]);
+    assert_eq!(
+        eshow_json.2,
+        0,
+        "entry show json rc: {}",
+        text(&eshow_json.1)
+    );
+    assert!(
+        text(&eshow_json.0).starts_with('{'),
+        "{}",
+        text(&eshow_json.0)
+    );
+    t9_ok(
+        &case,
+        "entry show text",
+        &["unit", "entry", "show", "upt", "2026-10-02-boot-a1"],
+        "Boot at A1: unit begun",
+    );
+    t9_unchanged_refusal(
+        &case,
+        "entry show untaken flag",
+        &[
+            "unit",
+            "entry",
+            "show",
+            "upt",
+            "2026-10-02-boot-a1",
+            "--bogus=x",
+        ],
+        "--bogus",
+    );
+    t9_unchanged_refusal(
+        &case,
+        "entry show positional flag",
+        &["unit", "entry", "show", "upt", "--json"],
+        "--json",
+    );
+    let closure = case.cli(&[
+        "unit",
+        "entry",
+        "closure",
+        "upt",
+        "2026-10-02-boot-a1",
+        "--json",
+    ]);
+    assert_eq!(closure.2, 0, "entry closure json rc: {}", text(&closure.1));
+    assert!(text(&closure.0).starts_with('{'), "{}", text(&closure.0));
+    t9_unchanged_refusal(
+        &case,
+        "entry closure untaken flag",
+        &[
+            "unit",
+            "entry",
+            "closure",
+            "upt",
+            "2026-10-02-boot-a1",
+            "--bogus=x",
+        ],
+        "--bogus",
+    );
+    t9_unchanged_refusal(
+        &case,
+        "entry list untaken lane",
+        &["unit", "entry", "list", "upt", "--lane=l1"],
+        "--lane",
+    );
+    let elist = case.cli(&[
+        "unit",
+        "entry",
+        "list",
+        "upt",
+        "--anchor=A1",
+        "--group=boot",
+        "--json",
+    ]);
+    assert_eq!(elist.2, 0, "entry list json rc: {}", text(&elist.1));
+    assert!(text(&elist.0).contains("\"entries\""), "{}", text(&elist.0));
+    assert!(
+        text(&elist.0).contains("2026-10-02-boot-a1"),
+        "{}",
+        text(&elist.0)
+    );
+
+    t9_unchanged_refusal(
+        &case,
+        "lane create unknown flag",
+        &[
+            "lane",
+            "create",
+            "upt",
+            "l1b",
+            "--goal=G",
+            "--branch=B",
+            "--writes=W",
+            "--scope=One step",
+            "--report=R :: text",
+            "--part-of=unit#upt/scope/s",
+            "--bogus=x",
+        ],
+        "--bogus",
+    );
+    let created = case.cli(&[
+        "lane",
+        "create",
+        "upt",
+        "l1",
+        "--goal=Goal of lane",
+        "--branch=Branch of lane",
+        "--writes=Writes of lane",
+        "--scope=One step; done when done",
+        "--report=R :: text",
+        "--part-of=unit#upt/scope/s",
+        "--ref=file#.contexture/config",
+        "--task=unit#upt/scope/s",
+        "--decision=unit#upt/entry/2026-10-02-boot-a1",
+        "--rhythm=probe 1 OPEN",
+        "--fact=A fact",
+        "--substrate=The substrate",
+    ]);
+    assert_eq!(created.2, 0, "lane create rc: {}", text(&created.1));
+    assert_eq!(text(&created.1), "", "lane create stderr");
+    assert!(
+        text(&created.0).contains("You are a dispatched subagent working lane l1 of unit upt."),
+        "{}",
+        text(&created.0)
+    );
+    let lane = t9_record(&case, "upt/lane/l1");
+    assert!(lane.contains("goal: Goal of lane\n"), "{lane}");
+    assert!(
+        lane.contains("handed_from: \"unit#upt/scope/s\"\n"),
+        "{lane}"
+    );
+    t9_unchanged_refusal(
+        &case,
+        "lane record unknown flag",
+        &[
+            "lane",
+            "record",
+            "upt",
+            "l1",
+            "--what=entry one",
+            "--bogus=y",
+        ],
+        "--bogus",
+    );
+    let lrec = case.cli(&[
+        "lane",
+        "record",
+        "upt",
+        "l1",
+        "--what=entry one",
+        "--slug=e1",
+        "--thread=none",
+        "--ref=file#.contexture/config",
+        "--json",
+    ]);
+    assert_eq!(lrec.2, 0, "lane record json rc: {}", text(&lrec.1));
+    assert!(text(&lrec.0).starts_with('{'), "{}", text(&lrec.0));
+    let entry = t9_record(&case, "upt/lane/l1/journal/e1");
+    assert!(entry.contains("what: \"entry one\"\n"), "{entry}");
+    assert!(
+        entry.contains("ref: \"file#.contexture/config\"\n"),
+        "{entry}"
+    );
+    t9_unchanged_refusal(
+        &case,
+        "lane report unknown flag",
+        &["lane", "report", "upt", "l1", "--bogus=x"],
+        "--bogus",
+    );
+    let written = case.cli(&[
+        "lane",
+        "report",
+        "upt",
+        "l1",
+        "--body=R :: wrote the report",
+    ]);
+    assert_eq!(written.2, 0, "lane report write rc: {}", text(&written.1));
+    assert!(
+        t9_record(&case, "upt/lane/l1").contains("report ::"),
+        "{}",
+        t9_record(&case, "upt/lane/l1")
+    );
+    let lview = case.cli(&["lane", "report", "upt", "l1", "--json"]);
+    assert_eq!(lview.2, 0, "lane report view rc: {}", text(&lview.1));
+    assert!(text(&lview.0).starts_with('{'), "{}", text(&lview.0));
+    t9_ok(
+        &case,
+        "lane show text",
+        &["lane", "show", "upt", "l1", "recipe"],
+        "Goal of lane",
+    );
+    let lshow = case.cli(&["lane", "show", "upt", "l1", "--json"]);
+    assert_eq!(lshow.2, 0, "lane show json rc: {}", text(&lshow.1));
+    assert!(text(&lshow.0).starts_with('{'), "{}", text(&lshow.0));
+    t9_unchanged_refusal(
+        &case,
+        "lane show untaken flag",
+        &["lane", "show", "upt", "l1", "--bogus=x"],
+        "--bogus",
+    );
+    let dump = t9_units(&case);
+    let all_stored: String = dump
+        .iter()
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    assert!(
+        !all_stored.contains("--bogus"),
+        "stored state holds flag text --bogus"
+    );
+}
+
+#[test]
+fn help_usage_alias_resolution_gone_lines_texts_and_refusals_answer_as_built() {
+    let _serial = support::serial();
+    let case = support::case("t9-help-usage-refusals");
+    case.plant_lane_module();
+
+    let boot = case.cli(&["unit", "help", "--usage", "bootstrap"]);
+    ok(
+        "usage bootstrap",
+        boot,
+        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n",
+    );
+    let gone = case.cli(&["unit", "help", "--usage", "audit", "stamp", "refresh"]);
+    ok(
+        "usage gone verbs",
+        gone,
+        "usage:\n  ctx unit audit: gone (the old unit audit; ctx unit check <unit>)\n  ctx unit stamp: gone (the stamp is the --rhythm flag on an act that writes into the unit; ctx rhythm current <unit>)\n  ctx unit refresh: gone (no refresh sweep; ctx unit load <unit>)\n",
+    );
+    let lane_usage = case.cli(&["lane", "help", "--usage"]);
+    ok(
+        "lane help --usage",
+        lane_usage,
+        "usage:\n  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...\n  ctx unit lane report <unit> <lane> < report.txt\n  ctx unit get <address>... [--json]\n",
+    );
+    let task_usage = case.cli(&["unit", "help", "--usage", "task"]);
+    assert_eq!(task_usage.2, 0, "task usage rc: {}", text(&task_usage.1));
+    let task_usage_text = text(&task_usage.0);
+    let task_lines: Vec<&str> = task_usage_text.lines().collect();
+    assert_eq!(task_lines[0], "usage:");
+    assert_eq!(
+        task_lines[1],
+        "  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]"
+    );
+    assert_eq!(
+        task_lines.len(),
+        11,
+        "task usage lines: {}",
+        text(&task_usage.0)
+    );
+
+    case.write(
+        ".contexture/modules/demo/module",
+        b"# summary: demo module\n# command: go ./bin/go\n",
+    );
+    case.write(
+        ".contexture/modules/demo/help/go",
+        b"summary: a demo verb with no usage lines\n",
+    );
+    let empty = case.cli(&["demo", "help", "--usage"]);
+    failed(
+        "empty usage",
+        empty,
+        "refused: help usage: demo has no usage lines to show\n",
+        1,
+    );
+    let empty_one = case.cli(&["demo", "help", "--usage", "go"]);
+    failed(
+        "empty usage one verb",
+        empty_one,
+        "refused: help usage: demo has no usage lines to show\n",
+        1,
+    );
+
+    let task_help = case.cli(&["unit", "help", "task"]);
+    assert_eq!(task_help.2, 0, "task help rc");
+    let task_text = text(&task_help.0);
+    assert!(
+        task_text.contains("several parts given together land in one write, all or nothing"),
+        "{task_text}"
+    );
+    assert!(!task_text.contains("joined by +"), "{task_text}");
+    assert!(!task_text.contains("acts joined"), "{task_text}");
+    let wait_help = case.cli(&["unit", "help", "wait"]);
+    assert_eq!(wait_help.2, 0, "wait help rc");
+    assert!(
+        text(&wait_help.0).contains("+ finding settle"),
+        "{}",
+        text(&wait_help.0)
+    );
+    let finding_help = case.cli(&["unit", "help", "finding"]);
+    assert_eq!(finding_help.2, 0, "finding help rc");
+    assert!(
+        text(&finding_help.0)
+            .contains("the unit module holds the record rules: a closed unit refuses writes except an update saying --wrong;"),
+        "{}",
+        text(&finding_help.0)
+    );
+    for (sub, act) in [("settle", "settles"), ("replace", "replaces")] {
+        let h = case.cli(&["unit", "help", "finding", sub]);
+        assert_eq!(h.2, 0, "finding {sub} help rc");
+        let ht = text(&h.0);
+        assert!(
+            ht.contains("[--reason=\"<why>\"] [--digests=<note|address>...]"),
+            "{sub}: {ht}"
+        );
+        assert!(
+            ht.contains("its --reason or its --digests (at least one; both may land together)"),
+            "{sub}: {ht}"
+        );
+        let _ = act;
+    }
+    let begin_help = case.cli(&["unit", "help", "scope", "begin"]);
+    assert_eq!(begin_help.2, 0, "scope begin help rc");
+    assert!(
+        text(&begin_help.0).contains(
+            "a scope for later says --part-of outright (required with --later; this needs one scope in hand, none, or a scope address)"
+        ),
+        "{}",
+        text(&begin_help.0)
+    );
+    let conclude_help = case.cli(&["unit", "help", "scope", "conclude"]);
+    assert_eq!(conclude_help.2, 0, "scope conclude help rc");
+    assert!(
+        text(&conclude_help.0).contains(
+            "when the scope carries criteria, --met=\"<what shows them met>\" is required (its value prints as criteria shown met, never stored)"
+        ),
+        "{}",
+        text(&conclude_help.0)
+    );
+    let tick_help = case.cli(&["unit", "help", "plan", "tick"]);
+    assert_eq!(tick_help.2, 0, "plan tick help rc");
+    assert!(
+        text(&tick_help.0).contains("--line=<N>[,<N>...]"),
+        "{}",
+        text(&tick_help.0)
+    );
+    let tick_usage = case.cli(&["unit", "plan", "tick", "upt", "s"]);
+    assert_eq!(tick_usage.2, 1, "plan tick missing line rc");
+    assert!(
+        text(&tick_usage.1).contains("--line=<N>"),
+        "{}",
+        text(&tick_usage.1)
+    );
+
+    let case = t9_record_case("t9-refusals");
+    assert_eq!(
+        case.cli(&["unit", "begin", "upt", "--objective=Unit T"]).2,
+        0
+    );
+    let retired = "refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n";
+    let xfer = case.cli(&["unit", "transfer", "upt", "other", "--task=s"]);
+    assert_eq!(xfer.2, 1, "transfer rc");
+    assert_eq!(text(&xfer.0), "", "transfer stdout");
+    assert_eq!(text(&xfer.1), retired, "transfer stderr");
+    let transfer_help = case.cli(&["unit", "help", "transfer"]);
+    assert_eq!(transfer_help.2, 0, "transfer help rc");
+    assert!(
+        text(&transfer_help.0).contains(
+            "first write it in the right unit (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go"
+        ),
+        "{}",
+        text(&transfer_help.0)
+    );
+
+    let rule = "a letter or digit, then letters, digits, underscore, dash";
+    let before = t9_units(&case);
+    for (args, act, name, kind) in [
+        (
+            vec!["unit", "begin", "plan.md", "--objective=o"],
+            "begin",
+            "plan.md",
+            "unit",
+        ),
+        (
+            vec!["unit", "scope", "begin", "upt", "scope.md", "--objective=o"],
+            "scope begin",
+            "scope.md",
+            "scope",
+        ),
+        (
+            vec![
+                "unit",
+                "lane",
+                "delegate",
+                "upt",
+                "lane.md",
+                "--goal=G",
+                "--branch=B",
+                "--writes=W",
+                "--scope=S",
+                "--report=R :: text",
+            ],
+            "lane delegate",
+            "lane.md",
+            "lane",
+        ),
+    ] {
+        let got = case.cli(&args);
+        let want = format!("refused: {act}: {name} is not a {kind} name; {rule}\n");
+        assert_eq!(got.2, 1, "bad name {act} rc");
+        assert_eq!(text(&got.0), "", "bad name {act} stdout");
+        assert_eq!(text(&got.1), want, "bad name {act} stderr");
+    }
+    assert_eq!(before, t9_units(&case), "bad name refusals wrote state");
+
+    assert_eq!(
+        case.cli(&[
+            "unit",
+            "scope",
+            "begin",
+            "upt",
+            "s",
+            "--objective=Scope S",
+            "--ref=file#.contexture/config"
+        ])
+        .2,
+        0,
+        "scope begin for refs"
+    );
+    assert_eq!(
+        case.cli(&[
+            "unit",
+            "finding",
+            "settle",
+            "upt",
+            "F",
+            "--statement=Fact",
+            "--reason=why",
+            "--ref=file#.contexture/config"
+        ])
+        .2,
+        0,
+        "finding settle for refs"
+    );
+    for (a, act, tgt) in [
+        ("--add", "scope update", "file#.contexture/nope"),
+        ("--replace", "scope update", "file#.contexture/nope"),
+        ("--with", "scope update", "file#.contexture/nope"),
+        ("--add", "finding update", "file#.contexture/nope"),
+        ("--replace", "finding update", "file#.contexture/nope"),
+        ("--with", "finding update", "file#.contexture/nope"),
+    ] {
+        let (args, want) = match (act, a) {
+            ("scope update", "--add") => (
+                vec![
+                    "unit",
+                    "scope",
+                    "update",
+                    "upt",
+                    "s",
+                    "--part=refs",
+                    "--add=file#.contexture/nope",
+                    "--changed=x",
+                ],
+                format!(
+                    "refused: scope update: {tgt} names nothing; check the address or drop the flag (--add)\n"
+                ),
+            ),
+            ("scope update", "--replace") => (
+                vec![
+                    "unit",
+                    "scope",
+                    "update",
+                    "upt",
+                    "s",
+                    "--part=refs",
+                    "--replace=file#.contexture/nope",
+                    "--with=file#.contexture/config",
+                    "--changed=x",
+                ],
+                format!(
+                    "refused: scope update: {tgt} names nothing; check the old address or drop the flag (--replace)\n"
+                ),
+            ),
+            ("scope update", _) => (
+                vec![
+                    "unit",
+                    "scope",
+                    "update",
+                    "upt",
+                    "s",
+                    "--part=refs",
+                    "--replace=file#.contexture/config",
+                    "--with=file#.contexture/nope",
+                    "--changed=x",
+                ],
+                format!(
+                    "refused: scope update: {tgt} names nothing; check the new address or drop the flag (--with)\n"
+                ),
+            ),
+            ("finding update", "--add") => (
+                vec![
+                    "unit",
+                    "finding",
+                    "update",
+                    "upt",
+                    "F",
+                    "--part=refs",
+                    "--add=file#.contexture/nope",
+                    "--changed=x",
+                ],
+                format!(
+                    "refused: finding update: {tgt} names nothing; check the address or drop the flag (--add)\n"
+                ),
+            ),
+            ("finding update", "--replace") => (
+                vec![
+                    "unit",
+                    "finding",
+                    "update",
+                    "upt",
+                    "F",
+                    "--part=refs",
+                    "--replace=file#.contexture/nope",
+                    "--with=file#.contexture/config",
+                    "--changed=x",
+                ],
+                format!(
+                    "refused: finding update: {tgt} names nothing; check the old address or drop the flag (--replace)\n"
+                ),
+            ),
+            _ => (
+                vec![
+                    "unit",
+                    "finding",
+                    "update",
+                    "upt",
+                    "F",
+                    "--part=refs",
+                    "--replace=file#.contexture/config",
+                    "--with=file#.contexture/nope",
+                    "--changed=x",
+                ],
+                format!(
+                    "refused: finding update: {tgt} names nothing; check the new address or drop the flag (--with)\n"
+                ),
+            ),
+        };
+        let before = t9_units(&case);
+        let got = case.cli(&args);
+        assert_eq!(got.2, 1, "refs {act} {a} rc: {}", text(&got.1));
+        assert_eq!(text(&got.0), "", "refs {act} {a} stdout");
+        assert_eq!(text(&got.1), want, "refs {act} {a} stderr");
+        assert_eq!(before, t9_units(&case), "refs refusal {act} {a} wrote");
+    }
+
+    let text_bad = "@rhythm work\n  use when: a work request arrives\n  activation: propose\n  1. GO: go\nstamp: pass --rhythm=\"other <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n";
+    let mut out = ctx_engine::stream::Output::capture();
+    let rc = ctx_engine::rhythm_verbs::write::run_with_stdin(
+        &case.inputs(),
+        &[b"work".to_vec()],
+        &mut out,
+        text_bad.as_bytes().to_vec(),
+    );
+    assert_eq!(rc, 1, "rhythm write stamp defect rc");
+    assert!(out.out_text().is_empty(), "rhythm write stdout");
+    assert_eq!(
+        String::from_utf8_lossy(out.err_text()),
+        "refused: rhythm write: the text is no rhythm, line 5: the stamp line reads not as the generated hint for work; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)\n"
+    );
 }

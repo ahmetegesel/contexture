@@ -1163,6 +1163,9 @@ pub mod unit_text {
     pub const NEXT_PART_OF_FLAG: &[u8] = b"check the scope or drop the flag (--part-of)";
     pub const NEXT_SET_SCOPE: &[u8] = b"check the scope or set none (--set)";
     pub const NEXT_SET_ADDRESS: &[u8] = b"check the address or drop it (--set)";
+    pub const NEXT_ADD_ADDRESS: &[u8] = b"check the address or drop the flag (--add)";
+    pub const NEXT_REPLACE_ADDRESS: &[u8] = b"check the old address or drop the flag (--replace)";
+    pub const NEXT_WITH_ADDRESS: &[u8] = b"check the new address or drop the flag (--with)";
     pub const NEXT_SET_UNIT: &[u8] = b"check the unit or drop it (--set)";
     pub const NEXT_REF: &[u8] = b"check the address or drop the flag (--ref)";
     pub const NEXT_DIGESTS: &[u8] = b"check the address or drop the flag (--digests)";
@@ -1379,7 +1382,7 @@ pub mod unit_text {
         rt(
             act,
             cat(&[name, b" is not a ", kind, b" name"]),
-            b"pick another name".to_vec(),
+            b"a letter or digit, then letters, digits, underscore, dash".to_vec(),
         )
     }
     pub fn begin_part_of_missing(addr: &[u8]) -> RefusalText {
@@ -1792,10 +1795,15 @@ pub mod unit_text {
             b"check the unit's records (ctx unit diagnose)".to_vec(),
         )
     }
-    pub fn rhythm_write_no_rhythm(name: &[u8]) -> RefusalText {
+    pub fn rhythm_write_no_rhythm(name: &[u8], detail: &[u8]) -> RefusalText {
+        let why = if detail.is_empty() {
+            b"the text is no rhythm".to_vec()
+        } else {
+            cat(&[b"the text is no rhythm, ", detail])
+        };
         rt(
             b"rhythm write",
-            b"the text is no rhythm".to_vec(),
+            why,
             cat(&[
                 b"write @rhythm ",
                 name,

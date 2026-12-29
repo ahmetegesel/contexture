@@ -247,7 +247,14 @@ pub fn refs_value(
             Ok(new_refs)
         }
         UpdateForm::Add(v) => {
-            check_address_ref(data, v, function, act, b"--add", set_next)?;
+            check_address_ref(
+                data,
+                v,
+                function,
+                act,
+                b"--add",
+                unit_text::NEXT_ADD_ADDRESS,
+            )?;
             if current.iter().any(|r| r.as_slice() == v) {
                 return Ok(dedupe_refs(current.to_vec()));
             }
@@ -256,8 +263,22 @@ pub fn refs_value(
             Ok(dedupe_refs(out))
         }
         UpdateForm::Replace { old, with } => {
-            check_address_ref(data, old, function, act, b"--replace", set_next)?;
-            check_address_ref(data, with, function, act, b"--with", set_next)?;
+            check_address_ref(
+                data,
+                old,
+                function,
+                act,
+                b"--replace",
+                unit_text::NEXT_REPLACE_ADDRESS,
+            )?;
+            check_address_ref(
+                data,
+                with,
+                function,
+                act,
+                b"--with",
+                unit_text::NEXT_WITH_ADDRESS,
+            )?;
             if !current.iter().any(|r| r.as_slice() == old) {
                 return Err(refuse_text(
                     function,

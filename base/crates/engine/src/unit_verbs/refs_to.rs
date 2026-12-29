@@ -21,6 +21,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             sink,
         );
     };
+    if target.first() == Some(&b'-') {
+        return unknown(b"refs-to", &super::alias::flag_name(target), sink);
+    }
     if super::records_wire::record_world(inputs) {
         let mut mapped = vec![if target.contains(&b'#') {
             target.clone()
@@ -48,9 +51,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
     }
     let target = target.clone();
-    if target.first() == Some(&b'-') {
-        return unknown(b"refs-to", &target, sink);
-    }
     let has_hash = target.contains(&b'#');
     let compressed = target.starts_with(b"~/") || target.starts_with(b"\"~/");
     if has_hash || compressed {

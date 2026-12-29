@@ -2153,14 +2153,52 @@ fn finding_update_refs_take_add_and_replace_and_check_each_address() {
             &["team-handbook", "HOLIDAY_DAYS"],
             &[
                 ("part", Some("refs")),
-                ("add", Some("file#web/gone.ts")),
+                ("add", Some("unit#team-handbook/finding/NOPE")),
                 ("changed", Some("grounding")),
             ],
         ),
     );
     assert_eq!(
         line,
-        "refused: finding update: file#web/gone.ts names nothing; check the address or drop it (--set)"
+        "refused: finding update: unit#team-handbook/finding/NOPE names nothing; check the address or drop the flag (--add)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some("refs")),
+                ("replace", Some("unit#team-handbook/finding/NOPE")),
+                ("with", Some("file#web/d.ts")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: finding update: unit#team-handbook/finding/NOPE names nothing; check the old address or drop the flag (--replace)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some("refs")),
+                ("replace", Some("file#web/b.ts")),
+                ("with", Some("unit#team-handbook/finding/NOPE")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: finding update: unit#team-handbook/finding/NOPE names nothing; check the new address or drop the flag (--with)"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 
