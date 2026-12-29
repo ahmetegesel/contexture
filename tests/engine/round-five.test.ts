@@ -345,3 +345,263 @@ describe('round five lanes', () => {
     },
   );
 });
+
+describe('round five history and events', () => {
+  it.skipIf(ROOT_USER)(
+    'history before, store and declaration history, UTC marks, events, status acts, lane parts, reopened outcome, closed refers, and joined arrival read as they stood',
+    async () => {
+      const sb = stage('posix', 'round-five-history');
+      plantUnitDeclarations(sb);
+      const ok = async (r: Promise<Awaited<ReturnType<typeof run>>>): Promise<string> => {
+        const done = await r;
+        expect([done.code, done.stderr]).toEqual([0, '']);
+        return done.stdout;
+      };
+      const UTC_LINE = /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC /;
+      const everyLineMarked = (out: string): void => {
+        const lines = out.split('\n').slice(1).filter((line) => line !== '');
+        expect(lines.length, out).toBeGreaterThan(0);
+        for (const line of lines) expect(line, out).toMatch(UTC_LINE);
+      };
+
+      // planted setup: a unit with two scopes, a note, two waits, and findings; a closed unit with
+      // a referred scope; and one store declaration and record with valid mechanical fields
+      plant(sb, `${RECORD_ROOT}/garden.md`, 'title: "garden"\nobjective: "Water the garden"\nstatus: "active"\n');
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/scope/wire.md`,
+        'objective: "Wire the sensor"\nstatus: "in_hand"\npart_of: "unit#garden"\n',
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/scope/winter.md`,
+        'objective: "Winter work"\nstatus: "waiting"\npart_of: "unit#garden"\n',
+      );
+      plant(sb, `${RECORD_ROOT}/garden/note/n1.md`, 'text: "A note for digests"\nstatus: "in_front"\n');
+      plant(sb, `${RECORD_ROOT}/garden/wait/w1.md`, 'on: "human"\nfor: "the ruling"\nabout: "wire"\nstatus: "open"\n');
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/wait/w2.md`,
+        'on: "human"\nfor: "the colour ruling"\nabout: "wire"\nstatus: "open"\n',
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/finding/READ_RATE.md`,
+        'statement: "Readings every five minutes"\nstatus: "stands"\nsettled_in: "wire"\n',
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/finding/SENSOR_MODEL.md`,
+        'statement: "The sensor model is fixed"\nstatus: "stands"\nsaid_by: "human"\nsettled_in: "wire"\n',
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/gone.md`,
+        'title: "gone"\nobjective: "A unit that closes"\nstatus: "closed"\noutcome: "nothing was needed"\n',
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/closedu.md`,
+        'title: "closedu"\nobjective: "Closed unit"\nstatus: "closed"\noutcome: "done"\n',
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/closedu/scope/first.md`,
+        'objective: "First scope"\nstatus: "concluded"\npart_of: "unit#closedu"\n',
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/closedu/finding/F.md`,
+        'statement: "Refers to first"\nstatus: "stands"\nref: "unit#closedu/scope/first"\n',
+      );
+      const BORN = '2026-12-20T09:00:00.000001Z';
+      plant(
+        sb,
+        `${STORE_ROOT}/_decl/memo`,
+        'module: "store"\nparent: ""\nname: "memo"\ndescription: "Short memos"\nminting: "given"\nfields: "title: optional line"\nfields: "body: optional line"\nremove: "never"\n' +
+          `_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+      );
+      plant(
+        sb,
+        `${STORE_ROOT}/memo/m2`,
+        'title: "First title"\nbody: "First body"\n' +
+          `_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+      );
+
+      // updates on parts that stood empty: each history says before: none for that part, and
+      // refs shows its own old value rather than another part's text
+      await ok(
+        unit(sb, 'scope', 'update', 'garden', 'wire', '--part=description', '--set=Wire two sensors', '--changed=first'),
+      );
+      await ok(unit(sb, 'scope', 'update', 'garden', 'wire', '--part=refs', '--set=unit#garden', '--changed=a'));
+      await ok(
+        unit(sb, 'scope', 'update', 'garden', 'wire', '--part=refs', '--set=unit#garden/finding/READ_RATE', '--changed=b'),
+      );
+      const scopeHistory = await ok(unit(sb, 'history', 'unit#garden/scope/wire'));
+      expect(scopeHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part description, changed: first; before: none$/m,
+      );
+      expect(scopeHistory).toMatch(/^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part refs, changed: a; before: none$/m);
+      expect(scopeHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part refs, changed: b; before: unit#garden$/m,
+      );
+      expect(scopeHistory).not.toContain('before: Wire the sensor');
+      everyLineMarked(scopeHistory);
+
+      await ok(
+        unit(sb, 'finding', 'update', 'garden', 'READ_RATE', '--part=details', '--set=Deep detail', '--changed=first'),
+      );
+      await ok(
+        unit(sb, 'finding', 'update', 'garden', 'READ_RATE', '--part=ruled_out', '--set=Readings on demand', '--changed=first'),
+      );
+      await ok(unit(sb, 'finding', 'update', 'garden', 'READ_RATE', '--part=digests', '--set=n1', '--changed=first'));
+      const findingHistory = await ok(unit(sb, 'history', 'unit#garden/finding/READ_RATE'));
+      expect(findingHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part details, changed: first; before: none$/m,
+      );
+      expect(findingHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part ruled_out, changed: first; before: none$/m,
+      );
+      expect(findingHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part digests, changed: first; before: none$/m,
+      );
+      expect(findingHistory).not.toContain('before: Readings every five minutes');
+      everyLineMarked(findingHistory);
+
+      await ok(unit(sb, 'update', 'garden', '--part=repos', '--set=repo-a', '--changed=first'));
+      const unitHistory = await ok(unit(sb, 'history', 'unit#garden'));
+      expect(unitHistory).toMatch(/^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part repos, changed: first; before: none$/m);
+      expect(unitHistory).not.toContain('before: Water the garden');
+      everyLineMarked(unitHistory);
+
+      // a store declaration answers no traces before its change and its field line after it;
+      // a store record's history names each changed field and its own old value
+      expect(await ok(unit(sb, 'history', 'store#containers/memo'))).toBe(
+        'history of store#containers/memo\n  no traces\n',
+      );
+      await ok(run(sb, ['store', 'set', 'memo/m2', '--title=Second title', '--body=Second body']));
+      await ok(run(sb, ['store', 'set', 'containers/memo', '--description=Short memos, better']));
+      const storeHistory = await ok(unit(sb, 'history', 'store#memo/m2'));
+      expect(storeHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part title, not said; before: First title$/m,
+      );
+      expect(storeHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part body, not said; before: First body$/m,
+      );
+      everyLineMarked(storeHistory);
+      const declarationHistory = await ok(unit(sb, 'history', 'store#containers/memo'));
+      expect(declarationHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part description, not said; before: Short memos$/m,
+      );
+      everyLineMarked(declarationHistory);
+
+      // a scope dropped and reopened reads dropped then reopened in the events, never as an update
+      await ok(unit(sb, 'scope', 'drop', 'garden', 'winter', '--why=nowhere'));
+      await ok(unit(sb, 'scope', 'reopen', 'garden', 'winter', '--changed=back'));
+      const events = await ok(unit(sb, 'events', 'garden'));
+      expect(events).toContain('scope winter dropped: nowhere\n');
+      expect(events).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC reopened unit#garden\/scope\/winter, changed: back$/m,
+      );
+      expect(events).not.toContain('updated unit#garden/scope/winter, part status');
+      everyLineMarked(events);
+
+      // a wait let go and a finding withdrawn show the act and why in history, not not said
+      await ok(unit(sb, 'wait', 'let-go', 'garden', 'w1', '--why=no budget'));
+      const waitHistory = await ok(unit(sb, 'history', 'unit#garden/wait/w1'));
+      expect(waitHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part status, let go: no budget; before: open$/m,
+      );
+      everyLineMarked(waitHistory);
+      await ok(unit(sb, 'finding', 'withdraw', 'garden', 'SENSOR_MODEL', '--why=wrong material'));
+      const withdrawnHistory = await ok(unit(sb, 'history', 'unit#garden/finding/SENSOR_MODEL'));
+      expect(withdrawnHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part status, withdrawn: wrong material; before: stands$/m,
+      );
+      everyLineMarked(withdrawnHistory);
+
+      // a reopened active unit's get omits its old outcome
+      await ok(unit(sb, 'reopen', 'gone', '--changed=back'));
+      const goneGet = await ok(unit(sb, 'get', 'unit#gone'));
+      expect(goneGet).toBe('unit#gone: A unit that closes\n  title: gone\n  status: active\n');
+      expect(goneGet).not.toContain('outcome');
+
+      // refers on a closed unit without --all notes that closed units were left out
+      const refers = await unit(sb, 'refers', 'unit#closedu/scope/first');
+      expect([refers.code, refers.stdout, refers.stderr]).toEqual([
+        1,
+        '',
+        'refused: refers: nothing refers to unit#closedu/scope/first; closed units were left out (add --all); check the address or read it whole (ctx unit get unit#closedu/scope/first)\n',
+      ]);
+
+      // a joined wait arrived plus finding settle says next: carry on and no settle hint
+      const joined = await ok(
+        unit(
+          sb,
+          'wait',
+          'arrived',
+          'garden',
+          'w2',
+          '--what=blue',
+          '+',
+          'finding',
+          'settle',
+          'garden',
+          'COLOUR',
+          '--statement=City blue',
+          '--reason=the human said so',
+          '--in=wire',
+        ),
+      );
+      expect(joined).toContain(
+        'arrived on w2 (on human): blue\n  closed for every scope it was about: wire\n  read at unit#garden/finding/COLOUR\nnext: carry on\nsettled COLOUR: City blue\n',
+      );
+      expect(joined).toContain(
+        'next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n',
+      );
+      expect(joined).not.toContain('if what came rules something, settle it');
+
+      // a lane's brief and report section histories show their part alone, and its return lands as
+      // a load arrival whose time is marked UTC
+      await ok(
+        unit(
+          sb,
+          'lane',
+          'delegate',
+          'garden',
+          'l1',
+          ...laneFlags(['--goal=Old goal', '--report=RESULT :: what it carries']),
+        ),
+      );
+      await ok(
+        unit(
+          sb,
+          'lane',
+          'delegate',
+          'garden',
+          'l1',
+          '--replace',
+          ...laneFlags(['--goal=New goal', '--report=RESULT :: what it carries']),
+        ),
+      );
+      await ok(run(sb, ['unit', 'lane', 'report', 'garden', 'l1'], { input: 'RESULT :: 3.3 V supply\n' }));
+      const briefHistory = await ok(unit(sb, 'history', 'unit#garden/lane/l1/brief'));
+      expect(briefHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part brief, not said; before: goal: Old goal branch: /m,
+      );
+      expect(briefHistory).not.toContain('handed_from');
+      everyLineMarked(briefHistory);
+      const sectionHistory = await ok(unit(sb, 'history', 'unit#garden/lane/l1/report/RESULT'));
+      expect(sectionHistory).toMatch(
+        /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part report\/RESULT, not said; before: none$/m,
+      );
+      expect(sectionHistory).not.toContain('goal:');
+      everyLineMarked(sectionHistory);
+      const loaded = await ok(unit(sb, 'load', 'garden'));
+      expect(loaded).toMatch(
+        /^ {2}wire: lane return on w\d+ \(on lane l1\), \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC: the report of lane l1 \(RESULT\)$/m,
+      );
+      expect(loaded).toContain('    read at ~/lane/l1/report\n');
+    },
+  );
+});
