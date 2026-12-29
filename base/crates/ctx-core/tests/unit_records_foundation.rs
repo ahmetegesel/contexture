@@ -228,6 +228,20 @@ fn every_unit_declaration_and_the_rhythm_declaration_round_trips_its_exact_bytes
         expected_unit
     );
 
+    let finding = finding_declaration(NOW);
+    let expected_finding = b"module: \"unit\"\nparent: \"unit\"\nname: \"finding\"\ndescription: \"a finding that stands, is replaced, or is withdrawn\"\nminting: \"given\"\nfields: \"statement: required line\"\nfields: \"said_by: optional line never\"\nfields: \"reason: optional line\"\nfields: \"ruled_out: optional line\"\nfields: \"settled_in: optional line\"\nfields: \"digests: optional line list\"\nfields: \"status: required line one-of stands|replaced|withdrawn\"\nfields: \"successor: optional line never\"\nfields: \"withdrawn_why: optional line\"\nfields: \"details: optional block\"\nfields: \"original: optional block never\"\nmoves: \"settle from none to stands needs statement\"\nmoves: \"replace from stands to replaced needs successor\"\nmoves: \"withdraw from stands to withdrawn needs why\"\nremove: \"never\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    assert_eq!(finding.emit(), expected_finding);
+    assert_eq!(
+        ctx_core::record_write::declaration::DeclarationRecord::parse_at(
+            b"unit",
+            b"_decl/unit/finding",
+            expected_finding
+        )
+        .expect("parse finding declaration")
+        .emit(),
+        expected_finding
+    );
+
     let rhythm = rhythm_declaration(NOW);
     let expected_rhythm = b"module: \"rhythm\"\nparent: \"\"\nname: \"rhythm\"\ndescription: \"one rhythm kept by the rhythm module, one record for each copy, the workspace's above an extension's above the builtin\"\nminting: \"given\"\nfields: \"name: required line never\"\nfields: \"use_when: required line\"\nfields: \"activation: required line one-of propose|auto\"\nfields: \"steps: required block\"\nfields: \"lines: optional block\"\nfields: \"status: optional line one-of in_use|out_of_use default in_use\"\nmoves: \"write from none to in_use needs name, use_when, activation, steps\"\nmoves: \"remove from in_use to out_of_use\"\nmoves: \"write from out_of_use to in_use needs name, use_when, activation, steps\"\nremove: \"never\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
     assert_eq!(rhythm.emit(), expected_rhythm);

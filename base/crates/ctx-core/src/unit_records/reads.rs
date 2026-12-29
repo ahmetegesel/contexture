@@ -586,6 +586,13 @@ fn render_finding(out: &mut Vec<u8>, rec: &Record) {
     if !refs.is_empty() {
         rt::push_field(out, b"refs", &join_bytes(&refs, b", "));
     }
+    let details = rec.value(b"details");
+    if !details.is_empty() {
+        rt::push_block_head(out, b"details");
+        for line in details.split(|&c| c == b'\n') {
+            rt::push_block_line(out, line);
+        }
+    }
 }
 
 fn render_record_body(out: &mut Vec<u8>, kind: TargetKind, rec: &Record) {
@@ -1178,6 +1185,12 @@ fn trace_before(trace: &TraceView, part: &[u8]) -> Vec<u8> {
     if !part.is_empty() {
         if let Some(f) = old.field(part) {
             return display_field_value(&old, f);
+        }
+        let base_part = crate::entry_text::base_part_label(part);
+        if base_part != part {
+            if let Some(f) = old.field(base_part) {
+                return display_field_value(&old, f);
+            }
         }
         if let Some(rest) = part.strip_prefix(rt::PLAN_LINE_PREFIX) {
             let line_no = std::str::from_utf8(rest)

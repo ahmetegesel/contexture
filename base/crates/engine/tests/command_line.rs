@@ -1926,7 +1926,7 @@ fn reading_help_tables_carry_their_rules_and_flags() {
     assert_eq!(load_help.2, 0, "load help rc");
     let load_text = text(&load_help.0);
     for line in [
-        "  sections in order: the unit's objective and status (active or closed); next: the innermost scope in hand's chain, else the first waiting scope's chain, else no open scope; NEW FROM OUTSIDE (shown until you act there) for what arrived on a wait; REFERENCED <unit> (read only) for a referenced unit; IN HAND each scope in full with objective, criteria, plan lines with ticks, and the notes about it; WAITING (one line each); OPEN WAITS each open wait once, naming each scope it is about by its id; ABOUT NO SCOPE notes; FINDINGS all and whole; CONCLUDED OR DROPPED (one line each); FROM BEFORE THE CHANGE old entries shown apart with a footer naming how many and the read of one whole; and the rhythm line labeled rhythm:, the one line ctx rhythm current prints",
+        "  sections in order: the unit's objective and status (active or closed); next: the innermost scope in hand's chain, else the first waiting scope's chain, else no open scope; NEW FROM OUTSIDE (shown until you act there) for what arrived on a wait; REFERENCED <unit> (read only) for a referenced unit, its scope lines and the first line of each standing finding with full addresses and no references, appending ; details: present after the statement when the finding carries details; IN HAND each scope in full with objective, criteria, plan lines with ticks, the notes about it, and one refs: line of its references after the notes when it carries any; WAITING (one line each: its objective, then next: <its first unticked plan line> when one stands unticked, then 1 note or N notes when notes in front are about it); OPEN WAITS each open wait once, naming each scope it is about by its id; ABOUT NO SCOPE notes; FINDINGS all and whole, one refs: line of its references after its said by line when it carries any and never what a finding digested, and one short mark, details: present, on a standing finding that carries details, never the details text; CONCLUDED OR DROPPED (one line each); FROM BEFORE THE CHANGE old entries shown apart with a footer naming how many and the read of one whole; and the rhythm line labeled rhythm:, the one line ctx rhythm current prints",
         "  the view compresses: every unit#<unit>/ of the loaded unit prints as ~/, named once per page by the legend line that ends the map block, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the ref units keep their addresses full; the item reads (ctx unit get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped",
     ] {
         assert!(
@@ -11701,7 +11701,7 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
     assert_eq!(text(&usage.1), "", "usage stderr");
     assert_eq!(
         text(&usage.0),
-        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan <subcommand> <unit> [args...]\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope <subcommand> <unit> [args...]\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit reopen <unit> [--changed=\"<why>\" | --wrong=\"<why>\"] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n",
+        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan <subcommand> <unit> [args...]\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope <subcommand> <unit> [args...]\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit reopen <unit> [--changed=\"<why>\" | --wrong=\"<why>\"] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n",
         "usage stdout"
     );
     let begin = case.cli(&["unit", "begin"]);
@@ -11812,6 +11812,117 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
             "undeclared flag on {act}"
         );
     }
+    let begin_help = case.cli(&["unit", "help", "scope", "begin"]);
+    assert_eq!(begin_help.2, 0, "scope begin help rc");
+    assert_eq!(text(&begin_help.1), "", "scope begin help stderr");
+    for line in [
+        "  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]...",
+        "--criteria, --description (the context and the reach of the scope), --details (the specification and how it lands), and each --plan line land with it (an empty --description or --details counts as missing)",
+        "what is left to do is the plan's and neither description nor details says where a scope stands",
+    ] {
+        assert!(
+            text(&begin_help.0).contains(line),
+            "scope begin help missing {line:?}: {}",
+            text(&begin_help.0)
+        );
+    }
+    let desc = case.cli(&[
+        "unit",
+        "scope",
+        "begin",
+        "u",
+        "s",
+        "--objective=O",
+        "--desc=x",
+    ]);
+    assert_eq!(
+        (desc.2, text(&desc.0), text(&desc.1)),
+        (
+            1,
+            String::new(),
+            "refused: scope begin: unknown option '--desc=x'; check the flags (ctx unit help scope)\n"
+                .to_string()
+        ),
+        "short desc is alias-only"
+    );
+    let settle_help = case.cli(&["unit", "help", "finding", "settle"]);
+    assert_eq!(settle_help.2, 0, "finding settle help rc");
+    assert_eq!(text(&settle_help.1), "", "finding settle help stderr");
+    for line in [
+        "  ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]",
+        "the statement, the reason, and what was ruled out are the truth in front whole, and a statement says when its details are to be read",
+        "--details holds what is behind them, how it came, its cases, and the words of the day, stays out of the load and prints whole by ctx unit get, marked there by one short line, and nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&settle_help.0).contains(line),
+            "finding settle help missing {line:?}: {}",
+            text(&settle_help.0)
+        );
+    }
+    let replace_help = case.cli(&["unit", "help", "finding", "replace"]);
+    assert_eq!(replace_help.2, 0, "finding replace help rc");
+    for line in [
+        "  ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]",
+        "a replaced finding keeps its own details and its successor inherits none unless --details is passed",
+        "nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&replace_help.0).contains(line),
+            "finding replace help missing {line:?}: {}",
+            text(&replace_help.0)
+        );
+    }
+    let withdraw_help = case.cli(&["unit", "help", "finding", "withdraw"]);
+    assert_eq!(withdraw_help.2, 0, "finding withdraw help rc");
+    for line in [
+        "the statement, the reason, and what was ruled out are the truth in front whole, and a statement says when its details are to be read",
+        "details hold what is behind them, how it came, its cases, and the words of the day, stay out of the load and are marked there, and nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&withdraw_help.0).contains(line),
+            "finding withdraw help missing {line:?}: {}",
+            text(&withdraw_help.0)
+        );
+    }
+    let update_help = case.cli(&["unit", "help", "finding", "update"]);
+    assert_eq!(update_help.2, 0, "finding update help rc");
+    for line in [
+        "parts are statement, reason, ruled_out, details, settled_in, digests, refs, withdrawn_why",
+        "details takes any of the three granular forms (--replace with --with, --add, or --set) and its trace names the part details",
+        "a statement says when its details are to be read",
+        "nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&update_help.0).contains(line),
+            "finding update help missing {line:?}: {}",
+            text(&update_help.0)
+        );
+    }
+    let load_help = case.cli(&["unit", "help", "load"]);
+    assert_eq!(load_help.2, 0, "load help rc");
+    assert!(
+        text(&load_help.0).contains("details: present"),
+        "load help lacks the finding details mark: {}",
+        text(&load_help.0)
+    );
+    let settle_usage = case.cli(&["unit", "finding", "settle", "u"]);
+    assert_eq!(settle_usage.2, 1, "finding settle missing operand rc");
+    assert!(
+        text(&settle_usage.1).contains(
+            "Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]"
+        ),
+        "finding settle usage line lacks details: {}",
+        text(&settle_usage.1)
+    );
+    let replace_usage = case.cli(&["unit", "finding", "replace", "u"]);
+    assert_eq!(replace_usage.2, 1, "finding replace missing operand rc");
+    assert!(
+        text(&replace_usage.1).contains(
+            "Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]"
+        ),
+        "finding replace usage line lacks details: {}",
+        text(&replace_usage.1)
+    );
 }
 
 // [the-engine-r4, the-engine-r7] the family three record commands' help usage lines and their
@@ -11836,7 +11947,7 @@ fn family_three_commands_help_usage_and_direct_refusals() {
         "  ctx unit wait <subcommand> <unit> [args...]",
         "  ctx unit wait on <unit> --on=human|<name> --for=\"...\" --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]",
-        "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait let-go <unit> <wait> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",

@@ -321,6 +321,230 @@ rhythm: rhythm none in force in signup-city: the design loop runs until the huma
     assert!(!out.contains("CORRECTED SINCE"));
 }
 
+fn load_note(text: &str, about: &[&str], status: &str, born: &str) -> String {
+    let mut fields = vec![line("text", &[text])];
+    for a in about {
+        fields.push(line("about", &[a]));
+    }
+    fields.push(line("status", &[status]));
+    fields.push(line("_born", &[born]));
+    rec(fields)
+}
+
+fn waiting_fake() -> Fake {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        unit_rec(
+            "Waiting unit objective",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/s-plan",
+        scope_rec_fields(
+            "s-plan",
+            "Find where the city is lost",
+            "waiting",
+            "unit#u",
+            vec![block(
+                "plan",
+                "[x] find where the city is dropped\n[ ] copy city into the contact\n[ ] test the welcome mail",
+            )],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n1",
+        load_note(
+            "first note",
+            &["unit#u/scope/s-plan", "unit#u/scope/s-other"],
+            "in_front",
+            "2026-12-25T09:11:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n2",
+        load_note(
+            "second note",
+            &["s-plan"],
+            "in_front",
+            "2026-12-25T09:12:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n3",
+        load_note(
+            "left note",
+            &["unit#u/scope/s-plan"],
+            "let_go",
+            "2026-12-25T09:13:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n4",
+        load_note(
+            "put right note",
+            &["unit#u/scope/s-plan"],
+            "put_right",
+            "2026-12-25T09:14:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n5",
+        load_note(
+            "other note",
+            &["unit#u/scope/s-other"],
+            "in_front",
+            "2026-12-25T09:15:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n6",
+        load_note(
+            "calibrate note",
+            &["unit#u/scope/s-all-ticked"],
+            "in_front",
+            "2026-12-25T09:16:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n7",
+        load_note(
+            "in hand note",
+            &["unit#u/scope/h"],
+            "in_front",
+            "2026-12-25T09:17:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/entry/2026-12-25-old",
+        rec(vec![
+            line("what", &["an old entry about the scope"]),
+            line("about", &["unit#u/scope/s-plan"]),
+            line("status", &["in_front"]),
+            line("_born", &["2026-12-25T08:00:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "u/scope/s-all-ticked",
+        scope_rec_fields(
+            "s-all-ticked",
+            "Calibrate both sensors against dry and soaked soil",
+            "waiting",
+            "unit#u",
+            vec![block("plan", "[x] dry 3.1 V\n[x] soaked 1.4 V")],
+            "2026-12-25T09:02:00.000000Z",
+            "2026-12-25T09:02:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/s-no-plan",
+        scope_rec_fields(
+            "s-no-plan",
+            "The unsubscribe page greets the reader by name",
+            "waiting",
+            "none",
+            Vec::new(),
+            "2026-12-25T09:03:00.000000Z",
+            "2026-12-25T09:03:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/s-other",
+        scope_rec_fields(
+            "s-other",
+            "Other waiting aim",
+            "waiting",
+            "unit#u",
+            Vec::new(),
+            "2026-12-25T09:04:00.000000Z",
+            "2026-12-25T09:04:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/h",
+        scope_rec_fields(
+            "h",
+            "In hand objective",
+            "in_hand",
+            "unit#u",
+            vec![block("plan", "[ ] h step")],
+            "2026-12-25T09:05:00.000000Z",
+            "2026-12-25T09:05:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/c",
+        scope_rec_fields(
+            "c",
+            "Concluded objective",
+            "concluded",
+            "unit#u",
+            vec![line("outcome", &["Concluded outcome"])],
+            "2026-12-25T09:06:00.000000Z",
+            "2026-12-25T09:06:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/d",
+        scope_rec_fields(
+            "d",
+            "Dropped objective",
+            "dropped",
+            "unit#u",
+            vec![line("dropped_why", &["the human: waits for spring"])],
+            "2026-12-25T09:07:00.000000Z",
+            "2026-12-25T09:07:00.000000Z",
+        ),
+    );
+    f
+}
+
+#[test]
+fn waiting_scopes_show_objective_next_open_step_and_note_count() {
+    let f = waiting_fake();
+    let out = out_of(&f, load_job(&["u"], None, false));
+    let text = visible_text(&out);
+    let lines: Vec<&str> = text.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "WAITING (one line each)")
+        .expect("waiting section");
+    let expected = [
+        "  s-plan (part of the unit): Find where the city is lost; next: copy city into the contact; 2 notes",
+        "  s-all-ticked (part of the unit): Calibrate both sensors against dry and soaked soil; 1 note",
+        "  s-no-plan (part of nothing): The unsubscribe page greets the reader by name",
+        "  s-other (part of the unit): Other waiting aim; 2 notes",
+    ];
+    assert_eq!(&lines[at + 1..at + 5], &expected);
+    // a scope in hand and concluded or dropped scopes print as before
+    assert!(lines.contains(&"  h (part of the unit): In hand objective"));
+    assert!(!lines
+        .iter()
+        .any(|l| l.starts_with("  h (part of the unit): In hand objective;")));
+    assert!(lines.contains(&"  [concluded] c: Concluded outcome"));
+    assert!(lines.contains(&"  [dropped] d: the human: waits for spring"));
+    // the old entry about s-plan is shown apart and never counted on its line
+    assert!(text.contains("  note n7: in hand note"));
+    assert!(text.contains("an old entry about the scope"));
+}
+
+#[test]
+fn load_json_keeps_its_keys_for_a_waiting_scope_with_a_plan_and_notes() {
+    let f = waiting_fake();
+    let out = out_of(&f, load_job(&["u"], None, true));
+    let body = out.trim_end_matches('\n');
+    assert!(body.contains("\"waiting\":[{\"slug\":\"s-plan\""));
+    assert!(body.contains("\"plan\":[{\"text\":\"find where the city is dropped\",\"ticked\":true},{\"text\":\"copy city into the contact\",\"ticked\":false}"));
+    assert!(body.contains("\"notes\":[{\"id\":\"n1\""));
+    assert!(!body.contains("note_count"));
+    assert!(!body.contains("waiting_text"));
+}
+
 #[test]
 fn load_pins_old_entries_footer_and_concluded_dropped_lines() {
     let mut f = Fake::new();
@@ -697,6 +921,123 @@ FINDINGS
         "refused: load: lane gone names nothing in unit orders-csv"
     );
     assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+}
+
+#[test]
+fn lane_load_handed_from_waiting_scope_uses_waiting_text_without_a_waiting_section() {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        unit_rec(
+            "Unit objective",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/s",
+        scope_rec_fields(
+            "s",
+            "Handed objective",
+            "waiting",
+            "unit#u",
+            vec![block("plan", "[x] done\n[ ] next step")],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n1",
+        load_note(
+            "one",
+            &["unit#u/scope/s"],
+            "in_front",
+            "2026-12-25T09:11:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n2",
+        load_note(
+            "two",
+            &["unit#u/scope/s"],
+            "in_front",
+            "2026-12-25T09:12:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n3",
+        load_note(
+            "three",
+            &["unit#u/scope/s"],
+            "let_go",
+            "2026-12-25T09:13:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/entry/2026-12-25-old",
+        rec(vec![
+            line("what", &["old entry"]),
+            line("about", &["unit#u/scope/s"]),
+            line("status", &["in_front"]),
+            line("_born", &["2026-12-25T08:00:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "u/lane/l",
+        rec(vec![
+            block(
+                "brief",
+                "goal: Do the thing\nreport: CHANGED :: what changed",
+            ),
+            line("handed_from", &["unit#u/scope/s"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["u"], Some("l"), false));
+    let text = visible_text(&out);
+    assert_eq!(
+        text,
+        "lane l of unit u: Do the thing\n  report sections: CHANGED\nHANDED FROM s: Handed objective; next: next step; 2 notes\nFINDINGS\n  none"
+    );
+    assert!(!text.contains("WAITING"));
+
+    // an in-hand handed-from scope stays as it was
+    f.put(
+        "u/scope/h",
+        scope_rec_fields(
+            "h",
+            "In hand objective",
+            "in_hand",
+            "unit#u",
+            vec![block("plan", "[ ] a step")],
+            "2026-12-25T09:02:00.000000Z",
+            "2026-12-25T09:02:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n4",
+        load_note(
+            "four",
+            &["unit#u/scope/h"],
+            "in_front",
+            "2026-12-25T09:14:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/lane/l2",
+        rec(vec![
+            block(
+                "brief",
+                "goal: In hand lane\nreport: CHANGED :: what changed",
+            ),
+            line("handed_from", &["unit#u/scope/h"]),
+        ]),
+    );
+    let out2 = out_of(&f, load_job(&["u"], Some("l2"), false));
+    assert_eq!(
+        visible_text(&out2),
+        "lane l2 of unit u: In hand lane\n  report sections: CHANGED\nHANDED FROM h: In hand objective\nFINDINGS\n  none"
+    );
 }
 
 #[test]
@@ -1409,6 +1750,573 @@ FINDINGS
 }
 
 #[test]
+fn load_findings_print_references_after_said_by_and_never_digests() {
+    let mut f = main_fake();
+    f.put(
+        "signup-city/finding/CITY_OPTIONAL",
+        rec(vec![
+            line("statement", &["The city on the welcome mail is optional"]),
+            line("reason", &["the form lets a reader leave it empty"]),
+            line("ruled_out", &["Requiring the city"]),
+            line("settled_in", &["unit#signup-city/scope/find-the-drop"]),
+            line("said_by", &["human"]),
+            line("digests", &["unit#signup-city/note/n1"]),
+            line("status", &["stands"]),
+            line("ref", &["unit#signup-city/finding/CITY_OPTIONAL"]),
+            line("ref", &["file#web/src/signup.ts"]),
+            line("_born", &["2026-12-25T09:04:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/finding/CITY_REF",
+        rec(vec![
+            line("statement", &["Grounded in the form"]),
+            line("said_by", &["human"]),
+            line("settled_in", &["unit#signup-city/scope/find-the-drop"]),
+            line("status", &["stands"]),
+            line("ref", &["unit#signup-city/finding/CITY_OPTIONAL"]),
+            line("ref", &["file#web/src/signup.ts"]),
+            line("_born", &["2026-12-25T09:05:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/finding/NO_REFS",
+        rec(vec![
+            line("statement", &["No grounding lines"]),
+            line("settled_in", &["unit#signup-city/scope/find-the-drop"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:06:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/finding/REF_AFTER_SETTLED",
+        rec(vec![
+            line("statement", &["No said by, one ref"]),
+            line("settled_in", &["unit#signup-city/scope/find-the-drop"]),
+            line("status", &["stands"]),
+            line("ref", &["file#web/src/signup.ts"]),
+            line("_born", &["2026-12-25T09:07:00.000000Z"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["signup-city"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "FINDINGS")
+        .expect("findings");
+    let expected = "\
+FINDINGS
+  CITY_OPTIONAL: The city on the welcome mail is optional
+    status: stands
+    why: the form lets a reader leave it empty
+    ruled out: Requiring the city
+    settled in: find-the-drop
+    said by: human
+    refs: unit#signup-city/finding/CITY_OPTIONAL, file#web/src/signup.ts
+  CITY_REF: Grounded in the form
+    status: stands
+    settled in: find-the-drop
+    said by: human
+    refs: unit#signup-city/finding/CITY_OPTIONAL, file#web/src/signup.ts
+  NO_REFS: No grounding lines
+    status: stands
+    settled in: find-the-drop
+  REF_AFTER_SETTLED: No said by, one ref
+    status: stands
+    settled in: find-the-drop
+    refs: file#web/src/signup.ts";
+    assert_eq!(lines[at..at + 20].join("\n"), expected);
+    assert!(!out.contains("digests"), "{out}");
+    assert!(!out.contains("note/n1"), "{out}");
+
+    // The lane load prints the findings' references the same way.
+    f.put(
+        "signup-city/lane/write-export",
+        rec(vec![
+            block(
+                "brief",
+                "goal: Do the thing\nreport: CHANGED :: what changed",
+            ),
+            line("handed_from", &["unit#signup-city/scope/find-the-drop"]),
+        ]),
+    );
+    let lane_out = out_of(&f, load_job(&["signup-city"], Some("write-export"), false));
+    let lane_lines = visible_lines(&lane_out);
+    let at = lane_lines
+        .iter()
+        .position(|l| l == "FINDINGS")
+        .expect("lane findings");
+    assert_eq!(lane_lines[at..at + 20].join("\n"), expected);
+    assert!(!lane_out.contains("digests"), "{lane_out}");
+    assert!(!lane_out.contains("note/n1"), "{lane_out}");
+}
+
+#[test]
+fn load_finding_details_prints_mark_present_and_never_the_text_in_main_lane_and_ride() {
+    let mut f = main_fake();
+    f.put(
+        "signup-city/finding/WITH_DETAILS",
+        rec(vec![
+            line("statement", &["The depth rule"]),
+            line("reason", &["because"]),
+            line("status", &["stands"]),
+            block("details", "the hidden body of the finding"),
+            line("_born", &["2026-12-25T09:07:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/finding/PLAIN",
+        rec(vec![
+            line("statement", &["Plain finding"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:08:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/lane/write-export",
+        rec(vec![
+            block(
+                "brief",
+                "goal: Do the thing\nreport: CHANGED :: what changed",
+            ),
+            line("handed_from", &["unit#signup-city/scope/find-the-drop"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["signup-city"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "  WITH_DETAILS: The depth rule")
+        .expect("finding with details");
+    let expected = "  WITH_DETAILS: The depth rule\n    status: stands\n    why: because\n    settled in: no scope\n    details: present\n  PLAIN: Plain finding\n    status: stands\n    settled in: no scope";
+    assert_eq!(lines[at..at + 8].join("\n"), expected);
+    assert!(!out.contains("the hidden body of the finding"), "{out}");
+    assert_eq!(out.matches("details: present").count(), 1, "{out}");
+
+    let lane_out = out_of(&f, load_job(&["signup-city"], Some("write-export"), false));
+    let lane_lines = visible_lines(&lane_out);
+    let at = lane_lines
+        .iter()
+        .position(|l| l == "  WITH_DETAILS: The depth rule")
+        .expect("lane finding with details");
+    assert_eq!(lane_lines[at..at + 8].join("\n"), expected);
+    assert!(
+        !lane_out.contains("the hidden body of the finding"),
+        "{lane_out}"
+    );
+
+    let mut ride = Fake::new();
+    ride.put(
+        "main-unit",
+        unit_rec(
+            "The unit that reads another",
+            "active",
+            vec![line("ref_units", &["unit#team-handbook"])],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    ride.put(
+        "team-handbook",
+        unit_rec(
+            "The house handbook",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    ride.put(
+        "team-handbook/finding/STYLE",
+        rec(vec![
+            line("statement", &["The style guide is settled"]),
+            line("status", &["stands"]),
+            block("details", "the ride hidden body"),
+            line("_born", &["2026-12-25T09:02:00.000000Z"]),
+        ]),
+    );
+    let ride_out = out_of(&ride, load_job(&["main-unit"], None, false));
+    assert!(
+        visible_text(&ride_out).contains(
+            "REFERENCED team-handbook (read only)\n  unit#team-handbook/finding/STYLE: The style guide is settled; details: present"
+        ),
+        "{ride_out}"
+    );
+    assert!(!ride_out.contains("the ride hidden body"), "{ride_out}");
+}
+
+#[test]
+fn load_json_finding_carries_has_details_and_never_the_text() {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        unit_rec(
+            "The unit that reads and belongs",
+            "active",
+            vec![
+                line("part_of", &["unit#v/scope/s"]),
+                line("ref_units", &["unit#w"]),
+            ],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/finding/WITH_DETAILS",
+        rec(vec![
+            line("statement", &["A fact with depth"]),
+            line("status", &["stands"]),
+            block("details", "local hidden body"),
+            line("_born", &["2026-12-25T09:07:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "u/finding/PLAIN",
+        rec(vec![
+            line("statement", &["A plain fact"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:08:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "v",
+        unit_rec(
+            "The parent unit",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "v/scope/s",
+        scope_rec_fields(
+            "s",
+            "Parent scope",
+            "in_hand",
+            "unit#v",
+            Vec::new(),
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:10:00.000000Z",
+        ),
+    );
+    f.put(
+        "v/finding/PARENT_FACT",
+        rec(vec![
+            line("statement", &["The parent fact stands"]),
+            line("status", &["stands"]),
+            block("details", "parent hidden body"),
+            line("_born", &["2026-12-25T09:02:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "w",
+        unit_rec(
+            "The referenced unit",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "w/finding/STYLE",
+        rec(vec![
+            line("statement", &["The style guide is settled"]),
+            line("status", &["stands"]),
+            block("details", "ride hidden body"),
+            line("_born", &["2026-12-25T09:03:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "w/finding/PLAIN_RIDE",
+        rec(vec![
+            line("statement", &["A plain riding finding"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:04:00.000000Z"]),
+        ]),
+    );
+    let json = out_of(&f, load_job(&["u"], None, true));
+    assert!(
+        json.contains("\"name\":\"WITH_DETAILS\",\"statement\":\"A fact with depth\",\"said_by\":null,\"reason\":null,\"ruled_out\":null,\"settled_in\":null,\"digests\":[],\"status\":\"stands\",\"successor\":null,\"withdrawn_why\":null,\"refs\":[],\"has_details\":true,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"PLAIN\",\"statement\":\"A plain fact\",\"said_by\":null,\"reason\":null,\"ruled_out\":null,\"settled_in\":null,\"digests\":[],\"status\":\"stands\",\"successor\":null,\"withdrawn_why\":null,\"refs\":[],\"has_details\":false,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"PARENT_FACT\",\"status\":\"stands\",\"statement\":\"The parent fact stands\",\"has_details\":true,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"STYLE\",\"status\":\"stands\",\"statement\":\"The style guide is settled\",\"has_details\":true,\"_born\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"name\":\"PLAIN_RIDE\",\"status\":\"stands\",\"statement\":\"A plain riding finding\",\"has_details\":false,\"_born\""),
+        "{json}"
+    );
+    for text in [
+        "local hidden body",
+        "parent hidden body",
+        "ride hidden body",
+    ] {
+        assert!(!json.contains(text), "{text} leaked into {json}");
+    }
+}
+
+#[test]
+fn load_in_hand_scope_prints_refs_line_after_notes_and_other_scope_lines_stay() {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        unit_rec(
+            "Scope refs unit",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/h",
+        scope_rec_fields(
+            "h",
+            "In hand aim",
+            "in_hand",
+            "unit#u",
+            vec![
+                line("criteria", &["the criteria"]),
+                block("plan", "[ ] step one"),
+                line("ref", &["unit#u/entry/2026-12-20-decision"]),
+                line("ref", &["file#web/src/signup.ts"]),
+            ],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n1",
+        load_note(
+            "a note about h",
+            &["unit#u/scope/h"],
+            "in_front",
+            "2026-12-25T09:02:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/h2",
+        scope_rec_fields(
+            "h2",
+            "In hand bare",
+            "in_hand",
+            "unit#u",
+            vec![block("plan", "[ ] step two")],
+            "2026-12-25T09:03:00.000000Z",
+            "2026-12-25T09:03:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/w",
+        scope_rec_fields(
+            "w",
+            "Waiting with refs",
+            "waiting",
+            "unit#u",
+            vec![line("ref", &["file#web/src/wait.ts"])],
+            "2026-12-25T09:04:00.000000Z",
+            "2026-12-25T09:04:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/c",
+        scope_rec_fields(
+            "c",
+            "Concluded with refs",
+            "concluded",
+            "unit#u",
+            vec![
+                line("outcome", &["done"]),
+                line("ref", &["file#web/src/c.ts"]),
+            ],
+            "2026-12-25T09:05:00.000000Z",
+            "2026-12-25T09:05:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/d",
+        scope_rec_fields(
+            "d",
+            "Dropped with refs",
+            "dropped",
+            "unit#u",
+            vec![
+                line("dropped_why", &["the human: later"]),
+                line("ref", &["file#web/src/d.ts"]),
+            ],
+            "2026-12-25T09:06:00.000000Z",
+            "2026-12-25T09:06:00.000000Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["u"], None, false));
+    let lines = visible_lines(&out);
+    let in_hand = lines.iter().position(|l| l == "IN HAND").expect("in hand");
+    let expected_in_hand = "\
+IN HAND
+  h (part of the unit): In hand aim
+    criteria: the criteria
+    plan:
+      1. [ ] step one
+    note n1: a note about h
+    refs: unit#u/entry/2026-12-20-decision, file#web/src/signup.ts
+  h2 (part of the unit): In hand bare
+    plan:
+      1. [ ] step two";
+    assert_eq!(lines[in_hand..in_hand + 10].join("\n"), expected_in_hand);
+    let waiting = lines
+        .iter()
+        .position(|l| l == "WAITING (one line each)")
+        .expect("waiting");
+    assert_eq!(
+        lines[waiting + 1],
+        "  w (part of the unit): Waiting with refs"
+    );
+    let concluded = lines
+        .iter()
+        .position(|l| l == "CONCLUDED OR DROPPED (one line each)")
+        .expect("concluded");
+    assert_eq!(
+        lines[concluded + 1..concluded + 3].join("\n"),
+        "  [concluded] c: done\n  [dropped] d: the human: later"
+    );
+    // Waiting, concluded, and dropped lines print no refs line.
+    assert!(!out.contains("wait.ts"), "{out}");
+    assert!(!out.contains("c.ts"), "{out}");
+    assert!(!out.contains("d.ts"), "{out}");
+    assert_eq!(
+        lines.iter().filter(|l| l.starts_with("    refs:")).count(),
+        1,
+        "{out}"
+    );
+}
+
+#[test]
+fn referenced_unit_ride_prints_no_references_and_keeps_full_addresses() {
+    let mut f = Fake::new();
+    f.put(
+        "main-unit",
+        unit_rec(
+            "The unit that reads another",
+            "active",
+            vec![line("ref_units", &["unit#team-handbook"])],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook",
+        unit_rec(
+            "The house handbook",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/finding/STYLE",
+        rec(vec![
+            line("statement", &["The style guide is settled"]),
+            line("status", &["stands"]),
+            line("ref", &["unit#team-handbook/entry/2026-12-20-style"]),
+            line("ref", &["file#docs/style.md"]),
+            line("_born", &["2026-12-25T09:02:00.000000Z"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["main-unit"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "REFERENCED team-handbook (read only)")
+        .expect("ref unit section");
+    assert_eq!(
+        lines[at..at + 2].join("\n"),
+        "REFERENCED team-handbook (read only)\n  unit#team-handbook/finding/STYLE: The style guide is settled"
+    );
+    assert!(!out.contains("refs:"), "{out}");
+    assert!(!out.contains("style.md"), "{out}");
+}
+
+#[test]
+fn load_json_keeps_full_addresses_and_ref_keys_for_findings_and_scopes() {
+    let mut f = main_fake();
+    f.put(
+        "signup-city/finding/CITY_OPTIONAL",
+        rec(vec![
+            line("statement", &["The city is optional"]),
+            line("status", &["stands"]),
+            line("ref", &["unit#signup-city/finding/CITY_OPTIONAL"]),
+            line("ref", &["file#web/src/signup.ts"]),
+            line("_born", &["2026-12-25T09:04:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/scope/find-the-drop",
+        scope_rec_fields(
+            "find-the-drop",
+            "Find where the city is lost between the form and the welcome mail",
+            "in_hand",
+            "unit#signup-city",
+            vec![line("ref", &["unit#signup-city/entry/2026-12-20-decision"])],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:10:00.000000Z",
+        ),
+    );
+    let json = out_of(&f, load_job(&["signup-city"], None, true));
+    assert!(
+        json.contains(
+            "\"refs\":[\"unit#signup-city/finding/CITY_OPTIONAL\",\"file#web/src/signup.ts\"]"
+        ),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"refs\":[\"unit#signup-city/entry/2026-12-20-decision\"]"),
+        "{json}"
+    );
+    assert!(!json.contains("~/"), "{json}");
+    assert!(
+        json.contains("\"refs\":[],\"plan\":"),
+        "the scope's refs still sit between part_of and plan: {json}"
+    );
+    assert!(
+        json.contains("\"refs\":[\"unit#signup-city/finding/CITY_OPTIONAL\",\"file#web/src/signup.ts\"],\"has_details\":false,\"_born\""),
+        "the finding's refs and has_details still sit after withdrawn_why and before the mechanical fields: {json}"
+    );
+}
+
+#[test]
+fn shorten_own_addresses_shortens_only_the_viewed_units_prefix_and_keeps_literal_paths() {
+    use ctx_core::wire::load_text::shorten_own_addresses;
+    let line = b"    refs: unit#signup-city/finding/CITY, unit#signup-city/entry/e1, unit#other/finding/X, file#web/a.ts, store#c/d, docs#r/s/x, ~/home/me, unit#signup-city, unit#signup-city-2/scope/s";
+    assert_eq!(
+        String::from_utf8(shorten_own_addresses(b"signup-city", line)).expect("utf8"),
+        "    refs: ~/finding/CITY, ~/entry/e1, unit#other/finding/X, file#web/a.ts, store#c/d, docs#r/s/x, ~/home/me, unit#signup-city, unit#signup-city-2/scope/s"
+    );
+    let prose = b"the home path ~/notes stays and unit#signup-city/note/n1 shortens";
+    assert_eq!(
+        String::from_utf8(shorten_own_addresses(b"signup-city", prose)).expect("utf8"),
+        "the home path ~/notes stays and ~/note/n1 shortens"
+    );
+    assert_eq!(
+        shorten_own_addresses(b"signup-city", b"plain line"),
+        b"plain line"
+    );
+    assert_eq!(shorten_own_addresses(b"", b"unit#/x"), b"unit#/x");
+}
+
+#[test]
+fn legend_line_names_the_viewed_units_prefix_and_ends_the_map_block() {
+    use ctx_core::wire::load_text::legend_line;
+    assert_eq!(
+        String::from_utf8(legend_line(b"signup-city")).expect("utf8"),
+        "legend: ~/ stands for unit#signup-city/ (ctx unit get prints the full address)\n\n"
+    );
+}
+
+#[test]
 fn load_findings_show_not_said_as_plain_words_and_json_maps_it() {
     let mut f = main_fake();
     f.put(
@@ -1516,6 +2424,166 @@ REFERENCED team-handbook (read only)
     assert!(!out.contains("gone-unit"));
     assert!(!out.contains("A replaced finding rides not"));
     assert!(!out.contains("A withdrawn finding rides not"));
+}
+
+#[test]
+fn referenced_unit_ride_waiting_scope_shows_waiting_text_and_notes_count() {
+    let mut f = Fake::new();
+    f.put(
+        "main-unit",
+        unit_rec(
+            "The unit that reads another",
+            "active",
+            vec![line("ref_units", &["unit#team-handbook"])],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook",
+        unit_rec(
+            "The house handbook",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/scope/style-guide",
+        scope_rec_fields(
+            "style-guide",
+            "Follow the house style",
+            "waiting",
+            "unit#team-handbook",
+            vec![block("plan", "[x] read it\n[ ] write the headings")],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/scope/no-plan",
+        scope_rec_fields(
+            "no-plan",
+            "No plan yet",
+            "waiting",
+            "unit#team-handbook",
+            Vec::new(),
+            "2026-12-25T09:02:00.000000Z",
+            "2026-12-25T09:02:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/scope/in-hand",
+        scope_rec_fields(
+            "in-hand",
+            "In hand ride aim",
+            "in_hand",
+            "unit#team-handbook",
+            vec![block("plan", "[ ] a ride plan line")],
+            "2026-12-25T09:03:00.000000Z",
+            "2026-12-25T09:03:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/scope/done",
+        scope_rec_fields(
+            "done",
+            "Done aim",
+            "concluded",
+            "unit#team-handbook",
+            vec![line("outcome", &["Done"])],
+            "2026-12-25T09:04:00.000000Z",
+            "2026-12-25T09:04:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/scope/dropped",
+        scope_rec_fields(
+            "dropped",
+            "Dropped aim",
+            "dropped",
+            "unit#team-handbook",
+            vec![line("dropped_why", &["later"])],
+            "2026-12-25T09:05:00.000000Z",
+            "2026-12-25T09:05:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/scope/bare",
+        scope_rec_fields(
+            "bare",
+            "Bare aim",
+            "waiting",
+            "unit#team-handbook",
+            Vec::new(),
+            "2026-12-25T09:06:00.000000Z",
+            "2026-12-25T09:06:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/note/n1",
+        load_note(
+            "one",
+            &["unit#team-handbook/scope/style-guide"],
+            "in_front",
+            "2026-12-25T09:11:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/note/n2",
+        load_note(
+            "two",
+            &[
+                "unit#team-handbook/scope/style-guide",
+                "unit#team-handbook/scope/no-plan",
+            ],
+            "in_front",
+            "2026-12-25T09:12:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/note/n3",
+        load_note(
+            "three",
+            &["unit#team-handbook/scope/style-guide"],
+            "let_go",
+            "2026-12-25T09:13:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/note/n4",
+        load_note(
+            "four",
+            &["unit#team-handbook/scope/in-hand"],
+            "in_front",
+            "2026-12-25T09:14:00.000000Z",
+        ),
+    );
+    f.put(
+        "team-handbook/finding/STYLE",
+        rec(vec![
+            line("statement", &["The style guide is settled"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:16:00.000000Z"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["main-unit"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "REFERENCED team-handbook (read only)")
+        .expect("ref unit section");
+    let expected = [
+        "REFERENCED team-handbook (read only)",
+        "  unit#team-handbook/scope/style-guide: Follow the house style; next: write the headings; 2 notes",
+        "  unit#team-handbook/scope/no-plan: No plan yet; 1 note",
+        "  unit#team-handbook/scope/in-hand: In hand ride aim",
+        "  unit#team-handbook/scope/done: Done aim",
+        "  unit#team-handbook/scope/dropped: Dropped aim",
+        "  unit#team-handbook/scope/bare: Bare aim",
+        "  unit#team-handbook/finding/STYLE: The style guide is settled",
+    ];
+    assert_eq!(&lines[at..at + expected.len()], &expected);
+    assert!(!out.contains("a ride plan line"));
 }
 
 #[test]
@@ -1643,6 +2711,81 @@ PART OF corner-shop orders-export
 }
 
 #[test]
+fn part_of_parent_ride_waiting_scope_shows_waiting_text_and_note_count() {
+    let mut f = Fake::new();
+    f.put(
+        "corner-shop",
+        unit_rec(
+            "Take orders from the corner shop",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/scope/orders-export",
+        scope_rec_fields(
+            "orders-export",
+            "Take orders out as a CSV",
+            "waiting",
+            "unit#corner-shop",
+            vec![block("plan", "[x] read the orders\n[ ] write the CSV")],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:10:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/note/n1",
+        load_note(
+            "one note about the export",
+            &["unit#corner-shop/scope/orders-export"],
+            "in_front",
+            "2026-12-25T09:11:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/note/n2",
+        load_note(
+            "a note let go",
+            &["unit#corner-shop/scope/orders-export"],
+            "let_go",
+            "2026-12-25T09:12:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/finding/PARENT_FACT",
+        rec(vec![
+            line("statement", &["The parent fact stands"]),
+            line("status", &["stands"]),
+            block("details", "the hidden parent body"),
+            line("_born", &["2026-12-25T09:02:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "orders-csv",
+        unit_rec(
+            "Write the orders CSV",
+            "active",
+            vec![line("part_of", &["unit#corner-shop/scope/orders-export"])],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["orders-csv"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "PART OF corner-shop orders-export")
+        .expect("part of section");
+    let expected = [
+        "PART OF corner-shop orders-export",
+        "  unit#corner-shop/scope/orders-export: Take orders out as a CSV; next: write the CSV; 1 note",
+        "  unit#corner-shop/finding/PARENT_FACT: The parent fact stands; details: present",
+    ];
+    assert_eq!(&lines[at..at + expected.len()], &expected);
+    assert!(!out.contains("the hidden parent body"), "{out}");
+}
+
+#[test]
 fn open_wait_shows_once_under_open_waits_naming_the_scope_it_is_about_by_id() {
     let mut f = main_fake();
     f.put(
@@ -1750,6 +2893,78 @@ fn load_json_shows_the_four_mechanical_fields_for_every_record_null_where_unknow
     let end = note_obj.find('}').expect("end");
     assert!(note_obj[..end].contains("\"_born\":\"2026-12-25T09:00:00.000001Z\""));
     assert!(note_obj[..end].contains("\"_version\":\"1\""));
+}
+
+#[test]
+fn in_hand_scope_prints_description_and_details_whole_and_waiting_line_ignores_them() {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        unit_rec(
+            "A unit",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/h",
+        scope_rec_fields(
+            "h",
+            "In hand aim",
+            "in_hand",
+            "unit#u",
+            vec![
+                line("description", &["the context and the reach of the scope"]),
+                line("details", &["the specification and how it lands"]),
+                block("plan", "[ ] step one"),
+            ],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/w",
+        scope_rec_fields(
+            "w",
+            "Waiting aim",
+            "waiting",
+            "unit#u",
+            vec![
+                line("description", &["the hidden waiting context"]),
+                line("details", &["the hidden waiting specification"]),
+                block("plan", "[ ] copy city into the contact"),
+            ],
+            "2026-12-25T09:02:00.000000Z",
+            "2026-12-25T09:02:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n1",
+        load_note(
+            "a note about w",
+            &["unit#u/scope/w"],
+            "in_front",
+            "2026-12-25T09:03:00.000000Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["u"], None, false));
+    let lines = visible_lines(&out);
+    let in_hand = lines.iter().position(|l| l == "IN HAND").expect("in hand");
+    assert_eq!(
+        lines[in_hand..in_hand + 8].join("\n"),
+        "\
+IN HAND
+  h (part of the unit): In hand aim
+    description: the context and the reach of the scope
+    details: the specification and how it lands
+    plan:
+      1. [ ] step one
+WAITING (one line each)
+  w (part of the unit): Waiting aim; next: copy city into the contact; 1 note"
+    );
+    assert!(!out.contains("the hidden waiting context"), "{out}");
+    assert!(!out.contains("the hidden waiting specification"), "{out}");
 }
 
 #[test]

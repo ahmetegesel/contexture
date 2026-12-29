@@ -1,0 +1,70 @@
+ROUND FOUR MASTER-DRAWER PROOF SUMS, recomputed from the raw files in one-wave/results/round-four-raw-* and the migrated copy
+
+HEAD AND BINARY (round-four-raw-copies.txt):
+  head 895a95671257e085fded3ee2eae784fa49945704
+  ctx binary sha256 c663a659b339f26951442a08715bd8139c62732abf21ef390e31e49a9471e6ba equals worktree target/release/ctx c663a659b339f26951442a08715bd8139c62732abf21ef390e31e49a9471e6ba
+  ctx --version ctx 0.96.0
+
+COPIES (round-four-raw-copies.txt):
+  master_docs_files: 12
+  copy_docs_files: 12
+  master_units_files: 9491
+  copy_units_files: 9491
+  master_store_files: 948
+  copy_store_files: 948
+  master_ideas_files: 81
+  copy_ideas_files: 81
+  master_rhythms_files: 2
+  master_extensions_rhythms_files: 4
+  master_record_format: record.format: 1
+  copy_record_format: record.format: 1
+  master docs hash listing sha256 754981eb5ab640871ac18f18469868d214103022fc046eac357fc465f726863f
+  copy docs hash listing sha256   754981eb5ab640871ac18f18469868d214103022fc046eac357fc465f726863f equals master
+
+DRY RUN AND MIGRATE (round-four-raw-dryrun.* and round-four-raw-migrate.*):
+  dry run rc 0, time 154.697 s, stdout 355 lines, stderr 104 lines, ending: dry run: 4 steps, nothing written
+  migrate rc 0, time 354.342 s, stdout 796 lines, stderr 104 lines, ending: migrated: 4 steps; record.format 2, written by ctx 0.96.0
+  records-2 landed: 36575 (round-four-raw-migrate.stdout)
+  docs upgraded: 12 record lists (round-four-raw-migrate.stdout)
+  records-cleanup: removed 9494 old documents and 4 old rhythm files (round-four-raw-migrate.stdout)
+
+MIGRATE PLAN COUNTS (round-four-raw-dryrun.stdout, byte-equal plan previews in stderr of migrate):
+  units 113, scopes 1279, findings 1189, entries 10492, lane records 3023, lane journal entries 19329, anchor-following blocks 3
+  store records 945, ideas data 81, rhythm files 6
+
+MIGRATED COPY FILE COUNTS (recounted from the copy drawer, after the proof edits):
+  lane records 3023, lane journal entries 19332
+  units tree files after proof edits 35440 = units 113 + scopes 1279 + findings 1189 + entries 10492 + lane records 3023 + lane journal entries 19332 + note added 1 + declarations 8 + traces 3
+  units records before proof edits: 35436 = 113 + 1279 + 1189 + 10492 + 3023 + 19332 + 8
+  units records after proof edits: 35440 = 35436 + 1 note + 3 traces
+  store 1050 files = 945 detail + 3 declarations + 102 removal trace records
+  ideas 82 files = 81 data + 1 declaration
+  rhythms 7 files = 6 data + 1 declaration
+  docs 453 files = 25 declarations + 428 records (12 doc records + 415 piece records + 1 repo_version)
+  records-2 landed 36575 = units 35436 + store 1050 + ideas 82 + rhythms 7
+  docs landed 428 = 453 docs files minus 25 declarations
+  total landed 37003 = 36575 + 428; final namespace files 37028 = 37003 + 25 declarations
+
+BACKUP AND CLEANUP (round-four-raw-migrate.stdout and the backup folder in the copy):
+  backups: migrate-20261229-013603-56417
+  backup migrate-20261229-013603-56417: total 10554 files = MANIFEST 1 + config.before 1 + extensions 12 + old-rhythms 6 + payload 14 + records 10520
+  removed old documents 9494 = old unit files 9491 (copies master_units_files) + store container declarations 3; also = backup records 10520 minus detail 945 minus ideas 81
+  removed old rhythm files 4 = backup old-rhythms 6 minus workspace files converted in place 2
+
+THREE LINES SHOWN (raw files round-four-raw-load-waiting-line.txt and round-four-raw-load-finding-details.txt):
+  waiting scope line at line 37:   give-every-lane-report-its-section-on-what-it-left (part of the unit): Step five: the lane report's fixed section; next: Put the report section on what the lane left on disk into every lane brief; 1 note
+  finding refs line at line 45:     refs: unit#unified-ecosystem/task/build-what-a-unit-leaves-on-disk, store#detail/unified-ecosystem--build-what-a-unit-leaves-on-disk--3, unit#unified-ecosystem/finding/WHAT_FILLED_THE_DISK_AND_WHAT_IS_SETTLED, unit#unified-ecosystem/finding/WHAT_A_HANDED_OUT_UNIT_CARRIES, store#detail/unified-ecosystem--WHAT_A_HANDED_OUT_UNIT_CARRIES--16
+  finding details mark at line 46:     details: present
+  details body printed by get (round-four-raw-load-finding-details.txt): The report section is the lane's own wording; it names what the lane left on disk, how big, and what it removed before the report lands.
+  details text absent from the load text: True
+
+VERIFY ON THE MIGRATED COPY (round-four-raw-migrate-verify.txt):
+  config record.format line: record.format: 2
+  compose --check rc 0 present: True
+  docs audit rc 0 present: True
+  docs index footer: index complete: 12 entries
+  unit check line: checked unit one-wave-records-and-commands against the declarations: 1631 records, every one as declared
+
+LIVE MASTER UNTOUCHED (re-read now):
+  root record.format: record.format: 1
+  root docs hash listing sha256 equals copy digest in round-four-raw-copies.txt: 754981eb5ab640871ac18f18469868d214103022fc046eac357fc465f726863f

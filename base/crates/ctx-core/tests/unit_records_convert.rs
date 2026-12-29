@@ -604,6 +604,23 @@ fn unit_container_declarations_all_say_remove_never() {
 }
 
 #[test]
+fn converted_finding_declaration_carries_the_details_block_field() {
+    let c = convert_unit_declarations(NOW);
+    let (_, bytes) = c
+        .records
+        .iter()
+        .find(|(k, _)| k.as_slice() == b"_decl/unit/finding")
+        .expect("finding declaration");
+    let s = String::from_utf8_lossy(bytes);
+    assert!(
+        s.contains(
+            "fields: \"withdrawn_why: optional line\"\nfields: \"details: optional block\"\nfields: \"original: optional block never\"\n"
+        ),
+        "{s}"
+    );
+}
+
+#[test]
 fn renamed_names_are_listed_and_old_addresses_resolve() {
     let old = OldUnit {
         state: b"status: ACTIVE\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\n".to_vec(),

@@ -177,13 +177,25 @@ fn scope_plan(rec: &Record) -> Vec<crate::unit_records::PlanLine> {
         .unwrap_or_default()
 }
 
-/// The scope's one-line display: its next unticked plan line, else its objective.
-fn scope_one_line(rec: &Record) -> Vec<u8> {
+/// The count of notes in front about one waiting scope: notes of the notes container whose
+/// status is `in_front` and whose `about` names the scope by address or bare name; old entries
+/// never count.
+pub(crate) fn scope_note_count(unit: &[u8], scope: &ScopeRec, notes: &[KeyedRecord]) -> u64 {
+    let address = scope_address(unit, &scope.name);
+    notes
+        .iter()
+        .filter(|(_, _, rec)| {
+            rec.value(b"status") == b"in_front" && about_has_scope(rec, &address, &scope.name)
+        })
+        .count() as u64
+}
+
+/// The waiting scope's text after its name and parent: its objective, then the first unticked
+/// plan line marked as next, then the count of notes in front about it.
+pub(crate) fn waiting_scope_text(rec: &Record, notes: u64) -> Vec<u8> {
     let plan = scope_plan(rec);
-    if let Some(line) = plan.iter().find(|l| !l.ticked) {
-        return line.text.clone();
-    }
-    rec.value(b"objective")
+    let next = plan.iter().find(|l| !l.ticked).map(|l| l.text.as_slice());
+    lt::waiting_line_text(&rec.value(b"objective"), next, notes)
 }
 
 /// Whether a record's `about` list names a scope by its address or its bare name.
@@ -357,12 +369,14 @@ struct MasterData {
     master: Vec<u8>,
     scope: Vec<u8>,
     scopes: Vec<ScopeRec>,
+    notes: Vec<KeyedRecord>,
     findings: Vec<KeyedRecord>,
 }
 
 struct RefUnit {
     unit: Vec<u8>,
     scopes: Vec<ScopeRec>,
+    notes: Vec<KeyedRecord>,
     findings: Vec<KeyedRecord>,
 }
 
@@ -384,6 +398,13 @@ fn load_master(
     };
     let mut mscopes = load_scopes(data, &master, function, ACT_LOAD)?;
     sort_scopes(&mut mscopes);
+    let mut mnotes = load_prefix(
+        data,
+        &record_name(&[&master, b"note", b""]),
+        function,
+        ACT_LOAD,
+    )?;
+    sort_keyed(&mut mnotes);
     let mut mfindings = load_prefix(
         data,
         &record_name(&[&master, b"finding", b""]),
@@ -395,6 +416,7 @@ fn load_master(
         master,
         scope,
         scopes: mscopes,
+        notes: mnotes,
         findings: mfindings,
     }))
 }
@@ -422,6 +444,13 @@ fn load_ref_units(
         };
         let mut scopes = load_scopes(data, name, function, ACT_LOAD)?;
         sort_scopes(&mut scopes);
+        let mut notes = load_prefix(
+            data,
+            &record_name(&[name, b"note", b""]),
+            function,
+            ACT_LOAD,
+        )?;
+        sort_keyed(&mut notes);
         let mut findings = load_prefix(
             data,
             &record_name(&[name, b"finding", b""]),
@@ -432,6 +461,7 @@ fn load_ref_units(
         out.push(RefUnit {
             unit: name.to_vec(),
             scopes,
+            notes,
             findings,
         });
     }
@@ -476,6 +506,10 @@ fn scope_block_lines(
             lines.push(lt::note_line(&last_segment(nkey), &nrec.value(b"text")));
         }
     }
+    let refs = rec_refs(&scope.rec);
+    if !refs.is_empty() {
+        lines.push(lt::refs_line(&refs));
+    }
     lines
 }
 
@@ -506,6 +540,13 @@ pub(crate) fn finding_lines(name: &[u8], rec: &Record) -> Vec<Vec<u8>> {
     let said_by = rec.value(b"said_by");
     if !said_by.is_empty() {
         lines.push(lt::finding_said_by_line(&said_by));
+    }
+    let refs = rec_refs(rec);
+    if !refs.is_empty() {
+        lines.push(lt::refs_line(&refs));
+    }
+    if !rec.value(b"details").is_empty() {
+        lines.push(lt::finding_details_mark());
     }
     lines
 }
@@ -619,7 +660,12 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         for s in &m.scopes {
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(&record_name(&[&m.master, b"scope", &s.name]));
-            lines.push(lt::part_of_scope_line(&addr, &s.rec.value(b"objective")));
+            let text = if s.rec.value(b"status") == b"waiting" {
+                waiting_scope_text(&s.rec, scope_note_count(&m.master, s, &m.notes))
+            } else {
+                s.rec.value(b"objective")
+            };
+            lines.push(lt::part_of_scope_line(&addr, &text));
         }
         for (key, _, rec) in &m.findings {
             if !finding_stands(rec) {
@@ -627,7 +673,11 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
             }
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(key);
-            lines.push(lt::part_of_finding_line(&addr, &rec.value(b"statement")));
+            let mut statement = rec.value(b"statement");
+            if !rec.value(b"details").is_empty() {
+                statement.extend_from_slice(&lt::finding_details_ride_mark());
+            }
+            lines.push(lt::part_of_finding_line(&addr, &statement));
         }
         part_groups.push((lt::sec_part_of(&m.master, &m.scope), lines));
     }
@@ -636,7 +686,12 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         for s in &r.scopes {
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(&record_name(&[&r.unit, b"scope", &s.name]));
-            lines.push(lt::part_of_scope_line(&addr, &s.rec.value(b"objective")));
+            let text = if s.rec.value(b"status") == b"waiting" {
+                waiting_scope_text(&s.rec, scope_note_count(&r.unit, s, &r.notes))
+            } else {
+                s.rec.value(b"objective")
+            };
+            lines.push(lt::part_of_scope_line(&addr, &text));
         }
         for (key, _, rec) in &r.findings {
             if !finding_stands(rec) {
@@ -644,7 +699,11 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
             }
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(key);
-            lines.push(lt::part_of_finding_line(&addr, &rec.value(b"statement")));
+            let mut statement = rec.value(b"statement");
+            if !rec.value(b"details").is_empty() {
+                statement.extend_from_slice(&lt::finding_details_ride_mark());
+            }
+            lines.push(lt::part_of_finding_line(&addr, &statement));
         }
         part_groups.push((lt::sec_ref_unit(&r.unit), lines));
     }
@@ -691,11 +750,8 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         .collect();
     for (i, scope) in waiting.iter().enumerate() {
         let part = part_label(&scope.rec.value(b"part_of"), unit, scopes);
-        let mut lines = vec![lt::scope_head(
-            &scope.name,
-            &part,
-            &scope_one_line(&scope.rec),
-        )];
+        let text = waiting_scope_text(&scope.rec, scope_note_count(unit, scope, notes));
+        let mut lines = vec![lt::scope_head(&scope.name, &part, &text)];
         let tag = if i == 0 {
             lines.insert(0, lt::sec_waiting());
             block_tag(b"waiting", None)
@@ -835,6 +891,7 @@ fn build_lane_blocks(
     lane_rec: &Record,
     handed_scope: Option<&ScopeRec>,
     unit_rec: &Record,
+    notes: &[KeyedRecord],
     findings: &[KeyedRecord],
 ) -> Vec<Block> {
     let brief = lane_rec
@@ -853,11 +910,12 @@ fn build_lane_blocks(
 
     let handed_from = lane_rec.value(b"handed_from");
     let (scope_label, objective, criteria) = if let Some(scope) = handed_scope {
-        (
-            scope.name.clone(),
-            scope.rec.value(b"objective"),
-            scope.rec.value(b"criteria"),
-        )
+        let objective = if scope.rec.value(b"status") == b"waiting" {
+            waiting_scope_text(&scope.rec, scope_note_count(unit, scope, notes))
+        } else {
+            scope.rec.value(b"objective")
+        };
+        (scope.name.clone(), objective, scope.rec.value(b"criteria"))
     } else if handed_from == unit_address(unit) || after_scope_slash(&handed_from).is_none() {
         (lt::part_unit(), unit_rec.value(b"objective"), Vec::new())
     } else {
@@ -1035,6 +1093,8 @@ pub(crate) fn json_finding(name: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&json_opt_value(rec, b"withdrawn_why"));
     out.extend_from_slice(b",\"refs\":");
     out.extend_from_slice(&lt::json_string_list(&rec_refs(rec)));
+    out.extend_from_slice(b",\"has_details\":");
+    out.extend_from_slice(jbool(!rec.value(b"details").is_empty()));
     push_mechanical_json(&mut out, rec);
     out.push(b'}');
     out
@@ -1176,6 +1236,8 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
                 out.extend_from_slice(&json_bytes_value(rec, b"status"));
                 out.extend_from_slice(b",\"statement\":");
                 out.extend_from_slice(&json_bytes_value(rec, b"statement"));
+                out.extend_from_slice(b",\"has_details\":");
+                out.extend_from_slice(jbool(!rec.value(b"details").is_empty()));
                 push_mechanical_json(&mut out, rec);
                 out.push(b'}');
             }
@@ -1219,6 +1281,8 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
             out.extend_from_slice(&json_bytes_value(rec, b"status"));
             out.extend_from_slice(b",\"statement\":");
             out.extend_from_slice(&json_bytes_value(rec, b"statement"));
+            out.extend_from_slice(b",\"has_details\":");
+            out.extend_from_slice(jbool(!rec.value(b"details").is_empty()));
             push_mechanical_json(&mut out, rec);
             out.push(b'}');
         }
@@ -1377,6 +1441,13 @@ fn build_lane(data: &Data, unit: &[u8], lane: &[u8], unit_rec: &Record) -> Resul
     } else {
         None
     };
+    let mut notes = load_prefix(
+        data,
+        &record_name(&[unit, b"note", b""]),
+        function,
+        ACT_LOAD,
+    )?;
+    sort_keyed(&mut notes);
     let mut findings = load_prefix(
         data,
         &record_name(&[unit, b"finding", b""]),
@@ -1390,6 +1461,7 @@ fn build_lane(data: &Data, unit: &[u8], lane: &[u8], unit_rec: &Record) -> Resul
         &lane_rec,
         handed_scope.as_ref(),
         unit_rec,
+        &notes,
         &findings,
     );
     let tagged = tagged_view(&blocks);

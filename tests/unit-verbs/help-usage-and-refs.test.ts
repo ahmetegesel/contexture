@@ -21,8 +21,8 @@ const USAGE_LINES = `  ctx unit begin <unit> --objective="..." [--note="..."] [-
   ctx unit diagnose [--leftovers] [--json]
   ctx unit events <unit>
   ctx unit finding <subcommand> <unit> [args...]
-  ctx unit finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
-  ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+  ctx unit finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--details="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+  ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--details="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
   ctx unit finding withdraw <unit> <NAME> --why="..." [--rhythm="<name> <N> <GATE>"]
   ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
   ctx unit get <address>... [--json]
@@ -46,7 +46,7 @@ const USAGE_LINES = `  ctx unit begin <unit> --objective="..." [--note="..."] [-
   ctx unit refers <address> [--all] [--json]
   ctx unit reopen <unit> [--changed="<why>" | --wrong="<why>"] [--rhythm="<name> <N> <GATE>"]
   ctx unit scope <subcommand> <unit> [args...]
-  ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+  ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--description="..."] [--details="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
   ctx unit scope turn-to <unit> <scope> [--rhythm="<name> <N> <GATE>"]
   ctx unit scope park <unit> [<scope>] [--rhythm="<name> <N> <GATE>"]
   ctx unit scope conclude <unit> [<scope>] --outcome="..." [--met="..."] [--digests=<address>...] [--rhythm="<name> <N> <GATE>"]
@@ -58,7 +58,7 @@ const USAGE_LINES = `  ctx unit begin <unit> --objective="..." [--note="..."] [-
   ctx unit wait <subcommand> <unit> [args...]
   ctx unit wait on <unit> --on=human|<name> --for="..." --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm="<name> <N> <GATE>"]
   ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
-  ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+  ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--details="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
   ctx unit wait let-go <unit> <wait> --why="..." [--rhythm="<name> <N> <GATE>"]
   ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]`;
 

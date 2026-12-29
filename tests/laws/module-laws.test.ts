@@ -71,6 +71,30 @@ describe.concurrent('the module law fragments', () => {
     expect(law[0]).not.toMatch(/ - |—|–|\.contexture\//);
   });
 
+  it('teaches a finding details out of the load and marked there, the truth in front whole, and nothing binding in the details alone', () => {
+    const text = readFileSync(UNIT_LAWS, 'utf8');
+    const findings = text.split('\n').find((l) => l.startsWith('  findings: settled knowledge: '));
+    expect(findings).toBeDefined();
+    expect(findings).toContain('the statement, the reason, and what was ruled out are the truth in front whole');
+    expect(findings).toContain('an optional details block holds what is behind them, how it came, its cases, and the words of the day, stays out of the load and prints whole by ctx unit get, and the load marks that it is present');
+    expect(findings).toContain('nothing that binds an act stands in the details alone, and a statement says when its details are to be read');
+    expect(findings).toContain('a replaced finding keeping its own details and its successor inheriting none unless --details is passed');
+    expect(findings).toContain('ctx unit finding update takes one labelled part among statement, reason, ruled_out, details, settled_in, digests, refs, and withdrawn_why');
+  });
+
+  it('teaches a scope description and details at begin and that what is left to do is the plans and neither field tells where a scope stands', () => {
+    const text = readFileSync(UNIT_LAWS, 'utf8');
+    const scopes = text.split('\n').find((l) => l.startsWith('  scopes: '));
+    expect(scopes).toBeDefined();
+    expect(scopes).toContain('description is the context and the reach of the scope and details its specification and how it lands');
+    expect(scopes).toContain("what is left to do is the plan's and neither field tells where a scope stands");
+    expect(scopes).toContain('ctx unit scope begin starts a scope in hand, or waiting with --later, taking --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref');
+    const begin = text.split('\n').find((l) => l.startsWith('  begin: '));
+    expect(begin).toBeDefined();
+    expect(begin).toContain('ctx unit scope begin starts a scope in hand with --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref');
+    expect(begin).toContain("what is left to do is the plan's and neither field tells where a scope stands");
+  });
+
   it('narrows the unit references line to no rhythm address and the declared required ref split', () => {
     const refs = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  references: '));
     expect(refs).toHaveLength(1);
@@ -83,8 +107,15 @@ describe.concurrent('the module law fragments', () => {
   it('names the REFERENCED heading for a referenced unit in the load law as the binary prints it', () => {
     const load = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  load: ctx unit load <unit> '));
     expect(load).toHaveLength(1);
-    expect(load[0]).toContain("sections in order: the unit's objective and status, next:, NEW FROM OUTSIDE shown until you act there, REFERENCED <unit> (read only) for a referenced unit, IN HAND");
+    expect(load[0]).toContain("sections in order: the unit's objective and status, next:, NEW FROM OUTSIDE shown until you act there, REFERENCED <unit> (read only) for a referenced unit (its scopes' lines and the first line of each standing finding, full addresses, no references, appending ; details: present after the statement when the finding carries details), IN HAND");
+    expect(load[0]).toContain("FINDINGS all and whole (each standing finding's references as one refs: line after its said by line when any, never what it digested, and one short mark details: present on a finding that carries details, never the details text)");
+    expect(load[0]).toContain("every page's map block ends with the legend line legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address)");
+    expect(load[0]).toContain("the record text load (main and lane) prints the viewed unit's own unit#<unit>/ addresses as ~/ under it");
     expect(load[0]).not.toContain('PART OF for a referenced unit');
+    const loadFindings = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  findings: the load shows '));
+    expect(loadFindings).toHaveLength(1);
+    expect(loadFindings[0]).toContain('one short mark details: present on a standing finding that carries details, never the details text');
+    expect(loadFindings[0]).toContain("a referenced unit's ride keeps the first line only, appending ; details: present after the statement when the finding carries details");
   });
 
   it('teaches the one joined form wait arrived with finding settle as it parses and tells plan tick and scope conclude as two commands', () => {

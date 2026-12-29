@@ -975,6 +975,7 @@ pub mod unit_decl {
             "status: required line one-of stands|replaced|withdrawn",
             "successor: optional line never",
             "withdrawn_why: optional line",
+            "details: optional block",
             "original: optional block never",
         ]
         .iter()
@@ -2757,6 +2758,7 @@ pub mod unit_text {
     pub fn note_add_answer(
         id: &[u8],
         scopes: &[Vec<u8>],
+        waiting_scopes: &[Vec<u8>],
         puts_right: Option<&[u8]>,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
@@ -2764,6 +2766,14 @@ pub mod unit_text {
         out.push(b'\n');
         out.extend_from_slice(&scope_leave_line(scopes));
         out.push(b'\n');
+        for scope in waiting_scopes {
+            out.extend_from_slice(&cat(&[
+                b"  counted on the line of ",
+                scope,
+                b", waiting; it shows in full once the scope is in hand",
+            ]));
+            out.push(b'\n');
+        }
         if let Some(old) = puts_right {
             out.extend_from_slice(&cat(&[
                 b"  it puts right ",
@@ -3736,6 +3746,60 @@ pub mod load_text {
         out
     }
 
+    /// The legend line that ends the record load's map block, naming the viewed unit's prefix
+    /// that `~/` stands for, with the blank line after the block.
+    pub fn legend_line(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"legend: ~/ stands for unit#",
+            unit,
+            b"/ (ctx unit get prints the full address)\n\n",
+        ])
+    }
+
+    /// The compressed text view's rule: every `unit#<unit>/` of the viewed unit prints as `~/`;
+    /// another unit's address and file#, store#, docs# addresses stay full, and a literal `~/`
+    /// in the text prints unchanged.
+    pub fn shorten_own_addresses(unit: &[u8], text: &[u8]) -> Vec<u8> {
+        if unit.is_empty() {
+            return text.to_vec();
+        }
+        let mut needle = b"unit#".to_vec();
+        needle.extend_from_slice(unit);
+        needle.push(b'/');
+        let mut out: Vec<u8> = Vec::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(pos) = rest
+            .windows(needle.len())
+            .position(|w| w == needle.as_slice())
+        {
+            if let Some(before) = rest.get(..pos) {
+                out.extend_from_slice(before);
+            }
+            out.extend_from_slice(b"~/");
+            rest = rest.get(pos + needle.len()..).unwrap_or_default();
+        }
+        out.extend_from_slice(rest);
+        out
+    }
+
+    /// The load's refs line of a finding or an in-hand scope: four spaces, the references joined
+    /// by comma space, as ctx unit get prints them.
+    pub fn refs_line(items: &[Vec<u8>]) -> Vec<u8> {
+        cat(&[b"    refs: ", &join(items)])
+    }
+
+    /// The load's one short mark of a finding that carries details: four spaces and the words;
+    /// the load never prints the details text, and a get prints the details whole.
+    pub fn finding_details_mark() -> Vec<u8> {
+        b"    details: present".to_vec()
+    }
+
+    /// The mark a referenced unit's ride appends to a standing finding's first line when the
+    /// finding carries details; the ride never prints the details text.
+    pub fn finding_details_ride_mark() -> Vec<u8> {
+        b"; details: present".to_vec()
+    }
+
     /// The opening heading of one named unit in the kept refs form.
     pub fn ref_unit_head(unit: &[u8]) -> Vec<u8> {
         cat(&[b"# === REF UNIT: ", unit, b" (READ-ONLY) ==="])
@@ -3820,6 +3884,23 @@ pub mod load_text {
     /// One scope line with its name, parent label, and text.
     pub fn scope_head(name: &[u8], part_of: &[u8], text: &[u8]) -> Vec<u8> {
         cat(&[b"  ", name, b" (part of ", part_of, b"): ", text])
+    }
+
+    /// The waiting scope's text after its name and parent: its objective, then `; next: <line>`
+    /// when a plan line stands unticked, then `; 1 note` or `; N notes` when notes in front are
+    /// about it.
+    pub fn waiting_line_text(objective: &[u8], next: Option<&[u8]>, notes: u64) -> Vec<u8> {
+        let mut out = objective.to_vec();
+        if let Some(n) = next {
+            out.extend_from_slice(b"; next: ");
+            out.extend_from_slice(n);
+        }
+        if notes > 0 {
+            out.extend_from_slice(b"; ");
+            out.extend_from_slice(&num(notes));
+            out.extend_from_slice(if notes == 1 { b" note" } else { b" notes" });
+        }
+        out
     }
 
     /// The criteria line of a scope in hand.

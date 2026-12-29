@@ -3,8 +3,8 @@
 # usage: ctx unit scope <subcommand> <unit> [args...]
 # help: the scope is the optional operand on every act but begin and turn-to and fills the innermost scope in hand when omitted, saying so; a scope is waiting, in hand, concluded, or dropped; a plan line is a step of the scope; --rhythm stamps the unit checked against the rhythm copy in effect
 # subcommand: begin begin a scope of work in the unit, in hand or for later
-# usage: ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
-# help: creates the scope at status in_hand, or at status waiting with --later; --objective is required, --criteria and each --plan line land with it, --part-of names the parent scope or this or none (filled from the scope in hand, else the unit), each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; a waiting parent turns in hand and the answer says so; a closed unit refuses
+# usage: ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--description="..."] [--details="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# help: creates the scope at status in_hand, or at status waiting with --later; --objective is required, --criteria, --description (the context and the reach of the scope), --details (the specification and how it lands), and each --plan line land with it (an empty --description or --details counts as missing), --part-of names the parent scope or this or none (filled from the scope in hand, else the unit), each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; what is left to do is the plan's and neither description nor details says where a scope stands; a waiting parent turns in hand and the answer says so; a closed unit refuses
 # help: exit codes: 0 scope begun; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: turn-to turn a waiting scope in hand
 # usage: ctx unit scope turn-to <unit> <scope> [--rhythm="<name> <N> <GATE>"]
@@ -12,7 +12,7 @@
 # help: exit codes: 0 scope turned in hand; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: park make a scope in hand waiting again
 # usage: ctx unit scope park <unit> [<scope>] [--rhythm="<name> <N> <GATE>"]
-# help: makes a scope in hand waiting again; the scope is the optional operand and fills the innermost scope in hand when omitted, saying so; a scope not in hand refuses; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: makes a scope in hand waiting again; the scope is the optional operand and fills the innermost scope in hand when omitted, saying so; a scope not in hand refuses; the answer prints its line as the load will read it: its objective, next: with its first unticked plan line when one stands unticked, and its notes in front count when any; --rhythm stamps the unit checked against the rhythm copy in effect
 # help: exit codes: 0 scope parked; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: conclude conclude a scope with its outcome
 # usage: ctx unit scope conclude <unit> [<scope>] --outcome="..." [--met="..."] [--digests=<address>...] [--rhythm="<name> <N> <GATE>"]

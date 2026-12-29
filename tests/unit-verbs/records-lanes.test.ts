@@ -204,7 +204,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
 
     const loaded = await ok(sb, 'load', 'signup-city');
     expect(loaded).toContain('NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: lane return on w1 (on lane write-export), ');
-    expect(loaded).toContain('the report of lane write-export (CHANGED, TESTS)\n    read at unit#signup-city/lane/write-export/report\n');
+    expect(loaded).toContain('the report of lane write-export (CHANGED, TESTS)\n    read at ~/lane/write-export/report\n');
 
     await ok(sb, 'scope', 'update', 'signup-city', 'find-the-drop', '--part=objective', '--add=, acted on', '--changed=acted there');
     expect(await ok(sb, 'load', 'signup-city')).not.toContain('NEW FROM OUTSIDE');
@@ -331,7 +331,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     const loaded = await ok(sb, 'load', 'signup-city');
     expect(loaded).toContain('NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: lane return on w2 (on lane write-export), ');
     expect(loaded).toContain(
-      'the report of lane write-export (CHANGED, TESTS)\n    read at unit#signup-city/lane/write-export/report\n',
+      'the report of lane write-export (CHANGED, TESTS)\n    read at ~/lane/write-export/report\n',
     );
     await ok(sb, 'scope', 'update', 'signup-city', 'find-the-drop', '--part=objective', '--add=, sent out', '--changed=sent the lane out again');
     expect(await ok(sb, 'load', 'signup-city')).not.toContain('NEW FROM OUTSIDE');

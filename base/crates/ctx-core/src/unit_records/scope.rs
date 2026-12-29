@@ -379,6 +379,14 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
         .flag(b"criteria")
         .filter(|v| !v.is_empty())
         .map(<[u8]>::to_vec);
+    let description = job
+        .flag(b"description")
+        .filter(|v| !v.is_empty())
+        .map(<[u8]>::to_vec);
+    let details = job
+        .flag(b"details")
+        .filter(|v| !v.is_empty())
+        .map(<[u8]>::to_vec);
     let mut plan_lines: Vec<crate::unit_records::PlanLine> = Vec::new();
     for raw in job.flag_values(b"plan") {
         for line in raw.split(|&c| c == b'\n') {
@@ -423,6 +431,12 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
     ];
     if let Some(c) = &criteria {
         actions.push(Action::Set(b"criteria".to_vec(), c.clone()));
+    }
+    if let Some(d) = &description {
+        actions.push(Action::Set(b"description".to_vec(), d.clone()));
+    }
+    if let Some(d) = &details {
+        actions.push(Action::Set(b"details".to_vec(), d.clone()));
     }
     if !plan_lines.is_empty() {
         actions.push(Action::Block(
@@ -793,6 +807,10 @@ pub fn decide_scope_park(job: &RecordJob, data: &Data) -> Decision {
     if let Some(d) = closed_refusal(&ctx, function, &unit) {
         return d;
     }
+    let note_prefix = unit_prefix(&unit, b"note");
+    if let Err(d) = load_prefix(data, &note_prefix, function, act) {
+        return d;
+    }
     let stamp = match resolve_stamp(job, data, function, act) {
         Ok(s) => s,
         Err(d) => return d,
@@ -844,13 +862,26 @@ pub fn answer_scope_park(
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
-    let lines = parse_plan(rec.field(b"plan").map(|f| &f.body[..]).unwrap_or_default()).ok()?;
-    let next = lines
-        .iter()
-        .find(|l| !l.ticked)
-        .map(|l| l.text.clone())
-        .unwrap_or_else(|| rec.value(b"objective"));
-    let out = unit_text::scope_park_answer(&scope, &next, gate.as_deref());
+    let note_prefix = unit_prefix(&unit, b"note");
+    let mut notes: Vec<crate::unit_records::KeyedRecord> = Vec::new();
+    for k in prefix_keys(data, &note_prefix) {
+        let Some(nb) = data_bytes(data, &k) else {
+            continue;
+        };
+        let Ok(nr) = crate::store_text::parse(&nb) else {
+            continue;
+        };
+        notes.push((k, nb, nr));
+    }
+    let scope_rec = ScopeRec {
+        name: scope.clone(),
+        key,
+        bytes,
+        rec,
+    };
+    let count = crate::unit_records::load::scope_note_count(&unit, &scope_rec, &notes);
+    let line = crate::unit_records::load::waiting_scope_text(&scope_rec.rec, count);
+    let out = unit_text::scope_park_answer(&scope, &line, gate.as_deref());
     Some(record_answer(Function::RecordScopePark, out, Vec::new()))
 }
 

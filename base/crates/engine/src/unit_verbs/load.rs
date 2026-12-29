@@ -286,8 +286,9 @@ fn pages_record(
     );
     record_map(&mut o, plan);
     o.extend_from_slice(&lt::write_scope_record(unit, repos, ref_units));
+    o.extend_from_slice(&lt::legend_line(unit));
     record_header(&mut o, plan, unit, page);
-    body(&mut o, plan, page);
+    body_record(&mut o, plan, page, unit);
     if page < npages {
         if let Some(l) = lane {
             o.extend_from_slice(
@@ -798,6 +799,20 @@ fn body(out: &mut Vec<u8>, plan: &PagePlan, page: usize) {
     for i in p.first..=p.last {
         if let Some(l) = plan.lines.get(i.saturating_sub(1)) {
             out.extend_from_slice(l);
+            out.push(b'\n');
+        }
+    }
+}
+
+/// One record page's body lines, with the viewed unit's own addresses printed as `~/` under the
+/// load's legend; the refs form keeps full addresses through `body`.
+fn body_record(out: &mut Vec<u8>, plan: &PagePlan, page: usize, unit: &[u8]) {
+    let Some(p) = plan.pages.get(page.saturating_sub(1)) else {
+        return;
+    };
+    for i in p.first..=p.last {
+        if let Some(l) = plan.lines.get(i.saturating_sub(1)) {
+            out.extend_from_slice(&lt::shorten_own_addresses(unit, l));
             out.push(b'\n');
         }
     }

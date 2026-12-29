@@ -104,8 +104,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     }
 }
 
-const RECORD_SETTLE_USAGE: &[u8] = b"Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
-const RECORD_REPLACE_USAGE: &[u8] = b"Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_SETTLE_USAGE: &[u8] = b"Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_REPLACE_USAGE: &[u8] = b"Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
 const RECORD_WITHDRAW_USAGE: &[u8] = b"Usage: ctx unit finding withdraw <unit> <NAME> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]";
 const RECORD_UPDATE_USAGE: &[u8] = b"Usage: ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]";
 
@@ -114,6 +114,7 @@ fn record_settle(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Ou
         super::records_wire::value(b"statement"),
         super::records_wire::value(b"reason"),
         super::records_wire::value(b"ruled-out"),
+        super::records_wire::value(b"details"),
         super::records_wire::value(b"said-by"),
         super::records_wire::value(b"in"),
         super::records_wire::value(b"digests"),
@@ -139,6 +140,7 @@ fn record_replace(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut O
         super::records_wire::value(b"statement"),
         super::records_wire::value(b"reason"),
         super::records_wire::value(b"ruled-out"),
+        super::records_wire::value(b"details"),
         super::records_wire::value(b"said-by"),
         super::records_wire::value(b"in"),
         super::records_wire::value(b"digests"),

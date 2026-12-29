@@ -312,6 +312,7 @@ pub(crate) struct SettleDraft {
     pub digests_raw: Vec<Vec<u8>>,
     pub refs: Vec<Vec<u8>>,
     pub settled_addr: Option<Vec<u8>>,
+    pub details: Option<Vec<u8>>,
     pub replaced: Vec<Vec<u8>>,
 }
 
@@ -363,6 +364,9 @@ pub(crate) fn plan_settle(
     }
     if let Some(addr) = &draft.settled_addr {
         actions.push(Action::Set(b"settled_in".to_vec(), addr.clone()));
+    }
+    if let Some(details) = &draft.details {
+        actions.push(Action::Block(b"details".to_vec(), details.clone()));
     }
     for t in &digest_targets {
         actions.push(Action::Add(b"digests".to_vec(), t.address.clone()));
@@ -636,6 +640,10 @@ fn settle_decide_impl(
         digests_raw,
         refs,
         settled_addr,
+        details: job
+            .flag(b"details")
+            .filter(|v| !v.is_empty())
+            .map(<[u8]>::to_vec),
         replaced,
     };
     let now = job.now.as_slice();
@@ -1091,10 +1099,11 @@ pub fn answer_finding_withdraw(
 
 // ---------------------------------------------------------------- update
 
-const FINDING_PARTS: [&[u8]; 7] = [
+const FINDING_PARTS: [&[u8]; 8] = [
     b"statement",
     b"reason",
     b"ruled_out",
+    b"details",
     b"settled_in",
     b"digests",
     b"refs",
@@ -1303,7 +1312,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
     }
     let mut plans = Vec::new();
     match spec.part {
-        b"statement" | b"reason" | b"ruled_out" | b"withdrawn_why" => {
+        b"statement" | b"reason" | b"ruled_out" | b"details" | b"withdrawn_why" => {
             let old = rec.value(spec.part);
             if let Err(d) = apply_text_form(&old, &spec, function, act, &address, &address) {
                 return d;
@@ -1677,7 +1686,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
             );
         }
         match spec.part {
-            b"statement" | b"reason" | b"ruled_out" | b"withdrawn_why" => {
+            b"statement" | b"reason" | b"ruled_out" | b"details" | b"withdrawn_why" => {
                 let old = rec.value(spec.part);
                 let new_val = match apply_text_form(&old, &spec, function, act, &address, &address)
                 {
