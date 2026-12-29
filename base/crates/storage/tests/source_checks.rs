@@ -443,3 +443,92 @@ fn the_sigpipe_guard_is_counted_through_the_registry() {
     assert!(registry.contains("pub(crate) fn acquire_sigpipe_guard()"));
     assert!(registry.contains("pub(crate) fn release_sigpipe_guard()"));
 }
+
+const THREADS_MATRIX: &str = include_str!("threads_matrix.rs");
+const THREADS_CHANGES: &str = include_str!("../../ctx-loop/tests/threads_changes.rs");
+
+fn thread_test_source(name: &str, src: &str, allowed_crates: &[&str]) {
+    for forbidden in [
+        "std::env::",
+        "env_bytes",
+        "env::var",
+        "Command::new",
+        "thread_local!",
+        "OnceLock",
+        "LazyLock",
+        "unsafe",
+        "declare_app_handler",
+    ] {
+        assert!(
+            !src.contains(forbidden),
+            "{name} reads no environment, starts no child, and holds no static hook: {forbidden}"
+        );
+    }
+    for line in src.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("static ") {
+            assert_eq!(
+                trimmed, "static SERIAL: Mutex<()> = Mutex::new(());",
+                "{name} holds no static beyond the serial guard: {trimmed}"
+            );
+        }
+        if trimmed.starts_with("use ") {
+            let public = trimmed.starts_with("use std::")
+                || allowed_crates
+                    .iter()
+                    .any(|krate| trimmed.starts_with(&format!("use {krate}::")));
+            assert!(
+                public,
+                "{name} imports only public crates and std: {trimmed}"
+            );
+        }
+    }
+    assert!(
+        !src.contains("crate::") && !src.contains("super::"),
+        "{name} reaches no crate-internal or parent module path"
+    );
+    assert!(
+        !src.contains("include_str!"),
+        "{name} embeds no source text"
+    );
+    assert!(
+        src.contains("env!(\"CARGO_TARGET_TMPDIR\")"),
+        "{name} roots its scratch at the cargo target tmpdir"
+    );
+    assert!(src.contains("#[test]"), "{name} declares tests");
+    assert!(
+        src.contains("registry::occupancy()"),
+        "{name} asserts the process lists read empty"
+    );
+    assert!(src.contains("StopPoint::"), "{name} uses the stop points");
+}
+
+#[test]
+fn new_thread_tests_hand_their_values_and_touch_only_public_crates() {
+    assert!(THREADS_MATRIX.contains("Opened::new"));
+    assert!(THREADS_MATRIX.contains("opened.call("));
+    assert!(THREADS_MATRIX.contains("posix::call("));
+    assert!(THREADS_MATRIX.contains("StopPoint::BatchAction(1)"));
+    assert!(THREADS_MATRIX.contains("StopPoint::BeforeCommit"));
+    thread_test_source("threads_matrix.rs", THREADS_MATRIX, &["ctx_storage"]);
+    assert!(
+        !THREADS_MATRIX.contains("ctx_core")
+            && !THREADS_MATRIX.contains("ctx_loop")
+            && !THREADS_MATRIX.contains("ctx_engine"),
+        "threads_matrix.rs imports no crate beyond ctx_storage"
+    );
+
+    assert!(THREADS_CHANGES.contains("Loop::record_door("));
+    assert!(THREADS_CHANGES.contains("with_stop("));
+    assert!(THREADS_CHANGES.contains("Caller::harness("));
+    assert!(THREADS_CHANGES.contains("record_put("));
+    thread_test_source(
+        "threads_changes.rs",
+        THREADS_CHANGES,
+        &["ctx_core", "ctx_loop", "ctx_storage"],
+    );
+    assert!(
+        !THREADS_CHANGES.contains("ctx_engine") && !THREADS_CHANGES.contains("ctx_record"),
+        "threads_changes.rs imports no crate beyond the public core, storage, and loop"
+    );
+}
