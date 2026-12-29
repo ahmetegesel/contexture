@@ -149,6 +149,16 @@ const runSelfTest = (): number => {
       missingChild.exitCode === 2 && missingChild.stderr.includes('children must be a non-negative integer'),
       `rc=${missingChild.exitCode} ${missingChild.stderr.trim()}`,
     ) && pass;
+  const negativeChildDir = wrote('negative-children', [
+    JSON.stringify({ kind: 'call', storage: ['store.get'], children: -1 }),
+  ]);
+  const negativeChild = checkCounterLog(negativeChildDir);
+  pass =
+    check(
+      'planted call line with negative children reads red',
+      negativeChild.exitCode === 2 && negativeChild.stderr.includes('children must be a non-negative integer'),
+      `rc=${negativeChild.exitCode} ${negativeChild.stderr.trim()}`,
+    ) && pass;
   const badStorageDir = wrote('bad-storage', [
     JSON.stringify({ kind: 'call', storage: 'store.get', children: 0 }),
   ]);

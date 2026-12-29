@@ -1,47 +1,70 @@
 set	project	metric	lowest	ceiling	reason
 everyday	(all)	product_calls	9172	9172	-
 everyday	(all)	storage_calls	16678	16683	engine storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501); ceiling holds +5 headroom over measured so a fresh logged fast run stays under the ceiling, still below step one 16723, source unit storage-inside-the-process
+everyday	(all)	child_starts	4784	4784	-
 everyday	ast-doc-graph	product_calls	237	237	-
 everyday	ast-doc-graph	storage_calls	845	845	-
+everyday	ast-doc-graph	child_starts	161	161	-
 everyday	base	product_calls	150	150	-
 everyday	base	storage_calls	225	225	-
+everyday	base	child_starts	3	3	-
 everyday	docs-discipline	product_calls	919	919	-
 everyday	docs-discipline	storage_calls	2894	2894	-
+everyday	docs-discipline	child_starts	621	621	-
 everyday	drivers	product_calls	1473	1473	-
 everyday	drivers	storage_calls	781	781	-
+everyday	drivers	child_starts	1488	1488	-
 everyday	engine	product_calls	1492	1492	-
 everyday	engine	storage_calls	2499	2504	storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501 of 2499); ceiling holds +5 headroom over measured for a fresh logged fast run, source unit storage-inside-the-process
+everyday	engine	child_starts	787	787	-
 everyday	filters	product_calls	15	15	-
 everyday	filters	storage_calls	0	0	-
+everyday	filters	child_starts	7	7	-
 everyday	governance	product_calls	1721	1721	-
 everyday	governance	storage_calls	107	107	-
+everyday	governance	child_starts	8	8	-
 everyday	harness	product_calls	260	260	-
 everyday	harness	storage_calls	498	498	-
+everyday	harness	child_starts	382	382	-
 everyday	hooks	product_calls	105	105	-
 everyday	hooks	storage_calls	487	487	-
+everyday	hooks	child_starts	180	180	-
 everyday	integration	product_calls	61	61	-
 everyday	integration	storage_calls	155	155	-
+everyday	integration	child_starts	22	22	-
 everyday	laws	product_calls	78	78	-
 everyday	laws	storage_calls	3	3	-
+everyday	laws	child_starts	0	0	-
 everyday	packages	product_calls	1156	1156	-
 everyday	packages	storage_calls	1387	1387	-
+everyday	packages	child_starts	992	992	-
 everyday	store-module	product_calls	130	130	-
 everyday	store-module	storage_calls	339	339	-
+everyday	store-module	child_starts	25	25	-
 everyday	toolchain-filters	product_calls	14	14	-
 everyday	toolchain-filters	storage_calls	0	0	-
+everyday	toolchain-filters	child_starts	14	14	-
 everyday	unit-record	product_calls	102	102	-
 everyday	unit-record	storage_calls	282	282	-
+everyday	unit-record	child_starts	1	1	-
 everyday	unit-verbs	product_calls	1259	1259	-
 everyday	unit-verbs	storage_calls	6176	6176	-
+everyday	unit-verbs	child_starts	93	93	-
 release	(all)	product_calls	3661	3705	sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 3661); ceiling holds +44 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
 release	(all)	storage_calls	10899	11509	sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 10899); ceiling holds +610 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	(all)	child_starts	6638	6638	-
 release	driver-smoke	product_calls	80	82	heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 80); ceiling holds +2 headroom, reported honestly above step one, source unit storage-inside-the-process
 release	driver-smoke	storage_calls	311	321	heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 311); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process
+release	driver-smoke	child_starts	348	348	-
 release	drivers	product_calls	807	827	heavy kill and signal cases vary in timing (kept step-seven heavy log measured 807); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
 release	drivers	storage_calls	1703	1823	heavy kill and signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1703); ceiling holds +120 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	drivers	child_starts	5707	5707	-
 release	engine	product_calls	2239	2249	heavy set headroom over measured for timing-sensitive locks and signals (kept step-seven heavy log measured 2239); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process
 release	engine	storage_calls	1714	1774	heavy lock and migrate cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1714); ceiling holds +60 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	engine	child_starts	235	235	-
 release	packages	product_calls	500	510	heavy installer kill cases vary in timing (kept step-seven heavy log measured 500); ceiling holds +10 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
 release	packages	storage_calls	7013	7413	installer SIGKILL watchers log a timing-sensitive share of storage calls (kept step-seven heavy log measured 7013); ceiling holds +400 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	packages	child_starts	339	339	-
 release	unit-verbs	product_calls	35	37	heavy sweep and lock signal cases vary in timing (kept step-seven heavy log measured 35); ceiling holds +2 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
 release	unit-verbs	storage_calls	158	178	heavy sweep signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 158); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	unit-verbs	child_starts	9	9	-
