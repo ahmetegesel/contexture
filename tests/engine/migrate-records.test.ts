@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
-import { catalogCopy } from '../support/packages';
+import { extensionArchive, localReleaseCatalog, serveArchives, type ExtensionArchive } from '../support/extension-archive';
 import { ROOT } from '../support/root';
 import { stageFormatOne } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
@@ -171,11 +171,85 @@ function downgradeDocsTo1151(sb: string): void {
   );
 }
 
-async function installHeldDocs(sb: string): Promise<void> {
-  put(join(sb, '.contexture/docs/workspace/demo.md'), DEMO_DOC);
+async function installHeldDocs(sb: string, docs: Array<[string, string]> = [['demo', DEMO_DOC]]): Promise<void> {
+  for (const [slug, text] of docs) put(join(sb, '.contexture/docs/workspace', `${slug}.md`), text);
   const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
   expect(install.code, install.stdout + install.stderr).toBe(0);
   downgradeDocsTo1151(sb);
+}
+
+// The local proof of the release's catalog route: docs-discipline's archive assembled as the
+// release workflow packs it and served over HTTP, and a local git catalog repository at an
+// annotated tag shaped like the new release's tag, its docs-discipline line naming the served
+// archive URL and its starter-rhythms line the repository's own folder.
+const RELEASE_TAG = 'v0.97.0';
+const RELEASE_ADDRESS = `ahmetegesel/contexture/extensions@${RELEASE_TAG}`;
+
+interface ReleaseRoute {
+  readonly env: Record<string, string>;
+  readonly catalogCommit: string;
+  readonly docs: ExtensionArchive;
+  readonly docsUrl: string;
+  readonly close: () => Promise<void>;
+}
+
+async function stageReleaseRoute(sb: string): Promise<ReleaseRoute> {
+  const docs = extensionArchive(sb, 'docs-discipline');
+  const server = await serveArchives({ 'docs-discipline': docs.bytes });
+  try {
+    const catalog = localReleaseCatalog(sb, RELEASE_TAG, {
+      'docs-discipline': server.url('docs-discipline'),
+      'starter-rhythms': './starter-rhythms',
+    });
+    return {
+      env: catalog.env,
+      catalogCommit: catalog.commit,
+      docs,
+      docsUrl: server.url('docs-discipline'),
+      close: server.close,
+    };
+  } catch (e) {
+    await server.close();
+    throw e;
+  }
+}
+
+// The guide's record step 3 route, by its words: move the official catalog pin to the new
+// release's tag, update the catalog, then install each extension at its new version by name.
+async function runReleaseRoute(
+  sb: string,
+  route: ReleaseRoute,
+): Promise<{ add: Run; update: Run; docs: Run; rhythms: Run }> {
+  const add = await run(sb, ['extension', 'catalog', 'add', 'official', RELEASE_ADDRESS], route.env);
+  expect(add.code, add.stdout + add.stderr).toBe(0);
+  expect(add.stdout).toBe(`catalog official: ${RELEASE_ADDRESS}\n`);
+  const update = await run(sb, ['extension', 'catalog', 'update', 'official'], route.env);
+  expect(update.code, update.stdout + update.stderr).toBe(0);
+  expect(update.stdout).toBe(`catalog official: pinned to ${route.catalogCommit}\n`);
+  const docs = await run(sb, ['extension', 'install', 'docs-discipline'], route.env);
+  expect(docs.code, docs.stdout + docs.stderr).toBe(0);
+  expect(docs.stdout).toContain(`extension install: preview of docs-discipline (${route.docsUrl})`);
+  expect(docs.stdout).toContain('containers: none');
+  expect(recordField(sb, 'docs-discipline', 'version')).toBe('1.16.1');
+  expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+  expect(existsSync(join(sb, '.contexture/extensions/modules/docs/declarations/doc'))).toBe(true);
+  const rhythms = await run(sb, ['extension', 'install', 'starter-rhythms'], route.env);
+  expect(rhythms.code, rhythms.stdout + rhythms.stderr).toBe(0);
+  expect(rhythms.stdout).toContain('containers: none');
+  expect(recordField(sb, 'starter-rhythms', 'version')).toBe('1.1.4');
+  return { add, update, docs, rhythms };
+}
+
+// The extension configuration lines after the route: the archive URL with its sha256 pin and the
+// catalog's folder source pinned to the tag's commit, with no scratch folder under .contexture/tmp.
+function expectReleaseLines(sb: string, route: ReleaseRoute): void {
+  const config = cfg(sb);
+  expect(config).toContain(`catalog.official: ${RELEASE_ADDRESS} pin=${route.catalogCommit}\n`);
+  expect(config).toContain(`extension.docs-discipline: ${route.docsUrl} pin=${route.docs.sha256}\n`);
+  expect(config).toContain(
+    `extension.starter-rhythms: ahmetegesel/contexture/extensions/starter-rhythms@${RELEASE_TAG} pin=${route.catalogCommit}\n`,
+  );
+  expect(config).not.toContain('.contexture/tmp');
 }
 
 const OLD_DOCS = (n: number): Array<[string, string]> =>
@@ -955,7 +1029,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect(empty.stdout).toContain('dry run: ');
   });
 
-  it('walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0', async () => {
+  it('walks the guide catalog route at format 1 from docs-discipline 1.15.1 and a 12 doc corpus to format 2 records with docs audit rc 0 and the index complete', async () => {
     const sb = stageFormatOne('posix', 'records-adoption-walk');
     const workspaceOverlay = '@append @laws\n  workspace-stays: the workspace rule stays\n';
     const localOverlay = '@append @laws\n  local-stays: the local rule stays\n';
@@ -972,34 +1046,19 @@ describe('ctx migrate: format 2 records step', () => {
       oldPayload.set(rel, readFileSync(join(sb, rel), 'utf8'));
     }
     plantUnit(sb, 'u1');
-    await installHeldDocs(sb);
+    const docs: Array<[string, string]> = [['demo', DEMO_DOC], ...OLD_DOCS(11)];
+    await installHeldDocs(sb, docs);
+    const oldHashes = docHashes(docs, sb);
     await mergeLongLivedLineFirst(sb);
-    // The guide's record step: the release tree extracted under .contexture/tmp/<name> from the
-    // workspace root, carrying the two new extension versions the migration or the new laws need.
-    mkdirSync(join(sb, '.contexture/tmp/release/extensions'), { recursive: true });
-    for (const ext of ['docs-discipline', 'starter-rhythms']) {
-      catalogCopy(sb, ext);
-      cpSync(join(sb, 'extensions', ext), join(sb, '.contexture/tmp/release/extensions', ext), {
-        recursive: true,
-      });
+    // The guide's record step 3: the catalog route, its extension archive assembled as the
+    // release workflow packs it and served from a local catalog at a tag shaped like the new tag.
+    const route = await stageReleaseRoute(sb);
+    try {
+      await runReleaseRoute(sb, route);
+      expectReleaseLines(sb, route);
+    } finally {
+      await route.close();
     }
-    const docsInstall = await run(sb, [
-      'extension',
-      'install',
-      '.contexture/tmp/release/extensions/docs-discipline',
-    ]);
-    expect(docsInstall.code, docsInstall.stdout + docsInstall.stderr).toBe(0);
-    expect(docsInstall.stdout).toContain('containers: none');
-    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
-    expect(existsSync(join(sb, '.contexture/extensions/modules/docs/declarations/doc'))).toBe(true);
-    const rhythmsInstall = await run(sb, [
-      'extension',
-      'install',
-      '.contexture/tmp/release/extensions/starter-rhythms',
-    ]);
-    expect(rhythmsInstall.code, rhythmsInstall.stdout + rhythmsInstall.stderr).toBe(0);
-    expect(rhythmsInstall.stdout).toContain('containers: none');
-    expect(recordField(sb, 'starter-rhythms', 'version')).toBe('1.1.4');
     const mergedOverlay = readFileSync(join(sb, 'AGENTS.workspace.md'), 'utf8');
     // the old composition still teaches the old command before the migration
     expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('ctx unit task add');
@@ -1014,6 +1073,9 @@ describe('ctx migrate: format 2 records step', () => {
     expect(cfg(sb)).toContain('record.format: 2');
     expect(r.stdout).toContain('extension-data-format: docs upgraded to 2');
     expect(r.stdout).toContain('record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('2');
+    // the backup of the migration that converted the corpus holds the old documents byte for byte
+    expect(backupDocsBytes(sb)).toEqual(oldHashes);
     // every release payload text equals the binary's payload, and the rhythm data created stands too
     for (const rel of PAYLOAD_FILES) {
       expect(readFileSync(join(sb, rel)).equals(readFileSync(join(ROOT, 'base', rel))), rel).toBe(true);
@@ -1060,6 +1122,10 @@ describe('ctx migrate: format 2 records step', () => {
     expect(doc).not.toContain('_born');
     const audit = await run(sb, ['docs', 'audit']);
     expect([audit.code, audit.stdout, audit.stderr]).toEqual([0, '', '']);
+    const index = await run(sb, ['docs', 'query', '--index']);
+    expect([index.code, index.stderr]).toEqual([0, '']);
+    expect(index.stdout).toContain('index complete: 12 entries');
+    for (const [slug] of docs) expect(index.stdout).toContain(slug);
     const read = await run(sb, ['docs', 'read', 'workspace', 'demo']);
     expect([read.code, read.stderr]).toEqual([0, '']);
     expect(read.stdout).toContain('@doc capability demo');
@@ -1179,15 +1245,24 @@ describe('ctx migrate: format 2 records step', () => {
     expect(again.stdout).toContain('nothing to migrate, nothing written');
   });
 
-  it('restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records', async () => {
+  it('walks the catalog route at format 1 for docs-discipline uninstalled with its old data kept to format 2 records, then names kept data at data format 2 converted with nothing owed', async () => {
     const sb = stageFormatOne('posix', 'kept-data-before-switch');
     plantUnit(sb, 'u1');
     const docs = await stageKeptDocs(sb);
     const oldHashes = docHashes(docs, sb);
-    const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
-    expect(install.code, install.stdout + install.stderr).toBe(0);
-    expect(install.stdout).toContain('took back the kept data of docs');
-    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+    // before the route the dry run names the kept data at the old format and what is owed
+    const before = await run(sb, ['migrate', '--dry-run']);
+    expect([before.code, before.stderr]).toEqual([0, '']);
+    expect(before.stdout).toContain(KEPT_DOCS_LINE);
+    expect(before.stdout).toContain('dry run: 3 steps, nothing written');
+    const route = await stageReleaseRoute(sb);
+    try {
+      const runs = await runReleaseRoute(sb, route);
+      expect(runs.docs.stdout).toContain('took back the kept data of docs');
+      expectReleaseLines(sb, route);
+    } finally {
+      await route.close();
+    }
     expect(existsSync(join(sb, '.contexture/extensions/.state/retained/docs'))).toBe(false);
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect(dry.code, dry.stderr).toBe(0);
@@ -1207,6 +1282,21 @@ describe('ctx migrate: format 2 records step', () => {
     expect(index.stdout).toContain('index complete: 12 entries');
     for (const [slug] of docs) expect(index.stdout).toContain(slug);
     expect(backupDocsBytes(sb)).toEqual(oldHashes);
+    // kept data already at data format 2: the uninstall keeps the converted corpus's data, and
+    // the dry run names it converted with nothing owed, no route or migrate command on its line
+    const un = await run(sb, ['extension', 'uninstall', 'docs-discipline', '--keep-data']);
+    expect(un.code, un.stdout + un.stderr).toBe(0);
+    const kept = await run(sb, ['migrate', '--dry-run']);
+    expect([kept.code, kept.stderr]).toEqual([0, '']);
+    const keptLine = kept.stdout
+      .split('\n')
+      .find((line) => line.includes('kept data of an uninstalled extension:')) ?? '';
+    expect(keptLine).toBe(
+      '  kept data of an uninstalled extension: docs holds 13 keys, kept by docs-discipline 1.16.1; converted at data format 2; nothing owed',
+    );
+    expect(keptLine).not.toContain('ctx extension install');
+    expect(keptLine).not.toContain('ctx migrate');
+    expect(kept.stdout).toContain('nothing to migrate, nothing written');
   });
 
   it('names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate', async () => {
