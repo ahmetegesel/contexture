@@ -138,6 +138,10 @@ pub fn record_leftover_keys(keys: &[Vec<u8>], unit: Option<&[u8]>) -> Vec<Vec<u8
 pub fn record_segments(keys: &[Vec<u8>]) -> Vec<SweepSegment> {
     let mut out: Vec<SweepSegment> = Vec::new();
     for key in keys {
+        // Doubled check: the reserved areas are skipped here and again in record_segment_targets
+        // (with record_segment_folders); this skip is guarded by
+        // record_sweep_predicate_lists_leftovers_and_skips_records_and_reserved_areas, the other by
+        // record_segment_targets_reads_no_declaration_or_trace_and_defaults_a_missing_size_to_zero.
         if reserved_area(key).is_some() {
             continue;
         }
@@ -189,6 +193,9 @@ fn segment_scope(segment: &SweepSegment, key: &[u8]) -> bool {
 pub fn record_segment_folders(keys: &[Vec<u8>], segment: &SweepSegment) -> Vec<Vec<u8>> {
     let mut dirs: Vec<Vec<u8>> = Vec::new();
     for key in keys {
+        // The same doubled reserved-area skip as record_segment_targets (and record_segments);
+        // this skip is guarded by
+        // record_segment_targets_reads_no_declaration_or_trace_and_defaults_a_missing_size_to_zero.
         if reserved_area(key).is_some() || unit_record_key(key) || !segment_scope(segment, key) {
             continue;
         }
@@ -229,6 +236,10 @@ pub fn record_segment_targets(
     let mut out_keys = Vec::new();
     let mut bytes = 0usize;
     for (i, key) in keys.iter().enumerate() {
+        // Doubled check: record_segments skips the reserved areas again; this skip (with
+        // record_segment_folders') is guarded by
+        // record_segment_targets_reads_no_declaration_or_trace_and_defaults_a_missing_size_to_zero,
+        // record_segments' by record_sweep_predicate_lists_leftovers_and_skips_records_and_reserved_areas.
         if reserved_area(key).is_some() || unit_record_key(key) || !segment_scope(segment, key) {
             continue;
         }

@@ -875,11 +875,8 @@ fn record_segment_targets_reads_no_declaration_or_trace_and_defaults_a_missing_s
         b"ghost/x".to_vec(),
         b"ghost/y".to_vec(),
     ];
-    let got = record_segment_targets(
-        &keys,
-        &[99, 99, 4],
-        &SweepSegment::Prefix(b"ghost".to_vec()),
-    );
+    let sizes = [99usize, 99, 4];
+    let got = record_segment_targets(&keys, &sizes, &SweepSegment::Prefix(b"ghost".to_vec()));
     assert_eq!(
         got,
         RecordSegment {
@@ -888,6 +885,26 @@ fn record_segment_targets_reads_no_declaration_or_trace_and_defaults_a_missing_s
             folders: 1,
         }
     );
+    for area in [&b"_decl"[..], &b"_trace"[..]] {
+        let segment = SweepSegment::Prefix(area.to_vec());
+        let got = record_segment_targets(&keys, &sizes, &segment);
+        assert_eq!(
+            got,
+            RecordSegment {
+                keys: Vec::new(),
+                bytes: 0,
+                folders: 0,
+            },
+            "{:?}",
+            String::from_utf8_lossy(area)
+        );
+        assert_eq!(
+            record_segment_folders(&keys, &segment),
+            Vec::<Vec<u8>>::new(),
+            "{:?}",
+            String::from_utf8_lossy(area)
+        );
+    }
 }
 
 #[test]
