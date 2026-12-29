@@ -1,8 +1,9 @@
-# Storage wave: step-one census tools
+# Storage wave: step-one census tools and the step-seven gate
 
-Tracked tools and the frozen before form for step one of unit storage-inside-the-process. Every
-tool is Bun TypeScript and runs from the worktree root. Nothing here merges, pushes, releases, or
-installs, and no tool runs a binary against the live workspace.
+Tracked tools and the frozen before form for step one of unit storage-inside-the-process, with the
+step-seven non-blind library counter gate beside them. Every tool is Bun TypeScript and runs from
+the worktree root. Nothing here merges, pushes, releases, or installs, and no tool runs a binary
+against the live workspace.
 
 ## Files
 
@@ -16,9 +17,13 @@ installs, and no tool runs a binary against the live workspace.
   schema, the pinned cut and hashes, the ordered-subsequence and killed-shim-only counter parity
   rules, the tracked trial schema, the machine-case raw path role, the raw file manifest, and every
   sum that can be recomputed from the raw rows.
-- `storage-wave/gate.ts`: chains the nine gate checks of the step-one blueprint.
+- `storage-wave/gate.ts`: chains the nine gate checks of the census blueprint. Check 3 is the
+  library counter non-blind check (`tests/support/counter-check.ts` on the fast log) and check 2
+  is the exact-line `storage-counter` harness test; step one's `before.json` and `check-before`
+  keep the historical shim parity record.
 - `storage-wave/bin/resolver-tap.ts`: the census-only resolver wrapper that forwards argv, stdin,
-  stdout, and stderr byte for byte and appends one pinned JSONL tap line.
+  stdout, and stderr byte for byte and appends one pinned JSONL tap line. It belongs to step one's
+  frozen census evidence.
 - `storage-wave/two-versions.ts`: step five's two-versions proof between the program of before
   (ctx built from cut 624f5d85) and the new branch program over one shared format-2 workspace.
 - `storage-wave/results/`: the committed `before.json` and small raw files of the census lane, the
@@ -54,19 +59,21 @@ and writes nothing.
 - `CTX_TEST_CHILD_LOG`: one line `child` per child start through the storage entry's child hook.
 
 The launch log's call lines carry `storage` (array of counter lines, or null when uncovered),
-`storage_shim` (array of shim lines, or null when uncovered), `children` (integer child starts),
-and `signal` (null on a normal exit, or the terminating signal name). The counter never sees a
-child of the product, and the shim never sees an in-process call. Counter parity is ordered
-subsequence: every line of `storage_shim` must appear in `storage` in the same order, while extra
-`storage` lines are calls the shim could not front (such as diagnose's direct resolver spawn). A
-call with a non-null `signal` (killed) whose matched shim lines form a prefix of `storage_shim`
-and whose unmatched shim lines form a trailing suffix after that prefix with none of them
-appearing anywhere in `storage` outside the matched positions passes as killed shim-only: it is
-counted in `killed_shim_only_calls` and `killed_shim_only_lines`, and not in `mismatch_calls` or
-`storage_entries_equal`. An unmatched shim line on a non-killed call, a non-trailing unmatched
-line on a killed call, or a killed reordered call with an unmatched shim line outside the matched
-positions stays a mismatch; missing or reordered normal lines stay red, and a null `storage` beside
-a shim array stays red. Step one compares the two channels and requires zero mismatches.
+`children` (integer child starts), and `signal` (null on a normal exit, or the terminating signal
+name). The library counter writes on every platform and never sees a child of the product. The
+POSIX shim and its `storage_shim` log field were retired from new-run gating at step seven; a
+legacy log may still carry the field, but new logs carry no `storage_shim`. Step one's frozen
+`before.json` and `check-before.ts` keep the historical ordered-subsequence and killed-shim-only
+parity record of the shim against the library counter untouched (fast 9179 calls, 8545 with shim,
+15693 entries equal, 0 mismatch; heavy 3581 calls, 3571 with shim, 7178 entries equal, 17 killed
+shim-only). New-run gating keeps the counter non-blind by two checks: the exact-line
+`tests/harness/storage-counter.test.ts` (gate check 2) pins the read and write library lines and
+the child count on the in-process path, and `tests/support/counter-check.ts <log-dir>` (gate
+check 3) reads a logged run's worker files and exits 0 with `counter: ok (<N> calls, <C> covered
+calls, <E> storage entries, <H> child starts)` only when every call line carries a string array
+or null `storage` and a non-negative integer `children` and at least one call carries a nonempty
+`storage` array; a blind counter (no nonempty storage array, or no call lines) exits 1, and usage,
+a missing or unreadable log folder, no worker file, or a malformed worker line exits 2.
 
 ## Pinned daily verb rows
 
@@ -161,7 +168,9 @@ maps as `tests/support/ceiling.ts` maps it: `tests/<project>/...` to `<project>`
 `extensions/<ext>/tests/...` to `<ext>`, and `tests/fixtures/worked-package/tests/...` to
 `packages`; any other file refuses rc 1. Malformed JSONL, an unknown kind, an unknown field on a
 run or call line, a bad `storage`, `storage_shim`, or `children` field all refuse rc 1 naming the
-file and line. A log folder with no call lines exits rc 2.
+file and line (an absent `storage_shim` is allowed, so a step-seven log with no shim field counts
+with zero shim entries). A log folder with no call lines exits rc 2. The shim fields in this tool
+and its output are part of step one's historical evidence for `before.json`, never a new-run gate.
 
 Set mode writes:
 
@@ -306,20 +315,24 @@ bun storage-wave/check-before.ts --self-test
 `bun storage-wave/gate.ts` runs from the worktree root and exits 0 only when all nine checks pass:
 
 1. `cargo test --locked --manifest-path base/Cargo.toml -p ctx-storage count` (root).
-2. `bun run test:harness storage-counter` (`tests/`).
-3. `bun tests/support/counter-check.ts <log-fast>` (root).
+2. `bun run test:harness storage-counter` (`tests/`), the exact-line library counter control.
+3. `bun tests/support/counter-check.ts <log-fast>` (root), the library counter non-blind check:
+   at least one call carries a nonempty `storage` array and `children` is measured from the log.
 4. `bun tests/support/ceiling.ts --check --set=everyday --log=<log-fast>` and `--set=release
    --log=<log-heavy>` (root), both required.
 5. `bun tests/support/closed-list.ts` (root).
 6. `bun run test:governance` (`tests/`).
 7. `bun run typecheck` (`tests/`).
-8. `bun storage-wave/check-before.ts` (root).
+8. `bun storage-wave/check-before.ts` (root), the frozen step-one before form and its historical
+   shim parity record.
 9. `cargo check --all-targets --target x86_64-pc-windows-msvc` (`base/`).
 
-Default logs are `.contexture/tmp/storage-inside-the-process/step-one/log-fast` and `log-heavy`;
-options `--log-fast=<dir>`, `--log-heavy=<dir>`, `--before=<file>`, `--only=<id>[,<id>...]` narrow a
-run, and `--self-test` checks the nine definitions and one planted bad before file without running
-a product.
+Default logs are `.contexture/tmp/storage-inside-the-process/step-seven/log-fast` and `log-heavy`,
+the step-seven logged sets; options `--log-fast=<dir>`, `--log-heavy=<dir>`,
+`--before=<file>`, `--only=<id>[,<id>...]` narrow a run, and `--self-test` checks the nine
+definitions, the pinned check commands and default log paths, and one planted bad before file
+without running a product. Step one's kept logs remain under
+`.contexture/tmp/storage-inside-the-process/step-one/`.
 
 ## Step-four profile
 
@@ -439,6 +452,7 @@ bun storage-wave/count-log.ts --self-test
 bun storage-wave/check-before.ts --self-test
 bun storage-wave/gate.ts --self-test
 bun storage-wave/bin/resolver-tap.ts --self-test
+bun tests/support/counter-check.ts --self-test
 ```
 
 Each self-test prints one line per check or plant with its green or red reading and exits 0 only

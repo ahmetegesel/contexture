@@ -20,8 +20,9 @@
 // storage_calls), and every set, project and metric row is required with no extra or duplicate
 // row. Product calls count every launch call line; storage calls add storage.length over calls
 // whose storage is a non-null array (an empty array adds 0 and counts as null-storage); the
-// storage channel is POSIX only, so a log whose every call carries null storage prints a notice
-// and the POSIX ceiling governs. Call files map tests/<project>/... to that project,
+// library counter runs on every platform, so a log whose every call carries null storage prints a
+// notice that storage calls read zero, and the ceiling still governs. Call files map
+// tests/<project>/... to that project,
 // extensions/<ext>/tests/... to <ext>, and tests/fixtures/worked-package/tests/... to packages;
 // any other file or a project outside the set's rows fails naming the file and project. The
 // previous closed list is injected as text for pure checks; the command line reads the closed list
@@ -432,7 +433,7 @@ export const checkCeiling = (options: CheckCeilingOptions): CheckCeilingResult =
   const summary = `ceiling: ok (${set}: ${run.totals.product_calls} product calls, ${run.totals.storage_calls} storage calls, ${run.callFiles.length} files; within ${parsed.rows.length} row ceilings)`;
   const out: string[] = [summary];
   if (run.calls > 0 && run.totals.null_storage === run.calls) {
-    out.push('notice: no call carries storage data (the storage channel is POSIX only); the POSIX ceiling governs');
+    out.push('notice: no call carries storage data (every call carries null storage); storage calls read zero');
   }
   let timeLine: string | null = null;
   if (options.wallText !== undefined && options.wallText !== null) {

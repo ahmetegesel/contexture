@@ -1,30 +1,23 @@
-// The storage counter check: reads a logged run folder's worker-*.jsonl files and shows that the
-// library's own standing counter reads on today's started path what the shim in front of the
-// resolver reads. Parity is ordered subsequence: every line of storage_shim must appear in
-// storage in the same order, while extra storage lines are calls the shim could not front (such
-// as diagnose's direct resolver spawn). A missing or reordered shim line on a normal call reads
-// red, as does a null storage beside a shim array. When a call has a non-null signal (killed), its
-// matched shim lines form a prefix of shim and none of its unmatched suffix shim lines appears
-// anywhere in storage outside the matched positions, the call passes as killed shim-only and
-// contributes to killed_shim_only_calls and killed_shim_only_lines instead of mismatch_calls; an
-// unmatched shim line on a non-killed call, a non-trailing unmatched line on a killed call, or any
-// unmatched shim line found outside the matched positions (a killed reordered call) stays a
-// mismatch.
-// At least one call must carry a shim array, and their matched shim entries must total more than
-// zero, so a blind counter or a missing shim cannot pass. The summary line is one line on
-// standard output:
+// The library counter check: reads a logged run folder's worker-*.jsonl files and proves the
+// storage library's own standing counter (`storage`, CTX_TEST_STORAGE_LOG) and its child-start
+// count (`children`, CTX_TEST_CHILD_LOG) were measured, not silent. The POSIX shim and its
+// storage_shim parity are retired from new-run gating; the step-one before.json and check-before
+// keep that historical parity record. A call line's storage is its counter lines array or null
+// when uncovered, and children is its child-start count. Every call line must carry a string
+// array or null storage and a non-negative integer children, and at least one call must carry a
+// nonempty storage array, so a blind counter or a missing counter cannot pass. The exact library
+// lines are pinned by tests/harness/storage-counter.test.ts (gate check 2). The summary line is
+// one line on standard output:
 //
-//   counter: ok (<N> calls, <C> calls with shim, <M> storage entries equal, <H> child starts, <K> killed shim-only calls, <L> killed shim-only lines)
+//   counter: ok (<N> calls, <C> covered calls, <E> storage entries, <H> child starts)
 //
-// N counts every call line, C the calls whose storage_shim is an array, M the shim entries
-// matched in order on passing calls (killed shim-only calls excluded), H the child starts summed
-// over every call's children, K the killed shim-only calls, and L their unmatched trailing shim
-// lines.
+// N counts every call line, C the calls whose storage is an array, E the total storage entries
+// summed over those arrays, and H the child starts summed over every call's children.
 //
-// Exit codes: 0 matched and non-blind; 1 a mismatch (one line naming the worker line and both
-// arrays) or a blind instrument (no shim-covered call, or no matched entries); 2 usage, a missing
-// or unreadable log folder, no worker file, or a malformed worker line.
-import { readdirSync, readFileSync } from 'node:fs';
+// Exit codes: 0 non-blind and well formed; 1 a blind counter (no call carries a nonempty storage
+// array, or no call line at all); 2 usage, a missing or unreadable log folder, no worker file, or
+// a malformed worker line.
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -36,49 +29,8 @@ export interface CounterCheckResult {
 
 const fail = (exitCode: number, stderr: string): CounterCheckResult => ({ exitCode, summary: '', stderr });
 
-// every shim line appears in storage in the same order; extra storage lines are allowed
-export const isOrderedSubsequence = (storage: readonly unknown[], shim: readonly unknown[]): boolean => {
-  let at = 0;
-  for (const line of shim) {
-    while (at < storage.length && storage[at] !== line) at += 1;
-    if (at >= storage.length) return false;
-    at += 1;
-  }
-  return true;
-};
-
-export interface ShimClassification {
-  readonly kind: 'equal' | 'killed_trailing' | 'mismatch';
-  readonly unmatched: number;
-}
-
-// Classify one shim-covered call: equal when every shim line matches in order; killed_trailing
-// when the call was killed, its matched shim lines form a prefix of shim, and no unmatched suffix
-// shim line appears anywhere in storage outside the matched positions; otherwise mismatch.
-export const classifyShim = (
-  storage: readonly unknown[],
-  shim: readonly unknown[],
-  killed: boolean,
-): ShimClassification => {
-  let at = 0;
-  let matched = 0;
-  const matchedPositions = new Set<number>();
-  while (matched < shim.length) {
-    let scan = at;
-    while (scan < storage.length && storage[scan] !== shim[matched]) scan += 1;
-    if (scan >= storage.length) break;
-    matchedPositions.add(scan);
-    matched += 1;
-    at = scan + 1;
-  }
-  if (matched === shim.length) return { kind: 'equal', unmatched: 0 };
-  const unmatched = shim.slice(matched);
-  if (!killed) return { kind: 'mismatch', unmatched: unmatched.length };
-  if (storage.some((line, index) => !matchedPositions.has(index) && unmatched.includes(line))) {
-    return { kind: 'mismatch', unmatched: unmatched.length };
-  }
-  return { kind: 'killed_trailing', unmatched: unmatched.length };
-};
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 export function checkCounterLog(logDir: string): CounterCheckResult {
   const dir = resolve(logDir);
@@ -92,12 +44,9 @@ export function checkCounterLog(logDir: string): CounterCheckResult {
   }
   if (names.length === 0) return fail(2, `counter-check: no worker-*.jsonl files in ${dir}\n`);
   let calls = 0;
-  let withShim = 0;
-  let equalEntries = 0;
+  let covered = 0;
+  let entries = 0;
   let childStarts = 0;
-  let killedCalls = 0;
-  let killedLines = 0;
-  const mismatches: string[] = [];
   for (const name of names) {
     let content: string;
     try {
@@ -123,40 +72,29 @@ export function checkCounterLog(logDir: string): CounterCheckResult {
       if (line.kind !== 'call') {
         return fail(2, `counter-check: ${name}:${i + 1}: malformed JSONL (unknown kind ${JSON.stringify(line.kind)})\n`);
       }
+      if (!('storage' in line) || !(line.storage === null || isStringArray(line.storage))) {
+        return fail(2, `counter-check: ${name}:${i + 1}: malformed JSONL (call line storage must be a string array or null)\n`);
+      }
+      if (typeof line.children !== 'number' || !Number.isSafeInteger(line.children) || line.children < 0) {
+        return fail(2, `counter-check: ${name}:${i + 1}: malformed JSONL (call line children must be a non-negative integer)\n`);
+      }
       calls += 1;
-      if (typeof line.children === 'number' && Number.isInteger(line.children) && line.children >= 0) {
-        childStarts += line.children;
+      childStarts += line.children;
+      if (Array.isArray(line.storage)) {
+        covered += 1;
+        entries += line.storage.length;
       }
-      if (!Array.isArray(line.storage_shim)) continue;
-      withShim += 1;
-      const shim = line.storage_shim as unknown[];
-      const storage = Array.isArray(line.storage) ? (line.storage as unknown[]) : null;
-      const killed = typeof line.signal === 'string' && line.signal !== '';
-      const verdict = storage === null ? null : classifyShim(storage, shim, killed);
-      if (verdict === null || verdict.kind === 'mismatch') {
-        mismatches.push(
-          `counter-check: mismatch ${name}:${i + 1}: storage ${JSON.stringify(line.storage ?? null)} storage_shim ${JSON.stringify(shim)}\n`,
-        );
-        continue;
-      }
-      if (verdict.kind === 'killed_trailing') {
-        killedCalls += 1;
-        killedLines += verdict.unmatched;
-        continue;
-      }
-      equalEntries += shim.length;
     }
   }
-  if (mismatches.length > 0) return fail(1, mismatches.join(''));
-  if (withShim === 0) {
-    return fail(1, `counter-check: blind: no call in ${dir} carries a storage_shim array, so the counter is not shown to count\n`);
+  if (calls === 0) {
+    return fail(2, `counter-check: ${dir} holds no call lines\n`);
   }
-  if (equalEntries === 0) {
-    return fail(1, `counter-check: blind: the ${withShim} shim-covered calls in ${dir} made no storage entries, so the counter is not shown to count\n`);
+  if (entries === 0) {
+    return fail(1, `counter-check: blind: no call in ${dir} carries a nonempty storage array, so the counter is not shown to count\n`);
   }
   return {
     exitCode: 0,
-    summary: `counter: ok (${calls} calls, ${withShim} calls with shim, ${equalEntries} storage entries equal, ${childStarts} child starts, ${killedCalls} killed shim-only calls, ${killedLines} killed shim-only lines)\n`,
+    summary: `counter: ok (${calls} calls, ${covered} covered calls, ${entries} storage entries, ${childStarts} child starts)\n`,
     stderr: '',
   };
 }
@@ -168,45 +106,84 @@ const runSelfTest = (): number => {
     return green;
   };
   let pass = true;
-  const trailing = classifyShim(['store.list', 'record.list'], ['store.list', 'record.list', 'record.get'], true);
+  const scratch = join(process.cwd(), '.contexture/tmp/build-census-tools/counter-check-selftest');
+  const wrote = (label: string, lines: string[], worker = 'worker-1.jsonl'): string => {
+    const dir = join(scratch, label);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, worker), `${lines.join('\n')}\n`);
+    return dir;
+  };
+  rmSync(scratch, { recursive: true, force: true });
+  mkdirSync(scratch, { recursive: true });
+  const greenDir = wrote('green', [
+    JSON.stringify({ kind: 'run', pid: 1 }),
+    JSON.stringify({ kind: 'call', storage: ['store.get', 'store.list'], children: 2 }),
+    JSON.stringify({ kind: 'call', storage: null, children: 3 }),
+  ]);
+  const green = checkCounterLog(greenDir);
   pass =
     check(
-      'killed trailing shim-only lines pass',
-      trailing.kind === 'killed_trailing' && trailing.unmatched === 1,
-      JSON.stringify(trailing),
+      'nonempty storage arrays and measured children read green',
+      green.exitCode === 0 && green.summary === 'counter: ok (2 calls, 1 covered calls, 2 storage entries, 5 child starts)\n',
+      `rc=${green.exitCode} ${green.summary.trim()}`,
     ) && pass;
-  const reordered = classifyShim(['store.get', 'store.list'], ['store.list', 'store.get'], true);
+  const blindDir = wrote('blind', [
+    JSON.stringify({ kind: 'run', pid: 1 }),
+    JSON.stringify({ kind: 'call', storage: [], children: 0 }),
+    JSON.stringify({ kind: 'call', storage: null, children: 1 }),
+  ]);
+  const blind = checkCounterLog(blindDir);
   pass =
     check(
-      'planted killed reordered shim line reads red',
-      reordered.kind === 'mismatch',
-      JSON.stringify(reordered),
+      'planted blind log with empty and null storage reads red',
+      blind.exitCode === 1 && blind.stderr.includes('blind:'),
+      `rc=${blind.exitCode} ${blind.stderr.trim()}`,
     ) && pass;
-  const nonTrailing = classifyShim(['store.get', 'store.list'], ['store.get', 'store.batch 1', 'store.list'], true);
+  const missingChildDir = wrote('missing-children', [
+    JSON.stringify({ kind: 'call', storage: ['store.get'] }),
+  ]);
+  const missingChild = checkCounterLog(missingChildDir);
   pass =
     check(
-      'planted killed non-trailing shim line reads red',
-      nonTrailing.kind === 'mismatch',
-      JSON.stringify(nonTrailing),
+      'planted call line without children reads red',
+      missingChild.exitCode === 2 && missingChild.stderr.includes('children must be a non-negative integer'),
+      `rc=${missingChild.exitCode} ${missingChild.stderr.trim()}`,
     ) && pass;
-  const nonKilledTrailing = classifyShim(['store.get'], ['store.get', 'record.get'], false);
+  const badStorageDir = wrote('bad-storage', [
+    JSON.stringify({ kind: 'call', storage: 'store.get', children: 0 }),
+  ]);
+  const badStorage = checkCounterLog(badStorageDir);
   pass =
     check(
-      'planted non-killed trailing shim line reads red',
-      nonKilledTrailing.kind === 'mismatch',
-      JSON.stringify(nonKilledTrailing),
+      'planted call line with malformed storage reads red',
+      badStorage.exitCode === 2 && badStorage.stderr.includes('storage must be a string array or null'),
+      `rc=${badStorage.exitCode} ${badStorage.stderr.trim()}`,
     ) && pass;
-  const extra = classifyShim(
-    ['record.list', 'store.list', 'capability', 'store.get'],
-    ['record.list', 'store.list', 'store.get'],
-    false,
-  );
+  const malformedDir = wrote('malformed', ['{not json}']);
+  const malformed = checkCounterLog(malformedDir);
   pass =
     check(
-      'ordered subsequence allows extra counter lines',
-      extra.kind === 'equal' && extra.unmatched === 0,
-      JSON.stringify(extra),
+      'planted malformed JSONL reads red',
+      malformed.exitCode === 2 && malformed.stderr.includes('malformed JSONL'),
+      `rc=${malformed.exitCode} ${malformed.stderr.trim()}`,
     ) && pass;
+  const absent = checkCounterLog(join(scratch, 'absent'));
+  pass =
+    check(
+      'missing log folder exits 2',
+      absent.exitCode === 2 && absent.stderr.includes('cannot read log folder'),
+      `rc=${absent.exitCode} ${absent.stderr.trim()}`,
+    ) && pass;
+  const emptyDir = join(scratch, 'empty');
+  mkdirSync(emptyDir, { recursive: true });
+  const noWorkers = checkCounterLog(emptyDir);
+  pass =
+    check(
+      'log folder without worker files exits 2',
+      noWorkers.exitCode === 2 && noWorkers.stderr.includes('no worker-*.jsonl files'),
+      `rc=${noWorkers.exitCode} ${noWorkers.stderr.trim()}`,
+    ) && pass;
+  rmSync(scratch, { recursive: true, force: true });
   for (const item of checks) {
     process.stdout.write(`counter-check self-test: ${item.name}: ${item.green ? 'green' : 'RED'} (${item.detail})\n`);
   }
