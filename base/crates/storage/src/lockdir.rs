@@ -64,14 +64,26 @@ struct Guard {
 }
 
 fn guard(lock: &[u8]) -> Option<Guard> {
-    let f = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path_of(&guard_file(lock)))
-        .ok()?;
-    f.try_lock().ok()?;
-    Some(Guard { _file: f })
+    for _ in 0..2 {
+        let f = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path_of(&guard_file(lock)));
+        let f = match f {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        };
+        match f.try_lock() {
+            Ok(()) => return Some(Guard { _file: f }),
+            Err(fs::TryLockError::Error(e)) if e.kind() == std::io::ErrorKind::Interrupted => {
+                continue;
+            }
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 /// The holder pid a lock folder names, its trailing newlines away; empty when it names none.
@@ -324,16 +336,33 @@ mod tests {
         assert!(std::fs::create_dir(path_of(&lock)).is_ok());
         let mut miss = 0;
         for _ in 0..GRACE - 1 {
-            assert!(matches!(
-                super::attempt(&lock, &mine, None, GRACE, &mut miss, None),
-                Ok(super::Step::Busy)
-            ));
+            loop {
+                let before = miss;
+                assert!(matches!(
+                    super::attempt(&lock, &mine, None, GRACE, &mut miss, None),
+                    Ok(super::Step::Busy)
+                ));
+                if miss > before {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
         }
         assert_eq!(miss, GRACE - 1);
-        assert!(matches!(
-            super::attempt(&lock, &mine, None, GRACE, &mut miss, None),
-            Ok(super::Step::Held)
-        ));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            match super::attempt(&lock, &mine, None, GRACE, &mut miss, None) {
+                Ok(super::Step::Held) => break,
+                Ok(super::Step::Busy) => {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the grace ends and the lock is taken once the guard is free"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(_) => panic!("the grace attempt writes its holder pid"),
+            }
+        }
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         let _ = remove_tree(&dir);
@@ -367,7 +396,16 @@ mod tests {
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         assert!(!crate::sys::is_dir(&lock));
-        assert!(try_take(&lock, b"999998", None));
+        // a parallel test's forked child can inherit this guard's lock until it execs; the
+        // release retries the guard, so the freed lock is retried within a bounded window too
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !try_take(&lock, b"999998", None) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the freed lock is taken once the guard is free"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         assert_eq!(holder(&lock), b"999998");
         release(&lock, b"999998");
         let _ = remove_tree(&dir);

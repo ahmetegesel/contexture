@@ -463,19 +463,33 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
         return d.refuse(2, WRITE, &failed);
     }
     let name = &path[dir.len() + 1..];
-    let mut made = None;
-    for _ in 0..100 {
-        let tmp = q(&[&dir, b"/.", name, &d.nonce.tail()]);
-        match crate::sys::create_new(&tmp) {
-            Ok(f) => {
-                d.held.with(|st| st.temps.push(tmp.clone()));
-                made = Some((tmp, f));
-                break;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(_) => break,
+    let held = &d.held;
+    let nonce = &mut d.nonce;
+    let made = held.with(|st| {
+        if st.done {
+            return None;
         }
-    }
+        let mut made = None;
+        for _ in 0..100 {
+            let tmp = q(&[&dir, b"/.", name, &nonce.tail()]);
+            st.temps.push(tmp.clone());
+            match crate::sys::create_new(&tmp) {
+                Ok(f) => {
+                    temp_created_probe(&tmp, &st.temps);
+                    made = Some((tmp, f));
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    st.temps.retain(|t| *t != tmp);
+                }
+                Err(_) => {
+                    st.temps.retain(|t| *t != tmp);
+                    break;
+                }
+            }
+        }
+        made
+    });
     let Some((tmp, mut f)) = made else {
         d.unlock();
         return d.refuse(2, WRITE, &failed);
@@ -747,4 +761,179 @@ pub(crate) fn promote(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
         return e;
     }
     d.done()
+}
+
+#[cfg(test)]
+fn temp_created_probe(tmp: &[u8], temps: &[Vec<u8>]) {
+    tests::TEMP_CREATED_PROBE.with(|cell| {
+        if let Some(probe) = cell.borrow_mut().as_mut() {
+            probe(tmp, temps);
+        }
+    });
+}
+
+#[cfg(not(test))]
+fn temp_created_probe(_tmp: &[u8], _temps: &[Vec<u8>]) {}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Call, Drv, Nonce, Sink, Stop, Waits, Workspace};
+    use super::put;
+    use crate::sys::q;
+    use std::io::Cursor;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    type TempProbe = Box<dyn FnMut(&[u8], &[Vec<u8>])>;
+
+    thread_local! {
+        pub(super) static TEMP_CREATED_PROBE: std::cell::RefCell<Option<TempProbe>> =
+            std::cell::RefCell::new(None);
+    }
+
+    const NOTES: &str = "root: .contexture/notes\nkey: <id>\n";
+
+    fn scratch(label: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("posix-write-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for dir in [
+            ".contexture/modules/note",
+            ".contexture/notes",
+            ".contexture/tmp",
+        ] {
+            std::fs::create_dir_all(root.join(dir)).expect("test scratch");
+        }
+        std::fs::write(root.join(".contexture/modules/note/data"), NOTES).expect("module data");
+        root
+    }
+
+    fn workspace(root: &Path) -> Workspace {
+        let r = crate::sys::os_bytes(root.as_os_str());
+        Workspace {
+            root: r.clone(),
+            drawer: q(&[&r, b"/.contexture"]),
+            fallback_tmp: q(&[&r, b"/.contexture/tmp"]),
+            waits: Waits::product(),
+        }
+    }
+
+    fn args() -> Vec<Vec<u8>> {
+        vec![b"store.put".to_vec(), b"note".to_vec(), b"k".to_vec()]
+    }
+
+    fn call<'a>(
+        root: &Path,
+        input: &'a mut Cursor<Vec<u8>>,
+        argv: &'a [Vec<u8>],
+        nonce: Nonce,
+    ) -> Call<'a> {
+        Call {
+            workspace: Ok(workspace(root)),
+            name: b"posix".to_vec(),
+            place: Vec::new(),
+            args: argv,
+            input,
+            help: false,
+            move_token: Vec::new(),
+            scratch_root: Vec::new(),
+            stop: Stop::none(),
+            pid: std::process::id().to_string().into_bytes(),
+            start_token: None,
+            nonce,
+            local_time: crate::sys::local_time,
+            arm: None,
+            out: Sink::capture(),
+            err: Sink::capture(),
+        }
+    }
+
+    #[test]
+    fn a_staged_temp_is_registered_under_the_held_cell_before_its_create_returns() {
+        let root = scratch("temp-hold");
+        let argv = args();
+        let mut input = Cursor::new(b"new\n".to_vec());
+        let mut d = Drv::new(
+            call(&root, &mut input, &argv, Nonce::fixed(7)),
+            crate::LOCK_WAIT,
+        );
+        let cell = d.held.cell();
+        let registered = Arc::new(AtomicBool::new(false));
+        let held = Arc::new(AtomicBool::new(false));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let p_registered = Arc::clone(&registered);
+        let p_held = Arc::clone(&held);
+        let p_seen = Arc::clone(&seen);
+        let p_cell = Arc::clone(&cell);
+        TEMP_CREATED_PROBE.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(move |tmp: &[u8], temps: &[Vec<u8>]| {
+                p_registered.store(temps.iter().any(|t| t == tmp), Ordering::SeqCst);
+                p_held.store(p_cell.try_lock().is_err(), Ordering::SeqCst);
+                if let Ok(mut v) = p_seen.lock() {
+                    v.push(tmp.to_vec());
+                }
+            }));
+        });
+        let end = put(&mut d, &argv[1..]);
+        TEMP_CREATED_PROBE.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
+        assert_eq!(end.0, 0);
+        assert!(
+            registered.load(Ordering::SeqCst),
+            "the temp path is in the held temps when create_new returns"
+        );
+        assert!(
+            held.load(Ordering::SeqCst),
+            "create_new runs under the held cell so the signal drain waits for its temp"
+        );
+        assert_eq!(seen.lock().map(|v| v.len()).unwrap_or(0), 1);
+        let answer = d.into_answer(end);
+        assert_eq!(answer.rc, 0);
+        assert_eq!(answer.stdout, b"{\"namespace\":\"note\",\"key\":\"k\"}\n");
+        assert!(answer.stderr.is_empty());
+        assert_eq!(
+            std::fs::read(root.join(".contexture/notes/k")).expect("the key"),
+            b"new\n"
+        );
+        let names: Vec<String> = std::fs::read_dir(root.join(".contexture/notes"))
+            .expect("notes folder")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec!["k".to_string()]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_temp_create_leaves_no_registration_and_keeps_existing_files() {
+        let root = scratch("temp-fail");
+        let notes = root.join(".contexture/notes");
+        let mut tails = Nonce::fixed(11);
+        for _ in 0..100 {
+            let tail = tails.tail();
+            let name = format!(".k{}", String::from_utf8_lossy(&tail));
+            std::fs::write(notes.join(name), b"existing").expect("occupied temp");
+        }
+        let argv = args();
+        let mut input = Cursor::new(b"new\n".to_vec());
+        let mut d = Drv::new(
+            call(&root, &mut input, &argv, Nonce::fixed(11)),
+            crate::LOCK_WAIT,
+        );
+        let end = put(&mut d, &argv[1..]);
+        assert_eq!(end.0, 2);
+        assert!(
+            d.held.with(|st| st.temps.is_empty()),
+            "a failed candidate removes its registration"
+        );
+        let answer = d.into_answer(end);
+        assert_eq!(answer.rc, 2);
+        assert!(answer
+            .stderr
+            .starts_with(b"store.put: error: the storage write of key 'k' failed"));
+        let count = std::fs::read_dir(&notes).expect("notes folder").count();
+        assert_eq!(count, 100, "the occupied temp files stay untouched");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

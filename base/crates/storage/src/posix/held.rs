@@ -216,7 +216,6 @@ mod tests {
     use std::fs;
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::Duration;
 
     static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -239,7 +238,7 @@ mod tests {
             &crate::posix::lock_dir_of(&ws, &fallback),
             b"/store-notes.lock",
         ]);
-        assert!(crate::lockdir::take(&lock, &pid, Duration::from_millis(100)).is_ok());
+        assert!(crate::lockdir::take(&lock, &pid, crate::LOCK_WAIT).is_ok());
         let key = q(&[&ws, b"/data/k"]);
         if rollback_ok {
             assert!(fs::write(path_of(&key), b"new").is_ok());
