@@ -1,6 +1,7 @@
 //! The capability card: its readers (desc_field, desc_modes, driver_caps), the contract 6
-//! handshake every driver but the core posix path proves before it serves, the require and has
-//! probes, and the verdicts cached in the drawer's scratch while fresh.
+//! handshake every driver but the core posix driver proves before it serves, posix skipped by
+//! name, the require and has probes, and the verdicts extension drivers cache in the drawer's
+//! scratch while fresh.
 
 use crate::front::Front;
 use crate::posix::End;
@@ -435,8 +436,8 @@ impl<'a> Front<'a> {
         }
     }
 
-    /// handshake_at_dispatch: every driver but the core posix path proves its card before it
-    /// serves, once per driver change: the verdict stands while fresh.
+    /// handshake_at_dispatch: every driver but the core posix driver, skipped by name, proves its
+    /// card before it serves, once per driver change: the verdict stands while fresh.
     ///
     /// # Errors
     ///
@@ -455,8 +456,9 @@ impl<'a> Front<'a> {
     }
 
     /// require_caps: Ok(true) when the driver declares every capability, Ok(false) when some
-    /// are missing (named on stderr unless quiet), Err when the driver cannot answer its card. A
-    /// require that passes caches its verdict per driver path and sorted capability set; has
+    /// are missing (named on stderr unless quiet), Err when the driver cannot answer its card.
+    /// The core posix driver skips searchable, verdict_fresh, and cache; an extension driver's
+    /// require that passes caches its verdict per driver path and sorted capability set, and has
     /// reads it and writes none.
     ///
     /// # Errors
