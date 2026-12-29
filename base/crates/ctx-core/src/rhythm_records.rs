@@ -307,51 +307,34 @@ impl RhythmDefect {
     /// What the first defect says: its line number when the text locates one, and what is wrong
     /// or missing there. A stamp line that is not the generated hint names the expected rhythm.
     pub fn describe(&self, text: &[u8], name: &[u8]) -> (Option<usize>, Vec<u8>) {
-        let line_n = |n: u64| n.to_string().into_bytes();
+        use crate::wire::rhythm_text;
         match self {
-            RhythmDefect::Empty => (None, b"the text is empty".to_vec()),
-            RhythmDefect::NoHeader => (Some(1), b"the first line is not @rhythm <name>".to_vec()),
-            RhythmDefect::BadHeader => (Some(1), b"the header name is not a rhythm name".to_vec()),
-            RhythmDefect::MissingUseWhen => (None, b"no use when line".to_vec()),
-            RhythmDefect::DuplicateUseWhen => (None, b"two use when lines".to_vec()),
-            RhythmDefect::EmptyUseWhen => (None, b"the use when line is empty".to_vec()),
-            RhythmDefect::MissingActivation => (None, b"no activation line".to_vec()),
-            RhythmDefect::DuplicateActivation => (None, b"two activation lines".to_vec()),
-            RhythmDefect::BadActivation(v) => (
-                None,
-                q(&[b"the activation reads not as propose or auto: ", v]),
-            ),
-            RhythmDefect::NoSteps => (None, b"no numbered steps".to_vec()),
-            RhythmDefect::BadStep { line } => (
-                Some(*line),
-                b"a step line reads not as <N>. GATE: outcome".to_vec(),
-            ),
-            RhythmDefect::StepOrder { line, step } => (
-                Some(*line),
-                q(&[b"step ", &line_n(*step), b" is out of order"]),
-            ),
-            RhythmDefect::BadGate { line, gate } => (
-                Some(*line),
-                q(&[b"the gate ", gate, b" is not an upper case gate name"]),
-            ),
+            RhythmDefect::Empty => (None, rhythm_text::EMPTY.to_vec()),
+            RhythmDefect::NoHeader => (Some(1), rhythm_text::NO_HEADER.to_vec()),
+            RhythmDefect::BadHeader => (Some(1), rhythm_text::BAD_HEADER.to_vec()),
+            RhythmDefect::MissingUseWhen => (None, rhythm_text::MISSING_USE_WHEN.to_vec()),
+            RhythmDefect::DuplicateUseWhen => (None, rhythm_text::DUPLICATE_USE_WHEN.to_vec()),
+            RhythmDefect::EmptyUseWhen => (None, rhythm_text::EMPTY_USE_WHEN.to_vec()),
+            RhythmDefect::MissingActivation => (None, rhythm_text::MISSING_ACTIVATION.to_vec()),
+            RhythmDefect::DuplicateActivation => (None, rhythm_text::DUPLICATE_ACTIVATION.to_vec()),
+            RhythmDefect::BadActivation(v) => (None, rhythm_text::bad_activation(v)),
+            RhythmDefect::NoSteps => (None, rhythm_text::NO_STEPS.to_vec()),
+            RhythmDefect::BadStep { line } => (Some(*line), rhythm_text::BAD_STEP.to_vec()),
+            RhythmDefect::StepOrder { line, step } => (Some(*line), rhythm_text::step_order(*step)),
+            RhythmDefect::BadGate { line, gate } => (Some(*line), rhythm_text::bad_gate(gate)),
             RhythmDefect::DuplicateGate { line, gate } => {
-                (Some(*line), q(&[b"the gate ", gate, b" stands twice"]))
+                (Some(*line), rhythm_text::duplicate_gate(gate))
             }
             RhythmDefect::EmptyOutcome { line } => {
-                (Some(*line), b"the step's outcome is empty".to_vec())
+                (Some(*line), rhythm_text::EMPTY_OUTCOME.to_vec())
             }
-            RhythmDefect::BadStanding { line } => (
-                Some(*line),
-                b"a standing line reads not as name: text".to_vec(),
-            ),
-            RhythmDefect::BadStandingName { line } => (
-                Some(*line),
-                b"the standing name is not a lower case name".to_vec(),
-            ),
-            RhythmDefect::StandingBeforeSteps { line } => (
-                Some(*line),
-                b"the line before the steps is neither use when nor activation".to_vec(),
-            ),
+            RhythmDefect::BadStanding { line } => (Some(*line), rhythm_text::BAD_STANDING.to_vec()),
+            RhythmDefect::BadStandingName { line } => {
+                (Some(*line), rhythm_text::BAD_STANDING_NAME.to_vec())
+            }
+            RhythmDefect::StandingBeforeSteps { line } => {
+                (Some(*line), rhythm_text::STANDING_BEFORE_STEPS.to_vec())
+            }
             RhythmDefect::UnexpectedLine { line } => {
                 let raw = text
                     .split(|&c| c == b'\n')
@@ -359,9 +342,9 @@ impl RhythmDefect {
                     .map(|r| r.strip_suffix(b"\r").unwrap_or(r))
                     .unwrap_or(&[]);
                 let reason = if raw.starts_with(b"stamp:") {
-                    q(&[b"the stamp line reads not as the generated hint for ", name])
+                    rhythm_text::stamp_hint(name)
                 } else {
-                    b"the line reads not as rhythm text".to_vec()
+                    rhythm_text::UNEXPECTED_LINE.to_vec()
                 };
                 (Some(*line), reason)
             }

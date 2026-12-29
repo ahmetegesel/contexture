@@ -5065,3 +5065,59 @@ pub mod convert_text {
         out
     }
 }
+
+/// The rhythm show-layout grammar's defect sentences home: what is wrong or missing at the line
+/// a rhythm text breaks, kept here so the core composes no sentence outside its named homes.
+/// The parser holds the line number; these return the reason bytes alone.
+pub mod rhythm_text {
+    fn cat(parts: &[&[u8]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for p in parts {
+            out.extend_from_slice(p);
+        }
+        out
+    }
+
+    /// The defect reasons that name no parsed value.
+    pub const EMPTY: &[u8] = b"the text is empty";
+    pub const NO_HEADER: &[u8] = b"the first line is not @rhythm <name>";
+    pub const BAD_HEADER: &[u8] = b"the header name is not a rhythm name";
+    pub const MISSING_USE_WHEN: &[u8] = b"no use when line";
+    pub const DUPLICATE_USE_WHEN: &[u8] = b"two use when lines";
+    pub const EMPTY_USE_WHEN: &[u8] = b"the use when line is empty";
+    pub const MISSING_ACTIVATION: &[u8] = b"no activation line";
+    pub const DUPLICATE_ACTIVATION: &[u8] = b"two activation lines";
+    pub const NO_STEPS: &[u8] = b"no numbered steps";
+    pub const BAD_STEP: &[u8] = b"a step line reads not as <N>. GATE: outcome";
+    pub const EMPTY_OUTCOME: &[u8] = b"the step's outcome is empty";
+    pub const BAD_STANDING: &[u8] = b"a standing line reads not as name: text";
+    pub const BAD_STANDING_NAME: &[u8] = b"the standing name is not a lower case name";
+    pub const STANDING_BEFORE_STEPS: &[u8] =
+        b"the line before the steps is neither use when nor activation";
+    pub const UNEXPECTED_LINE: &[u8] = b"the line reads not as rhythm text";
+
+    /// The activation line names something other than propose or auto.
+    pub fn bad_activation(v: &[u8]) -> Vec<u8> {
+        cat(&[b"the activation reads not as propose or auto: ", v])
+    }
+
+    /// A step number is out of order after the step before it.
+    pub fn step_order(step: u64) -> Vec<u8> {
+        cat(&[b"step ", step.to_string().as_bytes(), b" is out of order"])
+    }
+
+    /// A gate word is not an upper case gate name.
+    pub fn bad_gate(gate: &[u8]) -> Vec<u8> {
+        cat(&[b"the gate ", gate, b" is not an upper case gate name"])
+    }
+
+    /// A gate word stands twice.
+    pub fn duplicate_gate(gate: &[u8]) -> Vec<u8> {
+        cat(&[b"the gate ", gate, b" stands twice"])
+    }
+
+    /// A stamp line is not the generated hint for the named rhythm.
+    pub fn stamp_hint(name: &[u8]) -> Vec<u8> {
+        cat(&[b"the stamp line reads not as the generated hint for ", name])
+    }
+}
