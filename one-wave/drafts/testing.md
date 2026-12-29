@@ -1,7 +1,7 @@
 @doc structural testing
   repo: workspace
   description: "The testing standard: what deserves a test and what never, the case, project and suite budgets, the flake policy, the platform rule, the harness rules, the evidence rule, and the review checklist; proposed until the human's review; the maintainer's guide is docs/testing.md and the harness mechanics stay in tests/README.md"
-  sources: [docs/testing.md, tests/README.md, tests/support/timing.ts, tests/support/posix.ts, tests/support/exec.ts, tests/support/snapshot.ts, tests/support/areas.ts, tests/governance/posix-only.test.ts, tests/vitest.config.mts, tests/support/picture.ts, tests/harness/picture.test.ts, tests/ledger/entries-and-findings.tsv, tests/ledger/closed-list.tsv, tests/support/closed-list.ts, tests/governance/closed-list.test.ts, one-wave/evidence-symbols.ts, one-wave/table-pins.ts]
+  sources: [docs/testing.md, tests/README.md, tests/support/timing.ts, tests/support/posix.ts, tests/support/exec.ts, tests/support/snapshot.ts, tests/support/areas.ts, tests/governance/posix-only.test.ts, tests/vitest.config.mts, tests/support/picture.ts, tests/harness/picture.test.ts, tests/ledger/entries-and-findings.tsv, tests/ledger/closed-list.tsv, tests/support/closed-list.ts, tests/governance/closed-list.test.ts]
   keywords: [testing, tests, budgets, flakes, harness, platform, evidence, review]
 
 @responsibilities
