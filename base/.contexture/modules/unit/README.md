@@ -72,7 +72,7 @@ The unit commands fire the ruled hook points through the engine's hook runner (`
 
 ## Quiet aliases
 
-Today's unit verbs stay as quiet aliases over the new commands: `task` over the scope commands; `bootstrap` over `begin` (carrying the old repos argument at birth); `objective` and `refs` over `unit update` parts; `entry` over `get` and `load`; `record` over `note add`; `finding add`, `show`, `supersede`, and `drop` over `settle`, `get`, `replace`, and `withdraw`; `refs-to` over `refers`; and `close` and `reopen` as the same words. Facts a new act requires that the old verb never took are recorded as not said, never invented. Multi-act alias calls land as one command of acts joined by `+`, all or nothing. The retired verbs `audit`, `refresh`, and `stamp` answer rc 0 with one line naming the new act, and `transfer` refuses naming the acts that replace it.
+Today's unit verbs stay as quiet aliases over the new commands: `task` over the scope commands; `bootstrap` over `begin` (carrying the old repos argument at birth); `objective` and `refs` over `unit update` parts; `entry` over `get` and `load`; `record` over `note add`; `finding add`, `show`, `supersede`, and `drop` over `settle`, `get`, `replace`, and `withdraw`; `refs-to` over `refers`; and `close` and `reopen` as the same words. Facts a new act requires that the old verb never took are recorded as not said, never invented. Multi-act alias calls land as one write, all or nothing, with no `+` join; the one joined form is `ctx unit wait arrived ... + finding settle ...`. The retired verbs `audit`, `refresh`, and `stamp` answer rc 0 with one line naming the new act, and `transfer` refuses naming the acts that replace it.
 
 ## Tests
 

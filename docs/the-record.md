@@ -152,7 +152,7 @@ Reading a lane never gives an empty success. A report never written refuses rc 1
 
 ### `rhythm`, the rhythm module's container
 
-A rhythm copy is a record of the rhythm module's one container `rhythm`, kept in the module's own namespace beside the units and tied to no unit. A workspace copy is keyed `<name>` (address `rhythm#<name>`); an extension copy is keyed `<extension>/<name>` (address `rhythm#<extension>/<name>`). The builtin `authoring` rhythm stays in the binary and is no record. The fields are `name` (the last segment of the address, equal to the text's `@rhythm <name>` line), `use_when`, `activation` (`propose` or `auto`), `steps` (an ordered list of `gate` and `outcome`; no holder is stored), `lines` (standing lines, each a name and text), and `status` (`in_use` or `out_of_use`). Origin and extension are not stored: a key `<name>` is the workspace copy and a key `<extension>/<name>` is an extension's copy.
+A rhythm copy is a record of the rhythm module's one container `rhythm`, kept in the module's own namespace beside the units and tied to no unit. A workspace copy is keyed `<name>`; an extension copy is keyed `<extension>/<name>`. A rhythm is not a reference address: it is named by its name in the stamp flag and read and written through the rhythm verbs (`ctx rhythm show <name>`, `ctx rhythm write <name>`, `ctx rhythm remove <name>`). The builtin `authoring` rhythm stays in the binary and is no record. The fields are `name` (the last segment of the key, equal to the text's `@rhythm <name>` line), `use_when`, `activation` (`propose` or `auto`), `steps` (an ordered list of `gate` and `outcome`; no holder is stored), `lines` (standing lines, each a name and text), and `status` (`in_use` or `out_of_use`). Origin and extension are not stored: a key `<name>` is the workspace copy and a key `<extension>/<name>` is an extension's copy.
 
 Shadow order is the workspace copy above an extension copy above the builtin, and among extension copies the extension name in byte order first wins. A rhythm named in a stamp or a command resolves to the highest copy whose status is `in_use`, so an out-of-use workspace copy is skipped and a shipped copy under it shows again. The five rhythm commands are:
 
@@ -225,7 +225,7 @@ A workspace still at record format 1 refuses every command except `ctx migrate`,
 
 ## Splitting a unit
 
-A topic that outgrows its unit moves out by writing its standing content in the new unit and saying what left in the old one, joined in one command with `+`: begin the new unit and its scopes, settle its findings, and let go, withdraw, or drop what left the old one. The two acts land as one write, all or nothing. The retired `ctx unit transfer` refuses naming these acts; old records stay where they are and keep answering at their addresses.
+A topic that outgrows its unit moves out in two commands: write its standing content in the new unit first (begin the new unit and its scopes, settle its findings), then let go, withdraw, or drop what left in the old one. The one joined form that lands in one command is `ctx unit wait arrived ... + finding settle ...`; every other pair of acts is two commands, each its own write. The retired `ctx unit transfer` refuses naming these acts; old records stay where they are and keep answering at their addresses.
 
 ## The schema as the memory boundary
 
