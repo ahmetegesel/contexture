@@ -16,8 +16,12 @@ validation, exact search, health verdict, driver selection precedence and overri
 capability handshake, the storage moving freeze, and the help mode refusal; a failed read is
 carried as a refusal by every job family and the shared loop stops a job that asks again for an
 answered lack; the core posix file
-driver is called in process and only an extension driver is a started child on every system with
-its payload on the stdin pipe, never replacing the host's standard input. The rules name the
+driver is called in process by name with no placed file opened, checked, or started (no base
+mirror and no script exception; a missing extension driver refuses path-free), and only an
+extension driver is a started child on every system with
+its payload on the stdin pipe, never replacing the host's standard input; an anchor that names
+no runnable binary is no reason to refuse a record read or write, while the anchor stays named
+where something is started (an extension driver's tools, the move, and a hook's way back). The rules name the
 storage front door (keeping the resolver shell and its `driver-resolver: ERROR:` label where the
 bytes keep them), the contract 6 card and descriptor version `6.0.0`, and the behavior test's 96
 unconditional plus 8 conditional store.cond steps (104 declared). The shared loop opens the

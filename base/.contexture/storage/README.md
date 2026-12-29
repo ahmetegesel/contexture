@@ -59,7 +59,9 @@ and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
 `scripts/store-data`, `scripts/driver-resolver`, `scripts/store-clear`, `scripts/store-move`,
 `scripts/driver-behavior`, and `drivers/posix/driver`, and outside the storage core the engine
-itself at the drawer's engine entry (the composer and the package installer run inside it); on Windows
+itself at the drawer's engine entry (the composer and the package installer run inside it); the
+placed entries serve the tools, moves, and hooks started through them, while record reads and
+writes consult no placed file; on Windows
 every one of those paths carries `.exe` (the engine entry, `scripts/driver-resolver.exe`,
 `drivers/posix/driver.exe`, and the rest), every lookup builds the name with the suffix, and an
 invoked name is matched past it, so `ctx.exe` answers `ctx` and `driver-resolver.exe` answers
@@ -74,8 +76,11 @@ function as internal name and place arguments; the test suite's thin second driv
 such starter, a small Rust program that validates its own place and calls that function in
 its own process with the suite's switches and hooks (The test suite's thin second driver,
 below). The contract 6 card and its descriptor version `6.0.0` stay unchanged by these
-values. The storage front door calls the core posix file driver in process, so a store call through the
-file driver starts no program for the driver; only an extension driver is a started child on every
+values. The storage front door calls the core posix file driver in process by name, opening, checking,
+and starting no placed file (a script standing at the placed posix path is never opened or run),
+so a store call through the file driver starts no program for the driver; the placed entries
+remain written by `ctx init` and `ctx migrate` for the tools, moves, and hooks started through
+them. Only an extension driver is a started child on every
 system, its payload written to the child's stdin pipe and never replacing the host's standard
 input, its streams inherited for a live shell and piped for a capture caller, the children in
 flight kept as a set and stopped together on a signal, and the shell fallback and the child's
@@ -195,7 +200,7 @@ order, each the shape above, and the storage front door passes the driver's byte
 reads only each answer's `locked` fact; the single `storage.health <namespace>` probe and its
 verdict bytes are unchanged.
 
-The storage front door holds every driver but the bundled posix one to the card at dispatch: contract
+The storage front door holds every extension driver to the card at dispatch: contract
 `6`, the six store names in the fixed order (`list get put delete batch scan`), the search
 mode registry with `exact` first and any valid driver-registered faster modes after it as
 unique name and description objects, and the optional tokens `store`, `store.promote`, and
@@ -203,7 +208,9 @@ unique name and description objects, and the optional tokens `store`, `store.pro
 contract '<c>', not 6`, a record function family `which contract 6 does not carry`, no store
 family `contract 6 serves the store family alone`, modes without `exact` first `not the exact
 mode first`, a repeated mode `declares search mode '<m>' twice`); the version is never
-checked. Its verdict is cached under the drawer's scratch, one file per driver path, and
+checked. The bundled posix driver is skipped by name: it answers its card in process with no
+placed file read and no verdict cache. An extension driver's verdict is cached under the
+drawer's scratch, one file per driver path, and
 stands only while it is newer than the driver, the workspace configuration, and the
 running program, so a core update (a copy stamps the running program anew) verifies every
 driver against the contract it brings at its next call.
@@ -1119,10 +1126,13 @@ with a 48 byte suffix, so a 200 byte final segment meets posix's 255 byte name l
 exactly, the suffix and the 7 byte temp tail added), and `reserved` (`key: <id>`, holding only
 reserved `_decl` and `_trace` files), with reserved files planted under every namespace root.
 The reference keeps the core posix
-driver; the candidate holds the part at `.contexture/extensions/storage/drivers/<name>` with
+driver, called in process by name with no placed file consulted and no script exception; the
+candidate holds the part at `.contexture/extensions/storage/drivers/<name>` with
 `storage.driver: <name>`, its configured driver, never an override or a path, and a
 candidate that does not resolve there (a core driver of its name shadowing it) answers
-cannot run. Every call runs that workspace's own `driver-resolver` thin shell (over the storage front door,
+cannot run. The reference's own refusal guard is the direct helper `bh_reference_refusal`, so
+a reference that contradicts a step answers cannot run and the outside case proves a candidate
+refusing every step differs at its first step. Every call runs that workspace's own `driver-resolver` thin shell (over the storage front door,
 with the file driver in process and an extension driver started as a child) from its root under a
 cleared environment holding only `PATH`, `HOME`, `USER`, `TZ`, `LC_ALL=C`, `TMPDIR` and `CTX_SCRATCH_ROOT`
 inside the root, and `CTX_ROOT` the root, so an exported `CTX_ROOT`, a `CTX_DIR`, a
@@ -1243,25 +1253,27 @@ write that carries an override, and passes the move's own writes through the fre
 rule (`move_own`, and the holder's delete only batch to the move's source that
 `move_staged` checks), so a token outside a live freeze passes nothing.
 
-The storage front door finds a driver in two places alone, after the installer's driver name rule
+The storage front door resolves a driver by name alone, after the installer's driver name rule
 (letters, digits, dot, underscore, hyphen; not empty; not opening with a dot) refuses any
 other name rc 1 `ERR_INVALID_ARGUMENT` before any path is built:
 
-1. `posix`: the storage core's `.contexture/storage/drivers/posix/driver`, then, for a
-   drawer without its storage core beside a `base/` folder (this repository's layout), the
-   base mirror's `base/.contexture/storage/drivers/posix/driver`;
+1. `posix`: the core posix driver called in process by name, with no placed file opened,
+   checked, or started and no base mirror copy; `resolve` and `check` keep the nominal drawer
+   path `.contexture/storage/drivers/posix/driver` without touching it, and `require` and
+   `has` answer in process with no verdict cache;
 2. any other name: the extension root's package driver,
    `.contexture/extensions/storage/drivers/<name>/driver` or the single file
    `.contexture/extensions/storage/drivers/<name>`, read by its path with no install record
    read (an installed driver package's driver lands there; the behavior test and the test
    harness stage candidates there).
 
-A name found in neither refuses rc 2 `ERR_DRIVER_NOT_FOUND` with the storage front door's own line
-naming the core posix driver and the installed driver packages. The workspace custom drivers
-(`.contexture/drivers/`), the storage core's other names, the module owned drivers, the
-base mirror's other names and places, `ctx-storage-<name>` executables on PATH, and a driver
-named by its path are retired, and a workspace driver named `posix` no longer shadows the
-core one: a driver reaches a workspace only as a driver package.
+A name found in neither refuses rc 2 `ERR_DRIVER_NOT_FOUND` with the storage front door's own
+path-free line naming the core posix driver and the installed driver packages; a residual
+missing or non-executable extension guard names the driver and no drawer path. The workspace
+custom drivers (`.contexture/drivers/`), the storage core's other names, the module owned
+drivers, the base mirror's names and places, `ctx-storage-<name>` executables on PATH, and a
+driver named by its path are retired, and a workspace driver named `posix` no longer shadows
+the core one: a driver reaches a workspace only as a driver package.
 
 ## The module doorway
 

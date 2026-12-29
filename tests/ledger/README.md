@@ -579,9 +579,9 @@ program's door by fallback. The only kept `door`/`data-program` rows are the thr
 three retired `door`/`data-program` rows in `lanes-and-rhythms.tsv` are the lane verbs' per-verb
 door cases retired under the data-door rule. The in-process door tests open the record crate's
 `Store` over the opened storage values and reach the real posix file driver in process, with no
-resolver program started and no `CTX_STORE_RESOLVER`; the scratch drawer links the built `ctx`
-binary at the posix driver path for resolution, and only the no-hook positive control starts the
-built `ctx` `_hooks` runner.
+resolver program started and no `CTX_STORE_RESOLVER`; the core posix driver is called by name
+with no placed file consulted, and only the no-hook positive control starts the built `ctx`
+`_hooks` runner.
 
 The private `ctx _data` doorway is not the unit module's data program door: the
 store-verbs-and-configuration ledger has zero `door=data-program` rows, and its 18 `ctx _data`

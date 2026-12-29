@@ -98,8 +98,9 @@ Migrates the workspace's record to this ctx's format: a shell-era drawer's forma
 drawer whose runtime entries are links that still resolve but are not the anchor shape, the
 seven as absolute links of their own, takes the one absolute link `.contexture/runtime` and the
 seven entries relative to it, record.format staying 1; a drawer whose seven relative links hang
-on a missing or dangling anchor cannot read its record, and this verb refuses naming the one
-re-point), the
+on a missing or dangling anchor still reads and writes its record, since the core file driver is
+called in process, but this verb refuses before the plan naming the one re-point, because the
+freeze it holds and the hooks it runs start through the placed storage tools), the
 record's root move (every unit still in the storage layer's deprecated root moves whole), the
 pointer rewrite (every REF and REFS value in an old form becomes its full address), and the
 format stamp (record.format 1 and the writing ctx version). The format 0 step backs the runtime
@@ -361,9 +362,11 @@ pub fn main(
     if format == 0 || state.pending() {
         shell_era(d, app, dry, &state, sink)
     } else {
-        // The one re-point is the unix link shape's remedy: a Windows drawer's entries are plain
-        // files that hold their own bytes, so a missing anchor leaves the record readable and the
-        // plan runs without the anchor step rather than refusing.
+        // The one re-point is the unix link shape's remedy: record reads and writes need no
+        // anchor, since the core file driver is called in process, but the freeze and hooks this
+        // verb starts through the placed entries do; on Windows the entries are plain files that
+        // hold their own bytes, so a missing anchor leaves those started tools able to run and
+        // the plan runs without the anchor step rather than refusing.
         #[cfg(unix)]
         if let Some(line) = crate::anchor::repair_line(&d.dir) {
             return refuse_now(2, b"ERR_DRIVER_NOT_FOUND", &line, sink);
