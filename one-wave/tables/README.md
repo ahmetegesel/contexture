@@ -161,9 +161,20 @@ check of steps three to five taken on 2026-12-26 stand in the tables as follows:
   2 with the rhythm module data and the unit and rhythm declarations seeded untraced; migrate
   runs `records-2`, `extension-data-format`, `record-format`, `records-cleanup`, holding the
   freeze through the hook landing and leaving `record.format: 1` on a refused landing so a
-  rerun resumes; its dry-run preview runs each upgrade hook in a scratch copy under
-  `.contexture/tmp/migrate-preview-<pid>-<module>` with `CTX_MIGRATE_DRY_RUN=1`, relaying
-  issues on stderr; the eight failure cases are pinned on copies.
+  rerun resumes; at record format 2 an old document whose record stands (a unit's old documents
+  beside the unit record, and a store `containers/<name>` declaration beside its `_decl/<name>`
+  record) is a leftover, never a source: the dry run and the run name each `old document <unit
+  or key>: its record stands; it is not a source; left in place` and every record, version, and
+  trace stays byte equal; cleanup removes an old document or old rhythm file only where that
+  run's backup holds it byte equal and leaves and names the rest (`records-cleanup: left old
+  document <key> in place: its record stands and the backup holds no byte-equal copy`); unit
+  reads answer over a cleanup-owed drawer while a direct old document address refuses naming
+  `ctx migrate`; a rerun refused at the storage freeze prints the resolver's own reason and
+  says to run `ctx migrate` again; its dry-run preview runs each upgrade hook in a scratch copy
+  under `.contexture/tmp/migrate-preview-<pid>-<module>` with `CTX_MIGRATE_DRY_RUN=1`, relaying
+  issues on stderr; the eight failure cases are pinned on copies, with the killed-after-switch
+  run worked on and run again with stamps and with none, and old documents brought back beside
+  standing records, pinned by the round five task 2 cases.
 
 What A40 takes back from the master's check and the earlier drafts:
 
@@ -709,11 +720,11 @@ history read printing the old details body for all three forms).
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
 | `unit-containers.md` | 867 | 149,691 | `9eb8662084ec0a0286ddd1296e6c0d98aca69267eac7976c48a0cace4537a352` |
-| `commands.md` | 1,893 | 325,227 | `7e8e631f91e823289f0f8fa918113b4a3eabe97741588b6b2602fb75ad9b5ce3` |
+| `commands.md` | 1,895 | 327,841 | `93f05a08d66cc0ce6a16a48735fc8ee6087ae28fb426a33dec0e4861ebc06808` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,811** | **818,236** | |
+| **Total (five tables)** | **5,813** | **820,850** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

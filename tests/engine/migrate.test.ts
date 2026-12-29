@@ -189,7 +189,14 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
     const r = await run(sb, ['migrate']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toContain(`migrated: 4 steps; record.format 2, written by ctx ${ctxVersion}`);
-    expect(existsSync(journal(sb))).toBe(false);
+    // the pointer rewrite changed the old journal after the run's backup, so cleanup leaves it named
+    expect(existsSync(journal(sb))).toBe(true);
+    expect(r.stdout).toContain(
+      'records-cleanup: left old document u1/journal in place: its record stands and the backup holds no byte-equal copy',
+    );
+    expect(r.stdout).toContain(
+      'records-cleanup: removed 3 old documents and 0 old rhythm files after the switch; the backup holds them; left 1 in place',
+    );
     expect(config(sb)).toContain('record.format: 2');
     expect(config(sb)).toContain(`record.written-by: ${ctxVersion}`);
     const made = backups(sb);
@@ -1081,9 +1088,11 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const settled = await run(sb, ['migrate']);
     expect(settled.code, settled.stderr).toBe(0);
     expect(readFileSync(join(sb, RECORD_ROOT, 'u1/entry/2026-01-01-old.md'), 'utf8')).toContain('ref: "unit#u1/entry/old"');
-    expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain(
-      'nothing to migrate, nothing written',
-    );
+    // the pointer rewrite changed the old journal after the run's backup, so the next plan names its cleanup
+    const next = await run(sb, ['migrate', '--dry-run']);
+    expect(next.code, next.stderr).toBe(0);
+    expect(next.stdout).toContain('step records-cleanup: remove 1 old documents');
+    expect(next.stdout).toContain('old document u1/journal: its record stands; it is not a source; left in place');
     expect((await run(sb, ['unit', 'list'])).code).toBe(0);
   });
 
@@ -1470,7 +1479,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(second.stdout).toContain('.contexture/backups/');
     expect(config(sb)).toContain('record.format: 2');
     const again = await run(sb, ['migrate', '--dry-run']);
-    expect(again.stdout).toContain('step records-2');
+    expect(again.stdout).toContain('step records-cleanup: remove 0 old documents and 4 old rhythm files');
     const done = await run(sb, ['migrate']);
     expect(done.code, done.stderr).toBe(0);
     expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain(

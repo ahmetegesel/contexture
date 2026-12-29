@@ -121,8 +121,14 @@ form through the shared record door with the freeze token as a value, then stamp
 number), record-format (seed the binary's own payload texts, the core law source, the builtin
 modules' files, the storage schema, and the onboarding text, compose the law layer, and write
 record.format 2 and the writing ctx version), and records-cleanup (remove the old documents, old
-rhythm files, and old extension data after the switch; the backup holds them). A refused landing leaves the step unstamped and record.format 1, so a rerun
-resumes. A workspace module outside the four builtins is kept untouched; one whose config script
+rhythm files, and old extension data after the switch only where that run's backup holds them byte
+equal, leaving and naming every other; the backup holds what it removes). At record format 2 an
+old document whose record stands (a unit's old documents beside the unit record, or a store
+containers/<name> declaration beside its _decl/<name> record) is a leftover, never a source: the
+dry run and the run name it on an old document <unit or key> line saying its record stands, it is
+not a source, and it is left in place. A refused landing leaves the step unstamped and record.format 1, so a rerun
+resumes. A rerun refused at the storage freeze prints the resolver's own reason and says to run
+ctx migrate again. A workspace module outside the four builtins is kept untouched; one whose config script
 sources config-lib for config_owner_verb refuses the plan, naming the '# config: owner' port,
 until it is ported or disabled by name. On a run it holds the storage layer's moving freeze (an
 upgrade hook format holds it too), backs the changed data up, runs the steps, and stamps each

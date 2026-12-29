@@ -22,6 +22,8 @@ const hasTrace = (sb: string, root: string): boolean => existsSync(join(sb, '.co
 
 const OLD_STATE = (unit: string): string =>
   `status: ACTIVE\ncurrent_anchor: A2\nobjective: "${unit} objective"\nrepos: [contexture]\n`;
+const OLD_DETAIL_DECL =
+  'description: "one version of the detail behind a task or finding summary"\nminting: "given"\nfields: "of: required line"\nfields: "unit: required line"\nfields: "status: required line one-of current|replaced"\nfields: "version: required line"\nfields: "change: required line one-of first|changed|wrong"\nfields: "why: optional line"\nfields: "anchor: required line"\nfields: "body: required block"\nretired: "old"\n';
 const OLD_BACKLOG = `@task open-task
   STATUS: TODO
   OBJECTIVE: "Open task"
@@ -56,10 +58,7 @@ function plantUnit(sb: string, unit: string, stamp = 'work 1 OPEN'): void {
 
 function plantKnownFixture(sb: string): void {
   plantUnit(sb, 'u1');
-  put(
-    join(sb, '.contexture/store/containers/detail'),
-    'description: "one version of the detail behind a task or finding summary"\nminting: "given"\nfields: "of: required line"\nfields: "unit: required line"\nfields: "status: required line one-of current|replaced"\nfields: "version: required line"\nfields: "change: required line one-of first|changed|wrong"\nfields: "why: optional line"\nfields: "anchor: required line"\nfields: "body: required block"\nretired: "old"\n',
-  );
+  put(join(sb, '.contexture/store/containers/detail'), OLD_DETAIL_DECL);
   put(
     join(sb, '.contexture/store/detail/d-one'),
     'of: "unit#u1/task/open-task"\nunit: "u1"\nstatus: "current"\nversion: "1"\nchange: "first"\nanchor: "A1"\nref: "unit#u1/lane/lane-one/recipe"\nbody ::\n  the old detail\n',
@@ -577,6 +576,156 @@ describe('ctx migrate: format 2 records step', () => {
     expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
     expect(existsSync(join(sb, RECORD_ROOT, 'u1.md'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+  });
+
+  it('keeps the work done after the switch when a killed run is run again with its stamps and with none, and ends cleaned', async () => {
+    const branch = async (label: string, keepStamps: boolean): Promise<void> => {
+      const sb = stageFormatOne('posix', label);
+      plantKnownFixture(sb);
+      const stopped = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'record-format' });
+      expect(stopped.code).toBe(1);
+      expect(stopped.stderr).toBe(
+        'ctx migrate: error: stopped by CTX_MIGRATE_TEST_STOP after the step stamp (ERR_INVALID_ARGUMENT)\n',
+      );
+      expect(cfg(sb)).toContain('record.format: 2');
+      expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
+      expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toContain('objective: "u1 objective"');
+      expect(backups(sb).length).toBe(1);
+      // work on after the switch: the unit record moves to version 2 with one trace
+      const work = await run(sb, [
+        'unit',
+        'update',
+        'u1',
+        '--part=objective',
+        '--set=work after the switch',
+        '--changed=worked on after the switch',
+      ]);
+      expect([work.code, work.stderr]).toEqual([0, '']);
+      const record = readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8');
+      expect(record).toContain('objective: "work after the switch"');
+      expect(record).toContain('_version: "2"');
+      const traces = treeState(join(sb, RECORD_ROOT, '_trace'));
+      expect(traces).toContain('u1/1.md');
+      if (!keepStamps) {
+        rmSync(join(sb, '.contexture/tmp'), { recursive: true, force: true });
+        mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
+      }
+      const again = await run(sb, ['migrate']);
+      expect([again.code, again.stderr]).toEqual([0, '']);
+      if (keepStamps) expect(again.stdout).toContain('resuming from the last stamped step');
+      expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+      expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
+      expect(again.stdout).not.toContain('step records-2');
+      expect(again.stdout).not.toContain(' records landed through the record path');
+      expect(again.stdout).toContain(
+        'old document u1/state: its record stands; it is not a source; left in place',
+      );
+      expect(again.stdout).toContain(
+        'old document store containers/detail: its record stands; it is not a source; left in place',
+      );
+      expect(again.stdout).toContain(
+        'records-cleanup: removed 8 old documents and 1 old rhythm files after the switch; the backup holds them',
+      );
+      expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+      expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
+      expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+      const sweep = await run(sb, ['unit', 'migrate', '--sweep', '--dry-run', 'u1']);
+      expect([sweep.code, sweep.stderr]).toEqual([0, '']);
+      expect(sweep.stdout).toBe(
+        'unit u1: nothing beyond the records\ndry run: nothing beyond the records; nothing to sweep\n',
+      );
+    };
+    await branch('records-again-none', false);
+    await branch('records-again-stamps', true);
+  });
+
+  it('names old unit and store documents brought back beside standing records, lands nothing over them, and cleans up only backed byte-equal copies', async () => {
+    const sb = stageFormatOne('posix', 'records-oldfile');
+    plantKnownFixture(sb);
+    const first = await run(sb, ['migrate']);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
+    // work on after the finished migration: the unit record moves to version 2 with one trace
+    const work = await run(sb, [
+      'unit',
+      'update',
+      'u1',
+      '--part=objective',
+      '--set=work after the switch',
+      '--changed=worked on after the switch',
+    ]);
+    expect([work.code, work.stderr]).toEqual([0, '']);
+    const record = readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8');
+    expect(record).toContain('objective: "work after the switch"');
+    expect(record).toContain('_version: "2"');
+    const traces = treeState(join(sb, RECORD_ROOT, '_trace'));
+    // one old unit document and one old store declaration brought back as a restore or late merge would
+    put(join(sb, RECORD_ROOT, 'u1/state.md'), OLD_STATE('u1'));
+    put(join(sb, '.contexture/store/containers/detail'), OLD_DETAIL_DECL);
+    // the sweep's dry run counts the restored old document as a leftover
+    const sweep = await run(sb, ['unit', 'migrate', '--sweep', '--dry-run', 'u1']);
+    expect([sweep.code, sweep.stderr]).toEqual([0, '']);
+    expect(sweep.stdout).toContain(
+      `unit u1: records of no declared container 1 (${Buffer.byteLength(OLD_STATE('u1'))} bytes); 0 folders emptied`,
+    );
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).not.toContain('step records-2');
+    expect(dry.stdout).toContain(
+      'old document u1/state: its record stands; it is not a source; left in place',
+    );
+    expect(dry.stdout).toContain(
+      'old document store containers/detail: its record stands; it is not a source; left in place',
+    );
+    expect(dry.stdout).toContain(
+      'step records-cleanup: remove 2 old documents and 0 old rhythm files after the format switch; the backup holds them',
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain(
+      'old document u1/state: its record stands; it is not a source; left in place',
+    );
+    expect(r.stdout).toContain(
+      'old document store containers/detail: its record stands; it is not a source; left in place',
+    );
+    expect(r.stdout).not.toContain('step records-2');
+    expect(r.stdout).not.toContain('records-2:');
+    expect(r.stdout).toContain(
+      'records-cleanup: removed 2 old documents and 0 old rhythm files after the switch; the backup holds them',
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
+    // an old document whose backup holds no byte-equal copy is left in place and named by cleanup
+    put(join(sb, RECORD_ROOT, 'u1/state.md'), OLD_STATE('u1'));
+    const config = join(sb, '.contexture/config');
+    writeFileSync(config, cfg(sb).replace(/^record\.written-by: .*$/m, 'record.written-by: ctx rehearsal'));
+    const stopped = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'record-format' });
+    expect(stopped.code).toBe(1);
+    expect(stopped.stdout).toContain(
+      'old document u1/state: its record stands; it is not a source; left in place',
+    );
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    put(join(sb, RECORD_ROOT, 'u1/state.md'), `${OLD_STATE('u1')}edited after the backup\n`);
+    const left = await run(sb, ['migrate']);
+    expect([left.code, left.stderr]).toEqual([0, '']);
+    expect(left.stdout).toContain(
+      'records-cleanup: left old document u1/state in place: its record stands and the backup holds no byte-equal copy',
+    );
+    expect(left.stdout).toContain(
+      'records-cleanup: removed 0 old documents and 0 old rhythm files after the switch; the backup holds them; left 1 in place',
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1/state.md'), 'utf8')).toBe(
+      `${OLD_STATE('u1')}edited after the backup\n`,
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
   });
 
   it('runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value', async () => {
