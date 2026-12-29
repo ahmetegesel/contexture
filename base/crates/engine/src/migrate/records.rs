@@ -909,6 +909,11 @@ fn kept_data_line(k: &KeptData) -> Vec<u8> {
     } else {
         q(&[k.keys.to_string().as_bytes(), b" keys"])
     };
+    let name: &[u8] = if k.package.is_empty() {
+        &k.module
+    } else {
+        &k.package
+    };
     let mut line = q(&[
         b"  kept data of an uninstalled extension: ",
         &k.module,
@@ -925,21 +930,23 @@ fn kept_data_line(k: &KeptData) -> Vec<u8> {
             line.extend_from_slice(&k.version);
         }
     }
+    if k.format.as_deref() == Some(&b"2"[..]) {
+        line.extend_from_slice(b"; converted at data format 2; nothing owed");
+        return line;
+    }
     line.extend_from_slice(
-        b"; it stays unconverted; bring its new version with ctx extension install ",
+        b"; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install ",
     );
-    line.extend_from_slice(if k.package.is_empty() {
-        &k.module
-    } else {
-        &k.package
-    });
-    line.extend_from_slice(b" and convert it with ctx migrate");
+    line.extend_from_slice(name);
+    line.extend_from_slice(b" by name (ctx extension install ");
+    line.extend_from_slice(name);
+    line.extend_from_slice(b"), then convert it with ctx migrate");
     line
 }
 
 /// The dry run's and the run's naming line for every module an uninstalled extension left kept,
-/// one line each; the migration writes nothing of them, so the line names the command that
-/// converts them.
+/// one line each; the migration writes nothing of them, so the line names the catalog route that
+/// converts them, or says converted at data format 2 with nothing owed.
 pub(crate) fn print_kept_data(kept: &[KeptData], sink: &mut Output) {
     for k in kept {
         line(&kept_data_line(k), sink);
@@ -2197,16 +2204,100 @@ mod tests {
                 keys: 12,
             }]
         );
+        let line = String::from_utf8(kept_data_line(&kept[0])).expect("utf8");
         assert_eq!(
-            String::from_utf8(kept_data_line(&kept[0])).expect("utf8"),
-            "  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate"
+            line,
+            "  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then convert it with ctx migrate"
         );
+        let positions: Vec<usize> = [
+            "move the official catalog pin to the new release's tag",
+            "ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>",
+            "then ctx extension catalog update official",
+            "install docs-discipline by name (ctx extension install docs-discipline)",
+            "then convert it with ctx migrate",
+        ]
+        .iter()
+        .map(|act| line.find(act).expect("route act"))
+        .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]), "route act order");
         // A live module data file of the same namespace shadows the kept declaration.
         put(
             &root.join(".contexture/extensions/modules/docs/data"),
             "root: .contexture/docs\n",
         );
         assert!(kept_data_modules(&drawer).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn kept_data_at_data_format_two_says_converted_and_nothing_owed() {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-kept-data-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/data"),
+            "root: .contexture/docs\nsuffix: .md\nkey: <repo>/<path...>\n",
+        );
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/origin"),
+            "package docs-discipline\nversion 1.16.1\nmodule docs docs\ndata-format docs 2\n",
+        );
+        for i in 1..=428 {
+            put(
+                &root.join(format!(".contexture/docs/workspace/doc-{i:03}.md")),
+                &format!("@doc capability doc-{i:03}\n"),
+            );
+        }
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        let kept = kept_data_modules(&drawer);
+        assert_eq!(
+            kept,
+            vec![KeptData {
+                module: b"docs".to_vec(),
+                package: b"docs-discipline".to_vec(),
+                version: b"1.16.1".to_vec(),
+                format: Some(b"2".to_vec()),
+                keys: 428,
+            }]
+        );
+        let converted = String::from_utf8(kept_data_line(&kept[0])).expect("utf8");
+        assert_eq!(
+            converted,
+            "  kept data of an uninstalled extension: docs holds 428 keys, kept by docs-discipline 1.16.1; converted at data format 2; nothing owed"
+        );
+        assert!(!converted.contains("unconverted"));
+        assert!(!converted.contains("ctx extension install"));
+        assert!(!converted.contains("ctx migrate"));
+        // A kept record with no data-format line stays unconverted and names the route in order.
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/origin"),
+            "package docs-discipline\nversion 1.15.1\nmodule docs docs\n",
+        );
+        let kept = kept_data_modules(&drawer);
+        assert_eq!(kept[0].format, None);
+        let route = String::from_utf8(kept_data_line(&kept[0])).expect("utf8");
+        assert_eq!(
+            route,
+            "  kept data of an uninstalled extension: docs holds 428 keys, kept by docs-discipline 1.15.1; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then convert it with ctx migrate"
+        );
+        let positions: Vec<usize> = [
+            "move the official catalog pin to the new release's tag",
+            "ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>",
+            "then ctx extension catalog update official",
+            "install docs-discipline by name (ctx extension install docs-discipline)",
+            "then convert it with ctx migrate",
+        ]
+        .iter()
+        .map(|act| route.find(act).expect("route act"))
+        .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]), "route act order");
         let _ = std::fs::remove_dir_all(&root);
     }
 

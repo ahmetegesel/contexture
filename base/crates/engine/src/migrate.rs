@@ -544,9 +544,9 @@ fn installed_module_undeclared_documents(d: &Drawer, module: &[u8]) -> bool {
 }
 
 /// The refusal of an installed extension module holding whole documents with no container
-/// declarations: one line naming the extension and the two ways that bring its new version, the
-/// source install from the new release's tree or the install by name after the official catalog
-/// pin moves to the new release's tag.
+/// declarations: one line naming the extension and the one catalog route that brings its new
+/// version in order, the official catalog pin moved to the new release's tag first, the install
+/// by name after it, then a retry.
 fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
     refuse_now(
         1,
@@ -554,13 +554,11 @@ fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
         &q(&[
             b"extension '",
             ext,
-            b"' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/",
+            b"' holds data as whole documents and its installed version declares no containers for them; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install ",
             ext,
-            b" or ctx extension install ahmetegesel/contexture/extensions/",
+            b" by name (ctx extension install ",
             ext,
-            b"@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install ",
-            ext,
-            b", then retry",
+            b"), then retry",
         ]),
         sink,
     )
@@ -3823,7 +3821,7 @@ mod tests {
     };
 
     #[test]
-    fn the_undeclared_container_refusal_names_the_source_install_and_the_moved_pin() {
+    fn the_undeclared_container_refusal_names_the_one_catalog_route_with_the_pin_move_first() {
         let mut sink = crate::stream::Output::capture();
         assert_eq!(
             undeclared_container_refusal(b"docs-discipline", &mut sink),
@@ -3832,10 +3830,22 @@ mod tests {
         let err = String::from_utf8_lossy(sink.err_text()).into_owned();
         assert_eq!(
             err,
-            "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/docs-discipline or ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n"
+            "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then retry (ERR_INVALID_TRANSITION)\n"
         );
-        assert!(err.contains("ctx extension install <new-release-tree>/extensions/docs-discipline"));
-        assert!(err.contains("after moving the official catalog pin to the new release's tag"));
+        let positions: Vec<usize> = [
+            "move the official catalog pin to the new release's tag",
+            "ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>",
+            "then ctx extension catalog update official",
+            "install docs-discipline by name (ctx extension install docs-discipline)",
+            "then retry",
+        ]
+        .iter()
+        .map(|act| err.find(act).expect("route act"))
+        .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]), "route act order");
+        assert!(!err.contains("<new-release-tree>"));
+        assert!(!err.contains("extensions/docs-discipline@v<new>"));
+        assert!(!err.contains("source"));
     }
 
     #[test]

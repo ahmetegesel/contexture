@@ -141,7 +141,7 @@ const recordField = (sb: string, name: string, field: string): string | undefine
 
 const DEMO_DOC = '@doc capability demo\n  repo: workspace\n  description: "demo"\n  sources: [src/demo.sh]\n  keywords: [demo]\n';
 const GUARD_LINE =
-  "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/docs-discipline or ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n";
+  "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then retry (ERR_INVALID_TRANSITION)\n";
 
 // The format 1 workspace an adopter holds at today's release: docs-discipline 1.15.1 installed
 // with its corpus as whole documents and no container declarations. The fixture starts from the
@@ -223,7 +223,7 @@ async function stageKeptDocs(sb: string): Promise<Array<[string, string]>> {
 }
 
 const KEPT_DOCS_LINE =
-  '  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate';
+  "  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then convert it with ctx migrate";
 
 // The raw bytes of every old doc in a backup's extensions/docs namespace, or an empty list
 // when the backup holds no such namespace.
