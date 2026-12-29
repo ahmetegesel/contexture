@@ -155,18 +155,25 @@ fn refused(lbl: &[u8], r: &ctx_core::contract::Refusal, sink: &mut Output) -> i3
         RefusalKind::Config { kind } => Some(kind),
         _ => None,
     };
-    if let Some(k) = kind {
-        for w in k.warnings() {
-            sink.err(&warning_line(lbl, w));
-        }
+    let Some(k) = kind else {
+        sink.err(&q(&[
+            lbl,
+            b": error: ",
+            &ctx_record::refusal::body(r),
+            b"\n",
+        ]));
+        return ctx_record::refusal::exit_class(r);
+    };
+    for w in k.warnings() {
+        sink.err(&warning_line(lbl, w));
     }
-    let label: Vec<u8> = match kind {
-        Some(k) if k.fixed_config_label() => b"config".to_vec(),
-        Some(k) => match k.scope() {
+    let label: Vec<u8> = if k.fixed_config_label() {
+        b"config".to_vec()
+    } else {
+        match k.scope() {
             Some(scope) => q(&[lbl, b" (", scope, b")"]),
             None => lbl.to_vec(),
-        },
-        None => lbl.to_vec(),
+        }
     };
     let line = q(&[
         &label,
@@ -177,9 +184,9 @@ fn refused(lbl: &[u8], r: &ctx_core::contract::Refusal, sink: &mut Output) -> i3
         b")\n",
     ]);
     sink.err(&line);
-    match kind {
+    match k {
         // today's malformed quoted value ends with the code word of an argument fault but rc 2
-        Some(ctx_core::config::ConfigKind::ConfigMalformedQuoted { .. }) => 2,
+        ctx_core::config::ConfigKind::ConfigMalformedQuoted { .. } => 2,
         _ => ctx_record::refusal::exit_class(r),
     }
 }
@@ -996,11 +1003,46 @@ pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Optio
 
 #[cfg(test)]
 mod tests {
-    use super::config_get;
+    use super::{config_get, refused};
     use crate::inputs::ConfigText;
+    use crate::stream::Output;
+    use ctx_core::contract::{Function, ReadCall, ReadFailed, Refusal};
 
     fn text(b: &[u8]) -> ConfigText {
         ConfigText::Text(b.to_vec())
+    }
+
+    #[test]
+    fn a_storage_read_failure_relays_under_the_verb_label_with_no_extra_code() {
+        let r = Refusal::unreadable(
+            Function::ConfigSet,
+            ReadCall::List,
+            ReadFailed {
+                code: 2,
+                line: b"store.list: error: driver refused (ERR_STORAGE_READ)\n".to_vec(),
+            },
+        );
+        let mut sink = Output::capture();
+        assert_eq!(refused(b"ctx store config", &r, &mut sink), 2);
+        assert_eq!(
+            sink.err_text(),
+            b"ctx store config: error: driver refused (ERR_STORAGE_READ)\n"
+        );
+        let driver = Refusal::unreadable(
+            Function::ConfigSet,
+            ReadCall::List,
+            ReadFailed {
+                code: 2,
+                line: b"driver-resolver: ERROR: capability handshake failed for driver 'held' (ERR_DRIVER_NOT_FOUND)\n"
+                    .to_vec(),
+            },
+        );
+        let mut sink = Output::capture();
+        assert_eq!(refused(b"ctx store config", &driver, &mut sink), 2);
+        assert_eq!(
+            sink.err_text(),
+            b"ctx store config: error: driver-resolver: ERROR: capability handshake failed for driver 'held' (ERR_DRIVER_NOT_FOUND)\n"
+        );
     }
 
     #[test]

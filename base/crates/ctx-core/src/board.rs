@@ -45,7 +45,10 @@ pub fn decide_board(job: &Board, data: &Data) -> Decision {
                 .and_then(asked);
             match data.rhythm_in_force(name.as_deref()) {
                 None => Decision::Lacked(Lacked::RhythmInForce { name }),
-                Some(_) => Decision::Planned(Plan::read()),
+                Some(Ok(_)) => Decision::Planned(Plan::read()),
+                Some(Err(f)) => {
+                    Decision::refused(Refusal::unreadable(function, f.call, f.failed.clone()))
+                }
             }
         }
         Err(d) => d,

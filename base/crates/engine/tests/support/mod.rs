@@ -417,6 +417,7 @@ impl Case {
             local_time: ctx_storage::sys::local_time,
             env_paths: EnvPaths::default(),
             nonce_seed: 1,
+            driver: None,
         };
         Inputs {
             root: self.root_bytes.clone(),

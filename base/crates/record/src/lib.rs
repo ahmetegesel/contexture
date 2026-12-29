@@ -90,6 +90,7 @@ fn app_edge() -> (Opened, FrontEdge) {
             system_root: opt("SystemRoot"),
         },
         nonce_seed: nanos ^ (u64::from(pid_num) << 32),
+        driver: None,
     };
     (opened, edge)
 }

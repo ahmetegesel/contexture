@@ -103,7 +103,7 @@ fn resolve_wait(
         raw.to_vec()
     };
     let key = record_name(&[unit, b"wait", &id]);
-    let Some(bytes) = need_value(data, &key)? else {
+    let Some(bytes) = need_value(data, &key, function)? else {
         return Ok(None);
     };
     let rec = parsed(&bytes, function, act)?;
@@ -182,7 +182,7 @@ pub fn decide_wait_on(job: &RecordJob, data: &Data) -> Decision {
         lane_prefix.extend_from_slice(b"/lane/");
         let lane: &[u8] = full.strip_prefix(&lane_prefix[..]).unwrap_or(raw);
         let lane_key = record_name(&[&unit, b"lane", lane]);
-        let exists = match need_value(data, &lane_key) {
+        let exists = match need_value(data, &lane_key, function) {
             Ok(v) => v.is_some(),
             Err(d) => return d,
         };
@@ -277,7 +277,13 @@ pub fn answer_wait_on(
     let n = crate::unit_records::max_generated(&keys, b'w');
     let mut id = b"w".to_vec();
     id.extend_from_slice(n.to_string().as_bytes());
-    let gate = crate::unit_records::scope::stamp_gate(job, data, unit_text::ACT_WAIT_ON);
+    let gate = crate::unit_records::scope::stamp_gate(
+        job,
+        data,
+        Function::RecordWaitOn,
+        unit_text::ACT_WAIT_ON,
+    )
+    .ok()?;
     let out = unit_text::wait_on_answer(&unit, &id, on, for_what, &labels(&about), gate.as_deref());
     Some(record_answer(Function::RecordWaitOn, out, Vec::new()))
 }
@@ -458,7 +464,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
             );
         }
         let fkey = record_name(&[&unit, b"finding", name]);
-        match need_value(data, &fkey) {
+        match need_value(data, &fkey, function) {
             Err(d) => return d,
             Ok(Some(_)) => {
                 return refuse_text(
@@ -602,7 +608,8 @@ pub fn answer_wait_arrived(
     };
     let what = job.flag(b"what").filter(|v| !v.is_empty());
     let closed = labels(&wait.rec.values(b"about"));
-    let gate = crate::unit_records::scope::stamp_gate(job, data, act);
+    let gate =
+        crate::unit_records::scope::stamp_gate(job, data, Function::RecordWaitArrived, act).ok()?;
     if let Some(name) = &ride {
         let finding_defaulted = explicit_read_at.is_none();
         let head = unit_text::wait_arrived_answer(
@@ -752,7 +759,8 @@ pub fn answer_wait_let_go(
     let raw_wait = job.operand(1)?;
     let wait = resolve_wait(data, &unit, raw_wait, function, act).ok()??;
     let closed = labels(&wait.rec.values(b"about"));
-    let gate = crate::unit_records::scope::stamp_gate(job, data, act);
+    let gate =
+        crate::unit_records::scope::stamp_gate(job, data, Function::RecordWaitLetGo, act).ok()?;
     let out = unit_text::wait_let_go_answer(
         &wait.id,
         &wait.rec.value(b"on"),
@@ -989,7 +997,8 @@ pub fn answer_wait_update(
     };
     let address = wait_address(&unit, &wait.id);
     let refs = referrers(data, &address);
-    let gate = crate::unit_records::scope::stamp_gate(job, data, act);
+    let gate =
+        crate::unit_records::scope::stamp_gate(job, data, Function::RecordWaitUpdate, act).ok()?;
     let out = unit_text::update_answer(
         &address,
         spec.part,

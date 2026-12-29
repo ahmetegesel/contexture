@@ -11083,7 +11083,7 @@ fn address_outcome_for(case: &support::Case, value: &[u8]) -> ctx_core::contract
     let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
     let r = ctx_core::contract::Ref::new(value).expect("a full ref");
     match ctx_loop::address::answer(&store, &inputs.ctx_bin, &r) {
-        ctx_core::contract::Ask::Address { outcome, .. } => outcome,
+        ctx_core::contract::Ask::Address { answer, .. } => answer.expect("the probe answers"),
         other => panic!("expected an address answer, got {other:?}"),
     }
 }

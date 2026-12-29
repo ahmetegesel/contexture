@@ -232,23 +232,6 @@ fn group_first(function: Function, data: &Data, key: &Key) -> Result<Option<Byte
     }
 }
 
-/// One group's `occurrence`th answer, counting from the first ask: delete's declaration is read
-/// twice as today's retire helper read it, so the second read asks again.
-fn group_at(
-    function: Function,
-    data: &Data,
-    key: &Key,
-    occurrence: usize,
-) -> Result<Option<Bytes>, Decision> {
-    match data.group_at(std::slice::from_ref(key), occurrence) {
-        None => Err(Decision::Lacked(Lacked::Group {
-            keys: vec![key.clone()],
-        })),
-        Some(GroupAnswer::Failed(f)) => Err(unreadable(function, ReadCall::StoreGet, f.clone())),
-        Some(GroupAnswer::Keys(values)) => Ok(values.first().and_then(|v| v.clone())),
-    }
-}
-
 fn read_declaration(function: Function, raw: &[u8]) -> Result<Record, Stopped> {
     parse(raw).map_err(|e| grammar(function, e))
 }
@@ -375,9 +358,8 @@ pub fn decide_store_delete(job: &StoreDelete, data: &Data) -> Decision {
             );
         }
     }
-    // today's retire helper read the declaration a second time, after the record's read; the
-    // second answer is the one whose kept text the plan writes
-    let kept = match group_at(function, data, &declaration, 1) {
+    // the declaration's first answer is the one whose kept text the plan writes
+    let kept = match group_first(function, data, &declaration) {
         Err(d) => return d,
         Ok(None) => Record::default(),
         Ok(Some(raw)) => match read_declaration(function, &raw) {

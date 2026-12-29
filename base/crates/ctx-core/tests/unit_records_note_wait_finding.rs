@@ -90,11 +90,11 @@ impl Fake {
                     };
                 Ask::Address {
                     address: address.clone(),
-                    outcome: if seen {
+                    answer: Ok(if seen {
                         AddressOutcome::Seen
                     } else {
                         AddressOutcome::Missing
-                    },
+                    }),
                 }
             }
             Lacked::RhythmInForce { name } => {
@@ -110,7 +110,7 @@ impl Fake {
                 };
                 Ask::RhythmInForce {
                     name: name.clone(),
-                    answer,
+                    answer: Ok(answer),
                 }
             }
             other => panic!("unsupported lack {other:?}"),

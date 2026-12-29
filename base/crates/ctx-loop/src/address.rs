@@ -9,7 +9,10 @@
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use ctx_core::contract::{ident_valid, AddressOutcome, Answer as CoreAnswer, Ask, Ref};
+use ctx_core::contract::{
+    ident_valid, AddressOutcome, Answer as CoreAnswer, Ask, ReadCall, ReadFailed, ReadFailure, Ref,
+    Refusal, RefusalKind,
+};
 use ctx_core::job::{Caller, EntryShow, FindingShow, Job, LaneGet, RecordJob, Show, StoreGet};
 use ctx_core::owners::{core_owner, CoreOwnerClass};
 use ctx_core::record_write::declaration::DeclarationRecord;
@@ -33,12 +36,13 @@ const STORE_NS: &[u8] = b"store";
 pub fn answer(store: &Store, bin: &[u8], r: &Ref) -> Ask {
     Ask::Address {
         address: r.clone(),
-        outcome: walk(store, bin, r.as_bytes()),
+        answer: walk(store, bin, r.as_bytes()),
     }
 }
 
-/// One full address's outcome, as the reference check classes it.
-fn walk(store: &Store, bin: &[u8], rf: &[u8]) -> AddressOutcome {
+/// One full address's outcome, as the reference check classes it; a probe whose read failed is
+/// carried with its call and the storage's line.
+fn walk(store: &Store, bin: &[u8], rf: &[u8]) -> Result<AddressOutcome, ReadFailure> {
     let root = store.root();
     let h = rf.iter().position(|&c| c == b'#').unwrap_or(rf.len());
     let owner = &rf[..h];
@@ -46,44 +50,44 @@ fn walk(store: &Store, bin: &[u8], rf: &[u8]) -> AddressOutcome {
     if owner == b"file" {
         let f = path.split(|&c| c == b'#').next().unwrap_or_default();
         if !inside(root, f) {
-            return AddressOutcome::Seen;
+            return Ok(AddressOutcome::Seen);
         }
         let t = if root_len(f) > 0 {
             f.to_vec()
         } else {
             q(&[root, b"/", f])
         };
-        return if path_of(&t).exists() {
+        return Ok(if path_of(&t).exists() {
             AddressOutcome::Seen
         } else {
             AddressOutcome::Missing
-        };
+        });
     }
     if let Some(class) = core_owner(owner) {
         return match class {
             CoreOwnerClass::HasGet => {
                 if path.first() == Some(&b'-') {
-                    return AddressOutcome::Missing;
+                    return Ok(AddressOutcome::Missing);
                 }
                 let seen = if owner == b"unit" {
-                    unit_exists(store, path)
+                    unit_exists(store, path)?
                 } else {
-                    store_exists(store, path)
+                    store_exists(store, path)?
                 };
-                if seen {
+                Ok(if seen {
                     AddressOutcome::Seen
                 } else {
                     AddressOutcome::Missing
-                }
+                })
             }
-            CoreOwnerClass::NoGetVerb => AddressOutcome::NoGetVerb,
-            CoreOwnerClass::NoSuchOwner => AddressOutcome::NoSuchOwner,
+            CoreOwnerClass::NoGetVerb => Ok(AddressOutcome::NoGetVerb),
+            CoreOwnerClass::NoSuchOwner => Ok(AddressOutcome::NoSuchOwner),
         };
     }
-    match owner_class(root, bin, owner) {
+    Ok(match owner_class(root, bin, owner) {
         Some(b"has") => {
             if path.first() == Some(&b'-') {
-                return AddressOutcome::Missing;
+                return Ok(AddressOutcome::Missing);
             }
             if owner_get(root, bin, owner, path) {
                 AddressOutcome::Seen
@@ -102,6 +106,44 @@ fn walk(store: &Store, bin: &[u8], rf: &[u8]) -> AddressOutcome {
                 AddressOutcome::Missing
             }
         }
+    })
+}
+
+/// A refused probe's read failure, when its refusal carries one.
+fn refusal_failure(r: &Refusal) -> Option<ReadFailure> {
+    match &r.kind {
+        RefusalKind::ReadFailed { call, code, line } => Some(ReadFailure {
+            call: *call,
+            failed: ReadFailed {
+                code: *code,
+                line: line.clone(),
+            },
+        }),
+        _ => None,
+    }
+}
+
+/// A failed store call as its read failure.
+fn fail_read(call: ReadCall, f: crate::store::Fail) -> ReadFailure {
+    ReadFailure {
+        call,
+        failed: ReadFailed {
+            code: f.rc,
+            line: f.stderr,
+        },
+    }
+}
+
+/// Whether a read-only probe job answers: a refusal carrying a failed read is that failure, any
+/// other refusal or outcome is the absent class.
+fn probe_exists(store: &Store, ns: &[u8], job: &Job, wait: Duration) -> Result<bool, ReadFailure> {
+    match probe(store, ns, job, wait) {
+        Outcome::Answered { .. } => Ok(true),
+        Outcome::Refused(r) => match refusal_failure(&r) {
+            Some(f) => Err(f),
+            None => Ok(false),
+        },
+        _ => Ok(false),
     }
 }
 
@@ -115,9 +157,9 @@ fn probe(store: &Store, ns: &[u8], job: &Job, wait: Duration) -> Outcome {
 /// Whether the unit owner's get answers in process: on a record-shaped unit namespace the core's
 /// RecordGet read job, its operand built as `ctx unit get` builds it; on a document-shaped
 /// namespace the job its old path reads.
-fn unit_exists(outer: &Store, path: &[u8]) -> bool {
+fn unit_exists(outer: &Store, path: &[u8]) -> Result<bool, ReadFailure> {
     let store = Store::open(outer.opened(), outer.edge(), UNIT_NS);
-    if unit_record_world(&store) {
+    if unit_record_world(&store)? {
         let operand = if !path.contains(&b'#') && !path.contains(&b'/') {
             q(&[b"unit#", path])
         } else {
@@ -133,50 +175,45 @@ fn unit_exists(outer: &Store, path: &[u8]) -> bool {
             lane: None,
             json: false,
         });
-        return matches!(
-            probe(&store, UNIT_NS, &job, store.opened().waits.lock),
-            Outcome::Answered { .. }
-        );
+        return probe_exists(&store, UNIT_NS, &job, store.opened().waits.lock);
     }
     unit_legacy_exists(&store, path)
 }
 
 /// Whether the unit namespace is record-shaped: a migrated unit declaration record or a top-level
 /// unit record, as `ctx unit get` reads the world.
-fn unit_record_world(store: &Store) -> bool {
-    if store
-        .record_list(b"_decl/unit/")
-        .map(|keys| keys.iter().any(|k| k.starts_with(b"_decl/unit/")))
-        .unwrap_or(false)
-    {
-        return true;
+fn unit_record_world(store: &Store) -> Result<bool, ReadFailure> {
+    match store.record_list(b"_decl/unit/") {
+        Ok(keys) if keys.iter().any(|k| k.starts_with(b"_decl/unit/")) => return Ok(true),
+        Ok(_) => {}
+        Err(f) => return Err(fail_read(ReadCall::List, f)),
     }
     match store.list(b"") {
-        Ok(keys) => keys.iter().any(|k| !k.contains(&b'/')),
-        Err(_) => false,
+        Ok(keys) => Ok(keys.iter().any(|k| !k.contains(&b'/'))),
+        Err(f) => Err(fail_read(ReadCall::List, f)),
     }
 }
 
 /// Whether the old document path's get answers: the task, entry, finding, and lane jobs its unit
 /// get runs, parsed as it parses them.
-fn unit_legacy_exists(store: &Store, path: &[u8]) -> bool {
+fn unit_legacy_exists(store: &Store, path: &[u8]) -> Result<bool, ReadFailure> {
     let Some(sl) = path.iter().position(|&c| c == b'/') else {
-        return false;
+        return Ok(false);
     };
     let unit = &path[..sl];
     if !ident_valid(unit) {
-        return false;
+        return Ok(false);
     }
     let rest = &path[sl + 1..];
     let kind = rest.split(|&c| c == b'/').next().unwrap_or_default();
     match kind {
         b"task" | b"entry" | b"finding" => {
             let Some(p) = rest.iter().position(|&c| c == b'/') else {
-                return false;
+                return Ok(false);
             };
             let id = &rest[p + 1..];
             if !ident_valid(id) {
-                return false;
+                return Ok(false);
             }
             let job = match kind {
                 b"task" => Job::Show(Show {
@@ -195,21 +232,18 @@ fn unit_legacy_exists(store: &Store, path: &[u8]) -> bool {
                     name: id.to_vec(),
                 }),
             };
-            matches!(
-                probe(store, UNIT_NS, &job, store.opened().waits.lock),
-                Outcome::Answered { .. }
-            )
+            probe_exists(store, UNIT_NS, &job, store.opened().waits.lock)
         }
         b"lane" => {
             let Some(r) = rest.strip_prefix(b"lane/") else {
-                return false;
+                return Ok(false);
             };
             let Some(p) = r.iter().position(|&c| c == b'/') else {
-                return false;
+                return Ok(false);
             };
             let lane = &r[..p];
             if !ident_valid(lane) {
-                return false;
+                return Ok(false);
             }
             let r = &r[p + 1..];
             let (art, tail) = match r.iter().position(|&c| c == b'/') {
@@ -218,7 +252,7 @@ fn unit_legacy_exists(store: &Store, path: &[u8]) -> bool {
             };
             if let Some(t) = tail {
                 if !ident_valid(t) {
-                    return false;
+                    return Ok(false);
                 }
             }
             let job = Job::LaneGet(LaneGet {
@@ -227,12 +261,9 @@ fn unit_legacy_exists(store: &Store, path: &[u8]) -> bool {
                 lane: lane.to_vec(),
                 art: art.to_vec(),
             });
-            matches!(
-                probe(store, UNIT_NS, &job, store.opened().waits.lock),
-                Outcome::Answered { .. }
-            )
+            probe_exists(store, UNIT_NS, &job, store.opened().waits.lock)
         }
-        _ => false,
+        _ => Ok(false),
     }
 }
 
@@ -246,9 +277,9 @@ struct LoadedDecl {
 /// Whether the store owner's get answers in process: the path rules, the declaration load, the
 /// core's StoreGet read job, its removal fallback, and the declaration's effective check, as
 /// `ctx store get` answers a live or removed record.
-fn store_exists(outer: &Store, path: &[u8]) -> bool {
+fn store_exists(outer: &Store, path: &[u8]) -> Result<bool, ReadFailure> {
     let Some((container, id)) = store_path(path) else {
-        return false;
+        return Ok(false);
     };
     let store = Store::open(outer.opened(), outer.edge(), STORE_NS);
     let decl_name: &[u8] = if container == b"containers" {
@@ -256,8 +287,8 @@ fn store_exists(outer: &Store, path: &[u8]) -> bool {
     } else {
         &container
     };
-    let Ok(loaded) = decl_load_probe(&store, decl_name) else {
-        return false;
+    let Some(loaded) = decl_load_probe(&store, decl_name)? else {
+        return Ok(false);
     };
     let job = Job::StoreGet(StoreGet {
         caller: Caller::default(),
@@ -269,11 +300,18 @@ fn store_exists(outer: &Store, path: &[u8]) -> bool {
         Outcome::Answered {
             answer: CoreAnswer::StoreGot { record, .. },
             ..
-        } => container == b"containers" || effective_ok(&loaded.field_lines, &record),
-        Outcome::Refused(_) if container != b"containers" => {
-            removed_seen(&store, &container, &id, loaded.declaration.as_deref())
+        } => Ok(container == b"containers" || effective_ok(&loaded.field_lines, &record)),
+        Outcome::Refused(r) => {
+            if let Some(f) = refusal_failure(&r) {
+                return Err(f);
+            }
+            if container != b"containers" {
+                removed_seen(&store, &container, &id, loaded.declaration.as_deref())
+            } else {
+                Ok(false)
+            }
         }
-        _ => false,
+        _ => Ok(false),
     }
 }
 
@@ -309,35 +347,41 @@ fn word_ok(v: &[u8]) -> bool {
 
 /// The container's declaration as `ctx store get` loads it: the migrated `_decl/<name>` record on
 /// the record path, else the legacy `containers/<name>` record, absent when neither stands, and a
-/// read or grammar failure refused.
-fn decl_load_probe(store: &Store, name: &[u8]) -> Result<LoadedDecl, ()> {
+/// read failure carried; a grammar failure reads as no declaration.
+fn decl_load_probe(store: &Store, name: &[u8]) -> Result<Option<LoadedDecl>, ReadFailure> {
     let migrated_key = q(&[b"_decl/", name]);
     match store.record_get(&migrated_key) {
-        Err(_) => return Err(()),
+        Err(f) => return Err(fail_read(ReadCall::Get, f)),
         Ok(Some(raw)) => {
-            let dr = DeclarationRecord::parse_at(b"store", &migrated_key, &raw).map_err(|_| ())?;
-            records::parse(&raw).map_err(|_| ())?;
-            return Ok(LoadedDecl {
+            let Ok(dr) = DeclarationRecord::parse_at(b"store", &migrated_key, &raw) else {
+                return Ok(None);
+            };
+            if records::parse(&raw).is_err() {
+                return Ok(None);
+            }
+            return Ok(Some(LoadedDecl {
                 field_lines: dr.fields,
                 declaration: Some(raw),
-            });
+            }));
         }
         Ok(None) => {}
     }
     match store.get(&q(&[b"containers/", name])) {
-        Err(_) => Err(()),
-        Ok(None) => Ok(LoadedDecl {
+        Err(f) => Err(fail_read(ReadCall::Get, f)),
+        Ok(None) => Ok(Some(LoadedDecl {
             field_lines: Vec::new(),
             declaration: None,
-        }),
+        })),
         Ok(Some(raw)) => {
-            let rec = records::parse(&raw).map_err(|_| ())?;
+            let Ok(rec) = records::parse(&raw) else {
+                return Ok(None);
+            };
             let field_lines = rec.values(b"fields");
             let declaration = rec.emit(&[]);
-            Ok(LoadedDecl {
+            Ok(Some(LoadedDecl {
                 field_lines,
                 declaration: Some(declaration),
-            })
+            }))
         }
     }
 }
@@ -353,14 +397,19 @@ fn effective_ok(field_lines: &[Vec<u8>], record: &[u8]) -> bool {
 
 /// Whether a refusal is a removed answer: the standing removal record's why and at, or the legacy
 /// declaration's retired id, as the core's store removed answer reads them.
-fn removed_seen(store: &Store, container: &[u8], id: &[u8], declaration: Option<&[u8]>) -> bool {
+fn removed_seen(
+    store: &Store,
+    container: &[u8],
+    id: &[u8],
+    declaration: Option<&[u8]>,
+) -> Result<bool, ReadFailure> {
     let record_name = q(&[container, b"/", id]);
     let key = ctx_core::record_write::plan::removal_read_key(&record_name);
     let removal = match store.record_get(&key) {
         Ok(v) => v,
-        Err(_) => return false,
+        Err(f) => return Err(fail_read(ReadCall::Get, f)),
     };
-    ctx_core::store_decl::removed_store_answer(declaration, removal.as_deref(), id).is_some()
+    Ok(ctx_core::store_decl::removed_store_answer(declaration, removal.as_deref(), id).is_some())
 }
 
 /// The drawer's class for a name as a reference's owner, from the private reader the engine's

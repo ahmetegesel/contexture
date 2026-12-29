@@ -600,6 +600,10 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             gate,
         ]),
         RefusalKind::ReadFailed { call, line, .. } => storage_body(*call, line),
+        RefusalKind::RepeatedLack { lack } => q_join(&[
+            b"the job asked again for a lack already answered: ",
+            lack,
+        ]),
         RefusalKind::LandingFailed { line } => landing_body(r.function, line),
         RefusalKind::OutOfTurn { key } => q_join(&[
             b"the plan writes '",
@@ -1095,13 +1099,6 @@ pub fn config_body(kind: &ctx_core::config::ConfigKind) -> Vec<u8> {
             b" --driver-config=",
             key,
             b"=<value>)",
-        ]),
-        C::HookNamespaceFailed { namespace, driver } => q_join(&[
-            b"listing the namespace '",
-            namespace,
-            b"' through the driver '",
-            driver,
-            b"' failed, so whether it holds data cannot be read",
         ]),
         C::HookNamespaceNoKeys { namespace, driver } => q_join(&[
             b"listing the namespace '",
@@ -3237,7 +3234,6 @@ mod tests {
             (C::HookMoveHeld, "config.set: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n"),
             (C::HookListingFailed { driver: b"held".to_vec() }, "config.set: error: the declaration listing failed, so whether the driver 'held' holds data cannot be read (ERR_STORAGE_READ)\n"),
             (C::HookHoldsData { key: b"location".to_vec(), driver: b"held".to_vec(), pkg: b"storage-held".to_vec() }, "config.set: error: storage.location belongs to the driver 'held', which holds data; to change it, uninstall its extension (ctx extension uninstall storage-held), then install it again with the new setting (ctx extension install storage-held --driver-config=location=<value>) (ERR_INVALID_ARGUMENT)\n"),
-            (C::HookNamespaceFailed { namespace: b"unit".to_vec(), driver: b"held".to_vec() }, "config.set: error: listing the namespace 'unit' through the driver 'held' failed, so whether it holds data cannot be read (ERR_STORAGE_READ)\n"),
             (C::HookNamespaceNoKeys { namespace: b"unit".to_vec(), driver: b"held".to_vec() }, "config.set: error: listing the namespace 'unit' through the driver 'held' answered no key list, so whether it holds data cannot be read (ERR_STORAGE_READ)\n"),
         ];
         for (kind, expected) in cases {
@@ -4232,8 +4228,25 @@ mod tests {
 
 #[cfg(test)]
 mod refused_form_tests {
-    use crate::refusal::{line, Form};
-    use ctx_core::contract::{Function, Refusal, RefusalKind, ERR_INVALID_ARGUMENT};
+    use crate::refusal::{exit_class, line, Form};
+    use ctx_core::contract::{
+        Function, Refusal, RefusalKind, ERR_CAPABILITY_UNSUPPORTED, ERR_INVALID_ARGUMENT,
+    };
+
+    #[test]
+    fn the_repeated_lack_kind_renders_in_line_and_refused_forms() {
+        let r = Refusal::new(
+            Function::RecordLoad,
+            ERR_CAPABILITY_UNSUPPORTED,
+            RefusalKind::RepeatedLack {
+                lack: b"get u/a".to_vec(),
+            },
+        );
+        let expected = b"load: error: the job asked again for a lack already answered: get u/a (ERR_CAPABILITY_UNSUPPORTED)\n";
+        assert_eq!(line(&r, Form::Line), expected);
+        assert_eq!(line(&r, Form::Refused), expected);
+        assert_eq!(exit_class(&r), 2);
+    }
 
     #[test]
     fn the_refused_form_prints_the_pinned_line_with_no_code_suffix() {

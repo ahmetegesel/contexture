@@ -84,11 +84,11 @@ impl Fake {
                         .contains_key(a.strip_prefix(b"unit#").unwrap_or(a));
                 Ask::Address {
                     address: address.clone(),
-                    outcome: if seen {
+                    answer: Ok(if seen {
                         AddressOutcome::Seen
                     } else {
                         AddressOutcome::Missing
-                    },
+                    }),
                 }
             }
             other => panic!("unsupported lack {other:?}"),

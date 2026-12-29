@@ -182,7 +182,7 @@ impl Loop {
                                 match &lack {
                                     Lacked::Address { address } => Ok(vec![Ask::Address {
                                         address: address.clone(),
-                                        outcome: AddressOutcome::Seen,
+                                        answer: Ok(AddressOutcome::Seen),
                                     }]),
                                     _ => fetch::answers(&self.store, &self.bin, &lack),
                                 }

@@ -7,8 +7,8 @@
 //! and the show-layout rendering.
 
 use ctx_core::contract::{
-    RhythmAnswer, RhythmCatalog, RhythmInForce, RhythmLine, RhythmOrigin as ContractRhythmOrigin,
-    RhythmStep, RhythmText,
+    ReadCall, ReadFailed, ReadFailure, RhythmAnswer, RhythmCatalog, RhythmInForce, RhythmLine,
+    RhythmOrigin as ContractRhythmOrigin, RhythmStep, RhythmText,
 };
 use ctx_core::rhythm_records::{
     effective_copies, effective_copy, key_matches, name_ok as core_name_ok, parse_rhythm_record,
@@ -55,21 +55,48 @@ fn module_present(root: &[u8]) -> bool {
 /// Every decoded rhythm record the rhythm namespace holds, sorted by key: a key the store lacks,
 /// a malformed record, and a key that does not match its stored name are passed over; the key
 /// itself says whether the copy is the workspace's (`<name>`) or an extension's
-/// (`<extension>/<name>`).
-pub fn records(store: &Store) -> Vec<RhythmRecord> {
+/// (`<extension>/<name>`). A failed listing or read is carried as its call and failure.
+pub fn records(store: &Store) -> Result<Vec<RhythmRecord>, ReadFailure> {
     let rhythm = Store::open(
         store.opened(),
         store.edge(),
         ctx_core::rhythm_records::RHYTHM_NS,
     );
-    let Ok(keys) = rhythm.list_checked(b"") else {
-        return Vec::new();
+    let keys = match rhythm.list_checked(b"") {
+        Ok(keys) => keys,
+        // an absent rhythm module declares no namespace, so there are no rhythm records to read
+        Err(f)
+            if f.rc == 1
+                && f.stderr
+                    .windows(b"namespace 'rhythm' is declared by no module data file".len())
+                    .any(|w| w == b"namespace 'rhythm' is declared by no module data file") =>
+        {
+            Vec::new()
+        }
+        Err(f) => {
+            return Err(ReadFailure {
+                call: ReadCall::List,
+                failed: ReadFailed {
+                    code: f.rc,
+                    line: f.stderr,
+                },
+            })
+        }
     };
     let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
-    let Ok(values) = rhythm.record_get_many(&refs) else {
-        return Vec::new();
+    let values = match rhythm.record_get_many(&refs) {
+        Ok(values) => values,
+        Err(f) => {
+            return Err(ReadFailure {
+                call: ReadCall::Get,
+                failed: ReadFailed {
+                    code: f.rc,
+                    line: f.stderr,
+                },
+            })
+        }
     };
-    decode_records(keys, values)
+    Ok(decode_records(keys, values))
 }
 
 /// Decode the listed keys' batched values in listed key order: a missing value, a malformed
@@ -94,8 +121,11 @@ fn decode_records(keys: Vec<Vec<u8>>, values: Vec<Option<Vec<u8>>>) -> Vec<Rhyth
 
 /// Whether the workspace has a rhythm source at all: its rhythm module manifest, or at least one
 /// rhythm record in the rhythm namespace.
-pub fn present(store: &Store) -> bool {
-    module_present(store.root()) || !records(store).is_empty()
+pub fn present(store: &Store) -> Result<bool, ReadFailure> {
+    if module_present(store.root()) {
+        return Ok(true);
+    }
+    Ok(!records(store)?.is_empty())
 }
 
 /// The show layout of one copy: today's text printed from its fields, then the generated stamp
@@ -137,50 +167,54 @@ pub fn show_text(rec: &RhythmRecord) -> Vec<u8> {
 
 /// The effective copy of one name as a decoded record, none when no copy of the name is in
 /// effect: the workspace in-use copy above an extension copy above the builtin.
-pub fn effective(store: &Store, name: &[u8]) -> Option<RhythmRecord> {
-    let all = records(store);
+pub fn effective(store: &Store, name: &[u8]) -> Result<Option<RhythmRecord>, ReadFailure> {
+    let all = records(store)?;
     let builtin = builtin_record(name);
-    effective_copy(&all, builtin.as_ref(), name)
+    Ok(effective_copy(&all, builtin.as_ref(), name))
 }
 
 /// The effective copy's show text: the workspace in use, else an extension copy in extension name
 /// byte order, else the builtin authoring copy; absent when no copy of the name is in effect.
-pub fn text(store: &Store, name: &[u8]) -> RhythmText {
-    match effective(store, name) {
-        Some(rec) => RhythmText::Text(show_text(&rec)),
-        None => RhythmText::Missing,
+pub fn text(store: &Store, name: &[u8]) -> Result<RhythmText, ReadFailure> {
+    match effective(store, name)? {
+        Some(rec) => Ok(RhythmText::Text(show_text(&rec))),
+        None => Ok(RhythmText::Missing),
     }
 }
 
 /// The loop's answer to the core's rhythm-in-force question: whether the workspace holds a rhythm
 /// source at all, and, when a name is asked, that rhythm's declared name and steps or that the
 /// name is not in force.
-pub fn in_force(store: &Store, name: Option<&[u8]>) -> RhythmInForce {
+pub fn in_force(store: &Store, name: Option<&[u8]>) -> Result<RhythmInForce, ReadFailure> {
     let manifest = module_present(store.root());
     let Some(name) = name else {
-        if manifest || !records(store).is_empty() {
-            return RhythmInForce::Present;
+        if manifest {
+            return Ok(RhythmInForce::Present);
         }
-        return RhythmInForce::Absent;
+        return Ok(if records(store)?.is_empty() {
+            RhythmInForce::Absent
+        } else {
+            RhythmInForce::Present
+        });
     };
-    let all = records(store);
+    let all = records(store)?;
     if !manifest && all.is_empty() {
-        return RhythmInForce::Absent;
+        return Ok(RhythmInForce::Absent);
     }
-    match steps_in(&all, name) {
+    Ok(match steps_in(&all, name) {
         RhythmAnswer::Steps { declared, steps } => RhythmInForce::Steps { declared, steps },
         RhythmAnswer::Missing => RhythmInForce::Missing,
-    }
+    })
 }
 
 /// The loop's answer to the core's rhythm question: the effective rhythm's declared name and
 /// steps numbered from one, or that no rhythm of that name is in force.
-pub fn steps(store: &Store, name: &[u8]) -> RhythmAnswer {
-    let all = records(store);
+pub fn steps(store: &Store, name: &[u8]) -> Result<RhythmAnswer, ReadFailure> {
+    let all = records(store)?;
     if !module_present(store.root()) && all.is_empty() {
-        return RhythmAnswer::Missing;
+        return Ok(RhythmAnswer::Missing);
     }
-    steps_in(&all, name)
+    Ok(steps_in(&all, name))
 }
 
 fn steps_in(all: &[RhythmRecord], name: &[u8]) -> RhythmAnswer {
@@ -205,8 +239,8 @@ fn steps_in(all: &[RhythmRecord], name: &[u8]) -> RhythmAnswer {
 
 /// The list's catalog: every effective rhythm in list order with its origin, whether an
 /// extension copy or the builtin copy sits under it, its `use when` and activation values.
-pub fn catalog(store: &Store) -> RhythmCatalog {
-    let all = records(store);
+pub fn catalog(store: &Store) -> Result<RhythmCatalog, ReadFailure> {
+    let all = records(store)?;
     let builtin = builtin_record(b"authoring");
     let rhythms = effective_copies(&all, builtin.as_ref())
         .into_iter()
@@ -231,7 +265,7 @@ pub fn catalog(store: &Store) -> RhythmCatalog {
             }
         })
         .collect();
-    RhythmCatalog { rhythms }
+    Ok(RhythmCatalog { rhythms })
 }
 
 #[cfg(test)]

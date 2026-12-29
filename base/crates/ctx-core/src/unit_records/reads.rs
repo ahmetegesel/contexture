@@ -3,7 +3,7 @@
 //! composed in `wire::reads_text`.
 
 use crate::contract::{
-    AddressOutcome, Answer, Data, Decision, Function, Lacked, Landing, Plan, Ref,
+    AddressOutcome, Answer, Data, Decision, Function, Lacked, Landing, Plan, Ref, Refusal,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
 use crate::job::RecordJob;
@@ -311,8 +311,12 @@ enum FetchedTarget {
     },
 }
 
-fn read_raw_record(data: &Data, key: &[u8]) -> Result<Option<Vec<u8>>, Decision> {
-    need_value(data, key)
+fn read_raw_record(
+    data: &Data,
+    key: &[u8],
+    function: Function,
+) -> Result<Option<Vec<u8>>, Decision> {
+    need_value(data, key, function)
 }
 
 fn read_journal_entries(
@@ -341,10 +345,10 @@ fn fetch_target(
     function: Function,
     act: &[u8],
 ) -> Result<Option<FetchedTarget>, Decision> {
-    let Some(bytes) = read_raw_record(data, &target.key)? else {
+    let Some(bytes) = read_raw_record(data, &target.key, function)? else {
         // A missing name answers removed and why from its fixed removal record.
         let removal_key = crate::record_write::plan::removal_read_key(&target.key);
-        let removal = need_value(data, &removal_key)?;
+        let removal = need_value(data, &removal_key, function)?;
         match removed_answer(function, &target.key, removal.as_deref()) {
             Ok(Some(a)) => {
                 return Ok(Some(FetchedTarget::Removed {
@@ -1396,7 +1400,7 @@ pub fn store_history_lines(
     current: Option<&[u8]>,
     trace_rows: &[(Vec<u8>, Vec<u8>)],
     removed_bytes: Option<&[u8]>,
-) -> Result<Vec<u8>, Box<crate::contract::Refusal>> {
+) -> Result<Vec<u8>, Box<Refusal>> {
     let traces = store_trace_views(trace_rows);
     let removed = removed_answer(HISTORY, key, removed_bytes)?;
     let present = current.is_some();
@@ -1707,8 +1711,15 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
         };
         match data.address(&rf) {
             None => return Err(Decision::Lacked(Lacked::Address { address: rf })),
-            Some(AddressOutcome::Seen) => {}
-            Some(_) => {
+            Some(Ok(AddressOutcome::Seen)) => {}
+            Some(Err(f)) => {
+                return Err(Decision::refused(Refusal::unreadable(
+                    REFERS,
+                    f.call,
+                    f.failed.clone(),
+                )))
+            }
+            Some(Ok(_)) => {
                 return Err(refuse(
                     REFERS,
                     ERR_ENTITY_NOT_FOUND,

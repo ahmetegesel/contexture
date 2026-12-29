@@ -110,7 +110,7 @@ fn resolve_digest(
                 return Ok(None);
             }
             let key = record_name(&[unit, b"note", id]);
-            let Some(bytes) = need_value(data, &key)? else {
+            let Some(bytes) = need_value(data, &key, function)? else {
                 return Ok(None);
             };
             let rec = parsed(&bytes, function, act)?;
@@ -127,7 +127,7 @@ fn resolve_digest(
                 return Ok(None);
             }
             let key = record_name(&[unit, b"entry", slug]);
-            let Some(bytes) = need_value(data, &key)? else {
+            let Some(bytes) = need_value(data, &key, function)? else {
                 return Ok(None);
             };
             let rec = parsed(&bytes, function, act)?;
@@ -145,7 +145,7 @@ fn resolve_digest(
         return Ok(None);
     }
     let nkey = record_name(&[unit, b"note", item]);
-    if let Some(bytes) = need_value(data, &nkey)? {
+    if let Some(bytes) = need_value(data, &nkey, function)? {
         let rec = parsed(&bytes, function, act)?;
         return Ok(Some(DigestTarget {
             address: note_address(unit, item),
@@ -156,7 +156,7 @@ fn resolve_digest(
         }));
     }
     let ekey = record_name(&[unit, b"entry", item]);
-    if let Some(bytes) = need_value(data, &ekey)? {
+    if let Some(bytes) = need_value(data, &ekey, function)? {
         let rec = parsed(&bytes, function, act)?;
         return Ok(Some(DigestTarget {
             address: entry_address(unit, item),
@@ -397,7 +397,7 @@ pub(crate) fn plan_settle(
     // Replaced findings: each becomes replaced with the new successor address.
     for old_name in &draft.replaced {
         let key = record_name(&[unit, b"finding", old_name]);
-        let Some(bytes) = need_value(data, &key)? else {
+        let Some(bytes) = need_value(data, &key, function)? else {
             return Err(refuse_text(
                 function,
                 ERR_ENTITY_NOT_FOUND,
@@ -541,7 +541,7 @@ fn settle_decide_impl(
         );
     }
     let key = record_name(&[&unit, b"finding", &name]);
-    match need_value(data, &key) {
+    match need_value(data, &key, function) {
         Err(d) => return d,
         Ok(Some(_)) => {
             let next: Vec<u8> = if replace {
@@ -603,7 +603,7 @@ fn settle_decide_impl(
     if replace {
         for old in &replaced {
             let okey = record_name(&[&unit, b"finding", old]);
-            match need_value(data, &okey) {
+            match need_value(data, &okey, function) {
                 Err(d) => return d,
                 Ok(None) => {
                     return refuse_text(
@@ -718,7 +718,13 @@ pub fn answer_finding_settle(
     )
     .ok()?;
     let name = job.operand(1)?.to_vec();
-    let gate = crate::unit_records::scope::stamp_gate(job, data, unit_text::ACT_FINDING_SETTLE);
+    let gate = crate::unit_records::scope::stamp_gate(
+        job,
+        data,
+        Function::RecordFindingSettle,
+        unit_text::ACT_FINDING_SETTLE,
+    )
+    .ok()?;
     let out = build_settle_answer(job, data, plan, &unit, &name, false, None, gate.as_deref())?;
     let _ = Function::RecordFindingSettle;
     Some(record_answer(
@@ -882,7 +888,13 @@ pub fn answer_finding_replace(
     )
     .ok()?;
     let name = job.operand(1)?.to_vec();
-    let gate = crate::unit_records::scope::stamp_gate(job, data, unit_text::ACT_FINDING_REPLACE);
+    let gate = crate::unit_records::scope::stamp_gate(
+        job,
+        data,
+        Function::RecordFindingReplace,
+        unit_text::ACT_FINDING_REPLACE,
+    )
+    .ok()?;
     let out = build_settle_answer(job, data, plan, &unit, &name, true, None, gate.as_deref())?;
     Some(record_answer(
         Function::RecordFindingReplace,
@@ -931,7 +943,7 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
         Err(d) => return d,
     };
     let key = record_name(&[&unit, b"finding", &name]);
-    let Some(bytes) = (match need_value(data, &key) {
+    let Some(bytes) = (match need_value(data, &key, function) {
         Ok(v) => v,
         Err(d) => return d,
     }) else {
@@ -1121,7 +1133,13 @@ pub fn answer_finding_withdraw(
         item.extend_from_slice(&about);
         come_back.push(item);
     }
-    let gate = crate::unit_records::scope::stamp_gate(job, data, unit_text::ACT_FINDING_WITHDRAW);
+    let gate = crate::unit_records::scope::stamp_gate(
+        job,
+        data,
+        Function::RecordFindingWithdraw,
+        unit_text::ACT_FINDING_WITHDRAW,
+    )
+    .ok()?;
     let out = unit_text::finding_withdraw_answer(&name, why, &come_back, gate.as_deref());
     Some(record_answer(
         Function::RecordFindingWithdraw,
@@ -1191,7 +1209,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
         Err(d) => return d,
     };
     let key = record_name(&[&unit, b"finding", &name]);
-    let Some(bytes) = (match need_value(data, &key) {
+    let Some(bytes) = (match need_value(data, &key, function) {
         Ok(v) => v,
         Err(d) => return d,
     }) else {
@@ -1685,7 +1703,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
         Err(d) => return d,
     };
     let key = record_name(&[&unit, b"finding", &name]);
-    let Some(bytes) = (match need_value(data, &key) {
+    let Some(bytes) = (match need_value(data, &key, function) {
         Ok(v) => v,
         Err(d) => return d,
     }) else {
@@ -2052,7 +2070,10 @@ pub fn answer_finding_update_join(
     if j.acts.len() >= 2 {
         out.extend_from_slice(&unit_text::acts_landed(j.acts.len()));
     }
-    if let Some(g) = crate::unit_records::scope::stamp_gate(base, data, act) {
+    if let Some(g) =
+        crate::unit_records::scope::stamp_gate(base, data, Function::RecordFindingUpdate, act)
+            .ok()?
+    {
         out.extend_from_slice(&g);
     }
     Some(record_answer(function, out, Vec::new()))
@@ -2083,7 +2104,9 @@ pub fn answer_finding_update(
     let declared = need_decl(data, b"unit", &[b"unit", b"finding"], function, act).ok()?;
     let address = finding_address(&unit, &name);
     let refs = referrers(data, &address);
-    let gate = crate::unit_records::scope::stamp_gate(job, data, act);
+    let gate =
+        crate::unit_records::scope::stamp_gate(job, data, Function::RecordFindingUpdate, act)
+            .ok()?;
     let new_flags = has_new_flag(job);
     let old_flags = has_old_flag(job);
     if old_flags && !new_flags {

@@ -106,6 +106,7 @@ pub fn app(d: &Drawer) -> App {
             system_root: opt("SystemRoot"),
         },
         nonce_seed: nanos ^ (u64::from(pid_num) << 32),
+        driver: None,
     };
     App {
         opened,

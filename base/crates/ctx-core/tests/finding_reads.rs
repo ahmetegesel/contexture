@@ -242,7 +242,7 @@ fn a_failed_group_read_is_a_refusal_and_the_smaller_asks_are_read() {
         lack(Job::FindingShow(show(b"F_ALPHA")).decide(&Data::new())),
         Lacked::Group { keys: keys() }
     );
-    // the group failed: the state alone is asked next
+    // the group failed: the storage line is carried at once, no smaller ask
     let failed = Ask::Group {
         keys: keys(),
         answer: GroupAnswer::Failed(ReadFailed {
@@ -250,47 +250,13 @@ fn a_failed_group_read_is_a_refusal_and_the_smaller_asks_are_read() {
             line: b"store.get: error: gone (ERR_STORAGE_READ)\n".to_vec(),
         }),
     };
-    assert_eq!(
-        lack(Job::FindingShow(show(b"F_ALPHA")).decide(&Data::with(vec![failed.clone()]))),
-        Lacked::Group {
-            keys: vec![keys()[0].clone()]
-        }
-    );
-    // the state answered absent: the unit is not found and no part is read
-    let absent_state = Data::with(vec![
-        failed.clone(),
-        Ask::Group {
-            keys: vec![keys()[0].clone()],
-            answer: GroupAnswer::Keys(vec![None]),
-        },
-    ]);
-    assert_eq!(
-        refused(Job::FindingShow(show(b"F_ALPHA")).decide(&absent_state)).kind,
-        RefusalKind::UnitNotFound {
-            unit: b"u".to_vec()
-        }
-    );
-    // the state read but the knowledge's own read failing is a storage refusal carrying its code
-    let knowledge_failed = Data::with(vec![
-        failed,
-        Ask::Group {
-            keys: vec![keys()[0].clone()],
-            answer: GroupAnswer::Keys(vec![Some(state())]),
-        },
-        Ask::Group {
-            keys: vec![keys()[1].clone()],
-            answer: GroupAnswer::Failed(ReadFailed {
-                code: 126,
-                line: b"store.get: error: gone (ERR_STORAGE_READ)\n".to_vec(),
-            }),
-        },
-    ]);
-    let r = refused(Job::FindingShow(show(b"F_ALPHA")).decide(&knowledge_failed));
+    let r = refused(Job::FindingShow(show(b"F_ALPHA")).decide(&Data::with(vec![failed])));
+    assert_eq!(r.function, Function::FindingGet);
     assert_eq!(
         r.kind,
         RefusalKind::ReadFailed {
             call: ReadCall::Get,
-            code: 126,
+            code: 2,
             line: b"store.get: error: gone (ERR_STORAGE_READ)\n".to_vec()
         }
     );

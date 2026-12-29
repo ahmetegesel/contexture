@@ -256,7 +256,10 @@ fn drive(door: &RecordDoor<'_>, fx: &Fixture) -> Decision {
             }
             Decision::Lacked(Lacked::Address { address }) => {
                 let outcome = fx.outcome(address.as_bytes());
-                data.add(Ask::Address { address, outcome });
+                data.add(Ask::Address {
+                    address,
+                    answer: Ok(outcome),
+                });
             }
             other => return other,
         }

@@ -50,6 +50,7 @@ pub fn opened(root: &[u8]) -> (Opened, FrontEdge) {
         local_time: fixed_time,
         env_paths: EnvPaths::default(),
         nonce_seed: 4242,
+        driver: None,
     };
     (opened, edge)
 }

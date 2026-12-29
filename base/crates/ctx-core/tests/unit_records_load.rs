@@ -94,7 +94,7 @@ impl Fake {
                 };
                 Ask::RhythmInForce {
                     name: name.clone(),
-                    answer,
+                    answer: Ok(answer),
                 }
             }
             other => panic!("unsupported lack {other:?}"),

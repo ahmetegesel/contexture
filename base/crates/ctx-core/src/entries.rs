@@ -96,7 +96,14 @@ pub(crate) fn gate_of(
         }
     };
     let (declared, steps) = match answer {
-        RhythmAnswer::Missing => {
+        Err(f) => {
+            return Err(Decision::refused(Refusal::unreadable(
+                function,
+                f.call,
+                f.failed.clone(),
+            )))
+        }
+        Ok(RhythmAnswer::Missing) => {
             return Err(Decision::refused(Refusal::new(
                 function,
                 ERR_INVALID_ARGUMENT,
@@ -105,7 +112,7 @@ pub(crate) fn gate_of(
                 },
             )))
         }
-        RhythmAnswer::Steps { declared, steps } => (declared, steps),
+        Ok(RhythmAnswer::Steps { declared, steps }) => (declared, steps),
     };
     if declared != name {
         return Err(Decision::refused(Refusal::new(

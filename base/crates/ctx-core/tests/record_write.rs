@@ -278,7 +278,7 @@ fn data_for(refs: &[(&[u8], AddressOutcome)]) -> Data {
         if let Ok(r) = Ref::new(value) {
             data.add(Ask::Address {
                 address: r,
-                outcome: *outcome,
+                answer: Ok(*outcome),
             });
         }
     }

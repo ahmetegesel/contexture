@@ -115,6 +115,7 @@ pub fn store(root: &Path, ns: &[u8]) -> Store {
         local_time: ctx_storage::sys::local_time,
         env_paths: EnvPaths::default(),
         nonce_seed: 1,
+        driver: None,
     };
     Store::open(&opened, &edge, ns)
 }

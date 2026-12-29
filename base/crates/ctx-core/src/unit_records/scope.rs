@@ -2,7 +2,7 @@
 //! decisions over the job and the data handed in, with answers rebuilt from the plan and data.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, HookTell, Landing, Plan, Unit, ERR_ENTITY_EXISTS,
+    Answer, Data, Decision, Function, HookTell, Landing, Plan, Refusal, Unit, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
 use crate::job::{Caller, JoinedKind, JoinedRecordJob, RecordJob};
@@ -158,14 +158,28 @@ fn answer_in_hand(data: &Data, unit: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-pub(crate) fn stamp_gate(job: &RecordJob, data: &Data, act: &[u8]) -> Option<Vec<u8>> {
-    let raw = job.flag(b"rhythm")?;
-    let stamp = crate::unit_records::stamp::parse_stamp_flag(raw)?;
+pub(crate) fn stamp_gate(
+    job: &RecordJob,
+    data: &Data,
+    function: Function,
+    act: &[u8],
+) -> Result<Option<Vec<u8>>, Decision> {
+    let Some(raw) = job.flag(b"rhythm") else {
+        return Ok(None);
+    };
+    let Some(stamp) = crate::unit_records::stamp::parse_stamp_flag(raw) else {
+        return Ok(None);
+    };
     match data.rhythm_in_force(Some(&stamp.name)) {
-        Some(crate::contract::RhythmInForce::Steps { steps, .. }) => {
-            crate::unit_records::stamp::check_stamp_against(&stamp, steps, act).ok()
+        Some(Err(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            f.call,
+            f.failed.clone(),
+        ))),
+        Some(Ok(crate::contract::RhythmInForce::Steps { steps, .. })) => {
+            Ok(crate::unit_records::stamp::check_stamp_against(&stamp, steps, act).ok())
         }
-        _ => None,
+        _ => Ok(None),
     }
 }
 
@@ -524,7 +538,13 @@ pub fn answer_scope_begin(
     let scope = job.operand(1)?.to_vec();
     let objective = job.flag(b"objective")?;
     let later = job.has_flag(b"later");
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_BEGIN);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeBegin,
+        unit_text::ACT_SCOPE_BEGIN,
+    )
+    .ok()?;
     let prefix = unit_prefix(&unit, b"scope");
     let keys = prefix_keys(data, &prefix);
     let mut scopes: Vec<ScopeRec> = Vec::new();
@@ -726,7 +746,13 @@ pub fn answer_scope_turn_to(
     }
     let unit = unit_slug(job.operand(0)?)?;
     let scope = job.operand(1)?.to_vec();
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_TURN_TO);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeTurnTo,
+        unit_text::ACT_SCOPE_TURN_TO,
+    )
+    .ok()?;
     let prefix = unit_prefix(&unit, b"scope");
     let keys = prefix_keys(data, &prefix);
     let mut scopes: Vec<ScopeRec> = Vec::new();
@@ -864,7 +890,13 @@ pub fn answer_scope_park(
         Some(s) => s,
         None => answer_in_hand(data, &unit)?,
     };
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_PARK);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopePark,
+        unit_text::ACT_SCOPE_PARK,
+    )
+    .ok()?;
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
@@ -1045,7 +1077,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_digest(d);
             }
             let key = crate::unit_records::record_name(&[&unit, b"entry", slug]);
-            let bytes = match need_value(data, &key) {
+            let bytes = match need_value(data, &key, function) {
                 Ok(Some(b)) => b,
                 Ok(None) => return refuse_digest(d),
                 Err(d) => return d,
@@ -1167,7 +1199,13 @@ pub fn answer_scope_conclude(
         found?
     };
     let outcome = job.flag(b"outcome")?;
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_CONCLUDE);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeConclude,
+        unit_text::ACT_SCOPE_CONCLUDE,
+    )
+    .ok()?;
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
@@ -1413,7 +1451,13 @@ pub fn answer_scope_drop(
         }
         None => return None,
     };
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_DROP);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeDrop,
+        unit_text::ACT_SCOPE_DROP,
+    )
+    .ok()?;
     let out = unit_text::scope_drop_answer(&scope, filled, why, gate.as_deref());
     Some(record_answer(Function::RecordScopeDrop, out, Vec::new()))
 }
@@ -1559,7 +1603,13 @@ pub fn answer_scope_reopen(
     let alias_not_said = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG)
         && changed.is_none()
         && wrong.is_none();
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_REOPEN);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeReopen,
+        unit_text::ACT_SCOPE_REOPEN,
+    )
+    .ok()?;
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
@@ -2625,7 +2675,14 @@ pub fn answer_scope_join(
     if j.acts.len() >= 2 {
         out.extend_from_slice(&unit_text::acts_landed(j.acts.len()));
     }
-    if let Some(g) = stamp_gate(base, data, unit_text::ACT_SCOPE_UPDATE) {
+    if let Some(g) = stamp_gate(
+        base,
+        data,
+        Function::RecordScopeUpdate,
+        unit_text::ACT_SCOPE_UPDATE,
+    )
+    .ok()?
+    {
         out.extend_from_slice(&g);
     }
     Some(record_answer(Function::RecordScopeUpdate, out, Vec::new()))
@@ -2713,7 +2770,7 @@ pub fn answer_scope_update(
         )
     };
     let refs = referrers(data, &address);
-    let gate = stamp_gate(job, data, act);
+    let gate = stamp_gate(job, data, Function::RecordScopeUpdate, act).ok()?;
     let unchanged = plan.put(&crate::contract::Key::new(key.clone())).is_none();
     let out = if unchanged {
         unit_text::update_answer_unchanged(

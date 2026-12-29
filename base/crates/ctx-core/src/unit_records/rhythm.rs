@@ -184,7 +184,7 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
             );
         }
     };
-    let old = match need_value(data, name) {
+    let old = match need_value(data, name, function) {
         Ok(v) => v,
         Err(d) => return d,
     };
@@ -288,7 +288,7 @@ pub fn decide_rhythm_remove(job: &RecordJob, data: &Data) -> Decision {
             unit_text::rhythm_remove_no_copy(name),
         );
     }
-    let old = match need_value(data, name) {
+    let old = match need_value(data, name, function) {
         Ok(v) => v,
         Err(d) => return d,
     };

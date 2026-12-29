@@ -76,6 +76,13 @@ impl Opened {
             waits: self.waits,
             place: self.place.clone(),
         };
+        let driver = match driver {
+            Some(d) => Some(d),
+            None => edge.driver.as_ref().map(|s| {
+                let d: &dyn DriverValue = s.0.as_ref();
+                d
+            }),
+        };
         call(FrontCall {
             workspace: Ok(workspace),
             pwd: edge.pwd.clone(),
@@ -116,6 +123,16 @@ pub struct FrontEdge {
     pub local_time: fn(&str) -> Vec<u8>,
     pub env_paths: EnvPaths,
     pub nonce_seed: u64,
+    pub driver: Option<DriverSeam>,
+}
+
+impl FrontEdge {
+    /// The edge carrying a driver seam for every call opened through it, for direct tests; no
+    /// production code sets one.
+    pub fn with_driver(mut self, seam: DriverSeam) -> FrontEdge {
+        self.driver = Some(seam);
+        self
+    }
 }
 
 /// One opened call's own values: its admission, arguments, input, move token, optional help
@@ -166,6 +183,16 @@ pub struct DriverCall<'a> {
 /// call the file driver or start an extension child.
 pub trait DriverValue {
     fn call(&self, call: DriverCall<'_>) -> Answer;
+}
+
+/// A driver seam carried on the edge so every opened call inherits it, for direct tests.
+#[derive(Clone)]
+pub struct DriverSeam(pub Arc<dyn DriverValue + Send + Sync>);
+
+impl std::fmt::Debug for DriverSeam {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DriverSeam")
+    }
 }
 
 /// One front door call's values.
@@ -839,6 +866,7 @@ mod tests {
             local_time: fixed_time,
             env_paths: EnvPaths::default(),
             nonce_seed: 17,
+            driver: None,
         }
     }
 

@@ -253,7 +253,7 @@ fn drive(door: &RecordDoor<'_>, fx: &Fixture) -> (Data, Decision) {
                 let out = fx.outcome(address.as_bytes());
                 data.add(Ask::Address {
                     address,
-                    outcome: out,
+                    answer: Ok(out),
                 });
             }
             Decision::Lacked(Lacked::Prefix { prefix }) => {

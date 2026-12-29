@@ -121,6 +121,7 @@ fn inputs(root: &Path, rhythm: bool) -> Inputs {
         local_time: fixed_time,
         env_paths: EnvPaths::default(),
         nonce_seed: 1,
+        driver: None,
     };
     let config_file = q(&[&drawer, b"/config"]);
     Inputs {

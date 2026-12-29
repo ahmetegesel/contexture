@@ -458,7 +458,7 @@ fn lane_record_of(
     act: &[u8],
 ) -> Result<Option<(Vec<u8>, Record)>, Decision> {
     let key = lane_key_of(unit, lane);
-    let Some(bytes) = need_value(data, &key)? else {
+    let Some(bytes) = need_value(data, &key, function)? else {
         return Ok(None);
     };
     let rec = parsed(&bytes, function, act)?;
@@ -507,7 +507,7 @@ fn find_wait_on_lane(
     let child = lane_child(unit, lane);
     let mut fallback: Option<LaneWait> = None;
     for key in keys {
-        let Some(bytes) = need_value(data, &key)? else {
+        let Some(bytes) = need_value(data, &key, function)? else {
             continue;
         };
         let rec = parsed(&bytes, function, act)?;
@@ -1097,7 +1097,8 @@ pub fn answer_lane_delegate(
         id.extend_from_slice(n.to_string().as_bytes());
         Some(id)
     };
-    let gate = crate::unit_records::scope::stamp_gate(job, data, act);
+    let gate = crate::unit_records::scope::stamp_gate(job, data, Function::RecordLaneDelegate, act)
+        .ok()?;
     let out = unit_text::lane_delegate_answer(
         &unit,
         &lane,

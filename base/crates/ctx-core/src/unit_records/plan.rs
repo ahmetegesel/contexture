@@ -303,7 +303,7 @@ pub fn answer_plan_add(
         .map(|raw| raw.split(|&c| c == b'\n').filter(|l| !l.is_empty()).count())
         .sum();
     let turned = old_rec.value(b"status") == b"waiting" && new_rec.value(b"status") == b"in_hand";
-    let gate = stamp_gate(job, data, unit_text::ACT_PLAN_ADD);
+    let gate = stamp_gate(job, data, Function::RecordPlanAdd, unit_text::ACT_PLAN_ADD).ok()?;
     let out = unit_text::plan_add_answer(
         &unit,
         &scope,
@@ -514,7 +514,13 @@ pub fn answer_plan_tick(
     .ok()?;
     let shown: Vec<(bool, Vec<u8>)> = lines.iter().map(|l| (l.ticked, l.text.clone())).collect();
     let turned = old_rec.value(b"status") == b"waiting" && new_rec.value(b"status") == b"in_hand";
-    let gate = stamp_gate(job, data, unit_text::ACT_PLAN_TICK);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordPlanTick,
+        unit_text::ACT_PLAN_TICK,
+    )
+    .ok()?;
     let out = unit_text::plan_tick_answer(&scope, filled, &tokens, turned, &shown, gate.as_deref());
     Some(record_answer(Function::RecordPlanTick, out, Vec::new()))
 }

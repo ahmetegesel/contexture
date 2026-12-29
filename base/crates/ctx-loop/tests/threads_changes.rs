@@ -126,6 +126,7 @@ fn edge_for(root: &Path, stop: Stop) -> FrontEdge {
         local_time: fixed_time,
         env_paths: EnvPaths::default(),
         nonce_seed: 4242,
+        driver: None,
     }
 }
 

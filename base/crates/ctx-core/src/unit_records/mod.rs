@@ -389,6 +389,8 @@ pub enum DeclGap {
     Absent,
     /// The stored declaration bytes do not parse or do not match their key.
     Malformed(StoreTextError),
+    /// The group holding the declaration failed to read.
+    Failed(ReadFailed),
 }
 
 /// Read one module declaration from the data the decision was handed: ask its one key as a group,
@@ -400,14 +402,15 @@ pub enum DeclGap {
 /// absent, and [`DeclGap::Malformed`] for bad bytes.
 pub fn read_decl(data: &Data, module: &[u8], key: &[u8]) -> Result<Decl, DeclGap> {
     let k = Key::new(key.to_vec());
-    let Some(fetched) = data.value(&k) else {
-        return Err(DeclGap::Lacked(Decision::Lacked(Lacked::Group {
-            keys: vec![k],
-        })));
-    };
-    let raw = match fetched {
-        Fetched::Absent => return Err(DeclGap::Absent),
-        Fetched::Value(v) => v,
+    let raw = match data.value_state(&k) {
+        ValueRead::Unanswered => {
+            return Err(DeclGap::Lacked(Decision::Lacked(Lacked::Group {
+                keys: vec![k],
+            })))
+        }
+        ValueRead::Absent => return Err(DeclGap::Absent),
+        ValueRead::Value(v) => v,
+        ValueRead::Failed(f) => return Err(DeclGap::Failed(f.clone())),
     };
     match crate::record_write::declaration::DeclarationRecord::parse_at(module, key, raw) {
         Ok(rec) => rec.decl().map_err(DeclGap::Malformed),
@@ -527,8 +530,8 @@ pub fn not_built(function: Function) -> Decision {
 // ---------------------------------------------------------------- family-one shared helpers
 
 use crate::contract::{
-    AddressOutcome, Fetched, GroupAnswer, Key as GroupKey, Lacked as SharedLacked, ListAnswer, Ref,
-    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
+    AddressOutcome, Fetched, GroupAnswer, Key as GroupKey, Lacked as SharedLacked, ListAnswer,
+    ReadCall, ReadFailed, Ref, ValueRead, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
 use crate::record_write::mechanical::Change;
 use crate::record_write::plan::{GranularForm, Proposal, VersionCondition};
@@ -547,12 +550,21 @@ pub fn refuse_text(function: Function, code: Code, t: RefusalText) -> Decision {
 /// # Errors
 ///
 /// Returns the lack to answer first, or the read failure's refusal.
-pub fn need_value(data: &Data, key: &[u8]) -> Result<Option<Vec<u8>>, Decision> {
+pub fn need_value(
+    data: &Data,
+    key: &[u8],
+    function: Function,
+) -> Result<Option<Vec<u8>>, Decision> {
     let k = Key::new(key.to_vec());
-    match data.value(&k) {
-        None => Err(Decision::Lacked(Lacked::Group { keys: vec![k] })),
-        Some(Fetched::Absent) => Ok(None),
-        Some(Fetched::Value(v)) => Ok(Some(v.to_vec())),
+    match data.value_state(&k) {
+        ValueRead::Unanswered => Err(Decision::Lacked(Lacked::Group { keys: vec![k] })),
+        ValueRead::Absent => Ok(None),
+        ValueRead::Value(v) => Ok(Some(v.to_vec())),
+        ValueRead::Failed(f) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            ReadCall::Get,
+            f.clone(),
+        ))),
     }
 }
 
@@ -565,17 +577,17 @@ pub fn need_prefix(
     data: &Data,
     prefix: &[u8],
     function: Function,
-    act: &[u8],
+    _act: &[u8],
 ) -> Result<Vec<Vec<u8>>, Decision> {
     let k = Key::new(prefix.to_vec());
     match data.prefix(&k) {
         None => Err(Decision::Lacked(Lacked::Prefix { prefix: k })),
         Some(ListAnswer::Keys(keys)) => Ok(keys.clone()),
-        Some(ListAnswer::Failed(_)) => Err(refuse_text(
+        Some(ListAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
             function,
-            ERR_STORAGE_READ,
-            crate::wire::unit_text::records_unreadable(act),
-        )),
+            ReadCall::List,
+            f.clone(),
+        ))),
     }
 }
 
@@ -593,7 +605,7 @@ pub fn fetch_listed(
     data: &Data,
     keys: &[Vec<u8>],
     function: Function,
-    act: &[u8],
+    _act: &[u8],
 ) -> Result<Vec<KeyedBytes>, Decision> {
     if keys.is_empty() {
         return Ok(Vec::new());
@@ -601,12 +613,12 @@ pub fn fetch_listed(
     let keyobjs: Vec<GroupKey> = keys.iter().map(|k| GroupKey::new(k.clone())).collect();
     match data.group(&keyobjs) {
         None => return Err(Decision::Lacked(SharedLacked::Group { keys: keyobjs })),
-        Some(GroupAnswer::Failed(_)) => {
-            return Err(refuse_text(
+        Some(GroupAnswer::Failed(f)) => {
+            return Err(Decision::refused(Refusal::unreadable(
                 function,
-                ERR_STORAGE_READ,
-                crate::wire::unit_text::records_unreadable(act),
-            ))
+                ReadCall::Get,
+                f.clone(),
+            )))
         }
         Some(GroupAnswer::Keys(_)) => {}
     }
@@ -653,6 +665,11 @@ pub fn need_decl(
     match read_decl(data, module, &key) {
         Ok(d) => Ok(d),
         Err(DeclGap::Lacked(d)) => Err(d),
+        Err(DeclGap::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            ReadCall::Get,
+            f,
+        ))),
         Err(DeclGap::Absent) | Err(DeclGap::Malformed(_)) => Err(refuse_text(
             function,
             ERR_SCHEMA_VIOLATION,
@@ -709,7 +726,7 @@ pub fn load_unit(
     function: Function,
     act: &[u8],
 ) -> Result<Option<UnitRec>, Decision> {
-    let Some(bytes) = need_value(data, unit)? else {
+    let Some(bytes) = need_value(data, unit, function)? else {
         return Ok(None);
     };
     let rec = parsed(&bytes, function, act)?;
@@ -906,17 +923,17 @@ pub fn chain_display(unit: &[u8], scope: &[u8], scopes: &[ScopeRec]) -> Vec<u8> 
 /// # Errors
 ///
 /// Returns the listing or group lack to answer first, or the read failure's refusal.
-pub fn referrers_ensure(data: &Data, function: Function, act: &[u8]) -> Result<(), Decision> {
+pub fn referrers_ensure(data: &Data, function: Function, _act: &[u8]) -> Result<(), Decision> {
     let k = GroupKey::new(Vec::new());
     let keys = match data.prefix(&k) {
         None => return Err(Decision::Lacked(SharedLacked::Prefix { prefix: k })),
         Some(ListAnswer::Keys(keys)) => keys.clone(),
-        Some(ListAnswer::Failed(_)) => {
-            return Err(refuse_text(
+        Some(ListAnswer::Failed(f)) => {
+            return Err(Decision::refused(Refusal::unreadable(
                 function,
-                ERR_STORAGE_READ,
-                crate::wire::unit_text::records_unreadable(act),
-            ))
+                ReadCall::List,
+                f.clone(),
+            )))
         }
     };
     let keys: Vec<Vec<u8>> = keys
@@ -929,11 +946,11 @@ pub fn referrers_ensure(data: &Data, function: Function, act: &[u8]) -> Result<(
     let keyobjs: Vec<GroupKey> = keys.iter().map(|k| GroupKey::new(k.clone())).collect();
     match data.group(&keyobjs) {
         None => Err(Decision::Lacked(SharedLacked::Group { keys: keyobjs })),
-        Some(GroupAnswer::Failed(_)) => Err(refuse_text(
+        Some(GroupAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
             function,
-            ERR_STORAGE_READ,
-            crate::wire::unit_text::records_unreadable(act),
-        )),
+            ReadCall::Get,
+            f.clone(),
+        ))),
         Some(GroupAnswer::Keys(_)) => Ok(()),
     }
 }
@@ -1156,8 +1173,13 @@ pub fn check_address_ref(
     };
     match data.address(&rf) {
         None => Err(Decision::Lacked(SharedLacked::Address { address: rf })),
-        Some(AddressOutcome::Seen) => Ok(()),
-        Some(_) => {
+        Some(Ok(AddressOutcome::Seen)) => Ok(()),
+        Some(Err(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            f.call,
+            f.failed.clone(),
+        ))),
+        Some(Ok(_)) => {
             let t = crate::wire::unit_text::ref_missing(act, r, missing_next);
             Err(refuse_text(function, ERR_ENTITY_NOT_FOUND, t))
         }

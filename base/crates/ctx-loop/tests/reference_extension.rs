@@ -86,9 +86,9 @@ fn outcome(root: &[u8], bin: &[u8], value: &[u8]) -> AddressOutcome {
     let store = common::store(root, b"unit");
     let r = Ref::new(value).expect("the ref");
     match answer(&store, bin, &r) {
-        Ask::Address { address, outcome } => {
+        Ask::Address { address, answer } => {
             assert_eq!(address, r);
-            outcome
+            answer.expect("the probe answers")
         }
         other => panic!("expected an address answer, got {other:?}"),
     }

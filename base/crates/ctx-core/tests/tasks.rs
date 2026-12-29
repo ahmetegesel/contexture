@@ -50,7 +50,7 @@ fn data(status: &str, backlog: &str, journal: &str) -> Data {
         ),
         Ask::Address {
             address: ctx_core::contract::Ref::new(b"file#./README.md").expect("the ref"),
-            outcome: AddressOutcome::Seen,
+            answer: Ok(AddressOutcome::Seen),
         },
     ])
 }
@@ -98,13 +98,6 @@ fn planned(d: Decision) -> Plan {
     match d {
         Decision::Planned(p) => p,
         other => panic!("expected a plan, got {other:?}"),
-    }
-}
-
-fn lack(d: Decision) -> Lacked {
-    match d {
-        Decision::Lacked(l) => l,
-        other => panic!("expected a lack, got {other:?}"),
     }
 }
 
@@ -308,7 +301,7 @@ fn add_refuses_todays_cases() {
         ),
         Ask::Address {
             address: ctx_core::contract::Ref::new(b"file#nope").expect("the ref"),
-            outcome: AddressOutcome::Missing,
+            answer: Ok(AddressOutcome::Missing),
         },
     ]);
     let r = refused(Job::Add(with_ref).decide(&missing));
@@ -1444,10 +1437,6 @@ fn show() -> Job {
     })
 }
 
-fn part_key(part: Part) -> Vec<ctx_core::contract::Key> {
-    vec![ctx_core::contract::Key::unit_part(&unit(), &part)]
-}
-
 fn a_failed_group() -> ReadFailed {
     ReadFailed {
         code: 2,
@@ -1458,32 +1447,21 @@ fn a_failed_group() -> ReadFailed {
 
 // storage-faults [the-record-r9, the-engine-r21]
 #[test]
-fn a_failed_group_asks_again_in_smaller_groups_state_then_each_part_alone() {
+fn a_failed_group_is_refused_at_once_with_its_storage_line_and_no_smaller_ask() {
     let failed = a_failed_group();
-    // the whole group failed: the state alone is the next ask
     let whole = Data::with(vec![Ask::Group {
         keys: keys(&[Part::backlog()]),
         answer: GroupAnswer::Failed(failed.clone()),
     }]);
+    let r = refused(show().decide(&whole));
+    assert_eq!(r.function, Function::TaskGet);
+    assert_eq!(r.code, ERR_STORAGE_READ);
     assert_eq!(
-        lack(show().decide(&whole)),
-        Lacked::Group { keys: keys(&[]) }
-    );
-    // the state alone answered present: the part alone is the next ask
-    let state = Data::with(vec![
-        Ask::Group {
-            keys: keys(&[Part::backlog()]),
-            answer: GroupAnswer::Failed(failed),
-        },
-        Ask::Group {
-            keys: keys(&[]),
-            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
-        },
-    ]);
-    assert_eq!(
-        lack(show().decide(&state)),
-        Lacked::Group {
-            keys: part_key(Part::backlog())
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: failed.code,
+            line: failed.line.clone(),
         }
     );
 }
@@ -1491,8 +1469,8 @@ fn a_failed_group_asks_again_in_smaller_groups_state_then_each_part_alone() {
 // storage-faults [the-record-r9, the-engine-r21]
 #[test]
 fn a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line() {
-    // the state gone beside a failed group: the unit is not found, and the failure is never read
-    // as an absent part
+    // the state gone beside a failed group: the failed read is carried, never read as an absent
+    // part or a missing unit
     let state_absent = Data::with(vec![
         Ask::Group {
             keys: keys(&[Part::backlog()]),
@@ -1504,35 +1482,27 @@ fn a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line() {
         },
     ]);
     let r = refused(show().decide(&state_absent));
-    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(r.function, Function::TaskGet);
+    assert_eq!(r.code, ERR_STORAGE_READ);
     assert_eq!(
         r.kind,
-        RefusalKind::UnitNotFound {
-            unit: b"u".to_vec(),
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line: a_failed_group().line,
         }
     );
 
-    // the state present and the part's own read failed: the core's refusal is the read's, its
-    // exit code and line as values
+    // the graph uses the failed read's own exit code and line as values
     let failed = ReadFailed {
         code: 127,
         line: b"driver-resolver: the driver is gone (ERR_DRIVER_NOT_FOUND)\n".to_vec(),
     };
-    let part_failed = Data::with(vec![
-        Ask::Group {
-            keys: keys(&[Part::backlog()]),
-            answer: GroupAnswer::Failed(failed.clone()),
-        },
-        Ask::Group {
-            keys: keys(&[]),
-            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
-        },
-        Ask::Group {
-            keys: part_key(Part::backlog()),
-            answer: GroupAnswer::Failed(failed.clone()),
-        },
-    ]);
-    let r = refused(show().decide(&part_failed));
+    let group_failed = Data::with(vec![Ask::Group {
+        keys: keys(&[Part::backlog()]),
+        answer: GroupAnswer::Failed(failed.clone()),
+    }]);
+    let r = refused(show().decide(&group_failed));
     assert_eq!(r.function, Function::TaskGet);
     assert_eq!(r.code, ERR_STORAGE_READ);
     assert_eq!(
@@ -1559,70 +1529,12 @@ fn add_reads_a_failed_group_and_part_as_the_storage_refusal_under_the_add_functi
         refs: None,
     };
     let failed = a_failed_group();
-    // the whole group failed: the state alone is the next ask
+    // the whole group failed: the refusal carries its exit code and line under the add job
     let whole = Data::with(vec![Ask::Group {
         keys: keys(&[Part::backlog()]),
         answer: GroupAnswer::Failed(failed.clone()),
     }]);
-    assert_eq!(
-        lack(Job::Add(job.clone()).decide(&whole)),
-        Lacked::Group { keys: keys(&[]) }
-    );
-    // the state alone answered present: the part alone is the next ask
-    let state_only = Data::with(vec![
-        Ask::Group {
-            keys: keys(&[Part::backlog()]),
-            answer: GroupAnswer::Failed(failed.clone()),
-        },
-        Ask::Group {
-            keys: keys(&[]),
-            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
-        },
-    ]);
-    assert_eq!(
-        lack(Job::Add(job.clone()).decide(&state_only)),
-        Lacked::Group {
-            keys: part_key(Part::backlog())
-        }
-    );
-    // the state's own read failed: the refusal carries its exit code and line under the add job
-    let state_failed = Data::with(vec![
-        Ask::Group {
-            keys: keys(&[Part::backlog()]),
-            answer: GroupAnswer::Failed(failed.clone()),
-        },
-        Ask::Group {
-            keys: keys(&[]),
-            answer: GroupAnswer::Failed(failed.clone()),
-        },
-    ]);
-    let r = refused(Job::Add(job.clone()).decide(&state_failed));
-    assert_eq!(r.function, Function::TaskAdd);
-    assert_eq!(r.code, ERR_STORAGE_READ);
-    assert_eq!(
-        r.kind,
-        RefusalKind::ReadFailed {
-            call: ReadCall::Get,
-            code: failed.code,
-            line: failed.line.clone(),
-        }
-    );
-    // the state present and the part's own read failed: the refusal is the read's, with values
-    let part_failed = Data::with(vec![
-        Ask::Group {
-            keys: keys(&[Part::backlog()]),
-            answer: GroupAnswer::Failed(failed.clone()),
-        },
-        Ask::Group {
-            keys: keys(&[]),
-            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
-        },
-        Ask::Group {
-            keys: part_key(Part::backlog()),
-            answer: GroupAnswer::Failed(failed.clone()),
-        },
-    ]);
-    let r = refused(Job::Add(job).decide(&part_failed));
+    let r = refused(Job::Add(job).decide(&whole));
     assert_eq!(r.function, Function::TaskAdd);
     assert_eq!(r.code, ERR_STORAGE_READ);
     assert_eq!(
@@ -1663,7 +1575,7 @@ fn seen_refs(data: &Data, refs: &[&[u8]]) -> Data {
         }
         out.add(Ask::Address {
             address: rf.clone(),
-            outcome: AddressOutcome::Seen,
+            answer: Ok(AddressOutcome::Seen),
         });
         asked.push(rf);
     }
@@ -1781,7 +1693,7 @@ fn a_data_doors_task_add_refuses_the_nine_payload_values_by_short_form_or_broken
         if let Ok(rf) = ctx_core::contract::Ref::new(value) {
             d.add(Ask::Address {
                 address: rf,
-                outcome: AddressOutcome::Seen,
+                answer: Ok(AddressOutcome::Seen),
             });
         }
         let r = refused(Job::Add(job).decide(&d));

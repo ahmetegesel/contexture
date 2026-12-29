@@ -97,15 +97,22 @@ pub fn check_walk(data: &Data, function: Function, refs: &[Vec<u8>]) -> Result<(
     for r in askable(refs) {
         let owner = r.owner();
         let kind = match data.address(&r) {
-            Some(AddressOutcome::Seen) => continue,
-            Some(AddressOutcome::Missing) => RefusalKind::RefTargetMissing {
+            Some(Ok(AddressOutcome::Seen)) => continue,
+            Some(Err(f)) => {
+                return Err(RefStop::Refused(Box::new(Refusal::unreadable(
+                    function,
+                    f.call,
+                    f.failed.clone(),
+                ))))
+            }
+            Some(Ok(AddressOutcome::Missing)) => RefusalKind::RefTargetMissing {
                 reference: r.as_bytes().to_vec(),
             },
-            Some(AddressOutcome::NoSuchOwner) => RefusalKind::RefOwnerNotInstalled {
+            Some(Ok(AddressOutcome::NoSuchOwner)) => RefusalKind::RefOwnerNotInstalled {
                 reference: r.as_bytes().to_vec(),
                 owner: owner.to_vec(),
             },
-            Some(AddressOutcome::NoGetVerb) => RefusalKind::RefOwnerNoGetVerb {
+            Some(Ok(AddressOutcome::NoGetVerb)) => RefusalKind::RefOwnerNoGetVerb {
                 reference: r.as_bytes().to_vec(),
                 owner: owner.to_vec(),
             },
