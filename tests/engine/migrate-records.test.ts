@@ -22,6 +22,8 @@ const hasTrace = (sb: string, root: string): boolean => existsSync(join(sb, '.co
 
 const OLD_STATE = (unit: string): string =>
   `status: ACTIVE\ncurrent_anchor: A2\nobjective: "${unit} objective"\nrepos: [contexture]\n`;
+const OLD_LOADER =
+  '# contexture v0.95.0: the base loader; workspaces overlay it via AGENTS.workspace.md, never edit this file\n@boot\n  boot-first: read the rhythm in force, ground check, and stamp, before any other act.\n';
 const OLD_DETAIL_DECL =
   'description: "one version of the detail behind a task or finding summary"\nminting: "given"\nfields: "of: required line"\nfields: "unit: required line"\nfields: "status: required line one-of current|replaced"\nfields: "version: required line"\nfields: "change: required line one-of first|changed|wrong"\nfields: "why: optional line"\nfields: "anchor: required line"\nfields: "body: required block"\nretired: "old"\n';
 const OLD_BACKLOG = `@task open-task
@@ -1040,6 +1042,8 @@ describe('ctx migrate: format 2 records step', () => {
     put(join(sb, '.contexture/modules/notes/module'), notesModule);
     put(join(sb, '.contexture/modules/notes/laws'), notesLaws);
     plantOldPayload(sb);
+    put(join(sb, 'AGENTS.md'), OLD_LOADER);
+    put(join(sb, 'CLAUDE.md'), OLD_LOADER);
     const oldPayload = new Map<string, string>();
     for (const rel of PAYLOAD_FILES) {
       if (rel === '.contexture/modules/rhythm/data') continue;
@@ -1091,6 +1095,11 @@ describe('ctx migrate: format 2 records step', () => {
       expect(readFileSync(join(kept, 'payload', rel), 'utf8'), rel).toBe(old);
     }
     expect(existsSync(join(kept, 'payload/.contexture/modules/rhythm/data'))).toBe(false);
+    // the old root loaders are replaced by this ctx's loader and keep their old bytes under root/
+    for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+      expect(readFileSync(join(sb, name)).equals(readFileSync(join(ROOT, 'base', 'AGENTS.md'))), name).toBe(true);
+      expect(readFileSync(join(kept, 'root', name), 'utf8'), name).toBe(OLD_LOADER);
+    }
     // the guide's Verify compose check reads current without any separate apply or compose
     const composed = await run(sb, ['compose', '--check']);
     expect([composed.code, composed.stdout, composed.stderr]).toEqual([0, '', '']);
@@ -1218,6 +1227,196 @@ describe('ctx migrate: format 2 records step', () => {
       "The preview's `containers:` line lists only the store containers a manifest declares with a `# container:` line",
     );
     expect(extensions).toContain("prints `containers: none` while its install still writes them");
+  });
+
+  it('names the loader among what the record migration brings in the guide, changelog, README, engine guide, drafts, and commands table', () => {
+    const guide = readFileSync(join(ROOT, 'docs/adoption.md'), 'utf8');
+    const step5 = guide.slice(guide.indexOf('5. **Migrate**'), guide.indexOf('\n### The machine migration'));
+    expect(step5).toContain(
+      "replaces every root loader that is contexture's own (`AGENTS.md` and every regular root copy such as `CLAUDE.md` or `GEMINI.md` whose first line is the contexture loader) by the binary's loader, backing the old bytes up under the migration backup's `root/` folder",
+    );
+    expect(step5).toContain(
+      'keeps a foreign `AGENTS.md` untouched with the contexture loader staged at `.contexture/tmp/AGENTS.loader.md` for onboarding to swap in, as `ctx init` does',
+    );
+    expect(step5).toContain('a workspace at record format 2 whose root loader is still old is put right by `ctx migrate`');
+    expect(guide).toContain(
+      "the loader, laws, modules, storage configuration and onboarding arrive through `ctx init` or `ctx migrate`, and `ctx migrate`'s `record-format` step replaces a contexture-owned root loader with this ctx's loader",
+    );
+    const verify = guide.slice(guide.indexOf('### Verify and commit'), guide.indexOf('### Updating to v0.96.0'));
+    expect(verify).toContain(
+      "the record migration's `record-format` step already replaced every contexture-owned root loader with this ctx's loader",
+    );
+    const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
+    const unreleased = changelog.slice(changelog.indexOf('## [Unreleased]'), changelog.indexOf('## [0.96.0]'));
+    expect(unreleased).toContain(
+      "`ctx migrate`'s `record-format` step replaces every root loader that is contexture's own (`AGENTS.md` and every regular root copy such as `CLAUDE.md` or `GEMINI.md` whose first line is the contexture loader) by the binary's loader, backing the old bytes up under the migration backup's `root/` folder",
+    );
+    expect(unreleased).toContain(
+      "a foreign `AGENTS.md` is kept untouched and the contexture loader staged at `.contexture/tmp/AGENTS.loader.md` for onboarding to swap in, as `ctx init` does; a workspace at record format 2 whose root loader is still old is put right by `ctx migrate`",
+    );
+    expect(unreleased).toContain('replaces every contexture-owned root loader with the binary\'s loader');
+    expect(unreleased).toContain('so a migrated workspace ends on the new laws and the new loader');
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+    expect(readme).toContain(
+      "`AGENTS.md` remains a small loader that `ctx migrate`'s `record-format` step brings to the latest release (the old bytes stand in the backup's `root/` folder)",
+    );
+    expect(readme).toContain(
+      "at its `record-format` step replaces every contexture-owned root loader with this binary's loader (the old bytes stand in the backup's `root/` folder), keeps a foreign `AGENTS.md` untouched and stages the contexture loader at `.contexture/tmp/AGENTS.loader.md` as `ctx init` does",
+    );
+    const engine = readFileSync(join(ROOT, 'docs/the-engine.md'), 'utf8');
+    expect(engine).toContain(
+      "replaces every contexture-owned root loader with this binary's loader (`AGENTS.md` and every regular root copy such as `CLAUDE.md` or `GEMINI.md` whose first line is the contexture loader; the old bytes stand in the backup's `root/` folder)",
+    );
+    expect(engine).toContain('A workspace at record format 2 whose root loader is still old is put right by `ctx migrate`, which plans this step alone.');
+    const engineDraft = readFileSync(join(ROOT, 'one-wave/drafts/the-engine.md'), 'utf8');
+    expect(engineDraft).toContain(
+      "every contexture-owned root loader replaced by the binary's loader with the old bytes backed up under the backup's `root/` folder",
+    );
+    expect(engineDraft).toContain('a workspace at record format 2 whose root loader is still old is put right by ctx migrate');
+    const operationsDraft = readFileSync(join(ROOT, 'one-wave/drafts/operations.md'), 'utf8');
+    expect(operationsDraft).toContain(
+      "every contexture-owned root loader replaced by the binary's loader with the old bytes backed up under the backup's `root/` folder",
+    );
+    const commands = readFileSync(join(ROOT, 'one-wave/tables/commands.md'), 'utf8');
+    expect(commands).toContain(
+      "replace every contexture-owned root loader with the binary's loader, backing the old bytes up under the backup's `root/` folder, keeping a foreign `AGENTS.md` untouched and staging the contexture loader at `.contexture/tmp/AGENTS.loader.md` as `ctx init` does",
+    );
+    expect(commands).toContain("AGENTS.md: replace the old contexture loader with this ctx's loader (backed up under root/)");
+  });
+
+  it('replaces contexture-owned root loaders at record-format, stages the loader for a foreign AGENTS.md, repairs a format 2 loader, resumes a killed step whole, and walks a boot on the new laws', async () => {
+    const baseLoader = readFileSync(join(ROOT, 'base', 'AGENTS.md'));
+    const retired = /\bctx unit (?:stamp|audit|refresh|transfer)\b/;
+    const expectBootWalk = async (sb: string): Promise<void> => {
+      const composed = await run(sb, ['compose', '--check']);
+      expect([composed.code, composed.stdout, composed.stderr]).toEqual([0, '', '']);
+      const list = await run(sb, ['unit', 'list']);
+      expect([list.code, list.stderr]).toEqual([0, '']);
+      const load = await run(sb, ['unit', 'load', 'u1']);
+      expect([load.code, load.stderr]).toEqual([0, '']);
+      const check = await run(sb, ['unit', 'check', 'u1']);
+      expect([check.code, check.stderr]).toEqual([0, '']);
+      const rhythm = await run(sb, ['rhythm', 'current', 'u1']);
+      expect([rhythm.code, rhythm.stderr]).toEqual([0, '']);
+      for (const r of [list, load, check, rhythm]) {
+        expect(r.stdout).not.toMatch(retired);
+        expect(r.stdout + r.stderr).not.toContain('is gone');
+      }
+      const loader = readFileSync(join(sb, 'AGENTS.md'), 'utf8');
+      expect(loader).toContain(
+        'an explicit instruction to begin a named or immediate task and proceed is the confirmation',
+      );
+      expect(loader).not.toContain('ground check, and stamp');
+      expect(loader).not.toMatch(retired);
+      const layer = readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8');
+      expect(layer).toContain('no period is stamped');
+      expect(layer).not.toMatch(retired);
+    };
+
+    // a format 1 drawer with old AGENTS.md and regular root copies: the dry run names each loader
+    // file and the run replaces them with this ctx's loader, old bytes backed up under root/
+    const sb = stageFormatOne('posix', 'records-loaders');
+    plantUnit(sb, 'u1');
+    put(join(sb, 'AGENTS.md'), OLD_LOADER);
+    put(join(sb, 'CLAUDE.md'), OLD_LOADER);
+    put(join(sb, 'GEMINI.md'), OLD_LOADER);
+    put(join(sb, 'NOTES.md'), '# team notes\na non-loader root file\n');
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain(
+      "    loaders:\n      AGENTS.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n      CLAUDE.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n      GEMINI.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n",
+    );
+    expect(dry.stdout).not.toContain('NOTES.md:');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain('  loaders: replaced AGENTS.md, CLAUDE.md, GEMINI.md; backed up 3 under root/');
+    for (const name of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']) {
+      expect(readFileSync(join(sb, name)).equals(baseLoader), name).toBe(true);
+      expect(readFileSync(join(backupDir(sb), 'root', name), 'utf8'), name).toBe(OLD_LOADER);
+    }
+    expect(readFileSync(join(sb, 'NOTES.md'), 'utf8')).toBe('# team notes\na non-loader root file\n');
+    expect(existsSync(join(backupDir(sb), 'root/NOTES.md'))).toBe(false);
+    await expectBootWalk(sb);
+
+    // a foreign AGENTS.md is kept untouched and this ctx's loader is staged for onboarding
+    const foreign = stageFormatOne('posix', 'records-loaders-foreign');
+    plantUnit(foreign, 'u1');
+    const foreignBytes = '# Team rules\n\nour own loader stays\n';
+    put(join(foreign, 'AGENTS.md'), foreignBytes);
+    const fdry = await run(foreign, ['migrate', '--dry-run']);
+    expect([fdry.code, fdry.stderr]).toEqual([0, '']);
+    expect(fdry.stdout).toContain(
+      "      AGENTS.md: kept, not a contexture loader; stage this ctx's loader at .contexture/tmp/AGENTS.loader.md\n",
+    );
+    const fr = await run(foreign, ['migrate']);
+    expect([fr.code, fr.stderr]).toEqual([0, '']);
+    expect(fr.stdout).toContain(
+      '  loaders: none replaced; kept AGENTS.md as a foreign loader; staged .contexture/tmp/AGENTS.loader.md',
+    );
+    expect(readFileSync(join(foreign, 'AGENTS.md'), 'utf8')).toBe(foreignBytes);
+    expect(readFileSync(join(foreign, '.contexture/tmp/AGENTS.loader.md')).equals(baseLoader)).toBe(true);
+    expect(existsSync(join(backupDir(foreign), 'root/AGENTS.md'))).toBe(false);
+
+    // a workspace at record format 2 written by this ctx whose loader is still old is put right
+    // by ctx migrate planning record-format alone
+    const atTwo = stageFormatOne('posix', 'records-loaders-format2');
+    plantUnit(atTwo, 'u1');
+    const firstRun = await run(atTwo, ['migrate']);
+    expect([firstRun.code, firstRun.stderr]).toEqual([0, '']);
+    expect(cfg(atTwo)).toContain('record.format: 2');
+    put(join(atTwo, 'AGENTS.md'), OLD_LOADER);
+    put(join(atTwo, 'CLAUDE.md'), OLD_LOADER);
+    const madeBefore = backups(atTwo);
+    const repairDry = await run(atTwo, ['migrate', '--dry-run']);
+    expect([repairDry.code, repairDry.stderr]).toEqual([0, '']);
+    expect(repairDry.stdout).toContain('step record-format:');
+    expect(repairDry.stdout).not.toContain('step records-2');
+    expect(repairDry.stdout).toContain(
+      "      AGENTS.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n",
+    );
+    expect(repairDry.stdout).toContain(
+      "      CLAUDE.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n",
+    );
+    expect(repairDry.stdout).toContain('dry run: 1 step, nothing written');
+    const repair = await run(atTwo, ['migrate']);
+    expect([repair.code, repair.stderr]).toEqual([0, '']);
+    expect(repair.stdout).toContain('  loaders: replaced AGENTS.md, CLAUDE.md; backed up 2 under root/');
+    expect(readFileSync(join(atTwo, 'AGENTS.md')).equals(baseLoader)).toBe(true);
+    expect(readFileSync(join(atTwo, 'CLAUDE.md')).equals(baseLoader)).toBe(true);
+    const repairBackup = backups(atTwo).find((n) => !madeBefore.includes(n));
+    expect(repairBackup).toBeDefined();
+    expect(readFileSync(join(atTwo, '.contexture/backups', repairBackup!, 'root/AGENTS.md'), 'utf8')).toBe(OLD_LOADER);
+    expect(readFileSync(join(atTwo, '.contexture/backups', repairBackup!, 'root/CLAUDE.md'), 'utf8')).toBe(OLD_LOADER);
+
+    // a run killed inside record-format leaves one loader replaced and the other old, no stamp;
+    // running ctx migrate again ends whole with the backup holding both old loaders
+    const killed = stageFormatOne('posix', 'records-loaders-killed');
+    plantUnit(killed, 'u1');
+    put(join(killed, 'AGENTS.md'), OLD_LOADER);
+    put(join(killed, 'CLAUDE.md'), OLD_LOADER);
+    const stopped = await run(killed, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'records-2' });
+    expect(stopped.code).toBe(1);
+    expect(stopped.stderr).toBe(
+      'ctx migrate: error: stopped by CTX_MIGRATE_TEST_STOP after the step stamp (ERR_INVALID_ARGUMENT)\n',
+    );
+    put(join(killed, 'AGENTS.md'), baseLoader);
+    expect(cfg(killed)).toContain('record.format: 1');
+    expect(existsSync(join(killed, '.contexture/tmp/migrate/state/steps/record-format'))).toBe(false);
+    const resumed = await run(killed, ['migrate']);
+    expect([resumed.code, resumed.stderr]).toEqual([0, '']);
+    expect(resumed.stdout).toContain('resuming from the last stamped step');
+    expect(resumed.stdout).toContain(
+      '  loaders: replaced CLAUDE.md; backed up 1 under root/; kept AGENTS.md unchanged',
+    );
+    expect(readFileSync(join(killed, 'AGENTS.md')).equals(baseLoader)).toBe(true);
+    expect(readFileSync(join(killed, 'CLAUDE.md')).equals(baseLoader)).toBe(true);
+    expect(readFileSync(join(backupDir(killed), 'root/AGENTS.md'), 'utf8')).toBe(OLD_LOADER);
+    expect(readFileSync(join(backupDir(killed), 'root/CLAUDE.md'), 'utf8')).toBe(OLD_LOADER);
+    expect(cfg(killed)).toContain('record.format: 2');
+    expect(existsSync(join(killed, '.contexture/tmp/migrate/state'))).toBe(false);
   });
 
   it('names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch', async () => {
