@@ -264,10 +264,10 @@ The reference-check-and-turns family ledger is retired and green:
 `tests/ledger/reference-check-and-turns.tsv` carries 193 rows over 193 distinct cases in 15
 files, one row per case with `owner_family` `-`. The evidence lane flipped the 47
 `command-line-own` rows (lines 67 to 106, 127, 143 and 190 to 194) to retired, citing the direct
-engine tests in `base/crates/engine/tests/command_line.rs` and their plants. After the flips the
-ledger holds 54 kept rows over 54 distinct cases (1 door command-line line 107, 50 process, 3
-setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 logic and 47
-command-line-own; rows 2, 10, 39 and 43 reclassified from process kept to logic retired under
+engine tests in `base/crates/engine/tests/command_line.rs` and their plants. After those flips
+the ledger then held 54 kept rows over 54 distinct cases (1 door command-line line 107, 50
+process, 3 setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 logic
+and 47 command-line-own; rows 2, 10, 39 and 43 reclassified from process kept to logic retired under
 provisional Q1 with their short-wait tests and plants); doors command-line 135, data-program
 19, other 39; kinds logic 92, command-line-own 47, process 50, setup 3, door 1, shared 0; zero
 pending-positive entries and zero fallback markers. At the storage wave's step seven, rows 185
@@ -863,9 +863,9 @@ task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-an
 lanes-and-rhythms, and store-verbs-and-configuration families have retired their cases and added
 their wiring tests where the data program's door requires them, so their fresh family-scoped
 checks exit 0 with zero findings. The reference-check-and-turns ledger is retired and green:
-its fresh family-scoped check over the kept-only report reads exit 0 with 54 kept rows over 54
-distinct cases and 139 retired rows over 139 distinct cases (92 logic and 47 command-line-own),
-zero absent staying rust lines, and zero pending wiring tests:
+its fresh family-scoped check over the kept-only report reads exit 0 with 52 kept rows over 52
+distinct cases and 141 retired rows over 141 distinct cases (92 logic, 47 command-line-own, 2
+process), zero absent staying rust lines, and zero pending wiring tests:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |

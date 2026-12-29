@@ -182,10 +182,16 @@ and `tests/store-module/declaration.test.ts`), trimmed 12 of the 13 remaining fi
 cases and six hook rows, removed 172 closed-list rows, and left the closed list at
 `closed list: ok (1647 starting cases, 90 hook starts, 127 cargo starts, 21 projects, 2465 rows)` at that retirement.
 The reference-check-and-turns family is retired and green: its ledger stands at 193 rows over 193
-distinct cases in 15 files, 54 kept rows over 54 distinct cases (1 door command-line line 107, 50
-process, 3 setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 logic,
-47 command-line-own; rows 2, 10, 39 and 43 reclassified logic retired under provisional Q1 with
-their short-wait tests and plants); its retired logic rows cite core tests in `base/crates/ctx-core/tests/`
+distinct cases in 15 files, 52 kept rows over 52 distinct cases (1 door command-line line 107, 48
+process, 3 setup lines 108, 165 and 182) and 141 retired rows over 141 distinct cases (92 logic,
+47 command-line-own, 2 process; rows 2, 10, 39 and 43 reclassified logic retired under provisional
+Q1 with their short-wait tests and plants). At the storage wave's step seven, rows 185 (K3, the
+held read outside case) and 189 (the outside lock-pid case) retired to the Rust in-process proofs
+`base/crates/storage/tests/front_driver_child.rs::signal_during_in_process_posix_write_cleans_lock_temp_and_stage`,
+`base/crates/ctx-loop/tests/signal_hold.rs::signal_cleanup_holds_the_registry_through_the_exit_seam`,
+and
+`base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands`
+with their plants and their closed-list rows removed; its retired logic rows cite core tests in `base/crates/ctx-core/tests/`
 (`refs_check.rs`, `tasks.rs`, `lanes.rs`, `entries.rs`, `findings.rs`), portable loop tests in
 `base/crates/ctx-loop/tests/` (`reference_route.rs`, `reference_walk.rs`, `turn.rs`, its unix
 shell stand-ins replaced by compiled Rust programs that run on every platform), renderer tests

@@ -137,8 +137,9 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   command line's argument, byte, refusal-label, confirmation, and help logic, proven by direct
   calls of the command line's functions in the engine crate on every platform and retired to
   those direct tests with a plant, one outside case staying for each verb),
-  `process` (a lock held, kill, signal, crash window, file mode, install; stays), `setup` (a verb
-  used only to prepare another subject; untouched), and `shared` (logic shared by every family;
+  `process` (a lock held, kill, signal, crash window, file mode, install; retires only under the
+  rule, naming a `rust:` staying test under `base/crates/` and a plant), `setup` (a verb used only
+  to prepare another subject; untouched), and `shared` (logic shared by every family;
   untouched). A mixed case is split per assertion into rows sharing file and `full_title`.
 - Doors: `command-line`, `data-program`, `other`, `private`. The master's word on the data door
   governs the kept cases. The command line keeps one outside case for each verb, the cheapest
