@@ -238,10 +238,16 @@ test and P-L09). Its positive door wiring test for `unit.transfer`
    rows), and left the closed list at `closed list: ok (1647 starting cases, 90 hook starts,
    127 cargo starts, 21 projects, 2465 rows)` at that retirement.
   The reference-check-and-turns family is retired and green: its ledger stands at 193 rows over
-  193 distinct cases in 15 files, 54 kept rows over 54 distinct cases (1 door command-line line
-  107, 50 process, 3 setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases
-  (92 logic and 47 command-line-own; rows 2, 10, 39 and 43 reclassified logic retired under
-  provisional Q1 with their short-wait tests and plants); it carries zero `pending-positive:` entries and zero
+  193 distinct cases in 15 files, 52 kept rows over 52 distinct cases (1 door command-line, 48
+  process, 3 setup) and 141 retired rows over 141 distinct cases (92 logic, 47 command-line-own,
+  2 process; rows 2, 10, 39 and 43 reclassified logic retired under provisional Q1 with their
+  short-wait tests and plants). At the storage wave's step seven, rows 185 (K3, the held read
+  outside case) and 189 (the outside lock-pid case) retired to the Rust in-process proofs
+  `base/crates/storage/tests/front_driver_child.rs::signal_during_in_process_posix_write_cleans_lock_temp_and_stage`,
+  `base/crates/ctx-loop/tests/signal_hold.rs::signal_cleanup_holds_the_registry_through_the_exit_seam`,
+  and
+  `base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands`
+  with their plants and their closed-list rows removed; it carries zero `pending-positive:` entries and zero
   fallback markers. Its retired logic rows cite core tests in `base/crates/ctx-core/tests/`
   (`refs_check.rs`, `tasks.rs`, `lanes.rs`, `entries.rs`, `findings.rs`), portable loop tests in
   `base/crates/ctx-loop/tests/` (`reference_route.rs`, `reference_walk.rs`, `turn.rs`), renderer
@@ -268,10 +274,12 @@ test and P-L09). Its positive door wiring test for `unit.transfer`
   the baseline is no longer regenerable from its inputs, a limit the final report names.
   The task-verbs and unit-writing-verbs command-line-own retirement moved 22 rows to direct engine tests in `base/crates/engine/tests/command_line.rs` with their plants (task-verbs `E-3` row 48 retired; unit-writing `OB-b` nine rows, `OB-c` four rows, `OB-d`, `OB-e`, and `V-b` six rows), kept the twelve around-verbs hook rows with their reason (real hook child processes inherit the streams, so a blocked hook's write-standing and stream order cannot be observed through `Output::capture`), retitled the mixed `E-2`, `X-b`, and `X-k` rows (`E-2` to a raw `@task` block on stdin is retired and refuses rc 1, adding no task; `E-3` to task update rewrites the objective and task show reads it back, retiring its command-line-own row and keeping the door row; `X-b` to task add --refs exits 0 with empty stderr; `X-k` to a malformed slug refuses rc 1 and adds no task), and kept the `X-h` named-help dispatch row provisionally. The task-verbs ledger stands at 63 rows over 58 distinct cases in 15 files, 40 kept rows over 40 distinct kept cases and 23 retired rows over 22 distinct retired cases (command-line-own 14 rows: 10 kept and 4 retired); the unit-writing-verbs ledger stands at 55 rows over 55 distinct cases in 11 files, 17 kept rows over 17 distinct kept cases in 5 files and 38 retired rows over 38 distinct retired cases (command-line-own 28 rows: 6 kept hooks and 22 retired); both carry zero `pending-positive:` and fallback markers. The direct tests `task_update_no_field_refuses_with_the_fixed_line_and_help_names_it`, `objective_refuses_bad_arguments_with_todays_lines_and_writes_nothing`, `bootstrap_and_objective_refuse_bad_objective_text_share_the_line_and_create_no_unit`, `objective_help_flags_print_the_help_table`, `objective_treats_a_unit_named_help_as_a_unit`, and `writing_verbs_with_no_argument_answer_their_exit_code` hold the moved rows with the four raw helpers `stamp_raw`, `close_raw`, `reopen_raw`, and `refs_raw`; the unit-writing `V-b` direct test strengthens the outside case's rc-only assertion with exact usage lines, and the `OB-d` direct test pins exact table bytes where the outside case checks required table lines. Its retirement removed 21 closed-list rows and retitled four (the `E-3` row stays as door) and left the closed list at `closed list: ok (1602 starting cases, 88 hook starts, 127 cargo starts, 21 projects, 2311 rows)` at that retirement. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`); its `--check` runs the raw-logs-absent fallback consistency mode and the master's 2026-12-19 answer holds that the raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final report names.
 
-- Disposition and the retire rule: only `logic`, `door`, and `command-line-own` rows retire; a
-  process, setup, or shared row stays untouched. A retired `command-line-own` row names at least
+- Disposition and the retire rule: only `logic`, `door`, `command-line-own`, and `process` rows
+  retire; a setup or shared row stays untouched. A retired `command-line-own` row names at least
   one `rust:` staying test under `base/crates/engine/tests/` (the direct engine-crate test that
   calls the command line's function and reads its two texts and exit code) and at least one
+  plant; a retired `process` row names at least one `rust:` staying test under `base/crates/`
+  (the in-process Rust proof of the signal, lock, or stop path it leaves) and at least one
   plant. Before a case goes, each layer it crosses is held by a named staying test
   (`vitest:<file>::<full_title>` in the report, or `rust:<path>::<fn name>` in the crate's
   sources) and a plant in a scratch copy of the sources: the outside case reads red on the plant
@@ -283,6 +291,7 @@ test and P-L09). Its positive door wiring test for `unit.transfer`
   only when the ledger is well formed, every kept case is present and passed, every retired case
   is absent, every staying test is present and passed (vitest) or declared (rust), every retired
   `command-line-own` row names a `rust:` staying test under `base/crates/engine/tests/` and a
+  plant, every retired `process` row names a `rust:` staying test under `base/crates/` and a
   plant, and with `--complete` every case the report carries is named in the ledger or in a
   sibling family ledger that owns it. A family-scoped report's rows are checked where the report covers their file; the
   checker also enforces `checkLedgerOwnership` over all eight ledgers: a case in two family
