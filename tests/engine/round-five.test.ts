@@ -1,9 +1,12 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect } from 'vitest';
+import { CTX } from '../support/ctx';
 import { LEFTOVERS_STAMP, RECORD_ROOT } from '../support/drawer';
+import { exec } from '../support/exec';
 import { ROOT_USER } from '../support/plants';
 import { posixOnly } from '../support/posix';
+import { ROOT } from '../support/root';
 import { lane, laneFlags, run, unit } from '../support/unit';
 import { plantUnitDeclarations } from '../unit-verbs/records-inputs';
 import { stage } from '../support/stage';
@@ -874,6 +877,123 @@ describe('round five updates', () => {
       expect(loaded.stdout.split('\n').find((line) => line.startsWith('next: '))).toBe(
         'next: ring: the unit > wire > calibrate > wire; break it with ctx unit scope update garden wire --part=part_of --set=none',
       );
+    },
+  );
+});
+
+describe('round five help usage', () => {
+  it.skipIf(ROOT_USER)(
+    'alias usage lines resolve to their commands, gone verbs print their gone lines, the task group lists its target lines, lane usage lists the lane lines, and an unknown name refuses rc 1',
+    async () => {
+      const sb = stage('posix', 'round-five-help-usage');
+      const usage = async (...args: string[]): Promise<string> => {
+        const r = await run(sb, ['unit', 'help', '--usage', ...args]);
+        expect([r.code, r.stderr], args.join(' ')).toEqual([0, '']);
+        return r.stdout;
+      };
+
+      // an alias's usage line resolves to the command it stands for
+      expect(await usage('bootstrap')).toBe(
+        'usage:\n' +
+          '  ctx unit begin <unit> --objective="..." [--note="..."] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm="<name> <N> <GATE>"]\n',
+      );
+
+      // a gone verb's usage prints its gone line
+      expect(await usage('audit', 'stamp', 'refresh')).toBe(
+        'usage:\n' +
+          '  ctx unit audit: gone (the old unit audit; ctx unit check <unit>)\n' +
+          '  ctx unit stamp: gone (the stamp is the --rhythm flag on an act that writes into the unit; ctx rhythm current <unit>)\n' +
+          '  ctx unit refresh: gone (no refresh sweep; ctx unit load <unit>)\n',
+      );
+
+      // the task group alias lists the lines of the commands its subcommands stand for
+      expect(await usage('task')).toBe(
+        'usage:\n' +
+          '  ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--description="..."] [--details="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]\n' +
+          '  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") (set-only parts take --set alone: part_of) [--rhythm="<name> <N> <GATE>"]\n' +
+          '  ctx unit scope turn-to <unit> <scope> [--rhythm="<name> <N> <GATE>"]\n' +
+          '  ctx unit scope conclude <unit> [<scope>] --outcome="..." [--met="..."] [--digests=<address>...] [--rhythm="<name> <N> <GATE>"]\n' +
+          '  ctx unit scope park <unit> [<scope>] [--rhythm="<name> <N> <GATE>"]\n' +
+          '  ctx unit scope reopen <unit> [<scope>] (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]\n' +
+          '  ctx unit scope drop <unit> [<scope>] --why="..." [--rhythm="<name> <N> <GATE>"]\n' +
+          '  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n' +
+          '  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n' +
+          '  ctx unit get <address>... [--json]\n',
+      );
+
+      // ctx lane help --usage prints the lane lines
+      const laneUsage = await run(sb, ['lane', 'help', '--usage']);
+      expect([laneUsage.code, laneUsage.stderr]).toEqual([0, '']);
+      expect(laneUsage.stdout).toBe(
+        'usage:\n' +
+          '  ctx unit lane delegate <unit> <lane> --goal="..." --branch="..." --writes="..." --scope="..."... --report="..."... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm="<name> <N> <GATE>"] [--fact="..."]... [--substrate="..."] [--replace]\n' +
+          '  ctx unit lane record <unit> <lane> --what="..." [--slug=<slug>] [--thread="<what it awaits>"] [--ref=<address>]...\n' +
+          '  ctx unit lane report <unit> <lane> < report.txt\n' +
+          '  ctx unit get <address>... [--json]\n',
+      );
+
+      // a name that is no command refuses rc 1, printing no usage and naming the unknown verb
+      const unknown = await run(sb, ['unit', 'help', '--usage', 'nope']);
+      expect([unknown.code, unknown.stdout]).toEqual([1, '']);
+      expect(unknown.stderr.startsWith('ctx: unknown verb: nope\n')).toBe(true);
+      expect(unknown.stderr).toContain('ctx unit: the unit module:');
+    },
+  );
+});
+
+describe('round five init ceiling', () => {
+  it.skipIf(ROOT_USER)(
+    'ctx init lands on an empty target that is its own ceiling inside a drawer from inside it and from its parent with --dir, and a target below the drawer refuses naming it',
+    async () => {
+      const sb = stage('posix', 'round-five-init-ceiling');
+      const inside = join(sb, 'empty-one');
+      const second = join(sb, 'empty-two');
+      const below = join(sb, 'nested/below');
+      mkdirSync(inside, { recursive: true });
+      mkdirSync(second, { recursive: true });
+      mkdirSync(below, { recursive: true });
+      const version = readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(
+        /^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m,
+      )?.[1] ?? '';
+      const installed = (target: string): string =>
+        `\nContexture ${version} installed in ${target}\n` +
+        `  catalog: ahmetegesel/contexture/extensions@v${version} (the default; ctx extension search lists it)\n` +
+        `  law layer: AGENTS.generated.md (composed)\n` +
+        `  extensions installed: none (core only; ctx extension search lists the catalogs)\n` +
+        `\nNext steps:\n` +
+        `  1. Prompt your AI agent to finish workspace setup:\n` +
+        `     Guided (new to contexture; plain-English walkthrough, one confirmation, closing orientation):\n` +
+        `       "Read .contexture/ONBOARDING.md and onboard this workspace in guided mode."\n` +
+        `     Fast (already familiar; crisp plan, single confirmation, brief receipt):\n` +
+        `       "Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode."\n` +
+        `  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.\n` +
+        `  3. Inspect or add optional extensions anytime with: ctx extension search\n`;
+      const initFrom = (cwd: string, args: readonly string[], ceiling: string) =>
+        exec(CTX, ['init', '--non-interactive', '--extensions=none', ...args], {
+          cwd,
+          env: { CTX_CEILING_DIRECTORIES: ceiling },
+        });
+
+      // from inside the target that is its own ceiling it lands rc 0
+      const one = await initFrom(inside, [], inside);
+      expect([one.code, one.stdout, one.stderr]).toEqual([0, installed(inside), 'compose: composed AGENTS.generated.md\n']);
+      expect(existsSync(join(inside, 'AGENTS.md'))).toBe(true);
+      expect(existsSync(join(inside, '.contexture/config'))).toBe(true);
+
+      // from its parent with --dir on a second fresh target that is its own ceiling it lands rc 0
+      const two = await initFrom(sb, [`--dir=${second}`], second);
+      expect([two.code, two.stdout, two.stderr]).toEqual([0, installed(second), 'compose: composed AGENTS.generated.md\n']);
+      expect(existsSync(join(second, 'AGENTS.md'))).toBe(true);
+      expect(existsSync(join(second, '.contexture/config'))).toBe(true);
+
+      // a target below the drawer and not itself a ceiling refuses rc 1 naming the drawer
+      const refused = await initFrom(below, [], sb);
+      expect([refused.code, refused.stdout]).toEqual([1, '']);
+      expect(refused.stderr).toBe(
+        `ctx: ctx init: error: cannot initialize ${below}: it is inside the contexture drawer at ${sb}; initialize a workspace outside it, or the drawer's own root (ERR_INVALID_ARGUMENT)\n\n`,
+      );
+      expect(existsSync(join(below, 'AGENTS.md'))).toBe(false);
+      expect(existsSync(join(below, '.contexture/config'))).toBe(false);
     },
   );
 });
