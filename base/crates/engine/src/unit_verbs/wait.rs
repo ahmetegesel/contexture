@@ -211,7 +211,7 @@ fn update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -
     };
     if parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: on, about, read_at, finding) [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }

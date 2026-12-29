@@ -813,7 +813,7 @@ pub fn decide_wait_update(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, spec.part),
                 );
             };
             if spec.part == b"read_at" || spec.part == b"finding" {
@@ -848,7 +848,7 @@ pub fn decide_wait_update(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, spec.part),
                 );
             };
             let about = match crate::unit_records::resolve_scopes(&ctx, &unit, v) {
@@ -953,17 +953,32 @@ pub fn answer_wait_update(
     let address = wait_address(&unit, &wait.id);
     let refs = referrers(data, &address);
     let gate = crate::unit_records::scope::stamp_gate(job, data, act);
-    let out = unit_text::update_answer(
-        &address,
-        spec.part,
-        spec.reason.wrong(),
-        spec.reason.why(),
-        &before,
-        &after,
-        &refs,
-        None,
-        gate.as_deref(),
-    );
+    let unchanged = plan
+        .put(&crate::contract::Key::new(wait.key.clone()))
+        .is_none();
+    let out = if unchanged {
+        unit_text::update_answer_unchanged(
+            &address,
+            spec.part,
+            &before,
+            &after,
+            &refs,
+            false,
+            gate.as_deref(),
+        )
+    } else {
+        unit_text::update_answer(
+            &address,
+            spec.part,
+            spec.reason.wrong(),
+            spec.reason.why(),
+            &before,
+            &after,
+            &refs,
+            None,
+            gate.as_deref(),
+        )
+    };
     Some(record_answer(function, out, Vec::new()))
 }
 

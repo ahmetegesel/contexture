@@ -925,7 +925,7 @@ fn door_refuses_version_conditions_and_removed_name_reuse() {
 }
 
 #[test]
-fn door_answers_an_equal_write_unchanged_and_honors_an_explicit_how() {
+fn door_answers_an_equal_write_unchanged_whatever_how_it_names() {
     let fx = Fixture::new()
         .put(b"_decl/unit/scope", Some(&scope_decl()))
         .put(b"alpha/scope/begin-the-work", Some(OLD_ALPHA))
@@ -962,7 +962,7 @@ fn door_answers_an_equal_write_unchanged_and_honors_an_explicit_how() {
     let plan = planned(drive(&door, &fx).1);
     assert!(plan.writes.is_empty());
 
-    // an explicit `how=changed` differing from `_change` is a change with a trace
+    // an explicit `how=changed` differing from `_change` is still no change and lands nothing
     let wire = b"item=record\ncontainer=unit/scope\naddress=alpha/scope/begin-the-work\nhow=changed\nwhy=corrected\nobjective: \"Ship the door\"\nstatus: \"in_hand\"\n";
     let door = RecordDoor {
         module: b"unit",
@@ -972,23 +972,14 @@ fn door_answers_an_equal_write_unchanged_and_honors_an_explicit_how() {
     };
     let (data, decision) = drive(&door, &fx);
     let plan = planned(decision);
-    assert_eq!(plan.writes.len(), 2);
-    assert!(matches!(
-        plan.writes.first(),
-        Some(Write::PutIf {
-            key,
-            expect: Expect::Fingerprint(fp),
-            ..
-        }) if key.as_bytes() == b"alpha/scope/begin-the-work" && fp.as_bytes() == OLD_ALPHA_FP
-    ));
-    assert!(matches!(
-        plan.writes.get(1),
-        Some(Write::PutIf { key, .. }) if key.as_bytes() == b"_trace/alpha/scope/begin-the-work/1"
-    ));
+    assert!(
+        plan.writes.is_empty(),
+        "an explicit how never moves the mark alone"
+    );
     let answer = answer_door(&door, &data, &plan, &Landing::all()).expect("the answer line");
     assert!(String::from_utf8(answer)
         .expect("utf8")
-        .contains("\"state\":\"updated\",\"version\":2"));
+        .contains("\"state\":\"unchanged\",\"version\":1"));
 }
 
 #[test]
@@ -1472,9 +1463,9 @@ fn door_checks_declared_reference_valued_fields_on_create_and_changed_value() {
         }
     );
 
-    // an unchanged old declared reference is not re-walked: the fixture holds no address
-    // answer for the old ghost target and the update still plans
-    let unchanged = b"item=record\ncontainer=unit/wait\naddress=alpha/wait/w1\nif-version=1\nhow=changed\nwhy=a correction\non: \"human\"\nfor: \"the copy review\"\nfinding: \"unit#ghost/finding/G\"\n";
+    // an unchanged old declared reference is not re-walked even when another field changes:
+    // the fixture holds no address answer for the old ghost target and the update still plans
+    let unchanged = b"item=record\ncontainer=unit/wait\naddress=alpha/wait/w1\nif-version=1\nhow=changed\nwhy=a correction\non: \"human\"\nfor: \"the copy review, revised\"\nfinding: \"unit#ghost/finding/G\"\n";
     let door = RecordDoor {
         module: b"unit",
         wire: unchanged,

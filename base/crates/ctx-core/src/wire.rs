@@ -1261,6 +1261,38 @@ pub mod unit_text {
     pub fn update_one_form(act: &[u8]) -> RefusalText {
         update_shape_problem(act, b"give one form".to_vec())
     }
+    /// The refusal of a part that takes `--set` alone: `<part> takes --set alone`.
+    pub fn update_set_only(act: &[u8], part: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[part, b" takes --set alone"]),
+            b"give one part and one form (--set) with --changed or --wrong".to_vec(),
+        )
+    }
+    /// The scope update refusal of a `part_of` that would close a ring.
+    pub fn scope_update_part_of_ring(chain: &[u8]) -> RefusalText {
+        rt(
+            ACT_SCOPE_UPDATE,
+            cat(&[b"part_of would form a ring: ", chain]),
+            b"give another parent or none (--set=<scope>|none)".to_vec(),
+        )
+    }
+    /// The unit update refusal of a `part_of` that would make the unit part of its own scope.
+    pub fn update_part_of_ring(chain: &[u8]) -> RefusalText {
+        rt(
+            ACT_UPDATE,
+            cat(&[b"part_of would form a ring: ", chain]),
+            b"give another unit's scope or none (--set=<unit#<unit>/scope/<scope>>|none)".to_vec(),
+        )
+    }
+    /// The unit update refusal of `ref_units` naming the unit itself.
+    pub fn update_ref_units_ring(unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_UPDATE,
+            cat(&[b"ref_units would form a ring: ", unit, b" names itself"]),
+            b"drop the unit from the list (--set=<units>)".to_vec(),
+        )
+    }
     pub fn update_replace_pair(act: &[u8]) -> RefusalText {
         update_shape_problem(
             act,
@@ -2544,6 +2576,10 @@ pub mod unit_text {
     pub fn note_update_one_form() -> RefusalText {
         note_update_shape(b"give one form".to_vec())
     }
+    /// The note update refusal of `about` under `--add` or `--replace`: it takes `--set` alone.
+    pub fn note_update_set_only() -> RefusalText {
+        note_update_shape(b"about takes --set alone".to_vec())
+    }
     pub fn note_update_empty_value() -> RefusalText {
         note_update_shape(b"a form value is empty".to_vec())
     }
@@ -3710,6 +3746,20 @@ pub mod load_text {
         cat(&[b"next: ", chain])
     }
 
+    /// The next line when the stored scopes hold a ring: it ends at the ring and names the
+    /// command that breaks it.
+    pub fn next_ring(unit: &[u8], scope: &[u8], chain: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"next: ring: ",
+            chain,
+            b"; break it with ctx unit scope update ",
+            unit,
+            b" ",
+            scope,
+            b" --part=part_of --set=none",
+        ])
+    }
+
     /// The next line when no scope is in hand.
     pub fn next_none() -> Vec<u8> {
         b"next: no open scope".to_vec()
@@ -4411,6 +4461,16 @@ pub mod reads_text {
             ]),
             Vec::new(),
         )
+    }
+
+    /// The check's rule phrase for a stored ring on a part.
+    pub fn check_ring_rule(part: &[u8], chain: &[u8]) -> Vec<u8> {
+        cat(&[part, b" forms a ring: ", chain])
+    }
+
+    /// The check's rule phrase for a unit's `ref_units` naming itself.
+    pub fn check_ref_units_ring_rule(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"ref_units forms a ring: ", unit, b" names itself"])
     }
 
     /// One declaration conformance violation as the check's rule phrase.

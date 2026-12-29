@@ -3089,3 +3089,62 @@ fn open_wait_line_names_lane_from_child_in_unit_load_and_lane_load() {
     assert!(!json.contains("\"open_waits\""), "lane json keys: {json}");
     assert!(!json.contains("\"waits\""), "lane json keys: {json}");
 }
+
+#[test]
+fn stored_ring_ends_the_load_next_line_and_names_the_break() {
+    let mut f = Fake::new();
+    f.put(
+        "garden",
+        unit_rec(
+            "Water the garden",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000001Z",
+        ),
+    );
+    f.put(
+        "garden/scope/wire",
+        scope_rec_fields(
+            "wire",
+            "Wire the sensor",
+            "in_hand",
+            "unit#garden/scope/calibrate",
+            Vec::new(),
+            "2026-12-25T09:01:00.000001Z",
+            "2026-12-25T09:01:00.000001Z",
+        ),
+    );
+    f.put(
+        "garden/scope/calibrate",
+        scope_rec_fields(
+            "calibrate",
+            "Calibrate both sensors",
+            "in_hand",
+            "unit#garden/scope/wire",
+            Vec::new(),
+            "2026-12-25T09:03:00.000001Z",
+            "2026-12-25T09:03:00.000001Z",
+        ),
+    );
+    f.put(
+        "garden/scope/winter",
+        scope_rec_fields(
+            "winter",
+            "Winter work",
+            "waiting",
+            "unit#garden",
+            Vec::new(),
+            "2026-12-25T09:02:00.000001Z",
+            "2026-12-25T09:02:00.000001Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["garden"], None, false));
+    let next = visible_lines(&out)
+        .into_iter()
+        .find(|l| l.starts_with("next: "))
+        .expect("next line");
+    assert_eq!(
+        next,
+        "next: ring: the unit > wire > calibrate > wire; break it with ctx unit scope update garden wire --part=part_of --set=none"
+    );
+}

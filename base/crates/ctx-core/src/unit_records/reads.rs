@@ -3526,6 +3526,20 @@ fn build_check(job: &RecordJob, data: &Data) -> Result<CheckBuilt, Decision> {
     }
     let mut count = 0u64;
     let mut breaks = Vec::new();
+    let mut scopes: Vec<ScopeRec> = Vec::new();
+    let scope_prefix = [unit, b"/scope/"].concat();
+    for (key, rec) in &records {
+        if let Some(name) = key.strip_prefix(scope_prefix.as_slice()) {
+            if !name.contains(&b'/') {
+                scopes.push(ScopeRec {
+                    name: name.to_vec(),
+                    key: key.clone(),
+                    bytes: Vec::new(),
+                    rec: rec.clone(),
+                });
+            }
+        }
+    }
     for (key, rec) in &records {
         let Some(container) = key_container(unit, key) else {
             continue;
@@ -3550,8 +3564,33 @@ fn build_check(job: &RecordJob, data: &Data) -> Result<CheckBuilt, Decision> {
                 ))
             }
         };
+        let mut rules: Vec<Vec<u8>> = Vec::new();
         if let Some(v) = violations.first() {
-            let rule = rt::violation_phrase(v);
+            rules.push(rt::violation_phrase(v));
+        }
+        if container == b"scope" {
+            let name = last_segment(key);
+            if crate::unit_records::ring_anchor_scope(&name, &scopes).as_deref()
+                == Some(name.as_slice())
+            {
+                if let Some(cycle) = crate::unit_records::scope_ring_cycle(&name, &scopes) {
+                    rules.push(rt::check_ring_rule(b"part_of", &cycle));
+                }
+            }
+        } else if container == b"unit" {
+            if let Some(sname) = crate::unit_records::own_scope_name(&rec.value(b"part_of"), unit) {
+                let chain = crate::unit_records::chain_display(unit, &sname, &scopes);
+                rules.push(rt::check_ring_rule(b"part_of", &chain));
+            }
+            if rec
+                .values(b"ref_units")
+                .iter()
+                .any(|v| v.as_slice() == crate::unit_records::unit_address(unit).as_slice())
+            {
+                rules.push(rt::check_ref_units_ring_rule(unit));
+            }
+        }
+        for rule in rules {
             breaks.push((record_address(key), rule, container));
         }
     }

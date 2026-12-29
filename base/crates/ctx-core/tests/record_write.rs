@@ -89,7 +89,7 @@ fn version_of_reads_the_decimal_version_and_defaults_to_one() {
 }
 
 #[test]
-fn equality_is_judged_before_the_mechanical_fill_and_honors_explicit_how() {
+fn equality_is_judged_before_the_mechanical_fill_whatever_the_explicit_how() {
     let old = parse(
         b"status: \"OPEN\"\nref: \"unit#a/note/n1\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:40:03.120544Z\"\n_change: \"changed\"\n_version: \"2\"\n",
     )
@@ -97,8 +97,8 @@ fn equality_is_judged_before_the_mechanical_fill_and_honors_explicit_how() {
     let same = parse(b"status: \"OPEN\"\nref: \"unit#a/note/n1\"\n").expect("same");
     assert!(content_equal(&old, &same, None));
     assert!(content_equal(&old, &same, Some(Change::Changed)));
-    assert!(!content_equal(&old, &same, Some(Change::Wrong)));
-    assert!(!content_equal(&old, &same, Some(Change::NotSaid)));
+    assert!(content_equal(&old, &same, Some(Change::Wrong)));
+    assert!(content_equal(&old, &same, Some(Change::NotSaid)));
     let field_differs = parse(b"status: \"DONE\"\nref: \"unit#a/note/n1\"\n").expect("diff");
     assert!(!content_equal(&old, &field_differs, None));
     let ref_differs = parse(b"status: \"OPEN\"\nref: \"unit#a/note/n2\"\n").expect("diff");
@@ -108,14 +108,11 @@ fn equality_is_judged_before_the_mechanical_fill_and_honors_explicit_how() {
 
     // unchanged: the old bytes stand, the version stays, and no change result exists
     assert!(changed(&old, &same, None, CHANGED_AT).is_none());
+    assert!(changed(&old, &same, Some(Change::Wrong), CHANGED_AT).is_none());
     assert_eq!(
         emit(&old, &declared()),
         b"status: \"OPEN\"\nref: \"unit#a/note/n1\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:40:03.120544Z\"\n_change: \"changed\"\n_version: \"2\"\n"
     );
-    // explicit how differing is a change even with equal fields
-    let wrong = changed(&old, &same, Some(Change::Wrong), CHANGED_AT).expect("a change");
-    assert_eq!(wrong.value(CHANGE), b"wrong".to_vec());
-    assert_eq!(version_of(&wrong), 3);
 }
 
 #[test]
@@ -511,16 +508,36 @@ fn an_equal_write_answers_unchanged_with_no_trace_and_keeps_the_standing_bytes()
     assert_eq!(plan.answer.fingerprint, OLD_ALPHA_FP.to_vec());
     assert_eq!(plan.answer.trace, Vec::<u8>::new());
     assert!(plan.actions.is_empty());
-    // an explicit how differing from the old _change makes it a change with one trace
-    let wrong = RecordWrite {
-        how: Some(Change::Wrong),
-        why: Some(b"the aim was wrong"),
-        ..w
-    };
-    let plan = planned(plan_record(&data, &wrong));
-    assert_eq!(plan.answer.state, RecordState::Updated);
-    assert_eq!(plan.answer.version, 2);
-    assert_eq!(plan.actions.len(), 2);
+    // an explicit how never moves the mark alone: the equal write still lands nothing
+    for how in [Change::Changed, Change::Wrong, Change::NotSaid] {
+        let other = RecordWrite {
+            module: b"unit",
+            record_name: b"alpha/scope/begin-the-work",
+            decl: &decl,
+            ref_fields: &[],
+            old: Some(OLD_ALPHA),
+            removal: None,
+            proposal: Proposal::Fields {
+                actions: &actions,
+                refs: Vec::new(),
+            },
+            how: Some(how),
+            why: Some(b"the aim was wrong"),
+            part: Some(b"objective"),
+            caller: None,
+            unit: Some(b"alpha"),
+            scope: Some(b"alpha/scope/begin-the-work"),
+            now: AT_CHANGE,
+            today: b"2026-12-25",
+            condition: VersionCondition::Omitted,
+        };
+        let plan = planned(plan_record(&data, &other));
+        assert_eq!(plan.answer.state, RecordState::Unchanged, "{how:?}");
+        assert_eq!(plan.answer.version, 1, "{how:?}");
+        assert_eq!(plan.answer.fingerprint, OLD_ALPHA_FP.to_vec(), "{how:?}");
+        assert_eq!(plan.answer.trace, Vec::<u8>::new(), "{how:?}");
+        assert!(plan.actions.is_empty(), "{how:?}");
+    }
 }
 
 #[test]

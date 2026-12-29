@@ -1,9 +1,10 @@
 //! The mechanical fields every record carries and the pure rules that fill them: `_born`,
 //! `_changed`, `_change`, and `_version`. A record is born with one version and the clock's one
 //! reading; a write that changes it keeps its birth, raises the change time and the version, and
-//! records how it changed. Equality is judged on the declared fields, the built-in `ref` lines,
-//! and an explicit how before any mechanical field is rewritten, so an equal write keeps the
-//! stored bytes, the version, and leaves no trace. The stored order is the declaration's fields,
+//! records how it changed. Equality is judged on the declared fields and the built-in `ref` lines
+//! alone before any mechanical field is rewritten: a write whose content is equal lands nothing
+//! whatever how it names, so the stored bytes, the version, and the record's mark stand and no
+//! trace is left. The stored order is the declaration's fields,
 //! then the built-in `ref` lines, then the four mechanical fields in their fixed order; an
 //! unknown migrated time is omitted from the stored text and never invented.
 
@@ -159,14 +160,9 @@ fn content_fields(record: &Record) -> Vec<&Field> {
 }
 
 /// Whether the proposed record equals the old record's content before any mechanical field is
-/// rewritten: the declared fields and the built-in `ref` lines must match, and a write that
-/// gives an explicit how must agree with the old record's `_change`.
-pub fn content_equal(old: &Record, new: &Record, how: Option<Change>) -> bool {
-    if let Some(h) = how {
-        if current_change(old) != Some(h) {
-            return false;
-        }
-    }
+/// rewritten: the declared fields and the built-in `ref` lines must match. An explicit how never
+/// makes equal content a change: a write that would move only the record's mark is no change.
+pub fn content_equal(old: &Record, new: &Record, _how: Option<Change>) -> bool {
     let a = content_fields(old);
     let b = content_fields(new);
     if a.len() != b.len() {
@@ -175,10 +171,10 @@ pub fn content_equal(old: &Record, new: &Record, how: Option<Change>) -> bool {
     a.iter().all(|f| b.iter().any(|g| same_field(f, g)))
 }
 
-/// The result of a change: none when the content is equal (the old bytes stand, the version does
-/// not rise, and no trace is left), otherwise the proposed content with its mechanical fields
-/// filled: the old birth kept or omitted when unknown, the change time and how set, and the
-/// version raised from the old record's version.
+/// The result of a change: none when the content is equal (the old bytes stand, the record's mark
+/// is not moved, the version does not rise, and no trace is left), otherwise the proposed content
+/// with its mechanical fields filled: the old birth kept or omitted when unknown, the change time
+/// and how set, and the version raised from the old record's version.
 pub fn changed(old: &Record, new: &Record, how: Option<Change>, now: &[u8]) -> Option<Record> {
     if content_equal(old, new, how) {
         return None;

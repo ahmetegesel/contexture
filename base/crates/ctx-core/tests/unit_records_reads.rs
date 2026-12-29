@@ -2514,6 +2514,67 @@ fn check_answers_clean_and_refuses_unknown_container_and_breaks_pinned() {
 }
 
 #[test]
+fn stored_scope_ring_breaks_check_with_the_ring_rule() {
+    let mut f = Fake::new();
+    f.record(
+        "garden",
+        &record(
+            vec![
+                line_field("title", &["garden"]),
+                line_field("objective", &["Water the garden"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden/scope/wire",
+        &record(
+            vec![
+                line_field("title", &["wire"]),
+                line_field("objective", &["Wire the sensor"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#garden/scope/calibrate"]),
+            ],
+            Some("2026-12-25T09:01:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden/scope/calibrate",
+        &record(
+            vec![
+                line_field("title", &["calibrate"]),
+                line_field("objective", &["Calibrate both sensors"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#garden/scope/wire"]),
+            ],
+            Some("2026-12-25T09:03:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden/scope/winter",
+        &record(
+            vec![
+                line_field("title", &["winter"]),
+                line_field("objective", &["Winter work"]),
+                line_field("status", &["waiting"]),
+                line_field("part_of", &["unit#garden"]),
+            ],
+            Some("2026-12-25T09:02:00.000001Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordCheck, &["garden"], &[]);
+    assert_eq!(
+        answer_err(&f, &job),
+        "unit garden: 1 records break their declarations\nrefused: check: unit#garden/scope/wire: part_of forms a ring: wire > calibrate > wire (see the declaration of scope)\n"
+    );
+}
+
+#[test]
 fn check_passes_a_finding_with_details_and_old_findings_against_an_earlier_declaration() {
     let mut f = Fake::new();
     f.record(

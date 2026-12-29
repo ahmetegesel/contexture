@@ -19,6 +19,9 @@ use crate::wire::load_text as lt;
 /// chains are in hand), else the first waiting scope's chain, else none. The one rule the unit
 /// list and the load's `next:` line both read.
 pub(crate) fn next_move_suffix(unit: &[u8], scopes: &[ScopeRec]) -> Option<Bytes> {
+    if let Some((name, _)) = crate::unit_records::stored_scope_ring(scopes) {
+        return Some(chain_display(unit, &name, scopes));
+    }
     match in_hand(scopes) {
         InHand::None => scopes
             .iter()
@@ -35,8 +38,13 @@ pub(crate) fn next_move_suffix(unit: &[u8], scopes: &[ScopeRec]) -> Option<Bytes
     }
 }
 
-/// The load's `next:` line over the derived next move: the chain text or the no-work line.
+/// The load's `next:` line over the derived next move: the ring line ending at a stored ring,
+/// the chain text, or the no-work line.
 pub(crate) fn next_line_text(unit: &[u8], scopes: &[ScopeRec]) -> Vec<u8> {
+    if let Some((name, _)) = crate::unit_records::stored_scope_ring(scopes) {
+        let chain = chain_display(unit, &name, scopes);
+        return lt::next_ring(unit, &name, &chain);
+    }
     match next_move_suffix(unit, scopes) {
         Some(chain) => lt::next_line(&chain),
         None => lt::next_none(),

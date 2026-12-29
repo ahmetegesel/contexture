@@ -231,6 +231,14 @@ fn trace_values(plan: &Plan) -> Vec<String> {
     out
 }
 
+fn apply_plan(fake: &mut Fake, plan: &Plan) {
+    for w in &plan.writes {
+        if let Write::PutIf { key, value, .. } = w {
+            fake.keys.insert(key.as_bytes().to_vec(), value.clone());
+        }
+    }
+}
+
 fn unit_record(unit: &str, objective: &str, status: &str, extra: &str) -> String {
     let mut s = format!("title: \"{unit}\"\nobjective: \"{objective}\"\nstatus: \"{status}\"\n");
     if !extra.is_empty() {
@@ -2218,7 +2226,7 @@ fn scope_update_takes_a_short_part_of_and_prints_the_filled_marker() {
 
 #[test]
 fn equal_scope_update_and_plan_tick_update_answer_unchanged_with_no_trace() {
-    let old_scope = "objective: \"Same\"\nplan ::\n  [x] done line\nstatus: \"in_hand\"\npart_of: \"unit#u\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"changed\"\n_version: \"2\"\n";
+    let old_scope = "objective: \"Same\"\nplan ::\n  [x] done line\nstatus: \"in_hand\"\npart_of: \"unit#u\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"not_said\"\n_version: \"2\"\n";
     let mut fake = Fake::new();
     fake.put("u", &unit_record("u", "Objective", "active", ""));
     fake.put("u/scope/s", old_scope);
@@ -2232,6 +2240,31 @@ fn equal_scope_update_and_plan_tick_update_answer_unchanged_with_no_trace() {
         ],
     );
     let (plan, data, job) = planned(&fake, job.clone());
+    assert!(plan
+        .put(&ctx_core::contract::Key::new(b"u/scope/s".to_vec()))
+        .is_none());
+    assert!(trace_values(&plan).is_empty());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "unchanged unit#u/scope/s, part objective: nothing changes\n  before: Same\n  now: Same\nnext: carry on\n"
+    );
+
+    // the replace form of the same text is equal too, with no trace and no moved mark
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("objective")),
+            ("replace", Some("Same")),
+            ("with", Some("Same")),
+            ("changed", Some("same again")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
     assert!(plan
         .put(&ctx_core::contract::Key::new(b"u/scope/s".to_vec()))
         .is_none());
@@ -2343,4 +2376,274 @@ fn a_full_scope_address_operand_carries_its_units_turn() {
             TurnSet::Units(vec![Unit::new(b"u").unwrap()])
         );
     }
+}
+
+// ---------------------------------------------------------------- equal writes, refs, set-only, rings
+
+#[test]
+fn scope_update_refs_dedupe_set_add_and_replace_preserving_order() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/note/n1",
+        "text: \"one\"\nabout: \"unit#u/scope/s\"\nstatus: \"in_front\"\n",
+    );
+    fake.put(
+        "u/note/n2",
+        "text: \"two\"\nabout: \"unit#u/scope/s\"\nstatus: \"in_front\"\n",
+    );
+    fake.put(
+        "u/scope/s",
+        &scope_record(
+            "Obj",
+            "in_hand",
+            "unit#u",
+            "title: \"s\"\nref: \"unit#u/note/n1\"\nref: \"unit#u/note/n2\"",
+        ),
+    );
+
+    // replace gone with an address already in the list leaves one address, no duplicate
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("refs")),
+            ("replace", Some("unit#u/note/n2")),
+            ("with", Some("unit#u/note/n1")),
+            ("changed", Some("one address")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let stored = put_value(&plan, "u/scope/s").expect("updated scope");
+    assert_eq!(
+        stored.matches("ref: \"unit#u/note/n1\"").count(),
+        1,
+        "{stored}"
+    );
+    assert!(!stored.contains("ref: \"unit#u/note/n2\""), "{stored}");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(out.contains("  now: unit#u/note/n1\n"), "{out}");
+    assert!(!out.contains("unit#u/note/n1, unit#u/note/n1"), "{out}");
+    apply_plan(&mut fake, &plan);
+
+    // replacing the only address with itself is equal and answers unchanged
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("refs")),
+            ("replace", Some("unit#u/note/n1")),
+            ("with", Some("unit#u/note/n1")),
+            ("changed", Some("same address")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    assert!(plan
+        .put(&ctx_core::contract::Key::new(b"u/scope/s".to_vec()))
+        .is_none());
+    assert!(trace_values(&plan).is_empty());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "unchanged unit#u/scope/s, part refs: nothing changes\n  before: unit#u/note/n1\n  now: unit#u/note/n1\n  what refers to it: unit#u/note/n1, unit#u/note/n2\nnext: carry on\n"
+    );
+
+    // adding an address already there is equal and answers unchanged
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("refs")),
+            ("add", Some("unit#u/note/n1")),
+            ("changed", Some("already there")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    assert!(plan
+        .put(&ctx_core::contract::Key::new(b"u/scope/s".to_vec()))
+        .is_none());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.starts_with("unchanged unit#u/scope/s, part refs: nothing changes\n"),
+        "{out}"
+    );
+
+    // a set comma list holding one address twice keeps it once, in first-seen order
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("refs")),
+            (
+                "set",
+                Some("unit#u/note/n2, unit#u/note/n2, unit#u/note/n1"),
+            ),
+            ("changed", Some("whole list")),
+        ],
+    );
+    let (plan, _, _) = planned(&fake, job);
+    let stored = put_value(&plan, "u/scope/s").expect("updated scope");
+    let first_n2 = stored.find("ref: \"unit#u/note/n2\"").expect("n2");
+    let first_n1 = stored.find("ref: \"unit#u/note/n1\"").expect("n1");
+    assert!(first_n2 < first_n1, "first-seen order kept: {stored}");
+    assert_eq!(
+        stored.matches("ref: \"unit#u/note/n2\"").count(),
+        1,
+        "{stored}"
+    );
+    assert_eq!(
+        stored.matches("ref: \"unit#u/note/n1\"").count(),
+        1,
+        "{stored}"
+    );
+}
+
+#[test]
+fn scope_update_part_of_takes_set_alone() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    for (name, value) in [
+        (
+            "add",
+            vec![
+                ("part", Some("part_of")),
+                ("add", Some("s")),
+                ("changed", Some("x")),
+            ],
+        ),
+        (
+            "replace",
+            vec![
+                ("part", Some("part_of")),
+                ("replace", Some("unit#u")),
+                ("with", Some("s")),
+                ("changed", Some("x")),
+            ],
+        ),
+    ] {
+        let (line, code) = refused(&fake, unit_job(Job::RecordScopeUpdate, &["u", "s"], &value));
+        assert_eq!(
+            line,
+            "refused: scope update: part_of takes --set alone; give one part and one form (--set) with --changed or --wrong",
+            "{name}"
+        );
+        assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT, "{name}");
+    }
+}
+
+fn garden_ring_fixture() -> Fake {
+    let mut fake = Fake::new();
+    fake.put(
+        "garden",
+        &unit_record("garden", "Water the garden", "active", ""),
+    );
+    fake.put(
+        "garden/scope/wire",
+        &scope_record("Wire the sensor", "in_hand", "unit#garden", ""),
+    );
+    fake.put(
+        "garden/scope/calibrate",
+        &scope_record(
+            "Calibrate both sensors",
+            "in_hand",
+            "unit#garden/scope/wire",
+            "",
+        ),
+    );
+    fake.put(
+        "garden/scope/winter",
+        &scope_record("Winter work", "waiting", "unit#garden", ""),
+    );
+    fake
+}
+
+#[test]
+fn ring_writes_refuse_and_name_ring_for_four_shapes() {
+    let fake = garden_ring_fixture();
+
+    // a scope part of itself
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["garden", "wire"],
+            &[
+                ("part", Some("part_of")),
+                ("set", Some("wire")),
+                ("changed", Some("ring")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: part_of would form a ring: wire > wire; give another parent or none (--set=<scope>|none)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    // a scope part of one of its own parts
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["garden", "wire"],
+            &[
+                ("part", Some("part_of")),
+                ("set", Some("calibrate")),
+                ("changed", Some("ring")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: part_of would form a ring: wire > calibrate > wire; give another parent or none (--set=<scope>|none)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    // a unit as its own reference unit
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordUnitUpdate,
+            &["garden"],
+            &[
+                ("part", Some("ref_units")),
+                ("set", Some("unit#garden")),
+                ("changed", Some("ring")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: update: ref_units would form a ring: garden names itself; drop the unit from the list (--set=<units>)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    // a unit part of one of its own scopes
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordUnitUpdate,
+            &["garden"],
+            &[
+                ("part", Some("part_of")),
+                ("set", Some("unit#garden/scope/wire")),
+                ("changed", Some("ring")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: update: part_of would form a ring: the unit > wire; give another unit's scope or none (--set=<unit#<unit>/scope/<scope>>|none)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
 }

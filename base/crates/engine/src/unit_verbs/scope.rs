@@ -192,7 +192,7 @@ fn update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -
         args,
         FLAGS,
         b"scope update",
-        b"Usage: ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
+        b"Usage: ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: part_of) [--rhythm=\"<name> <N> <GATE>\"]",
         sink,
         Job::RecordScopeUpdate,
     )
