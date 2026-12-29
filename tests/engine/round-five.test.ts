@@ -605,3 +605,275 @@ describe('round five history and events', () => {
     },
   );
 });
+
+describe('round five updates', () => {
+  it.skipIf(ROOT_USER)(
+    'equal updates land nothing, refs never duplicate, set-only parts name --set alone, rings refuse, and check and load name a ring',
+    async () => {
+      const sb = stage('posix', 'round-five-updates');
+      plantUnitDeclarations(sb);
+      const mechanical = (born: string): string =>
+        `_born: "${born}"\n_changed: "${born}"\n_change: "not_said"\n_version: "1"\n`;
+      const recordPath = (key: string): string => join(sb, RECORD_ROOT, `${key}.md`);
+
+      // planted state: one unit with three scopes (wire with calibrate its part, and winter waiting),
+      // a finding with two references, a wait, and three notes; every record carries its mechanical
+      // fields at version 1 with _change not_said, so an equal write would show a trace or a move
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden.md`,
+        `title: "garden"\nobjective: "Water the garden"\nstatus: "active"\n${mechanical('2026-12-25T09:00:00.000001Z')}`,
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/scope/wire.md`,
+        `objective: "Wire the sensor"\nstatus: "in_hand"\npart_of: "unit#garden"\n${mechanical('2026-12-25T09:01:00.000001Z')}`,
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/scope/calibrate.md`,
+        `objective: "Calibrate both sensors"\nstatus: "in_hand"\npart_of: "unit#garden/scope/wire"\n${mechanical('2026-12-25T09:03:00.000001Z')}`,
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/scope/winter.md`,
+        `objective: "Winter work"\nstatus: "waiting"\npart_of: "unit#garden"\n${mechanical('2026-12-25T09:02:00.000001Z')}`,
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/finding/F.md`,
+        'statement: "A fact"\nreason: "because"\nsettled_in: "unit#garden/scope/wire"\nstatus: "stands"\n' +
+          'ref: "unit#garden/note/n1"\nref: "unit#garden/note/n2"\n' +
+          mechanical('2026-12-25T09:04:00.000001Z'),
+      );
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/wait/w1.md`,
+        `on: "human"\nfor: "the ruling"\nabout: "unit#garden/scope/wire"\nstatus: "open"\n${mechanical('2026-12-25T09:05:00.000001Z')}`,
+      );
+      for (const [id, text, born] of [
+        ['n1', 'one', '2026-12-25T09:06:00.000001Z'],
+        ['n2', 'two', '2026-12-25T09:07:00.000001Z'],
+        ['n3', 'three', '2026-12-25T09:08:00.000001Z'],
+      ] as const)
+        plant(
+          sb,
+          `${RECORD_ROOT}/garden/note/${id}.md`,
+          `text: "${text}"\nabout: "unit#garden/scope/wire"\nstatus: "in_front"\n${mechanical(born)}`,
+        );
+
+      const traceRoot = join(sb, RECORD_ROOT, '_trace');
+      const unchanged = async (args: string[], key: string, expected: string): Promise<void> => {
+        const file = recordPath(key);
+        const bytes = readFileSync(file, 'utf8');
+        const r = await unit(sb, ...args);
+        expect([r.code, r.stderr], args.join(' ')).toEqual([0, '']);
+        expect(
+          r.stdout
+            .split('\n')
+            .filter((line) => !line.startsWith('  what refers to it: ')),
+          args.join(' '),
+        ).toEqual(expected.split('\n'));
+        expect(readFileSync(file, 'utf8'), args.join(' ')).toBe(bytes);
+      };
+
+      // equal updates answer unchanged with no trace and no moved mark for all five kinds in their
+      // applicable set, add, and replace forms; a referrer line, when any, is not part of the shape
+      await unchanged(
+        ['update', 'garden', '--part=objective', '--set=Water the garden', '--changed=same'],
+        'garden',
+        'unchanged unit#garden, part objective: nothing changes\n  before: Water the garden\n  now: Water the garden\nnext: carry on\n',
+      );
+      await unchanged(
+        ['update', 'garden', '--part=objective', '--replace=Water the garden', '--with=Water the garden', '--changed=same'],
+        'garden',
+        'unchanged unit#garden, part objective: nothing changes\n  before: Water the garden\n  now: Water the garden\nnext: carry on\n',
+      );
+      await unchanged(
+        ['scope', 'update', 'garden', 'wire', '--part=objective', '--set=Wire the sensor', '--changed=same'],
+        'garden/scope/wire',
+        'unchanged unit#garden/scope/wire, part objective: nothing changes\n  before: Wire the sensor\n  now: Wire the sensor\nnext: carry on\n',
+      );
+      await unchanged(
+        ['scope', 'update', 'garden', 'wire', '--part=objective', '--replace=Wire the sensor', '--with=Wire the sensor', '--wrong=same'],
+        'garden/scope/wire',
+        'unchanged unit#garden/scope/wire, part objective: nothing changes\n  before: Wire the sensor\n  now: Wire the sensor\nnext: carry on\n',
+      );
+      await unchanged(
+        ['finding', 'update', 'garden', 'F', '--part=statement', '--set=A fact', '--changed=same'],
+        'garden/finding/F',
+        'unchanged unit#garden/finding/F, part statement: nothing changes\n  before: A fact\n  now: A fact\nnext: carry on\n',
+      );
+      await unchanged(
+        ['finding', 'update', 'garden', 'F', '--part=statement', '--replace=A fact', '--with=A fact', '--changed=same'],
+        'garden/finding/F',
+        'unchanged unit#garden/finding/F, part statement: nothing changes\n  before: A fact\n  now: A fact\nnext: carry on\n',
+      );
+      await unchanged(
+        ['finding', 'update', 'garden', 'F', '--part=refs', '--add=unit#garden/note/n1', '--changed=same'],
+        'garden/finding/F',
+        'unchanged unit#garden/finding/F, part refs: nothing changes\n  before: unit#garden/note/n1, unit#garden/note/n2\n  now: unit#garden/note/n1, unit#garden/note/n2\nnext: carry on\n',
+      );
+      await unchanged(
+        [
+          'finding',
+          'update',
+          'garden',
+          'F',
+          '--part=refs',
+          '--replace=unit#garden/note/n1',
+          '--with=unit#garden/note/n1',
+          '--changed=same',
+        ],
+        'garden/finding/F',
+        'unchanged unit#garden/finding/F, part refs: nothing changes\n  before: unit#garden/note/n1, unit#garden/note/n2\n  now: unit#garden/note/n1, unit#garden/note/n2\nnext: carry on\n',
+      );
+      await unchanged(
+        ['wait', 'update', 'garden', 'w1', '--part=for', '--set=the ruling', '--changed=same'],
+        'garden/wait/w1',
+        'unchanged unit#garden/wait/w1, part for: nothing changes\n  before: the ruling\n  now: the ruling\nnext: carry on\n',
+      );
+      await unchanged(
+        ['wait', 'update', 'garden', 'w1', '--part=for', '--replace=the ruling', '--with=the ruling', '--changed=same'],
+        'garden/wait/w1',
+        'unchanged unit#garden/wait/w1, part for: nothing changes\n  before: the ruling\n  now: the ruling\nnext: carry on\n',
+      );
+      await unchanged(
+        ['note', 'update', 'garden', 'n3', '--part=about', '--set=wire', '--wrong=same'],
+        'garden/note/n3',
+        'unchanged unit#garden/note/n3, part about: nothing changes\n  before: wire\n  now: wire\nnext: carry on\n',
+      );
+      expect(existsSync(traceRoot)).toBe(false);
+
+      // set-only parts refuse add and replace rc 1 naming --set alone, for every part and both forms
+      const setOnly: Array<[string[], string]> = [
+        [
+          ['update', 'garden', '--part=repos', '--add=x', '--changed=why'],
+          'refused: update: repos takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['update', 'garden', '--part=repos', '--replace=a', '--with=b', '--changed=why'],
+          'refused: update: repos takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['update', 'garden', '--part=part_of', '--add=x', '--changed=why'],
+          'refused: update: part_of takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['update', 'garden', '--part=part_of', '--replace=a', '--with=b', '--changed=why'],
+          'refused: update: part_of takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['update', 'garden', '--part=ref_units', '--add=x', '--changed=why'],
+          'refused: update: ref_units takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['update', 'garden', '--part=ref_units', '--replace=a', '--with=b', '--changed=why'],
+          'refused: update: ref_units takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['scope', 'update', 'garden', 'wire', '--part=part_of', '--add=x', '--changed=why'],
+          'refused: scope update: part_of takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['scope', 'update', 'garden', 'wire', '--part=part_of', '--replace=a', '--with=b', '--changed=why'],
+          'refused: scope update: part_of takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['finding', 'update', 'garden', 'F', '--part=digests', '--add=x', '--changed=why'],
+          'refused: finding update: digests takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['finding', 'update', 'garden', 'F', '--part=digests', '--replace=a', '--with=b', '--changed=why'],
+          'refused: finding update: digests takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['wait', 'update', 'garden', 'w1', '--part=about', '--add=x', '--changed=why'],
+          'refused: wait update: about takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['wait', 'update', 'garden', 'w1', '--part=about', '--replace=a', '--with=b', '--changed=why'],
+          'refused: wait update: about takes --set alone; give one part and one form (--set) with --changed or --wrong',
+        ],
+        [
+          ['note', 'update', 'garden', 'n3', '--part=about', '--add=x', '--changed=why'],
+          'refused: note update: about takes --set alone; give --part=about with --set and --changed or --wrong',
+        ],
+        [
+          ['note', 'update', 'garden', 'n3', '--part=about', '--replace=a', '--with=b', '--changed=why'],
+          'refused: note update: about takes --set alone; give --part=about with --set and --changed or --wrong',
+        ],
+      ];
+      for (const [args, err] of setOnly) {
+        const r = await unit(sb, ...args);
+        expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', `${err}\n`]);
+      }
+
+      // the four ring writes refuse rc 1 naming the ring
+      const rings: Array<[string[], string]> = [
+        [
+          ['scope', 'update', 'garden', 'wire', '--part=part_of', '--set=wire', '--changed=ring'],
+          'refused: scope update: part_of would form a ring: wire > wire; give another parent or none (--set=<scope>|none)',
+        ],
+        [
+          ['scope', 'update', 'garden', 'wire', '--part=part_of', '--set=calibrate', '--changed=ring'],
+          'refused: scope update: part_of would form a ring: wire > calibrate > wire; give another parent or none (--set=<scope>|none)',
+        ],
+        [
+          ['update', 'garden', '--part=ref_units', '--set=unit#garden', '--changed=ring'],
+          'refused: update: ref_units would form a ring: garden names itself; drop the unit from the list (--set=<units>)',
+        ],
+        [
+          ['update', 'garden', '--part=part_of', '--set=unit#garden/scope/wire', '--changed=ring'],
+          "refused: update: part_of would form a ring: the unit > wire; give another unit's scope or none (--set=<unit#<unit>/scope/<scope>>|none)",
+        ],
+      ];
+      for (const [args, err] of rings) {
+        const r = await unit(sb, ...args);
+        expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', `${err}\n`]);
+      }
+      expect(existsSync(traceRoot)).toBe(false);
+
+      // a replace that removes one address and names one already held stores the address once and
+      // answers it once, never twice
+      const dedupe = await unit(
+        sb,
+        'finding',
+        'update',
+        'garden',
+        'F',
+        '--part=refs',
+        '--replace=unit#garden/note/n2',
+        '--with=unit#garden/note/n1',
+        '--changed=one address',
+      );
+      expect([dedupe.code, dedupe.stderr]).toEqual([0, '']);
+      expect(dedupe.stdout).toContain('updated unit#garden/finding/F, part refs: changed: one address\n');
+      expect(dedupe.stdout).toContain('  now: unit#garden/note/n1\n');
+      expect(dedupe.stdout).not.toContain('unit#garden/note/n1, unit#garden/note/n1');
+      const storedFinding = readFileSync(recordPath('garden/finding/F'), 'utf8');
+      expect(storedFinding.match(/ref: "unit#garden\/note\/n1"/g)).toHaveLength(1);
+      expect(storedFinding).not.toContain('unit#garden/note/n2');
+      expect(existsSync(traceRoot)).toBe(true);
+
+      // plant a stored ring the writes refuse; check names the ring and the load ends its next line
+      // at the ring, naming the break command
+      plant(
+        sb,
+        `${RECORD_ROOT}/garden/scope/wire.md`,
+        `objective: "Wire the sensor"\nstatus: "in_hand"\npart_of: "unit#garden/scope/calibrate"\n${mechanical('2026-12-25T09:01:00.000001Z')}`,
+      );
+      const checked = await unit(sb, 'check', 'garden');
+      expect([checked.code, checked.stdout, checked.stderr]).toEqual([
+        1,
+        '',
+        'unit garden: 1 records break their declarations\nrefused: check: unit#garden/scope/wire: part_of forms a ring: wire > calibrate > wire (see the declaration of scope)\n',
+      ]);
+      const loaded = await unit(sb, 'load', 'garden');
+      expect([loaded.code, loaded.stderr]).toEqual([0, '']);
+      expect(loaded.stdout.split('\n').find((line) => line.startsWith('next: '))).toBe(
+        'next: ring: the unit > wire > calibrate > wire; break it with ctx unit scope update garden wire --part=part_of --set=none',
+      );
+    },
+  );
+});
