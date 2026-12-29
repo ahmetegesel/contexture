@@ -51,7 +51,7 @@ exit codes: 0 initialized or cancelled; 1 a refusal; 2 a write or read failure
 ";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Disp {
+pub(crate) enum Disp {
     Install,
     Replace,
     Preserve,
@@ -413,7 +413,7 @@ fn own_state(target: &[u8], sink: &mut Output) -> Option<i32> {
     None
 }
 
-fn disposition(target: &[u8]) -> Result<Disp, Vec<u8>> {
+pub(crate) fn disposition(target: &[u8]) -> Result<Disp, Vec<u8>> {
     let at = q(&[target, b"/AGENTS.md"]);
     if is_reparse(&at) {
         return Ok(Disp::Preserve);

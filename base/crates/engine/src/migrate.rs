@@ -6,7 +6,9 @@
 //! up, runs the steps, and stamps each one so an interrupted run resumes from the last
 //! stamped step. The record format step seeds this binary's own payload texts (the core law
 //! source, the builtin modules' files, the storage schema, and the onboarding text) through ctx
-//! init's one seed function and composes the law layer before it writes the format stamp. An
+//! init's one seed function, replaces contexture's own root loaders with this binary's loader and
+//! stages it for a foreign AGENTS.md, and composes the law layer before it writes the format
+//! stamp. An
 //! upgrade hook runs under the held freeze and hands its record writes back on standard output;
 //! the migration lands each list through the shared record door before it stamps the module's
 //! number. A drawer newer than this ctx is refused by the drawer lookup,
@@ -119,8 +121,14 @@ the old rhythm files), extension-data-format (run each module's upgrade hook und
 freeze, land the record lists the hook returns on standard output in the private door's wire
 form through the shared record door with the freeze token as a value, then stamp the module's
 number), record-format (seed the binary's own payload texts, the core law source, the builtin
-modules' files, the storage schema, and the onboarding text, compose the law layer, and write
-record.format 2 and the writing ctx version), and records-cleanup (remove the old documents, old
+modules' files, the storage schema, and the onboarding text, compose the law layer, write
+record.format 2 and the writing ctx version, and replace every root loader that is contexture's
+own, AGENTS.md and regular root copies such as CLAUDE.md or GEMINI.md whose first line is the
+contexture loader, with this ctx's loader, backing the old bytes up under the backup's root/
+folder; symbolic links stay as they are; a foreign AGENTS.md is kept untouched and this ctx's
+loader is staged at .contexture/tmp/AGENTS.loader.md as ctx init does; a workspace at record
+format 2 whose loader is still old is put right by this step; the dry run and the run name each
+loader file and what becomes of it), and records-cleanup (remove the old documents, old
 rhythm files, and old extension data after the switch only where that run's backup holds them byte
 equal, leaving and naming every other; the backup holds what it removes). At record format 2 an
 old document whose record stands (a unit's old documents beside the unit record, or a store
@@ -265,6 +273,48 @@ struct Plan {
     shell: Option<Shell>,
     formats: Vec<ExtFormat>,
     records: Option<records::RecordsPlan>,
+    loaders: Option<LoaderPlan>,
+}
+
+/// What the record-format step does with one loader file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LoaderAction {
+    Replace,
+    Current,
+    Foreign,
+    Symlink,
+    Create,
+}
+
+/// One loader file the record-format step names in the dry run and acts on when needed.
+struct LoaderEntry {
+    /// the path relative to the workspace root
+    rel: Vec<u8>,
+    /// the file's full path
+    at: Vec<u8>,
+    action: LoaderAction,
+    /// a symbolic link's target text when the entry is a link
+    target: Option<Vec<u8>>,
+}
+
+/// The record-format step's loader work: every root loader copy, AGENTS.md by ctx init's
+/// disposition, and the staged loader. Only replacements, a created AGENTS.md, and staging the
+/// loader for a foreign AGENTS.md carry work; current bytes, symlinks, and a foreign AGENTS.md
+/// itself are kept.
+struct LoaderPlan {
+    entries: Vec<LoaderEntry>,
+    /// a foreign AGENTS.md with no staged loader yet, so this step writes it at the staged path
+    stage_create: bool,
+}
+
+impl LoaderPlan {
+    fn has_work(&self) -> bool {
+        self.stage_create
+            || self
+                .entries
+                .iter()
+                .any(|e| matches!(e.action, LoaderAction::Replace | LoaderAction::Create))
+    }
 }
 
 impl Plan {
@@ -919,8 +969,12 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
     } else {
         Vec::new()
     };
+    let loaders = if shell.is_none() {
+        Some(plan_loaders(d, sink)?)
+    } else {
+        None
+    };
     if shell.is_none() {
-        let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"2");
         if format < 2
             || (state.stamped(Step::Records).is_none()
                 && records_plan.as_ref().is_some_and(|r| r.has_old_data()))
@@ -930,7 +984,7 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
         if !formats.is_empty() {
             steps.push(Step::ExtensionFormats);
         }
-        if !format_ok || written.as_deref() != Some(VERSION.as_bytes()) {
+        if record_format_step_wanted(d, loaders.as_ref()) {
             steps.push(Step::RecordFormat);
         }
         if records_plan
@@ -951,6 +1005,7 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
         shell,
         formats,
         records: records_plan,
+        loaders,
     })
 }
 
@@ -984,6 +1039,7 @@ fn plan_shell_only(d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan,
         shell: Some(shell),
         formats: Vec::new(),
         records: None,
+        loaders: None,
     })
 }
 
@@ -1225,6 +1281,9 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                         b"); seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx; recompose the law layer\n",
                     ]),
                 );
+                if let Some(lp) = &p.loaders {
+                    print_loaders_plan(lp, sink);
+                }
             }
             Step::Cleanup => {
                 if let Some(rec) = &p.records {
@@ -1549,17 +1608,348 @@ fn accept_shell_version(d: &Drawer, sink: &mut Output) -> Result<Vec<u8>, i32> {
     Err(refuse_now(1, UNSUPPORTED, &why, sink))
 }
 
+/// Whether bytes open with a contexture loader's first line: `# contexture v`, not the composed
+/// law layer that opens with the same shape.
+fn is_loader_bytes(bytes: &[u8]) -> bool {
+    let first = bytes.split(|&c| c == b'\n').next().unwrap_or_default();
+    let first = first.strip_suffix(b"\r").unwrap_or(first);
+    first.starts_with(b"# contexture v")
+        && !first
+            .windows(b"generated law layer".len())
+            .any(|w| w == b"generated law layer")
+}
+
 /// Whether a file's first line is a contexture loader, not the composed law layer that opens
 /// with the same `# contexture v` shape.
 fn is_loader(at: &[u8]) -> bool {
     let Ok(bytes) = std::fs::read(path_of(at)) else {
         return false;
     };
-    let first = bytes.split(|&c| c == b'\n').next().unwrap_or_default();
-    first.starts_with(b"# contexture v")
-        && !first
-            .windows(b"generated law layer".len())
-            .any(|w| w == b"generated law layer")
+    is_loader_bytes(&bytes)
+}
+
+/// The staged loader path: where ctx init and this step put the loader when AGENTS.md is foreign.
+const STAGED_LOADER: &[u8] = b".contexture/tmp/AGENTS.loader.md";
+
+/// A symbolic link's target text, byte for byte, or none when it cannot be read.
+fn loader_link_target(at: &[u8]) -> Option<Vec<u8>> {
+    std::fs::read_link(path_of(at))
+        .ok()
+        .map(|p| os_bytes(p.as_os_str()))
+}
+
+fn loader_entry(
+    root: &[u8],
+    rel: &[u8],
+    action: LoaderAction,
+    target: Option<Vec<u8>>,
+) -> LoaderEntry {
+    LoaderEntry {
+        rel: rel.to_vec(),
+        at: q(&[root, b"/", rel]),
+        action,
+        target,
+    }
+}
+
+/// The record-format step's loader plan: AGENTS.md by ctx init's disposition, every regular root
+/// copy whose first line is a contexture loader, symbolic links kept as they are, and the staged
+/// loader. The one disposition function keeps foreign handling identical to ctx init.
+fn plan_loaders(d: &Drawer, sink: &mut Output) -> Result<LoaderPlan, i32> {
+    let loader = crate::init::machine_loader();
+    let mut entries: Vec<LoaderEntry> = Vec::new();
+    let agents = q(&[&d.root, b"/AGENTS.md"]);
+    let disp = match crate::init::disposition(&d.root) {
+        Ok(disp) => disp,
+        Err(msg) => return Err(refuse_now(1, INVALID, &msg, sink)),
+    };
+    match disp {
+        crate::init::Disp::Install => {
+            entries.push(loader_entry(
+                &d.root,
+                b"AGENTS.md",
+                LoaderAction::Create,
+                None,
+            ));
+        }
+        crate::init::Disp::Replace => {
+            let bytes = std::fs::read(path_of(&agents)).unwrap_or_default();
+            let action = if bytes == loader {
+                LoaderAction::Current
+            } else {
+                LoaderAction::Replace
+            };
+            entries.push(loader_entry(&d.root, b"AGENTS.md", action, None));
+        }
+        crate::init::Disp::Preserve => {
+            let target = if lstat(&agents)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false)
+            {
+                loader_link_target(&agents)
+            } else {
+                None
+            };
+            entries.push(loader_entry(
+                &d.root,
+                b"AGENTS.md",
+                LoaderAction::Foreign,
+                target,
+            ));
+        }
+    }
+    let mut copies: Vec<LoaderEntry> = Vec::new();
+    for name in names(&d.root).unwrap_or_default() {
+        if name == b"AGENTS.md" || name == b"AGENTS.generated.md" {
+            continue;
+        }
+        let at = q(&[&d.root, b"/", &name]);
+        let Some(meta) = lstat(&at) else { continue };
+        if meta.file_type().is_file() {
+            let Ok(bytes) = std::fs::read(path_of(&at)) else {
+                continue;
+            };
+            if !is_loader_bytes(&bytes) {
+                continue;
+            }
+            let action = if bytes == loader {
+                LoaderAction::Current
+            } else {
+                LoaderAction::Replace
+            };
+            copies.push(LoaderEntry {
+                rel: name,
+                at,
+                action,
+                target: None,
+            });
+        } else if meta.file_type().is_symlink() {
+            let Ok(bytes) = std::fs::read(path_of(&at)) else {
+                continue;
+            };
+            if !is_loader_bytes(&bytes) {
+                continue;
+            }
+            let target = loader_link_target(&at);
+            copies.push(LoaderEntry {
+                rel: name,
+                at,
+                action: LoaderAction::Symlink,
+                target,
+            });
+        }
+    }
+    copies.sort_by(|a, b| a.rel.cmp(&b.rel));
+    entries.extend(copies);
+    let staged = q(&[&d.root, b"/", STAGED_LOADER]);
+    let mut stage_create = false;
+    if let Some(meta) = lstat(&staged) {
+        if meta.file_type().is_file() {
+            let bytes = std::fs::read(path_of(&staged)).unwrap_or_default();
+            if bytes == loader {
+                entries.push(loader_entry(
+                    &d.root,
+                    STAGED_LOADER,
+                    LoaderAction::Current,
+                    None,
+                ));
+            } else if is_loader_bytes(&bytes) || disp == crate::init::Disp::Preserve {
+                entries.push(loader_entry(
+                    &d.root,
+                    STAGED_LOADER,
+                    LoaderAction::Replace,
+                    None,
+                ));
+            }
+        }
+    } else if disp == crate::init::Disp::Preserve {
+        stage_create = true;
+    }
+    Ok(LoaderPlan {
+        entries,
+        stage_create,
+    })
+}
+
+/// The dry run's loader lines under step record-format: one line per loader file found, saying
+/// what becomes of it.
+fn print_loaders_plan(lp: &LoaderPlan, sink: &mut Output) {
+    sink.put(To::Out, b"    loaders:\n");
+    for e in &lp.entries {
+        let line = match e.action {
+            LoaderAction::Replace => q(&[
+                b"      ",
+                &e.rel,
+                b": replace the old contexture loader with this ctx's loader (backed up under root/)\n",
+            ]),
+            LoaderAction::Current => q(&[
+                b"      ",
+                &e.rel,
+                b": kept, already this ctx's loader\n",
+            ]),
+            LoaderAction::Foreign => match &e.target {
+                Some(t) => q(&[
+                    b"      ",
+                    &e.rel,
+                    b": symlink to ",
+                    t,
+                    b"; kept as it is; stage this ctx's loader at .contexture/tmp/AGENTS.loader.md\n",
+                ]),
+                None => q(&[
+                    b"      ",
+                    &e.rel,
+                    b": kept, not a contexture loader; stage this ctx's loader at .contexture/tmp/AGENTS.loader.md\n",
+                ]),
+            },
+            LoaderAction::Symlink => match &e.target {
+                Some(t) => q(&[
+                    b"      ",
+                    &e.rel,
+                    b": symlink to ",
+                    t,
+                    b"; kept as it is (follows ",
+                    t,
+                    b")\n",
+                ]),
+                None => q(&[b"      ", &e.rel, b": symlink; kept as it is\n"]),
+            },
+            LoaderAction::Create => q(&[
+                b"      ",
+                &e.rel,
+                b": missing; write this ctx's loader there\n",
+            ]),
+        };
+        sink.put(To::Out, &line);
+    }
+}
+
+/// The run's one loader line under record-format: what the step did to the loader files.
+fn loader_run_line(lp: &LoaderPlan) -> Vec<u8> {
+    let mut replaced: Vec<Vec<u8>> = Vec::new();
+    let mut created: Vec<Vec<u8>> = Vec::new();
+    let mut kept: Vec<Vec<u8>> = Vec::new();
+    let mut foreign = false;
+    for e in &lp.entries {
+        match e.action {
+            LoaderAction::Replace => replaced.push(e.rel.clone()),
+            LoaderAction::Create => created.push(e.rel.clone()),
+            LoaderAction::Foreign => foreign = true,
+            LoaderAction::Current | LoaderAction::Symlink => kept.push(e.rel.clone()),
+        }
+    }
+    let mut b = b"  loaders: ".to_vec();
+    if replaced.is_empty() {
+        b.extend_from_slice(b"none replaced");
+    } else {
+        b.extend_from_slice(b"replaced ");
+        b.extend_from_slice(&listing(&replaced));
+        b.extend_from_slice(b"; backed up ");
+        b.extend_from_slice(replaced.len().to_string().as_bytes());
+        b.extend_from_slice(b" under root/");
+    }
+    if foreign {
+        let staged_replaced = replaced.iter().any(|r| r == STAGED_LOADER);
+        let staged_current = kept.iter().any(|r| r == STAGED_LOADER);
+        if replaced.is_empty() {
+            b.extend_from_slice(b"; kept AGENTS.md as a foreign loader");
+            if lp.stage_create || staged_replaced {
+                b.extend_from_slice(b"; staged .contexture/tmp/AGENTS.loader.md");
+            } else if staged_current {
+                b.extend_from_slice(b"; .contexture/tmp/AGENTS.loader.md already current");
+            }
+        } else if lp.stage_create || staged_replaced {
+            b.extend_from_slice(b"; staged the contexture loader at .contexture/tmp/AGENTS.loader.md for a foreign AGENTS.md");
+        } else if staged_current {
+            b.extend_from_slice(b"; kept AGENTS.md as a foreign loader; .contexture/tmp/AGENTS.loader.md already current");
+        } else {
+            b.extend_from_slice(b"; kept AGENTS.md as a foreign loader");
+        }
+    }
+    if !created.is_empty() {
+        b.extend_from_slice(b"; wrote ");
+        b.extend_from_slice(&listing(&created));
+    }
+    let kept_others: Vec<Vec<u8>> = kept
+        .into_iter()
+        .filter(|r| !(foreign && r.as_slice() == STAGED_LOADER))
+        .collect();
+    if !kept_others.is_empty() {
+        b.extend_from_slice(b"; kept ");
+        b.extend_from_slice(&listing(&kept_others));
+        b.extend_from_slice(b" unchanged");
+    }
+    b.push(b'\n');
+    b
+}
+
+/// Write this ctx's loader at one path, leaving the bytes alone when they already equal it so a
+/// rerun after a kill inside the step ends whole.
+fn write_loader(at: &[u8], rel: &[u8], loader: &[u8], sink: &mut Output) -> Result<(), i32> {
+    if let Ok(bytes) = std::fs::read(path_of(at)) {
+        if bytes == loader {
+            return Ok(());
+        }
+    }
+    if !ensure_parent(at) || std::fs::write(path_of(at), loader).is_err() {
+        return Err(refuse_now(
+            2,
+            WRITE,
+            &q(&[b"cannot write the loader '", rel, b"'"]),
+            sink,
+        ));
+    }
+    Ok(())
+}
+
+/// Apply the loader plan: replace old contexture loaders, create a missing AGENTS.md, and stage
+/// the loader for a foreign AGENTS.md. Idempotent: equal bytes are left alone.
+fn apply_loaders(d: &Drawer, lp: &LoaderPlan, sink: &mut Output) -> Result<(), i32> {
+    let loader = crate::init::machine_loader();
+    for e in &lp.entries {
+        match e.action {
+            LoaderAction::Replace | LoaderAction::Create => {
+                write_loader(&e.at, &e.rel, loader, sink)?;
+            }
+            LoaderAction::Foreign => {
+                if lp.stage_create {
+                    let at = q(&[&d.root, b"/", STAGED_LOADER]);
+                    write_loader(&at, STAGED_LOADER, loader, sink)?;
+                }
+            }
+            LoaderAction::Current | LoaderAction::Symlink => {}
+        }
+    }
+    Ok(())
+}
+
+/// Back the old bytes of every loader file the record-format step replaces up under the backup's
+/// `root/` folder, relative to the workspace root.
+fn backup_loaders(lp: &LoaderPlan, dir: &[u8], sink: &mut Output) -> Result<(), i32> {
+    for e in &lp.entries {
+        if e.action != LoaderAction::Replace || !is_file(&e.at) {
+            continue;
+        }
+        let to = q(&[dir, b"/root/", &e.rel]);
+        if !ensure_parent(&to) || !copy_file(&e.at, &to) {
+            return Err(refuse_now(
+                2,
+                WRITE,
+                &q(&[b"cannot back '", &e.rel, b"' up"]),
+                sink,
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Whether the plan schedules record-format: the format stamp or writing ctx is stale, or loader
+/// work remains even at record format 2 written by this ctx.
+fn record_format_step_wanted(d: &Drawer, loaders: Option<&LoaderPlan>) -> bool {
+    let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"2");
+    let written = config_value(&d.dir, WRITTEN_KEY);
+    !format_ok
+        || written.as_deref() != Some(VERSION.as_bytes())
+        || loaders.is_some_and(LoaderPlan::has_work)
 }
 
 /// The regular root files whose first line is a contexture loader, and the staged loader.
@@ -2646,6 +3036,9 @@ fn backup(
             ));
         }
     }
+    if let Some(lp) = &p.loaders {
+        backup_loaders(lp, &dir, sink)?;
+    }
     if let Some(rec) = &p.records {
         records::backup_records(d, rec, &dir, sink)?;
     }
@@ -3065,6 +3458,11 @@ fn record_payload(d: &Drawer, sink: &mut Output) -> i32 {
 }
 
 fn record_format(d: &Drawer, p: &Plan, sink: &mut Output) -> i32 {
+    if let Some(lp) = &p.loaders {
+        if let Err(rc) = apply_loaders(d, lp, sink) {
+            return rc;
+        }
+    }
     if let Err(rc) = write_key(d, WRITTEN_KEY, VERSION.as_bytes(), sink) {
         return rc;
     }
@@ -3081,6 +3479,11 @@ fn record_format(d: &Drawer, p: &Plan, sink: &mut Output) -> i32 {
             b")\n",
         ]),
     );
+    if let Some(lp) = &p.loaders {
+        if !lp.entries.is_empty() {
+            sink.put(To::Out, &loader_run_line(lp));
+        }
+    }
     0
 }
 
@@ -3813,11 +4216,13 @@ fn rewrite_refs(
 #[cfg(test)]
 mod tests {
     use super::{
-        configured_driver_extension, configured_driver_extension_refusal, driver_extension_refusal,
-        extensions_promise, installed_module_undeclared_documents, line_value, official_source,
-        parse_header, path_source, record_payload, record_token, relay_resolver, resolver_error,
-        rewrite_text, source_at, source_token, split_source, undeclared_container_refusal,
-        Official, Step, USAGE,
+        apply_loaders, backup_loaders, configured_driver_extension,
+        configured_driver_extension_refusal, driver_extension_refusal, extensions_promise,
+        installed_module_undeclared_documents, line_value, loader_run_line, official_source,
+        parse_header, path_source, plan_loaders, print_loaders_plan, record_format_step_wanted,
+        record_payload, record_token, relay_resolver, resolver_error, rewrite_text, source_at,
+        source_token, split_source, undeclared_container_refusal, LoaderAction, Official, Step,
+        USAGE,
     };
 
     #[test]
@@ -4405,5 +4810,519 @@ mod tests {
             String::from_utf8_lossy(sink2.err_text()),
             "ctx migrate: error: the storage freeze cannot be taken: storage write refused; run ctx migrate again (ERR_STORAGE_WRITE)\n"
         );
+    }
+
+    const OLD_LOADER: &[u8] = b"# contexture v0.89.1: the base loader; old\n@boot\n  boot-first: read the rhythm in force, ground check, and stamp, before any other act.\n";
+
+    /// The config writer's hold is one process-wide struct, so the direct tests that call
+    /// record_format run one at a time.
+    static LOADER_CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn loader_root(tag: &str) -> std::path::PathBuf {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-{}-{}", tag, std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("root");
+        root
+    }
+
+    fn loader_put(root: &std::path::Path, rel: &str, body: &[u8]) {
+        let at = root.join(rel);
+        if let Some(parent) = at.parent() {
+            std::fs::create_dir_all(parent).expect("parent");
+        }
+        std::fs::write(at, body).expect("write");
+    }
+
+    fn loader_drawer(root: &std::path::Path) -> crate::listing::Drawer {
+        let root_bytes = ctx_storage::sys::os_bytes(root.as_os_str());
+        crate::listing::Drawer {
+            dir: ctx_storage::sys::q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        }
+    }
+
+    fn loader_backup_dir(root: &std::path::Path) -> Vec<u8> {
+        let root_bytes = ctx_storage::sys::os_bytes(root.as_os_str());
+        ctx_storage::sys::q(&[&root_bytes, b"/.contexture/backups/migrate-test"])
+    }
+
+    #[test]
+    fn own_root_loaders_regular_copies_a_staged_loader_and_a_current_copy_are_planned_and_applied_with_backup(
+    ) {
+        use crate::stream::Output;
+        let root = loader_root("loaders-own");
+        let loader = crate::init::machine_loader();
+        loader_put(&root, "AGENTS.md", OLD_LOADER);
+        loader_put(&root, "CLAUDE.md", OLD_LOADER);
+        loader_put(&root, "GEMINI.md", loader);
+        loader_put(&root, "notes.md", b"# notes, not a loader\n");
+        loader_put(&root, ".contexture/tmp/AGENTS.loader.md", OLD_LOADER);
+        let drawer = loader_drawer(&root);
+        let mut sink = Output::capture();
+        let lp = plan_loaders(&drawer, &mut sink).expect("plan");
+        let seen: Vec<(Vec<u8>, LoaderAction)> = lp
+            .entries
+            .iter()
+            .map(|e| (e.rel.clone(), e.action))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                (b"AGENTS.md".to_vec(), LoaderAction::Replace),
+                (b"CLAUDE.md".to_vec(), LoaderAction::Replace),
+                (b"GEMINI.md".to_vec(), LoaderAction::Current),
+                (
+                    b".contexture/tmp/AGENTS.loader.md".to_vec(),
+                    LoaderAction::Replace
+                ),
+            ]
+        );
+        assert!(lp.has_work());
+        let mut dry = Output::capture();
+        print_loaders_plan(&lp, &mut dry);
+        assert_eq!(
+            String::from_utf8(dry.out_text().to_vec()).expect("utf8"),
+            "    loaders:\n      AGENTS.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n      CLAUDE.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n      GEMINI.md: kept, already this ctx's loader\n      .contexture/tmp/AGENTS.loader.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n"
+        );
+        assert_eq!(
+            String::from_utf8(loader_run_line(&lp)).expect("utf8"),
+            "  loaders: replaced AGENTS.md, CLAUDE.md, .contexture/tmp/AGENTS.loader.md; backed up 3 under root/; kept GEMINI.md unchanged\n"
+        );
+        let backup_b = loader_backup_dir(&root);
+        let mut b_sink = Output::capture();
+        backup_loaders(&lp, &backup_b, &mut b_sink).expect("backup");
+        let backup = root.join(".contexture/backups/migrate-test");
+        assert_eq!(
+            std::fs::read(backup.join("root/AGENTS.md"))
+                .expect("backup agents")
+                .as_slice(),
+            OLD_LOADER
+        );
+        assert_eq!(
+            std::fs::read(backup.join("root/CLAUDE.md"))
+                .expect("backup claude")
+                .as_slice(),
+            OLD_LOADER
+        );
+        assert_eq!(
+            std::fs::read(backup.join("root/.contexture/tmp/AGENTS.loader.md"))
+                .expect("backup staged")
+                .as_slice(),
+            OLD_LOADER
+        );
+        assert!(!backup.join("root/GEMINI.md").exists());
+        assert!(!backup.join("root/notes.md").exists());
+        let mut apply = Output::capture();
+        apply_loaders(&drawer, &lp, &mut apply).expect("apply");
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.md"))
+                .expect("agents")
+                .as_slice(),
+            loader
+        );
+        assert_eq!(
+            std::fs::read(root.join("CLAUDE.md"))
+                .expect("claude")
+                .as_slice(),
+            loader
+        );
+        assert_eq!(
+            std::fs::read(root.join("GEMINI.md"))
+                .expect("gemini")
+                .as_slice(),
+            loader
+        );
+        assert_eq!(
+            std::fs::read(root.join("notes.md"))
+                .expect("notes")
+                .as_slice(),
+            b"# notes, not a loader\n".as_slice()
+        );
+        assert_eq!(
+            std::fs::read(root.join(".contexture/tmp/AGENTS.loader.md"))
+                .expect("staged")
+                .as_slice(),
+            loader
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_foreign_agents_md_is_kept_and_the_loader_is_staged_as_ctx_init_does() {
+        use crate::stream::Output;
+        let root = loader_root("loaders-foreign");
+        let loader = crate::init::machine_loader();
+        let foreign = b"# my team rules\n  rule: keep\n";
+        loader_put(&root, "AGENTS.md", foreign);
+        let drawer = loader_drawer(&root);
+        let mut sink = Output::capture();
+        let lp = plan_loaders(&drawer, &mut sink).expect("plan");
+        assert_eq!(lp.entries.len(), 1);
+        assert_eq!(lp.entries[0].rel, b"AGENTS.md");
+        assert_eq!(lp.entries[0].action, LoaderAction::Foreign);
+        assert!(lp.stage_create);
+        assert!(lp.has_work());
+        let mut dry = Output::capture();
+        print_loaders_plan(&lp, &mut dry);
+        assert_eq!(
+            String::from_utf8(dry.out_text().to_vec()).expect("utf8"),
+            "    loaders:\n      AGENTS.md: kept, not a contexture loader; stage this ctx's loader at .contexture/tmp/AGENTS.loader.md\n"
+        );
+        assert_eq!(
+            String::from_utf8(loader_run_line(&lp)).expect("utf8"),
+            "  loaders: none replaced; kept AGENTS.md as a foreign loader; staged .contexture/tmp/AGENTS.loader.md\n"
+        );
+        let backup_b = loader_backup_dir(&root);
+        let mut b_sink = Output::capture();
+        backup_loaders(&lp, &backup_b, &mut b_sink).expect("backup");
+        assert!(!root
+            .join(".contexture/backups/migrate-test/root/AGENTS.md")
+            .exists());
+        let mut apply = Output::capture();
+        apply_loaders(&drawer, &lp, &mut apply).expect("apply");
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.md"))
+                .expect("foreign")
+                .as_slice(),
+            foreign.as_slice()
+        );
+        assert_eq!(
+            std::fs::read(root.join(".contexture/tmp/AGENTS.loader.md"))
+                .expect("staged")
+                .as_slice(),
+            loader
+        );
+        let mut again_sink = Output::capture();
+        let again = plan_loaders(&drawer, &mut again_sink).expect("plan again");
+        assert_eq!(again.entries.len(), 2);
+        assert_eq!(again.entries[1].action, LoaderAction::Current);
+        assert!(!again.stage_create);
+        assert!(!again.has_work());
+        // An old staged loader under a foreign AGENTS.md is replaced and backed up.
+        loader_put(&root, ".contexture/tmp/AGENTS.loader.md", OLD_LOADER);
+        let mut old_sink = Output::capture();
+        let old_staged = plan_loaders(&drawer, &mut old_sink).expect("plan old staged");
+        assert_eq!(old_staged.entries.len(), 2);
+        assert_eq!(old_staged.entries[1].action, LoaderAction::Replace);
+        assert!(!old_staged.stage_create && old_staged.has_work());
+        let mut old_dry = Output::capture();
+        print_loaders_plan(&old_staged, &mut old_dry);
+        assert!(String::from_utf8(old_dry.out_text().to_vec())
+            .expect("utf8")
+            .contains("      .contexture/tmp/AGENTS.loader.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n"));
+        let mut old_apply = Output::capture();
+        apply_loaders(&drawer, &old_staged, &mut old_apply).expect("apply old staged");
+        assert_eq!(
+            std::fs::read(root.join(".contexture/tmp/AGENTS.loader.md"))
+                .expect("staged replaced")
+                .as_slice(),
+            loader
+        );
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.md"))
+                .expect("foreign still")
+                .as_slice(),
+            foreign.as_slice()
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_format_two_workspace_with_an_old_loader_plans_record_format_and_is_repaired() {
+        use crate::stream::Output;
+        let _guard = LOADER_CONFIG_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let root = loader_root("loaders-format-two");
+        let loader = crate::init::machine_loader();
+        loader_put(
+            &root,
+            ".contexture/config",
+            format!("record.format: 2\nrecord.written-by: {}\n", super::VERSION).as_bytes(),
+        );
+        loader_put(&root, "AGENTS.md", OLD_LOADER);
+        loader_put(&root, "CLAUDE.md", OLD_LOADER);
+        let drawer = loader_drawer(&root);
+        assert_eq!(ctx_storage::drawer::format(&drawer.dir).expect("format"), 2);
+        let mut sink = Output::capture();
+        let lp = plan_loaders(&drawer, &mut sink).expect("plan");
+        assert!(lp.has_work());
+        assert!(record_format_step_wanted(&drawer, Some(&lp)));
+        // Without loader work the same format 2 workspace written by this ctx wants no step.
+        assert!(!record_format_step_wanted(&drawer, None));
+        let backup_b = loader_backup_dir(&root);
+        let mut b_sink = Output::capture();
+        backup_loaders(&lp, &backup_b, &mut b_sink).expect("backup");
+        let planned = super::Plan {
+            units: Vec::new(),
+            root_units: Vec::new(),
+            both_roots: Vec::new(),
+            rewrites: Vec::new(),
+            format: 2,
+            written: Some(super::VERSION.as_bytes().to_vec()),
+            steps: vec![Step::RecordFormat],
+            shell: None,
+            formats: Vec::new(),
+            records: None,
+            loaders: Some(lp),
+        };
+        let mut run = Output::capture();
+        assert_eq!(super::record_format(&drawer, &planned, &mut run), 0);
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.md"))
+                .expect("agents")
+                .as_slice(),
+            loader
+        );
+        assert_eq!(
+            std::fs::read(root.join("CLAUDE.md"))
+                .expect("claude")
+                .as_slice(),
+            loader
+        );
+        let backup = root.join(".contexture/backups/migrate-test");
+        assert_eq!(
+            std::fs::read(backup.join("root/AGENTS.md"))
+                .expect("backup agents")
+                .as_slice(),
+            OLD_LOADER
+        );
+        assert_eq!(
+            std::fs::read(backup.join("root/CLAUDE.md"))
+                .expect("backup claude")
+                .as_slice(),
+            OLD_LOADER
+        );
+        let out = String::from_utf8(run.out_text().to_vec()).expect("utf8");
+        assert!(out.contains(&format!(
+            "  record-format: record.format 2 and record.written-by ctx {} (was written by ctx {})\n",
+            super::VERSION,
+            super::VERSION
+        )));
+        assert!(out.contains("  loaders: replaced AGENTS.md, CLAUDE.md; backed up 2 under root/\n"));
+        let mut replan = Output::capture();
+        let again = plan_loaders(&drawer, &mut replan).expect("replan");
+        assert!(!again.has_work());
+        assert!(!record_format_step_wanted(&drawer, Some(&again)));
+        let planned_again = super::Plan {
+            units: Vec::new(),
+            root_units: Vec::new(),
+            both_roots: Vec::new(),
+            rewrites: Vec::new(),
+            format: 2,
+            written: Some(super::VERSION.as_bytes().to_vec()),
+            steps: Vec::new(),
+            shell: None,
+            formats: Vec::new(),
+            records: None,
+            loaders: Some(again),
+        };
+        let mut second = Output::capture();
+        assert_eq!(
+            super::record_format(&drawer, &planned_again, &mut second),
+            0
+        );
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.md"))
+                .expect("agents")
+                .as_slice(),
+            loader
+        );
+        assert!(String::from_utf8(second.out_text().to_vec())
+            .expect("utf8")
+            .contains("  loaders: none replaced; kept AGENTS.md, CLAUDE.md unchanged\n"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_killed_record_format_rerun_ends_whole() {
+        use crate::stream::Output;
+        let _guard = LOADER_CONFIG_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let root = loader_root("loaders-kill");
+        let loader = crate::init::machine_loader();
+        loader_put(&root, ".contexture/config", b"record.format: 1\n");
+        loader_put(&root, "AGENTS.md", OLD_LOADER);
+        loader_put(&root, "CLAUDE.md", OLD_LOADER);
+        let drawer = loader_drawer(&root);
+        let mut first_sink = Output::capture();
+        let first = plan_loaders(&drawer, &mut first_sink).expect("first plan");
+        assert!(first.has_work());
+        let backup_b = loader_backup_dir(&root);
+        let mut b1 = Output::capture();
+        backup_loaders(&first, &backup_b, &mut b1).expect("backup");
+        // Kill inside the step after the first loader write: AGENTS.md is new, CLAUDE.md old,
+        // the format stamp is still 1, and the step is unstamped.
+        std::fs::write(root.join("AGENTS.md"), loader).expect("partial write");
+        assert_eq!(
+            std::fs::read(root.join("CLAUDE.md"))
+                .expect("claude old")
+                .as_slice(),
+            OLD_LOADER
+        );
+        let mut rerun_sink = Output::capture();
+        let second = plan_loaders(&drawer, &mut rerun_sink).expect("rerun plan");
+        assert_eq!(second.entries[0].action, LoaderAction::Current);
+        assert_eq!(second.entries[1].action, LoaderAction::Replace);
+        assert!(second.has_work());
+        assert!(record_format_step_wanted(&drawer, Some(&second)));
+        let mut b2 = Output::capture();
+        backup_loaders(&second, &backup_b, &mut b2).expect("backup again");
+        let planned = super::Plan {
+            units: Vec::new(),
+            root_units: Vec::new(),
+            both_roots: Vec::new(),
+            rewrites: Vec::new(),
+            format: 1,
+            written: None,
+            steps: vec![Step::RecordFormat],
+            shell: None,
+            formats: Vec::new(),
+            records: None,
+            loaders: Some(second),
+        };
+        let mut run = Output::capture();
+        assert_eq!(super::record_format(&drawer, &planned, &mut run), 0);
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.md"))
+                .expect("agents")
+                .as_slice(),
+            loader
+        );
+        assert_eq!(
+            std::fs::read(root.join("CLAUDE.md"))
+                .expect("claude")
+                .as_slice(),
+            loader
+        );
+        let backup = root.join(".contexture/backups/migrate-test");
+        assert_eq!(
+            std::fs::read(backup.join("root/AGENTS.md"))
+                .expect("backup agents")
+                .as_slice(),
+            OLD_LOADER
+        );
+        assert_eq!(
+            std::fs::read(backup.join("root/CLAUDE.md"))
+                .expect("backup claude")
+                .as_slice(),
+            OLD_LOADER
+        );
+        assert!(String::from_utf8(run.out_text().to_vec())
+            .expect("utf8")
+            .contains(
+            "  loaders: replaced CLAUDE.md; backed up 1 under root/; kept AGENTS.md unchanged\n"
+        ));
+        let mut end_sink = Output::capture();
+        let end = plan_loaders(&drawer, &mut end_sink).expect("end plan");
+        assert!(!end.has_work());
+        assert!(!record_format_step_wanted(&drawer, Some(&end)));
+        // With the format keys already current and one old loader left, record-format is still
+        // wanted and repairs the workspace.
+        loader_put(&root, "CLAUDE.md", OLD_LOADER);
+        let mut repair_sink = Output::capture();
+        let repair = plan_loaders(&drawer, &mut repair_sink).expect("repair plan");
+        assert!(repair.has_work());
+        assert!(record_format_step_wanted(&drawer, Some(&repair)));
+        let planned_repair = super::Plan {
+            units: Vec::new(),
+            root_units: Vec::new(),
+            both_roots: Vec::new(),
+            rewrites: Vec::new(),
+            format: 2,
+            written: Some(super::VERSION.as_bytes().to_vec()),
+            steps: vec![Step::RecordFormat],
+            shell: None,
+            formats: Vec::new(),
+            records: None,
+            loaders: Some(repair),
+        };
+        let mut repair_run = Output::capture();
+        assert_eq!(
+            super::record_format(&drawer, &planned_repair, &mut repair_run),
+            0
+        );
+        assert_eq!(
+            std::fs::read(root.join("CLAUDE.md"))
+                .expect("repaired")
+                .as_slice(),
+            loader
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_root_loader_copy_is_kept_as_it_is_and_follows_the_replaced_loader() {
+        use crate::stream::Output;
+        let root = loader_root("loaders-symlink");
+        let loader = crate::init::machine_loader();
+        loader_put(&root, "AGENTS.md", OLD_LOADER);
+        std::os::unix::fs::symlink("AGENTS.md", root.join("GEMINI.md")).expect("symlink");
+        let drawer = loader_drawer(&root);
+        let mut sink = Output::capture();
+        let lp = plan_loaders(&drawer, &mut sink).expect("plan");
+        assert_eq!(lp.entries.len(), 2);
+        assert_eq!(lp.entries[0].action, LoaderAction::Replace);
+        assert_eq!(lp.entries[1].rel, b"GEMINI.md");
+        assert_eq!(lp.entries[1].action, LoaderAction::Symlink);
+        assert_eq!(lp.entries[1].target.as_deref(), Some(&b"AGENTS.md"[..]));
+        let mut dry = Output::capture();
+        print_loaders_plan(&lp, &mut dry);
+        assert!(String::from_utf8(dry.out_text().to_vec())
+            .expect("utf8")
+            .contains(
+                "      GEMINI.md: symlink to AGENTS.md; kept as it is (follows AGENTS.md)\n"
+            ));
+        let backup_b = loader_backup_dir(&root);
+        let mut b = Output::capture();
+        backup_loaders(&lp, &backup_b, &mut b).expect("backup");
+        assert!(!root
+            .join(".contexture/backups/migrate-test/root/GEMINI.md")
+            .exists());
+        let mut apply = Output::capture();
+        apply_loaders(&drawer, &lp, &mut apply).expect("apply");
+        assert!(std::fs::symlink_metadata(root.join("GEMINI.md"))
+            .expect("link meta")
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            std::fs::read(root.join("GEMINI.md"))
+                .expect("follows")
+                .as_slice(),
+            loader
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_base_loader_bytes_are_the_binary_loader_with_the_explicit_instruction_clause_and_no_retired_verb(
+    ) {
+        let bytes: &[u8] = include_bytes!("../../../AGENTS.md");
+        assert_eq!(bytes, crate::init::machine_loader());
+        let text = String::from_utf8_lossy(bytes);
+        assert!(text.contains(
+            "an explicit instruction to begin a named or immediate task and proceed is the confirmation"
+        ));
+        assert!(!text.contains("ground check, and stamp"));
+        for retired in [
+            "ctx unit stamp",
+            "ctx unit audit",
+            "ctx unit refresh",
+            "ctx unit transfer",
+        ] {
+            assert!(
+                !text.contains(retired),
+                "the loader must not name the retired verb {retired}"
+            );
+        }
     }
 }
