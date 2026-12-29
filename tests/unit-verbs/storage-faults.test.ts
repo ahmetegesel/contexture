@@ -214,12 +214,12 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
 
 
 
-  it.skipIf(ROOT_USER)('[the-record-r9, the-engine-r21] a unit whose state is gone keeps the one key reads\' refusal order through a refused batch: unit not found before an unreadable part, a lane read\'s unreadable artifact before unit not found', async ({ onTestFinished }) => {
+  it.skipIf(ROOT_USER)('[the-record-r9, the-engine-r21] a unit whose state is gone refuses at once on the failed group read with its storage line rather than unit not found, and a lane read\'s unreadable artifact with its own storage line', async ({ onTestFinished }) => {
     const sb = fresh(sb0);
     const dir = join(sb, RECORD_ROOT, 'w-unit');
     rmSync(join(dir, 'state.md'));
     chmodPlant(join(dir, 'backlog.md'), 0o000, 0o644, onTestFinished);
-    refused(await unit(sb, 'task', 'show', 'w-unit', 'w-a'), 'task.get', 1, 'ERR_ENTITY_NOT_FOUND', "unit 'w-unit' not found");
+    refused(await unit(sb, 'task', 'show', 'w-unit', 'w-a'), 'task.get', 2, 'ERR_STORAGE_READ', "cannot read key 'w-unit/backlog' in namespace 'unit'");
     chmodPlant(join(dir, 'lanes/w-lane/recipe.md'), 0o000, 0o644, onTestFinished);
     refused(await lane(sb, 'show', 'w-unit', 'w-lane', 'recipe'), 'lane.get', 2, 'ERR_STORAGE_READ', "cannot read key 'w-unit/lanes/w-lane/recipe' in namespace 'unit'");
   });
