@@ -913,7 +913,10 @@ The package uninstaller counts and deletes a package's namespaces through it.
 
 `scripts/store-move` is the move engine the package installer drives when the storage
 driver changes (no summary line, so never a verb; the installer's whole run, its answers,
-hooks, unwind, and crash recovery, is docs/the-engine.md's Moving a record between backends). It moves every namespace
+hooks, unwind, and crash recovery, is docs/the-engine.md's Moving a record between backends).
+Driver extensions are off until the storage move's rework: a driver extension's install
+refuses at either record format before any file lands, so the installer drives this move
+again when drivers return. It moves every namespace
 `store-data --list` names, the kept ones included, from one driver to another through the
 resolver, the driver named by `--driver=<name>` on every call and the namespace as the
 store function's argument, from the workspace root with `CTX_DIR` unset, so the key and
@@ -1041,11 +1044,14 @@ The handshake reads a driver's card; `scripts/driver-behavior` holds its behavio
 It is a private tool (no summary line, so never a verb), the native ctx binary the build
 places there, its 96 unconditional steps and the 8 conditional write steps a candidate
 declaring `store.cond` runs (104 steps declared), carried in the binary, so an adopter needs no
-test harness. Its caller is the extension installer, which runs it in the foreground on an
-incoming driver part after the extension files land and before the driver's prepare hook, rc 0
-letting the install go on and any other answer unwinding it, its one line relayed. A driver author runs it by
-installing the driver extension into a throwaway workspace (`ctx extension install <extension
-source root>`); no guide names the script as a command to run. The drivers project also runs it
+test harness. Driver extensions are off until the storage move's rework: a driver extension's
+install refuses at either record format before any file lands, so the install and this test
+run again when drivers return. Its caller is the extension installer, which runs it in the
+foreground on an incoming driver part after the extension files land and before the driver's
+prepare hook, rc 0 letting the install go on and any other answer unwinding it, its one line
+relayed. A driver author runs it by installing the driver extension into a throwaway workspace
+(`ctx extension install <extension source root>`) once drivers return; no guide names the
+script as a command to run. The drivers project also runs it
 upstream (`tests/drivers/driver-behavior.test.ts`) against a copy
 of the posix part under another name and the test suite's thin second driver: the product file
 driver under another name and place, so the candidate side is that same implementation and
@@ -1162,10 +1168,13 @@ an environment value for the driver's name or place.
 `storage.driver` in `.contexture/config` selects the driver (declared in
 `base/.contexture/storage/config`; a driver extension's install writes it once the record has
 moved into its driver and its uninstall removes it once the record is back in posix, the
-move described above). The setting is the installer's: `ctx store config set driver` and
-`unset driver` refuse naming `ctx extension install` and `ctx extension uninstall` (an unset
-lands only while the configured driver resolves nothing, so nothing is reachable through it),
-and an installed driver extension's own settings refuse a change while its driver holds data.
+move described above). Driver extensions are off until the storage move's rework: a driver
+extension's install refuses at either record format before any file lands, so this install and
+uninstall lifecycle runs again when drivers return. The setting is the installer's: `ctx store
+config set driver` and `unset driver` refuse naming `ctx extension install` and `ctx extension
+uninstall` (an unset lands only while the configured driver resolves nothing, so nothing is
+reachable through it), and, once drivers return, an installed driver extension's own settings
+refuse a change while its driver holds data.
 The baseline is `posix`. `driver-resolver` reads the configuration through the native
 configuration reader it shares with the engine's configuration owner (unified `:` / `=`
 grammar, exact key matching, quote unwrapping, inline `#` comment stripping, first non-empty
@@ -1198,8 +1207,8 @@ other name rc 1 `ERR_INVALID_ARGUMENT` before any path is built:
 2. any other name: the extension root's package driver,
    `.contexture/extensions/storage/drivers/<name>/driver` or the single file
    `.contexture/extensions/storage/drivers/<name>`, read by its path with no install record
-   read (an installed driver package's driver lands there; the behavior test and the test
-   harness stage candidates there).
+   read (an installed driver package's driver lands there when drivers return; the behavior
+   test and the test harness stage candidates there).
 
 A name found in neither refuses rc 2 `ERR_DRIVER_NOT_FOUND` with the resolver's own line
 naming the core posix driver and the installed driver packages. The workspace custom drivers
@@ -1233,7 +1242,9 @@ driver's own `storage.place <namespace>` method: `ctx _data root` answers that o
 JSON line unread (a folder relative to the workspace, or empty when the driver keeps no
 files). The module never names the driver; the configured driver alone holds the data, and
 installing or uninstalling a driver package moves exactly the store's namespaces, the
-doorway's among them. The agent facing
+doorway's among them. Driver extensions are off until the storage move's rework: a driver
+extension's install refuses at either record format before any file lands, so the install and
+uninstall lifecycle runs again when drivers return. The agent facing
 contract is docs/modules.md (The doorway to a module's own data); docs/the-engine.md states
 the same operations beside the resolver's gates.
 
