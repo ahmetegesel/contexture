@@ -1926,7 +1926,7 @@ fn reading_help_tables_carry_their_rules_and_flags() {
     assert_eq!(load_help.2, 0, "load help rc");
     let load_text = text(&load_help.0);
     for line in [
-        "  sections in order: the unit's objective and status (active or closed); next: the innermost scope in hand's chain, else the first waiting scope's chain, else no open scope; NEW FROM OUTSIDE (shown until you act there) for what arrived on a wait; REFERENCED <unit> (read only) for a referenced unit, its scope lines and the first line of each standing finding with full addresses and no references, appending ; details: present after the statement when the finding carries details; IN HAND each scope in full with objective, criteria, plan lines with ticks, the notes about it, and one refs: line of its references after the notes when it carries any; WAITING (one line each: its objective, then next: <its first unticked plan line> when one stands unticked, then 1 note or N notes when notes in front are about it); OPEN WAITS each open wait once, naming each scope it is about by its id; ABOUT NO SCOPE notes; FINDINGS all and whole, one refs: line of its references after its said by line when it carries any and never what a finding digested, and one short mark, details: present, on a standing finding that carries details, never the details text; CONCLUDED OR DROPPED (one line each); FROM BEFORE THE CHANGE old entries shown apart with a footer naming how many and the read of one whole; and the rhythm line labeled rhythm:, the one line ctx rhythm current prints",
+        "  sections in order: the unit's objective and status (active or closed); next: the innermost scope in hand's chain, else the first waiting scope's chain, else no open scope; NEW FROM OUTSIDE (shown until you act there) for what arrived on a wait; REFERENCED <unit> (read only) for a referenced unit, its scope lines and the first line of each standing finding with full addresses and no references, appending ; details: present after the statement when the finding carries details; IN HAND each scope in full with objective, criteria, plan lines with ticks, the notes about it, and one refs: line of its references after the notes when it carries any; WAITING (one line each: its objective, then next: <its first unticked plan line> when one stands unticked, then 1 note or N notes when notes in front are about it); OPEN WAITS each open wait once, naming each scope it is about by its id and the lane it waits on from its child as on lane <lane>; ABOUT NO SCOPE notes; FINDINGS all and whole, one refs: line of its references after its said by line when it carries any and never what a finding digested, and one short mark, details: present, on a standing finding that carries details, never the details text; CONCLUDED OR DROPPED (one line each); FROM BEFORE THE CHANGE old entries shown apart with a footer naming how many and the read of one whole; and the rhythm line labeled rhythm:, the one line ctx rhythm current prints",
         "  the view compresses: every unit#<unit>/ of the loaded unit prints as ~/, named once per page by the legend line that ends the map block, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the ref units keep their addresses full; the item reads (ctx unit get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped",
     ] {
         assert!(
@@ -12480,4 +12480,184 @@ fn store_check_leftovers_sweep_takes_undeclared_records_and_declared_strays_and_
             "swept: nothing beyond the records; nothing moved\n".to_string()
         )
     );
+}
+
+#[test]
+fn lane_alias_views_refuse_an_unwritten_report_and_read_the_lane_load_line() {
+    let _serial = support::serial();
+    let case = support::case("lane-alias-reads");
+    record_world_case(&case);
+    case.plant_lane_module();
+    plant_unit_record(
+        &case,
+        "garden",
+        b"title: \"Garden\"\nobjective: \"Water the garden\"\nstatus: \"active\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/scope/wire",
+        b"title: \"wire\"\nobjective: \"Wire the sensor\"\nstatus: \"in_hand\"\npart_of: \"unit#garden\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/lane/silent-lane",
+        b"brief ::\n  goal: Wait for a word\n  report: RESULT :: what it carries\nhanded_from: \"unit#garden/scope/wire\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/lane/read-datasheet",
+        b"brief ::\n  goal: Read the datasheet\n  report: RESULT :: what it carries\nreport ::\n  RESULT ::\n    3.3 V supply\nhanded_from: \"unit#garden/scope/wire\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/lane/read-datasheet/journal/first-read",
+        b"what: \"Read page one\"\ndate: \"2026-12-29\"\n_born: \"2026-12-29T08:00:00.000000Z\"\n_changed: \"2026-12-29T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/wait/w3",
+        b"on: \"lane\"\nfor: \"Never reports\"\nabout: \"unit#garden/scope/wire\"\nstatus: \"open\"\nchild: \"unit#garden/lane/silent-lane\"\n_born: \"2026-12-25T09:10:00.000000Z\"\n",
+    );
+    let refused_report = "refused: get: lane report unit#garden/lane/silent-lane/report is not written yet; write it (ctx unit lane report garden silent-lane)\n";
+    for args in [
+        vec!["unit", "get", "unit#garden/lane/silent-lane/report"],
+        vec![
+            "unit",
+            "get",
+            "unit#garden/lane/silent-lane/report",
+            "--json",
+        ],
+        vec!["lane", "show", "garden", "silent-lane", "report"],
+        vec!["lane", "show", "garden", "silent-lane", "report", "--json"],
+        vec!["lane", "report", "garden", "silent-lane"],
+        vec!["lane", "report", "garden", "silent-lane", "--json"],
+    ] {
+        let got = case.cli(&args);
+        assert_eq!(
+            (got.2, text(&got.0), text(&got.1)),
+            (1, String::new(), refused_report.to_string()),
+            "unwritten report refusal: {args:?}"
+        );
+    }
+    let history = case.cli(&["unit", "history", "unit#garden/lane/silent-lane/report"]);
+    assert_eq!(
+        (history.2, text(&history.0), text(&history.1)),
+        (
+            1,
+            String::new(),
+            "refused: history: lane report unit#garden/lane/silent-lane/report is not written yet; write it (ctx unit lane report garden silent-lane)\n".to_string()
+        ),
+        "unwritten report history"
+    );
+    let section_json = case.cli(&[
+        "unit",
+        "get",
+        "unit#garden/lane/read-datasheet/report/RESULT",
+        "--json",
+    ]);
+    assert_eq!(
+        (
+            section_json.2,
+            text(&section_json.0),
+            text(&section_json.1)
+        ),
+        (
+            0,
+            "{\"address\":\"unit#garden/lane/read-datasheet/report/RESULT\",\"container\":\"lane\",\"name\":\"RESULT\",\"text\":\"3.3 V supply\"}\n".to_string(),
+            String::new()
+        ),
+        "report section json"
+    );
+    let empty_text = case.cli(&["lane", "show", "garden", "silent-lane", "journal"]);
+    assert_eq!(
+        (empty_text.2, text(&empty_text.0), text(&empty_text.1)),
+        (
+            0,
+            "unit#garden/lane/silent-lane/journal: no journal entries yet\n".to_string(),
+            String::new()
+        ),
+        "empty journal text"
+    );
+    let empty_json = case.cli(&["lane", "show", "garden", "silent-lane", "journal", "--json"]);
+    assert_eq!(
+        (empty_json.2, text(&empty_json.0), text(&empty_json.1)),
+        (
+            0,
+            "{\"address\":\"unit#garden/lane/silent-lane/journal\",\"container\":\"journal\",\"name\":\"silent-lane\",\"entries\":[]}\n".to_string(),
+            String::new()
+        ),
+        "empty journal json"
+    );
+    let journal_json = case.cli(&[
+        "unit",
+        "get",
+        "unit#garden/lane/read-datasheet/journal",
+        "--json",
+    ]);
+    assert_eq!(
+        (journal_json.2, text(&journal_json.0), text(&journal_json.1)),
+        (
+            0,
+            "{\"address\":\"unit#garden/lane/read-datasheet/journal\",\"container\":\"journal\",\"name\":\"read-datasheet\",\"entries\":[{\"address\":\"unit#garden/lane/read-datasheet/journal/first-read\",\"container\":\"journal\",\"name\":\"first-read\",\"what\":\"Read page one\",\"date\":\"2026-12-29\",\"_born\":\"2026-12-29T08:00:00.000000Z\",\"_changed\":\"2026-12-29T08:00:00.000000Z\",\"_change\":\"not_said\",\"_version\":\"1\"}]}\n".to_string(),
+            String::new()
+        ),
+        "journal json"
+    );
+    let unit_load = case.cli(&["unit", "load", "garden"]);
+    assert_eq!(
+        unit_load.2,
+        0,
+        "unit load rc stderr: {}",
+        text(&unit_load.1)
+    );
+    assert!(
+        text(&unit_load.0)
+            .contains("OPEN WAITS\n  w3 on lane silent-lane, for Never reports (about wire)"),
+        "unit load open wait line: {}",
+        text(&unit_load.0)
+    );
+    let lane_load = case.cli(&["unit", "load", "garden", "--lane=silent-lane"]);
+    assert_eq!(
+        lane_load.2,
+        0,
+        "lane load rc stderr: {}",
+        text(&lane_load.1)
+    );
+    assert!(
+        text(&lane_load.0)
+            .contains("HANDED FROM wire: Wire the sensor\nOPEN WAITS\n  w3 on lane silent-lane, for Never reports (about wire)"),
+        "lane load open wait line: {}",
+        text(&lane_load.0)
+    );
+    for (args, needle) in [
+        (vec!["unit", "help", "load"], "on lane <lane>"),
+        (
+            vec!["unit", "help", "load"],
+            "the open waits whose child is that lane under OPEN WAITS after HANDED FROM",
+        ),
+        (
+            vec!["unit", "help", "get"],
+            "a lane's report that was never written refuses rc 1",
+        ),
+        (
+            vec!["unit", "help", "get"],
+            "a lane's journal with no entry answers its address and no journal entries yet",
+        ),
+        (
+            vec!["unit", "help", "lane"],
+            "a report never written refuses rc 1",
+        ),
+        (
+            vec!["unit", "help", "lane"],
+            "a journal with no entry answers <address>: no journal entries yet",
+        ),
+    ] {
+        let help = case.cli(&args);
+        assert_eq!(help.2, 0, "help rc: {args:?}");
+        assert!(
+            text(&help.0).contains(needle),
+            "help {args:?} missing {needle:?}: {}",
+            text(&help.0)
+        );
+    }
 }

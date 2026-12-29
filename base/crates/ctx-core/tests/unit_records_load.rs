@@ -2990,3 +2990,102 @@ fn write_scope_record_names_the_referenced_units_or_none() {
         "WRITE SCOPE: unit u + repos: []; referenced units: alpha, beta (READ-ONLY)\n"
     );
 }
+
+#[test]
+fn open_wait_line_names_lane_from_child_in_unit_load_and_lane_load() {
+    let mut f = Fake::new();
+    f.put(
+        "garden",
+        unit_rec(
+            "Water the garden",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "garden/scope/wire",
+        scope_rec_fields(
+            "wire",
+            "Wire the sensor",
+            "in_hand",
+            "unit#garden",
+            Vec::new(),
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "garden/lane/silent-lane",
+        rec(vec![
+            block(
+                "brief",
+                "goal: Wait for a word\nreport: RESULT :: what it carries",
+            ),
+            line("handed_from", &["unit#garden/scope/wire"]),
+        ]),
+    );
+    f.put(
+        "garden/wait/w3",
+        rec(vec![
+            line("on", &["lane"]),
+            line("for", &["Never reports"]),
+            line("about", &["unit#garden/scope/wire"]),
+            line("status", &["open"]),
+            line("child", &["unit#garden/lane/silent-lane"]),
+            line("_born", &["2026-12-25T09:10:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "garden/wait/w4",
+        rec(vec![
+            line("on", &["human"]),
+            line("for", &["A word"]),
+            line("about", &["unit#garden/scope/wire"]),
+            line("status", &["open"]),
+            line("_born", &["2026-12-25T09:11:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "garden/wait/w5",
+        rec(vec![
+            line("on", &["lane"]),
+            line("for", &["Other lane reports"]),
+            line("about", &["unit#garden/scope/wire"]),
+            line("status", &["open"]),
+            line("child", &["unit#garden/lane/other-lane"]),
+            line("_born", &["2026-12-25T09:12:00.000000Z"]),
+        ]),
+    );
+
+    // The unit load names each lane an open wait carries from its child.
+    let out = out_of(&f, load_job(&["garden"], None, false));
+    let text = visible_text(&out);
+    assert!(
+        text.contains("OPEN WAITS\n  w3 on lane silent-lane, for Never reports (about wire)"),
+        "unit load open wait lane line: {text}"
+    );
+    assert!(
+        text.contains("  w4 on human, for A word (about wire)"),
+        "unit load open wait without a child keeps the stored on: {text}"
+    );
+    assert!(
+        text.contains("  w5 on lane other-lane, for Other lane reports (about wire)"),
+        "unit load names the lane of every lane child: {text}"
+    );
+
+    // The lane's own load prints the open waits whose child is that lane, after HANDED FROM.
+    let lane = out_of(&f, load_job(&["garden"], Some("silent-lane"), false));
+    assert_eq!(
+        visible_text(&lane),
+        "lane silent-lane of unit garden: Wait for a word\n  report sections: RESULT\nHANDED FROM wire: Wire the sensor\nOPEN WAITS\n  w3 on lane silent-lane, for Never reports (about wire)\nFINDINGS\n  none"
+    );
+    assert!(
+        !visible_text(&lane).contains("w5"),
+        "another lane's wait is not in this lane's load"
+    );
+    // The lane load's JSON keys stay as they were.
+    let json = out_of(&f, load_job(&["garden"], Some("silent-lane"), true));
+    assert!(!json.contains("\"open_waits\""), "lane json keys: {json}");
+    assert!(!json.contains("\"waits\""), "lane json keys: {json}");
+}

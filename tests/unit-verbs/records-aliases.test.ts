@@ -361,8 +361,12 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
 
     const shownRecipe = await okLane(sb, 'show', 'welcome-city', 'write-mail', 'recipe');
     expect(shownRecipe).toContain('unit#welcome-city/lane/write-mail');
-    const shownDefault = await okLane(sb, 'show', 'welcome-city', 'write-mail');
-    expect(shownDefault).toContain('unit#welcome-city/lane/write-mail');
+    const shownDefault = await run(sb, ['lane', 'show', 'welcome-city', 'write-mail']);
+    expect([shownDefault.code, shownDefault.stdout, shownDefault.stderr]).toEqual([
+      1,
+      '',
+      'refused: get: lane report unit#welcome-city/lane/write-mail/report is not written yet; write it (ctx unit lane report welcome-city write-mail)\n',
+    ]);
 
     const body = 'CHANGED :: wrote the welcome mail\n  mail/welcome.txt greets by name\nTESTS :: make test passed\n';
     const write = await run(sb, ['lane', 'report', 'welcome-city', 'write-mail'], { input: body });

@@ -2958,3 +2958,185 @@ fn reads_answer_over_a_cleanup_owed_drawer_and_a_direct_old_address_names_ctx_mi
         "refused: refers: an old document stands at 'u/state' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)"
     );
 }
+
+// ---------------------------------------------------------------- lane reads
+
+fn lane_reads_fixture() -> Fake {
+    let mut f = Fake::new();
+    f.record(
+        "garden",
+        &record(
+            vec![
+                line_field("objective", &["Water the garden"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden/lane/silent-lane",
+        &record(
+            vec![
+                block_field(
+                    "brief",
+                    "goal: Wait for a word\nreport: RESULT :: what it carries",
+                ),
+                line_field("handed_from", &["unit#garden"]),
+            ],
+            Some("2026-12-25T09:05:00.000005Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden/lane/read-datasheet",
+        &record(
+            vec![
+                block_field(
+                    "brief",
+                    "goal: Read the datasheet\nreport: RESULT :: what it carries",
+                ),
+                block_field("report", "RESULT ::\n  3.3 V supply"),
+                line_field("handed_from", &["unit#garden"]),
+            ],
+            Some("2026-12-25T09:05:01.000005Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden/lane/read-datasheet/journal/first-read",
+        &record(
+            vec![
+                line_field("what", &["Read page one"]),
+                line_field("date", &["2026-12-29"]),
+            ],
+            Some("2026-12-29T08:00:00.000000Z"),
+            1,
+        ),
+    );
+    f
+}
+
+fn json_get_answer(fake: &Fake, operands: &[&str]) -> String {
+    let (mut job, _) = job_of(Job::RecordGet, operands, &[("json", None)]);
+    if let Job::RecordGet(jr) = &mut job {
+        jr.json = true;
+    }
+    text_answer(fake, &job)
+}
+
+#[test]
+fn unwritten_lane_report_refuses_named_error_in_get_json_history_and_old_paths() {
+    let f = lane_reads_fixture();
+    let pinned = "refused: get: lane report unit#garden/lane/silent-lane/report is not written yet; write it (ctx unit lane report garden silent-lane)";
+    for operands in [
+        &["unit#garden/lane/silent-lane/report"][..],
+        &["garden/lane/silent-lane/report"][..],
+    ] {
+        let (job, _) = job_of(Job::RecordGet, operands, &[]);
+        let (line, code) = refused(&f, &job);
+        assert_eq!(line, pinned, "get {operands:?}");
+        assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+        let (mut job, _) = job_of(Job::RecordGet, operands, &[("json", None)]);
+        if let Job::RecordGet(jr) = &mut job {
+            jr.json = true;
+        }
+        let (line, code) = refused(&f, &job);
+        assert_eq!(line, pinned, "get --json {operands:?}");
+        assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    }
+    let history_pinned = "refused: history: lane report unit#garden/lane/silent-lane/report is not written yet; write it (ctx unit lane report garden silent-lane)";
+    for operand in [
+        "unit#garden/lane/silent-lane/report",
+        "garden/lane/silent-lane/report",
+    ] {
+        let (job, _) = job_of(Job::RecordHistory, &[operand], &[]);
+        let (line, code) = refused(&f, &job);
+        assert_eq!(line, history_pinned, "history {operand}");
+        assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    }
+    // A section address on an unwritten report keeps naming nothing, not the report miss.
+    let (job, _) = job_of(
+        Job::RecordGet,
+        &["unit#garden/lane/silent-lane/report/RESULT"],
+        &[],
+    );
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: get: unit#garden/lane/silent-lane/report/RESULT names nothing; check the address",
+        "section of an unwritten report"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    // A section absent from a written report still names nothing.
+    let (job, _) = job_of(
+        Job::RecordGet,
+        &["unit#garden/lane/read-datasheet/report/NO_SUCH"],
+        &[],
+    );
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: get: unit#garden/lane/read-datasheet/report/NO_SUCH names nothing; check the address"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    // A written report still answers its section.
+    assert!(
+        json_get_answer(&f, &["unit#garden/lane/read-datasheet/report/RESULT"])
+            .contains("\"text\":\"3.3 V supply\"")
+    );
+}
+
+#[test]
+fn empty_lane_journal_answers_one_line_and_json_entries() {
+    let f = lane_reads_fixture();
+    for operand in [
+        "unit#garden/lane/silent-lane/journal",
+        "garden/lane/silent-lane/journal",
+    ] {
+        let (job, _) = job_of(Job::RecordGet, &[operand], &[]);
+        let out = text_answer(&f, &job);
+        assert_eq!(
+            out, "unit#garden/lane/silent-lane/journal: no journal entries yet\n",
+            "empty journal {operand}"
+        );
+    }
+    let json = json_get_answer(&f, &["unit#garden/lane/silent-lane/journal"]);
+    assert_eq!(
+        json,
+        "{\"address\":\"unit#garden/lane/silent-lane/journal\",\"container\":\"journal\",\"name\":\"silent-lane\",\"entries\":[]}\n"
+    );
+    // The lane record itself and its brief still answer as records.
+    let out = text_answer(
+        &f,
+        &job_of(Job::RecordGet, &["unit#garden/lane/silent-lane/brief"], &[]).0,
+    );
+    assert!(out.starts_with("unit#garden/lane/silent-lane/brief: Wait for a word\n"));
+}
+
+#[test]
+fn lane_journal_json_carries_entries_and_report_section_json_is_section_alone() {
+    let f = lane_reads_fixture();
+    let journal = json_get_answer(&f, &["unit#garden/lane/read-datasheet/journal"]);
+    assert_eq!(
+        journal,
+        "{\"address\":\"unit#garden/lane/read-datasheet/journal\",\"container\":\"journal\",\"name\":\"read-datasheet\",\"entries\":[{\"address\":\"unit#garden/lane/read-datasheet/journal/first-read\",\"container\":\"journal\",\"name\":\"first-read\",\"what\":\"Read page one\",\"date\":\"2026-12-29\",\"_born\":\"2026-12-29T08:00:00.000000Z\",\"_changed\":\"2026-12-29T08:00:00.000000Z\",\"_change\":\"not_said\",\"_version\":\"1\"}]}\n"
+    );
+    let section = json_get_answer(&f, &["unit#garden/lane/read-datasheet/report/RESULT"]);
+    assert_eq!(
+        section,
+        "{\"address\":\"unit#garden/lane/read-datasheet/report/RESULT\",\"container\":\"lane\",\"name\":\"RESULT\",\"text\":\"3.3 V supply\"}\n"
+    );
+    for absent in [
+        "\"brief\"",
+        "\"report\"",
+        "\"handed_from\"",
+        "\"_born\"",
+        "\"_version\"",
+    ] {
+        assert!(
+            !section.contains(absent),
+            "a report section carries no lane field {absent}: {section}"
+        );
+    }
+}

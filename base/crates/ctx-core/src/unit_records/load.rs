@@ -224,6 +224,33 @@ fn about_label(about: &[Vec<u8>]) -> Vec<u8> {
     lt::joined(&labels)
 }
 
+/// The on-phrase of an open wait line: from the child when the wait carries one (`on lane <lane>`
+/// or `on unit <unit>`), else the stored `on` value as `on <word>`.
+fn open_wait_on_phrase(rec: &Record) -> Vec<u8> {
+    let child = rec.value(b"child");
+    if !child.is_empty() {
+        if let Some(lane) = after_lane_slash(&child) {
+            return lt::on_lane(&last_segment(&lane));
+        }
+        if let Some(name) = child.strip_prefix(b"unit#") {
+            return lt::on_unit(name);
+        }
+    }
+    let mut out = b"on ".to_vec();
+    out.extend_from_slice(&rec.value(b"on"));
+    out
+}
+
+fn open_wait_line_for(key: &[u8], rec: &Record) -> Vec<u8> {
+    let about = about_label(&about_values(rec));
+    lt::open_wait_line(
+        &last_segment(key),
+        &open_wait_on_phrase(rec),
+        &rec.value(b"for"),
+        &about,
+    )
+}
+
 fn format_time(changed: &[u8]) -> Vec<u8> {
     if changed.len() < 16 {
         return changed.to_vec();
@@ -768,13 +795,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
     if !open_waits.is_empty() {
         let mut sections: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
         for (wkey, _, wrec) in &open_waits {
-            let about = about_label(&about_values(wrec));
-            let line = lt::open_wait_line(
-                &last_segment(wkey),
-                &wrec.value(b"on"),
-                &wrec.value(b"for"),
-                &about,
-            );
+            let line = open_wait_line_for(wkey, wrec);
             sections.push((last_segment(wkey), vec![line]));
         }
         for (i, (id, mut lines)) in sections.into_iter().enumerate() {
@@ -885,6 +906,10 @@ fn brief_goal(lines: &[crate::unit_records::BriefLine]) -> Vec<u8> {
         .unwrap_or_default()
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the lane load threads the lane record and the unit records it reads directly"
+)]
 fn build_lane_blocks(
     unit: &[u8],
     lane: &[u8],
@@ -892,6 +917,7 @@ fn build_lane_blocks(
     handed_scope: Option<&ScopeRec>,
     unit_rec: &Record,
     notes: &[KeyedRecord],
+    waits: &[KeyedRecord],
     findings: &[KeyedRecord],
 ) -> Vec<Block> {
     let brief = lane_rec
@@ -927,6 +953,30 @@ fn build_lane_blocks(
         handed_lines.push(lt::lane_criteria(&criteria));
     }
     blocks.push(Block::new(block_tag(b"handed", None), handed_lines));
+
+    let lane_waits: Vec<&KeyedRecord> = waits
+        .iter()
+        .filter(|(_, _, rec)| {
+            rec.value(b"status") == b"open"
+                && after_lane_slash(&rec.value(b"child")).as_deref() == Some(lane)
+        })
+        .collect();
+    if !lane_waits.is_empty() {
+        let mut sections: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
+        for (wkey, _, wrec) in &lane_waits {
+            let line = open_wait_line_for(wkey, wrec);
+            sections.push((last_segment(wkey), vec![line]));
+        }
+        for (i, (id, mut lines)) in sections.into_iter().enumerate() {
+            let tag = if i == 0 {
+                lines.insert(0, lt::sec_open_waits());
+                block_tag(b"waits", None)
+            } else {
+                block_tag(b"waits", Some(&id))
+            };
+            blocks.push(Block::new(tag, lines));
+        }
+    }
 
     push_findings(&mut blocks, findings);
     blocks
@@ -1448,6 +1498,13 @@ fn build_lane(data: &Data, unit: &[u8], lane: &[u8], unit_rec: &Record) -> Resul
         ACT_LOAD,
     )?;
     sort_keyed(&mut notes);
+    let mut waits = load_prefix(
+        data,
+        &record_name(&[unit, b"wait", b""]),
+        function,
+        ACT_LOAD,
+    )?;
+    sort_keyed(&mut waits);
     let mut findings = load_prefix(
         data,
         &record_name(&[unit, b"finding", b""]),
@@ -1462,6 +1519,7 @@ fn build_lane(data: &Data, unit: &[u8], lane: &[u8], unit_rec: &Record) -> Resul
         handed_scope.as_ref(),
         unit_rec,
         &notes,
+        &waits,
         &findings,
     );
     let tagged = tagged_view(&blocks);

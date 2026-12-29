@@ -329,6 +329,9 @@ enum FetchedTarget {
         rec: Record,
         journal: Vec<(Vec<u8>, Record)>,
     },
+    UnwrittenReport {
+        target: Target,
+    },
     Removed {
         target: Target,
         why: Vec<u8>,
@@ -383,6 +386,11 @@ fn fetch_target(
         }
     };
     let rec = parsed(&bytes, function, act)?;
+    if target.kind == TargetKind::LaneReport && rec.field(b"report").is_none() {
+        return Ok(Some(FetchedTarget::UnwrittenReport {
+            target: target.clone(),
+        }));
+    }
     if target.kind == TargetKind::LaneBriefSection {
         let key = target.section.as_deref().unwrap_or(b"");
         if !record_brief(&rec).iter().any(|l| l.key == key) {
@@ -853,10 +861,18 @@ fn render_present(out: &mut Vec<u8>, item: &FetchedTarget) {
             push_report_sections(out, rec, section);
         }
         TargetKind::LaneJournalList => {
-            for (key, entry) in journal {
-                let addr = record_address(key);
-                out.extend_from_slice(&rt::get_header(&addr, &first_line(&entry.value(b"what"))));
-                render_record_body(out, TargetKind::Journal, entry);
+            if journal.is_empty() {
+                out.extend_from_slice(&rt::lane_journal_empty(&target.address));
+                out.push(b'\n');
+            } else {
+                for (key, entry) in journal {
+                    let addr = record_address(key);
+                    out.extend_from_slice(&rt::get_header(
+                        &addr,
+                        &first_line(&entry.value(b"what")),
+                    ));
+                    render_record_body(out, TargetKind::Journal, entry);
+                }
             }
         }
         TargetKind::LaneBrief => {
@@ -1035,6 +1051,93 @@ fn json_record(target: &Target, rec: &Record) -> Vec<u8> {
     out
 }
 
+fn json_lane_journal(target: &Target, journal: &[(Vec<u8>, Record)]) -> Vec<u8> {
+    let mut out = b"{\"address\":".to_vec();
+    out.extend_from_slice(&jstr(&target.address));
+    out.extend_from_slice(b",\"container\":\"journal\",\"name\":");
+    out.extend_from_slice(&jstr(&target.id));
+    out.extend_from_slice(b",\"entries\":[");
+    for (i, (key, rec)) in journal.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(&json_journal_entry(key, rec));
+    }
+    out.extend_from_slice(b"]}");
+    out
+}
+
+fn json_journal_entry(key: &[u8], rec: &Record) -> Vec<u8> {
+    let mut out = b"{\"address\":".to_vec();
+    out.extend_from_slice(&jstr(&record_address(key)));
+    out.extend_from_slice(b",\"container\":\"journal\",\"name\":");
+    out.extend_from_slice(&jstr(&last_segment(key)));
+    for f in &rec.fields {
+        if mechanical(&f.name) {
+            continue;
+        }
+        out.push(b',');
+        out.extend_from_slice(&jstr(&f.name));
+        out.push(b':');
+        out.extend_from_slice(&json_field_value(f));
+    }
+    crate::unit_records::load::push_mechanical_json(&mut out, rec);
+    out.push(b'}');
+    out
+}
+
+fn report_section_text(rec: &Record, want: &[u8]) -> Option<Vec<u8>> {
+    let sections = rec
+        .field(b"report")
+        .filter(|f| f.shape == Shape::Block)
+        .and_then(|f| parse_report(&f.body).ok())
+        .unwrap_or_default();
+    if let Some(s) = sections.iter().find(|s| s.name == want) {
+        return Some(s.text.clone());
+    }
+    old_head_span(rec, want)
+}
+
+fn json_report_section(target: &Target, rec: &Record) -> Vec<u8> {
+    let want = target.section.as_deref().unwrap_or(b"");
+    let text = report_section_text(rec, want).unwrap_or_default();
+    let mut out = b"{\"address\":".to_vec();
+    out.extend_from_slice(&jstr(&target.address));
+    out.extend_from_slice(b",\"container\":");
+    out.extend_from_slice(&jstr(target_container(target.kind)));
+    out.extend_from_slice(b",\"name\":");
+    out.extend_from_slice(&jstr(&target.id));
+    out.extend_from_slice(b",\"text\":");
+    out.extend_from_slice(&jstr(&text));
+    out.push(b'}');
+    out
+}
+
+fn json_present(target: &Target, rec: &Record, journal: &[(Vec<u8>, Record)]) -> Vec<u8> {
+    match target.kind {
+        TargetKind::LaneJournalList => json_lane_journal(target, journal),
+        TargetKind::LaneReportSection => json_report_section(target, rec),
+        _ => json_record(target, rec),
+    }
+}
+
+/// The canonical report address of one lane, `unit#<unit>/lane/<lane>/report`.
+fn lane_report_address(unit: &[u8], lane: &[u8]) -> Vec<u8> {
+    let mut out = b"unit#".to_vec();
+    out.extend_from_slice(&record_name(&[unit, b"lane", lane, b"report"]));
+    out
+}
+
+fn refuse_unwritten_report(function: Function, act: &[u8], target: &Target) -> Decision {
+    let lane = target.lane.clone().unwrap_or_default();
+    let address = lane_report_address(&target.unit, &lane);
+    refuse(
+        function,
+        ERR_ENTITY_NOT_FOUND,
+        rt::lane_report_not_written(act, &address, &target.unit, &lane),
+    )
+}
+
 fn json_removed(target: &Target, why: &[u8], at: &[u8]) -> Vec<u8> {
     let mut out = b"{\"address\":".to_vec();
     out.extend_from_slice(&jstr(&target.address));
@@ -1081,6 +1184,9 @@ fn build_get(job: &RecordJob, data: &Data) -> Result<GetBuilt, Decision> {
             ));
         };
         match fetch_target(data, &target, GET, GET_ACT)? {
+            Some(FetchedTarget::UnwrittenReport { target }) => {
+                return Err(refuse_unwritten_report(GET, GET_ACT, &target))
+            }
             Some(item) => items.push(item),
             None => {
                 return Err(refuse(
@@ -1116,9 +1222,12 @@ pub fn answer_get(job: &RecordJob, data: &Data, _plan: &Plan, landing: &Landing)
     if job.json {
         if built.items.len() == 1 {
             match built.items.first()? {
-                FetchedTarget::Present { target, rec, .. } => {
-                    out.extend_from_slice(&json_record(target, rec))
-                }
+                FetchedTarget::Present {
+                    target,
+                    rec,
+                    journal,
+                } => out.extend_from_slice(&json_present(target, rec, journal)),
+                FetchedTarget::UnwrittenReport { .. } => return None,
                 FetchedTarget::Removed { target, why, at } => {
                     out.extend_from_slice(&json_removed(target, why, at))
                 }
@@ -1131,9 +1240,12 @@ pub fn answer_get(job: &RecordJob, data: &Data, _plan: &Plan, landing: &Landing)
                     out.push(b',');
                 }
                 match item {
-                    FetchedTarget::Present { target, rec, .. } => {
-                        out.extend_from_slice(&json_record(target, rec))
-                    }
+                    FetchedTarget::Present {
+                        target,
+                        rec,
+                        journal,
+                    } => out.extend_from_slice(&json_present(target, rec, journal)),
+                    FetchedTarget::UnwrittenReport { .. } => return None,
                     FetchedTarget::Removed { target, why, at } => {
                         out.extend_from_slice(&json_removed(target, why, at))
                     }
@@ -1145,6 +1257,7 @@ pub fn answer_get(job: &RecordJob, data: &Data, _plan: &Plan, landing: &Landing)
         for item in &built.items {
             match item {
                 FetchedTarget::Present { .. } => render_present(&mut out, item),
+                FetchedTarget::UnwrittenReport { .. } => {}
                 FetchedTarget::Removed { target, why, at } => {
                     out.extend_from_slice(&rt::get_removed_text(&target.address, why, at))
                 }
@@ -1317,6 +1430,9 @@ fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision>
     };
     let current_status = match fetch_target(data, &target, HISTORY, HISTORY_ACT)? {
         Some(FetchedTarget::Present { rec, .. }) => Some(rec.value(b"status")),
+        Some(FetchedTarget::UnwrittenReport { target }) => {
+            return Err(refuse_unwritten_report(HISTORY, HISTORY_ACT, &target))
+        }
         Some(FetchedTarget::Removed { .. }) => None,
         None => {
             return Err(refuse(

@@ -3944,13 +3944,13 @@ pub mod load_text {
         cat(&[b"    wait ", id, b" on ", on, b", for ", for_what])
     }
 
-    /// An open wait in the OPEN WAITS section.
-    pub fn open_wait_line(id: &[u8], on: &[u8], for_what: &[u8], about: &[u8]) -> Vec<u8> {
+    /// An open wait in the OPEN WAITS section, its on-phrase `on human` or `on lane <lane>`.
+    pub fn open_wait_line(id: &[u8], on_phrase: &[u8], for_what: &[u8], about: &[u8]) -> Vec<u8> {
         cat(&[
             b"  ",
             id,
-            b" on ",
-            on,
+            b" ",
+            on_phrase,
             b", for ",
             for_what,
             b" (about ",
@@ -4190,6 +4190,25 @@ pub mod reads_text {
             cat(&[address, b" names nothing"]),
             b"check the address".to_vec(),
         )
+    }
+
+    /// `refused: <act>: lane report <address> is not written yet; write it (ctx unit lane report <unit> <lane>)`.
+    pub fn lane_report_not_written(
+        act: &[u8],
+        address: &[u8],
+        unit: &[u8],
+        lane: &[u8],
+    ) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"lane report ", address, b" is not written yet"]),
+            cat(&[b"write it (ctx unit lane report ", unit, b" ", lane, b")"]),
+        )
+    }
+
+    /// `<address>: no journal entries yet`.
+    pub fn lane_journal_empty(address: &[u8]) -> Vec<u8> {
+        cat(&[address, b": no journal entries yet"])
     }
 
     /// `refused: <act>: an old document stands at '<key>' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)`.
