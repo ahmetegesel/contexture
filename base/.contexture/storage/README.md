@@ -7,6 +7,12 @@ storage layer contract, the move engine, and the posix file driver; a module's o
 reach their data through the engine's private `ctx _data` doorway, which lands at the storage
 front door with the caller's own namespace.
 
+A read that fails is carried as a failure: every job of the unit, lane, rhythm, store, and
+configuration families ends rc 2 with the storage's own line under its verb label, gives back
+its turn, and leaves no lock or stage; the shared loop answers each lack once and refuses a job
+that asks again for a lack it already answered, with the storage's line when that answer failed
+and with `ERR_CAPABILITY_UNSUPPORTED` naming the lack otherwise.
+
 ```text
 storage/
   scripts/driver-resolver   the thin resolver shell over the storage front door: selection, the

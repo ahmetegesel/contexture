@@ -85,7 +85,7 @@ export const ALLOWED: readonly Allowed[] = [
   {
     kind: 'posix-literal',
     file: `${CORE_SRC}/config/assembly.rs`,
-    at: 235,
+    at: 238,
     occurrence: 1,
     text: 'let mut drivers = vec![b"posix".to_vec()];',
     reason: 'the default driver list starts with posix, the driver name itself being the subject',
@@ -93,7 +93,7 @@ export const ALLOWED: readonly Allowed[] = [
   {
     kind: 'posix-literal',
     file: `${CORE_SRC}/config/assembly.rs`,
-    at: 239,
+    at: 242,
     occurrence: 1,
     text: '.filter(|d| d.as_slice() != b"posix"),',
     reason: 'the default driver list filter keeps a single posix entry, the driver name itself being the subject',
@@ -101,7 +101,7 @@ export const ALLOWED: readonly Allowed[] = [
   {
     kind: 'posix-literal',
     file: `${CORE_SRC}/config/assembly.rs`,
-    at: 247,
+    at: 250,
     occurrence: 1,
     text: 'let p = if drv.as_slice() == b"posix" {',
     reason: 'the configuration path choice selects the built in posix driver path beside an extension driver path',
@@ -109,7 +109,7 @@ export const ALLOWED: readonly Allowed[] = [
   {
     kind: 'posix-literal',
     file: `${CORE_SRC}/config/assembly.rs`,
-    at: 794,
+    at: 797,
     occurrence: 1,
     text: 'Ok(driver_from_texts(config, legacy).unwrap_or_else(|| b"posix".to_vec()))',
     reason: 'the legacy configuration default driver when neither configuration nor legacy file names one',
@@ -117,7 +117,7 @@ export const ALLOWED: readonly Allowed[] = [
   {
     kind: 'posix-literal',
     file: `${CORE_SRC}/config/assembly.rs`,
-    at: 801,
+    at: 804,
     occurrence: 1,
     text: 'if drv.as_slice() == b"posix" {',
     reason: 'the key_driver settings read skips the built in posix driver, the driver name itself being the subject',

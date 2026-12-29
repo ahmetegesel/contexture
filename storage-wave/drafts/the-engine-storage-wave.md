@@ -13,7 +13,9 @@ Target entities (rule entries of the `contract` block, applied through ctx docs 
 
 Reason: the storage library's front door now owns the key and value gate, declaration
 validation, exact search, health verdict, driver selection precedence and overrides, the
-capability handshake, the storage moving freeze, and the help mode refusal; the core posix file
+capability handshake, the storage moving freeze, and the help mode refusal; a failed read is
+carried as a refusal by every job family and the shared loop stops a job that asks again for an
+answered lack; the core posix file
 driver is called in process and only an extension driver is a started child on every system with
 its payload on the stdin pipe, never replacing the host's standard input. The rules name the
 storage front door (keeping the resolver shell and its `driver-resolver: ERROR:` label where the
