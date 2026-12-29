@@ -1226,18 +1226,24 @@ ctx did not start, or one whose folder names another module, is refused rc 1. Th
 the caller's own, and every call lands here at the resolver with that namespace, so every gate,
 the uninstall keep or delete answer, and the storage move cover the drawer unchanged. The
 doorway's operations are `get` (the raw bytes; `--raw` one key with its fingerprint header;
-`--fingerprint` one JSON line per key), `put`, `list`, `delete`, `batch`, `scan`, `search`,
-`root` (the driver's place answer), `fields`, and the typed record verbs `record-get`, `record-put`, `record-set`, and
-`record-check`; a write may carry `--if-match=<fingerprint>` or `--if-match=absent`, the
-condition and the write in one driver call under the namespace lock, and a batch carries one
-`if-match` line per action. The doorway holds no lock across calls, so a caller that holds an
-invariant across keys reads them, writes one conditioned batch, and re-reads and re-applies on
+`--fingerprint` one JSON line per key), `list`, `scan`, `search`, `root` (the driver's place
+answer), `record-get` (one stored record's bytes, or the removed record's answer), and
+`record-write`; the raw write ops `put`, `delete`, `batch`, `fields`, `record-put`,
+`record-set`, and `record-check` retired. `record-write` takes the write list whole on standard
+input and lands it all or nothing: each item opens with `item=record` or `item=remove` and may
+carry `if-version=absent|<N>`, the version condition checked under the namespace lock and the
+whole request landed as one driver batch with each action's `if-match`; the answer is one
+compact JSON object line per item in request order carrying `key`, `state` (`created`,
+`updated`, `removed`, or `unchanged`), `version`, `fingerprint`, and `trace`, and a refusal
+lands none of the list. The doorway holds no lock across calls, so a caller that holds an
+invariant across keys reads them, writes one `record-write` list conditioned on the versions
+it read (`if-version=<N>`; a create writes `if-version=absent`), and re-reads and re-applies on
 `ERR_CONFLICT` with a bounded retry. The data file beside the module manifest declares the key
 pattern, the optional root, fallback root, suffix, search schema, and `field` lines; the
 resolver's front door reads and validates the declaration through the pure core once for every
-call before any driver runs, the field lines are checked at every read, and the record verbs
-apply the same validator to a write; a driver reads only the root, fallback root, suffix, and
-namespace facts its nature needs. The place of the data is answered by the configured
+call before any driver runs, the field lines are checked at every read, and `record-write`
+applies the same validator to a write; a driver reads only the root, fallback root, suffix,
+and namespace facts its nature needs. The place of the data is answered by the configured
 driver's own `storage.place <namespace>` method: `ctx _data root` answers that one compact
 JSON line unread (a folder relative to the workspace, or empty when the driver keeps no
 files). The module never names the driver; the configured driver alone holds the data, and

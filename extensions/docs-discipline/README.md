@@ -1033,7 +1033,7 @@ help:
 
 Writing through the verbs. The one-time id migration keys the sample's
 contract rules and responsibilities; an entry is then read by its key, one
-field rewritten, an entry added beside a related one, and a source added to
+field rewritten, an entry added with its id drawn, and a source added to
 the header without reading the doc; a value outside its enum refuses and
 writes nothing. A new id is drawn at random, so the walk fixes the draw with
 `DOCS_ID_SEED` and the ids below are the ones it prints:
@@ -1083,7 +1083,7 @@ ctx docs pitfall: severity takes one of: low medium high critical (got 'urgent')
 ```
 
 The audit stays silent and the section shows the three writes (the detail
-kept a block scalar, the new rule placed after its neighbor):
+kept a block scalar, the new rule shown among the rules by name):
 
 ```sh
 ./ctx docs audit
