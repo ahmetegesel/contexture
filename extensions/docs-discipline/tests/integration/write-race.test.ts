@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { driverPath } from '@support/driver';
 import { launch } from '@support/exec';
 import { holdMove } from '@support/locks';
 import { sandbox } from '@support/sandbox';
@@ -12,21 +13,24 @@ import { docs, putDocs, stageSeed } from '../support/corpus';
 import { fixture } from '../support/edit';
 import { CTX } from '@support/ctx';
 
-// the batch barrier: a wrapper at the sandbox's resolver path holds the first store.batch
-// until the test writes the release file, so writer one has read and waits at its commit;
-// writer two's batch (and writer one's retry) pass, and the conflict is deterministic
+const BARRIER_CARD = '{"driver":"barrier","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a substring"}],"optional":["store"]}';
+
+// the batch barrier: a blocking extension driver holds the first store.batch until the test
+// writes the release file, forwarding the same args and stdin to the real posix driver, so
+// writer one has read and waits at its commit; writer two's batch (and writer one's retry)
+// pass, and the conflict is deterministic
 const barrier = (sb: string): { hold: string; release: () => void } => {
   const dir = sandbox('write-race-barrier');
   const hold = join(dir, 'hold');
   const release = join(dir, 'release');
-  const scripts = join(sb, '.contexture/storage/scripts');
-  const real = join(scripts, 'real', 'driver-resolver');
-  mkdirSync(dirname(real), { recursive: true });
-  renameSync(join(scripts, 'driver-resolver'), real);
-  writeFileSync(join(scripts, 'driver-resolver'), [
+  const real = driverPath(sb, 'posix');
+  const ext = join(sb, '.contexture/extensions/storage/drivers/barrier');
+  mkdirSync(ext, { recursive: true });
+  writeFileSync(join(ext, 'driver'), [
     '#!/bin/sh',
-    'case " $* " in',
-    "  *store.batch*|*record.batch*)",
+    'case "$1" in',
+    `  capability) printf '%s\\n' '${BARRIER_CARD}'; exit 0 ;;`,
+    '  store.batch|record.batch)',
     `    if [ ! -e "${hold}" ]; then`,
     `      : > "${hold}"`,
     '      n=0',
@@ -37,6 +41,9 @@ const barrier = (sb: string): { hold: string; release: () => void } => {
     `exec "${real}" "$@"`,
     '',
   ].join('\n'), { mode: 0o755 });
+  const config = join(sb, '.contexture/config');
+  const text = readFileSync(config, 'utf8');
+  writeFileSync(config, text.endsWith('\n') ? `${text}storage.driver: barrier\n` : `${text}\nstorage.driver: barrier\n`);
   return { hold, release: () => writeFileSync(release, '') };
 };
 
