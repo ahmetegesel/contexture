@@ -43,7 +43,7 @@ pub fn opened(root: &[u8]) -> (Opened, FrontEdge) {
         help: false,
         env_driver: Vec::new(),
         scratch_root: tmp,
-        test_stop: None,
+        stop: ctx_storage::stop::Stop::none(),
         move_token: Vec::new(),
         pid: b"4242".to_vec(),
         start_token: None,

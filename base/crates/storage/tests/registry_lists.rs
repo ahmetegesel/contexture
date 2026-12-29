@@ -17,6 +17,7 @@ use ctx_storage::front::{self, Admission, EnvPaths, FrontCall, FrontWorkspace};
 use ctx_storage::lockdir::{self, LockSteps};
 use ctx_storage::posix::{call, Answer, Call, Nonce, Sink, Waits, Workspace};
 use ctx_storage::registry::{self, Floor, Occupancy};
+use ctx_storage::stop::Stop;
 use ctx_storage::sys::{alive, os_bytes, path_of, q};
 use ctx_storage::text::line_escape;
 
@@ -163,7 +164,7 @@ fn direct_read(
     ws: Workspace,
     args: &[&str],
     input: &mut dyn Read,
-    test_stop: Option<usize>,
+    stop: Stop,
     waits: Waits,
     pid: &[u8],
     nonce: Nonce,
@@ -181,7 +182,7 @@ fn direct_read(
         help: false,
         move_token: Vec::new(),
         scratch_root: Vec::new(),
-        test_stop,
+        stop,
         pid: pid.to_vec(),
         start_token: None,
         nonce,
@@ -198,7 +199,7 @@ fn direct(ws: Workspace, args: &[&str], input: &[u8], waits: Waits, pid: &[u8]) 
         ws,
         args,
         &mut cursor,
-        None,
+        Stop::none(),
         waits,
         pid,
         Nonce::fixed(1),
@@ -230,7 +231,7 @@ fn front_call(root: &Path, args: &[&str], input: &[u8], waits: Waits, pid: &[u8]
         move_token: Vec::new(),
         env_driver: Vec::new(),
         scratch_root: q(&[&r, b"/.contexture/tmp"]),
-        test_stop: None,
+        stop: Stop::none(),
         pid: pid.to_vec(),
         start_token: None,
         nonce: Nonce::fixed(1),
@@ -576,7 +577,7 @@ fn batch_claim_is_made_before_mkdir_and_released_on_a_failed_candidate() {
         workspace_value(&root),
         &["store.batch", "notes"],
         &mut Cursor::new(b"action=put\nkey=a\nvalue_b64=YQ==\n".to_vec()),
-        None,
+        Stop::none(),
         short_waits(Duration::from_millis(500)),
         b"4242",
         Nonce::fixed(1),
@@ -635,7 +636,7 @@ fn batch_claim_is_made_before_mkdir_and_released_on_a_failed_candidate() {
             ws,
             &["store.batch", "notes"],
             &mut reader,
-            None,
+            Stop::none(),
             short_waits(Duration::from_millis(500)),
             b"4242",
             Nonce::fixed(1),
@@ -696,7 +697,7 @@ fn driver_holds_register_only_when_armed_and_remove_on_release() {
             ws,
             &["store.batch", "notes"],
             &mut reader,
-            None,
+            Stop::none(),
             short_waits(Duration::from_millis(500)),
             b"4242",
             Nonce::fixed(1),
@@ -732,7 +733,7 @@ fn driver_holds_register_only_when_armed_and_remove_on_release() {
             ws,
             &["store.batch", "notes"],
             &mut reader,
-            None,
+            Stop::none(),
             short_waits(Duration::from_millis(500)),
             b"4242",
             Nonce::fixed(1),
@@ -979,7 +980,7 @@ fn the_lease_is_released_only_after_the_disk_lock_is_given_back() {
             ws,
             &["store.batch", "notes"],
             &mut Cursor::new(b"action=put\nkey=a\nvalue_b64=YQ==\n".to_vec()),
-            Some(1),
+            Stop::hold_action(1),
             waits,
             &own_pid(),
             Nonce::fixed(1),

@@ -151,7 +151,7 @@ pub fn store(root: &Path, ns: &[u8]) -> Store {
         help: false,
         env_driver: Vec::new(),
         scratch_root: Vec::new(),
-        test_stop: None,
+        stop: ctx_storage::stop::Stop::none(),
         move_token: Vec::new(),
         pid: std::process::id().to_string().into_bytes(),
         start_token: None,

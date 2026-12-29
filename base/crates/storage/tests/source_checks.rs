@@ -15,6 +15,10 @@ const POSIX_SWEEP: &str = include_str!("../src/posix/sweep.rs");
 const POSIX_UNDO: &str = include_str!("../src/posix/undo.rs");
 const POSIX_WALK: &str = include_str!("../src/posix/walk.rs");
 const REGISTRY: &str = include_str!("../src/registry.rs");
+const STOP: &str = include_str!("../src/stop.rs");
+const RESOLVER_MOD_SRC: &str = include_str!("../src/resolver/mod.rs");
+const ENGINE_INPUTS: &str = include_str!("../../engine/src/inputs.rs");
+const RECORD_LIB: &str = include_str!("../../record/src/lib.rs");
 
 fn production(src: &str) -> &str {
     src.split("#[cfg(test)]").next().unwrap_or(src)
@@ -363,6 +367,60 @@ fn the_storage_library_arms_no_handler_outside_the_one_shell_arm_hook() {
     assert!(!arm.is_empty());
     assert!(arm.contains("crate::sys::on_signals(shell_on_signal)"));
     assert!(arm.contains("SHELL_ARMED.call_once"));
+}
+
+#[test]
+fn the_stop_value_reads_no_environment_and_holds_no_static() {
+    let stop = production(STOP);
+    let code: String = stop
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for forbidden in [
+        "env_bytes",
+        "std::env",
+        "env::var",
+        "static ",
+        "thread_local",
+        "OnceLock",
+        "LazyLock",
+        "Command",
+        "current_exe",
+    ] {
+        assert!(
+            !code.contains(forbidden),
+            "stop.rs production code names {forbidden}"
+        );
+    }
+    assert!(compact(stop).contains("pubfnfrom_edge(raw:&[u8])->Stop"));
+    assert!(stop.contains("strip_prefix(b\"action:\")"));
+    assert!(stop.contains(".parse::<usize>()"));
+    for (name, src) in [
+        ("posix/mod.rs", POSIX_MOD),
+        ("resolver/mod.rs", RESOLVER_MOD_SRC),
+        ("engine/src/inputs.rs", ENGINE_INPUTS),
+        ("record/src/lib.rs", RECORD_LIB),
+    ] {
+        let prod = production(src);
+        assert!(
+            prod.contains("Stop::from_edge(&env_bytes(\"CTX_BATCH_TEST_STOP\"))"),
+            "{name} parses the stop selector through Stop::from_edge"
+        );
+        assert_eq!(
+            prod.matches("CTX_BATCH_TEST_STOP").count(),
+            1,
+            "{name} reads the stop selector once"
+        );
+        assert!(
+            !prod.contains("strip_prefix(b\"action:\")"),
+            "{name} keeps the action parse out of the edge"
+        );
+        assert!(
+            !prod.contains("test_stop:"),
+            "{name} hands the stop value, not the old test stop field"
+        );
+    }
 }
 
 #[test]

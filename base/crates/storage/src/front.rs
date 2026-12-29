@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use crate::drawer::LookupError;
 use crate::posix::{Answer, End, Nonce, Sink, Waits};
+use crate::stop::Stop;
 use crate::sys::{cat, path_of, q, remove_tree, stop_child};
 
 /// What is opened for a call, with no environment read inside: the workspace root, the drawer,
@@ -86,7 +87,7 @@ impl Opened {
             move_token,
             env_driver: env_driver.unwrap_or_else(|| edge.env_driver.clone()),
             scratch_root: edge.scratch_root.clone(),
-            test_stop: edge.test_stop,
+            stop: edge.stop.clone(),
             pid: edge.pid.clone(),
             start_token: edge.start_token,
             nonce,
@@ -108,7 +109,7 @@ pub struct FrontEdge {
     pub help: bool,
     pub env_driver: Vec<u8>,
     pub scratch_root: Vec<u8>,
-    pub test_stop: Option<usize>,
+    pub stop: Stop,
     pub move_token: Vec<u8>,
     pub pid: Vec<u8>,
     pub start_token: Option<u64>,
@@ -179,7 +180,7 @@ pub struct FrontCall<'a> {
     pub move_token: Vec<u8>,
     pub env_driver: Vec<u8>,
     pub scratch_root: Vec<u8>,
-    pub test_stop: Option<usize>,
+    pub stop: Stop,
     pub pid: Vec<u8>,
     pub start_token: Option<u64>,
     pub nonce: Nonce,
@@ -249,7 +250,7 @@ pub(crate) struct Front<'a> {
     pub(crate) move_token: Vec<u8>,
     pub(crate) env_driver: Vec<u8>,
     pub(crate) scratch_root: Vec<u8>,
-    pub(crate) test_stop: Option<usize>,
+    pub(crate) stop: Stop,
     pub(crate) pid: Vec<u8>,
     pub(crate) start_token: Option<u64>,
     pub(crate) nonce: Nonce,
@@ -289,7 +290,7 @@ impl<'a> Front<'a> {
             move_token,
             env_driver,
             scratch_root,
-            test_stop,
+            stop,
             pid,
             start_token,
             nonce,
@@ -322,7 +323,7 @@ impl<'a> Front<'a> {
             move_token,
             env_driver,
             scratch_root,
-            test_stop,
+            stop,
             pid,
             start_token,
             nonce,
@@ -653,7 +654,7 @@ mod tests {
                 move_token: Vec::new(),
                 env_driver: Vec::new(),
                 scratch_root: Vec::new(),
-                test_stop: None,
+                stop: Stop::none(),
                 pid: b"1".to_vec(),
                 start_token: None,
                 nonce: Nonce::fixed(1),
@@ -760,7 +761,7 @@ mod tests {
 
     use super::{
         Admission, Answer, DriverCall, DriverValue, EnvPaths, FrontEdge, Nonce, Opened, OpenedCall,
-        Sink, Waits,
+        Sink, Stop, Waits,
     };
     use std::cell::RefCell;
     use std::path::PathBuf;
@@ -831,7 +832,7 @@ mod tests {
             help: false,
             env_driver: Vec::new(),
             scratch_root: append(&r, b"/.contexture/tmp"),
-            test_stop: None,
+            stop: Stop::none(),
             move_token: Vec::new(),
             pid: b"4242".to_vec(),
             start_token: None,

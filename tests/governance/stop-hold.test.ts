@@ -16,6 +16,7 @@ import {
   SOURCE_ROOT,
   STORAGE_LIB,
   STORAGE_SYS,
+  STOP_FILE,
   CHILDREN_CHILD_WAIT,
   scan,
   scanLoops,
@@ -71,7 +72,7 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
     expect(DEF_TEXT).toBe('pub const TEST_STOP_HOLD: Duration = Duration::from_secs(120);');
   });
 
-  it('wires both stop sites to hold_by_clock with TEST_STOP_HOLD inside their matched env branches', () => {
+  it('wires both stop sites to hold_by_clock with the handed hold inside their matched branches', () => {
     const r = scanSites(ROOT);
     expect(r.scanned.length).toBeGreaterThanOrEqual(FLOOR);
     expect(r.defs).toHaveLength(1);
@@ -85,16 +86,16 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
       arg: 'ctx_storage::TEST_STOP_HOLD',
       ok: true,
     });
-    expect(r.sites.find((s) => s.fn === 'batch_action_stop')).toEqual({
-      fn: 'batch_action_stop',
-      file: POSIX_BATCH,
+    expect(r.sites.find((s) => s.fn === 'stop_hit')).toEqual({
+      fn: 'stop_hit',
+      file: STOP_FILE,
       at: expect.any(Number),
-      arg: 'd.waits.test_stop_hold',
+      arg: 'hold',
       ok: true,
     });
     expect(r.calls).toHaveLength(2);
     expect(r.calls.every((c) => c.allowed)).toBe(true);
-    expect(r.calls.map((c) => c.file).sort()).toEqual([POSIX_BATCH, PACKAGE_MOD].sort());
+    expect(r.calls.map((c) => c.file).sort()).toEqual([STOP_FILE, PACKAGE_MOD].sort());
     expect(r.issues).toEqual([]);
   });
 
@@ -170,15 +171,34 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
     );
   });
 
-  it('a count loop restored in batch.rs reads red and the byte-equal restore reads green', () => {
+  it('a count loop restored at the batch action hit reads red and the byte-equal restore reads green', () => {
     const loop = 'for _ in 0..12_000 {\n                std::thread::sleep(std::time::Duration::from_millis(10));\n            }';
     withEdit(
       POSIX_BATCH,
+      (text) =>
+        text.replace(
+          /d\.stop\s*\.\s*hit\(\s*StopPoint::BatchAction\(s\.n\),\s*d\.waits\.test_stop_hold,?\s*\);/,
+          loop,
+        ),
+      (root) => {
+        const r = scan(root);
+        expect(r.ok).toBe(false);
+        expect(r.sites.issues.some((x) => x.includes('batch-stop-hit'))).toBe(true);
+        expect(r.loops.remainder.some((x) => x.includes('count-loop'))).toBe(true);
+        expect(r.loops.remainder.some((x) => x.includes('sleep-10ms'))).toBe(true);
+      },
+    );
+  });
+
+  it('a count loop restored in stop.rs reads red and the byte-equal restore reads green', () => {
+    const loop = 'for _ in 0..12_000 {\n                        std::thread::sleep(std::time::Duration::from_millis(10));\n                    }';
+    withEdit(
+      STOP_FILE,
       (text) => text.replace(/crate::sys::hold_by_clock\([\s\S]*?\);/, loop),
       (root) => {
         const r = scan(root);
         expect(r.ok).toBe(false);
-        expect(r.sites.issues.some((x) => x.includes('batch-stop-hold-missing'))).toBe(true);
+        expect(r.sites.issues.some((x) => x.includes('stop-hit-hold-missing'))).toBe(true);
         expect(r.loops.remainder.some((x) => x.includes('count-loop'))).toBe(true);
         expect(r.loops.remainder.some((x) => x.includes('sleep-10ms'))).toBe(true);
       },
@@ -241,17 +261,42 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
     );
   });
 
-  it('a hold call moved outside the matched action condition reads red', () => {
+  it('a hold call moved outside the matched batch action condition reads red', () => {
     withEdit(
-      POSIX_BATCH,
+      STOP_FILE,
       (text) =>
         text.replace(
-          /if d\.test_stop == Some\(s\.n\) && steps\.get\(i \+ 1\)\.is_none_or\(\|next\| next\.n != s\.n\) \{\s*crate::sys::hold_by_clock\([\s\S]*?\);\s*\}/,
-          'crate::sys::hold_by_clock(\n                d.waits.test_stop_hold,\n                std::time::Instant::now,\n                std::thread::sleep,\n            );',
+          /if point == StopPoint::BatchAction\(\*action\) \{\s*crate::sys::hold_by_clock\([\s\S]*?\);\s*\}/,
+          'crate::sys::hold_by_clock(hold, std::time::Instant::now, std::thread::sleep);\n                if point == StopPoint::BatchAction(*action) {}',
         ),
       (root) => {
         const r = scan(root);
-        expect(r.sites.issues.some((x) => x.includes('batch-stop-branch'))).toBe(true);
+        expect(r.sites.issues.some((x) => x.includes('stop-hit-branch'))).toBe(true);
+        expect(r.ok).toBe(false);
+      },
+    );
+  });
+
+  it('a stop edge without Stop::from_edge over the selector reads red and the restore reads green', () => {
+    withEdit(
+      POSIX_MOD,
+      (text) => text.replace(/Stop::from_edge\(&env_bytes\("CTX_BATCH_TEST_STOP"\)\)/, 'env_bytes("CTX_BATCH_TEST_STOP")'),
+      (root) => {
+        const r = scan(root);
+        expect(r.sites.issues.some((x) => x.includes('batch-stop-from-edge') && x.includes(POSIX_MOD))).toBe(true);
+        expect(r.ok).toBe(false);
+      },
+    );
+  });
+
+  it('a stop selector planted in stop.rs reads red as a selector-home issue and a switch remainder', () => {
+    withEdit(
+      STOP_FILE,
+      (text) => `fn plant_selector() { let _ = crate::sys::env_bytes("CTX_BATCH_TEST_STOP"); }\n${text}`,
+      (root) => {
+        const r = scan(root);
+        expect(r.sites.issues.some((x) => x.includes('batch-stop-selector-home'))).toBe(true);
+        expect(r.switches.remainder.some((x) => x.includes(`${STOP_FILE}:1: env: CTX_BATCH_TEST_STOP`))).toBe(true);
         expect(r.ok).toBe(false);
       },
     );

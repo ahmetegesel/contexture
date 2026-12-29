@@ -51,6 +51,7 @@ pub mod records;
 pub mod registry;
 pub mod resolver;
 pub mod sha256;
+pub mod stop;
 pub mod store_data;
 pub mod sys;
 pub mod text;

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ctx_storage::posix::{call, Answer, Call, Nonce, Sink, Waits, Workspace};
+use ctx_storage::stop::Stop;
 use ctx_storage::sys::{os_bytes, q};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -58,7 +59,7 @@ fn direct_full(
     workspace: Workspace,
     args: &[&str],
     input: &mut dyn Read,
-    test_stop: Option<usize>,
+    stop: Stop,
     waits: Waits,
     pid: &[u8],
     out: Sink,
@@ -75,7 +76,7 @@ fn direct_full(
         help: false,
         move_token: Vec::new(),
         scratch_root: Vec::new(),
-        test_stop,
+        stop,
         pid: pid.to_vec(),
         start_token: None,
         nonce: Nonce::fixed(1),
@@ -92,7 +93,7 @@ fn direct(workspace: Workspace, args: &[&str], input: &[u8]) -> Answer {
         workspace,
         args,
         &mut cursor,
-        None,
+        Stop::none(),
         Waits::product(),
         b"4242",
         Sink::capture(),
@@ -290,7 +291,7 @@ fn batch_reads_its_payload_before_the_lock_and_ignores_a_closed_reader() {
         ws.clone(),
         &["store.batch", "notes"],
         &mut probe,
-        None,
+        Stop::none(),
         Waits::product(),
         b"4242",
         Sink::capture(),
@@ -319,7 +320,7 @@ fn batch_reads_its_payload_before_the_lock_and_ignores_a_closed_reader() {
         ws,
         &["store.batch", "notes"],
         &mut ClosedRead,
-        None,
+        Stop::none(),
         Waits::product(),
         b"4242",
         Sink::capture(),
@@ -372,7 +373,7 @@ fn batch_settles_the_stage_and_lock_before_it_writes_its_answer() {
         ws,
         &["store.batch", "notes"],
         &mut cursor,
-        None,
+        Stop::none(),
         Waits::product(),
         b"4242",
         Sink::live(Ok(boxed)),
@@ -433,7 +434,7 @@ fn batch_commit_failure_rolls_back_and_removes_stage_and_lock() {
         workspace_value(&root),
         &["store.batch", "notes"],
         &mut cursor,
-        None,
+        Stop::none(),
         Waits::product(),
         b"4242",
         Sink::capture(),
@@ -483,7 +484,7 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
         workspace_value(&root),
         &["store.batch", "notes"],
         &mut cursor,
-        None,
+        Stop::none(),
         Waits::product(),
         b"999999999",
         Sink::capture(),
@@ -532,7 +533,7 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
         workspace_value(&root),
         &["store.put", "notes", "z/q"],
         &mut next,
-        None,
+        Stop::none(),
         Waits::product(),
         b"4243",
         Sink::capture(),
@@ -563,7 +564,7 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
     );
 }
 
-fn stop_batch(root: &Path, test_stop: Option<usize>, hold: Duration) -> (Answer, Duration) {
+fn stop_batch(root: &Path, stop: Stop, hold: Duration) -> (Answer, Duration) {
     let mut waits = Waits::product();
     waits.test_stop_hold = hold;
     let input = b"action=put\nkey=a1\nvalue_b64=YQ==\naction=put\nkey=a2\nvalue_b64=Yg==\naction=put\nkey=a3\nvalue_b64=Yw==\n";
@@ -573,7 +574,7 @@ fn stop_batch(root: &Path, test_stop: Option<usize>, hold: Duration) -> (Answer,
         workspace_value(root),
         &["store.batch", "notes"],
         &mut cursor,
-        test_stop,
+        stop,
         waits,
         b"4242",
         Sink::capture(),
@@ -619,7 +620,7 @@ fn batch_test_stop_holds_the_matching_action_for_the_handed_wait_and_ignores_oth
             *seen.lock().unwrap_or_else(|e| e.into_inner()) = (a2, a3);
         })
     };
-    let (answer, elapsed) = stop_batch(&matching, Some(2), hold);
+    let (answer, elapsed) = stop_batch(&matching, Stop::hold_action(2), hold);
     done.store(true, Ordering::Relaxed);
     watcher.join().expect("the watcher thread");
     assert_eq!(
@@ -657,14 +658,14 @@ fn batch_test_stop_holds_the_matching_action_for_the_handed_wait_and_ignores_oth
     assert!(!lock_path(&matching).exists());
 
     let other = scratch("stop-other");
-    let (answer, elapsed) = stop_batch(&other, Some(99), hold);
+    let (answer, elapsed) = stop_batch(&other, Stop::hold_action(99), hold);
     assert_eq!(answer.rc, 0);
     assert!(
         elapsed < Duration::from_millis(350),
         "a different action never holds: {elapsed:?}"
     );
     let none = scratch("stop-none");
-    let (answer, elapsed) = stop_batch(&none, None, hold);
+    let (answer, elapsed) = stop_batch(&none, Stop::none(), hold);
     assert_eq!(answer.rc, 0);
     assert!(
         elapsed < Duration::from_millis(350),
@@ -690,7 +691,7 @@ fn batch_skips_its_own_stage_and_recovers_a_foreign_dead_stage() {
         workspace_value(&root),
         &["store.batch", "notes"],
         &mut cursor,
-        None,
+        Stop::none(),
         Waits::product(),
         b"4242",
         Sink::capture(),

@@ -30,6 +30,7 @@ mod undo;
 mod walk;
 mod write;
 
+pub use crate::stop::{Stop, StopPoint};
 pub use call::{Answer, Call, Nonce, Sink, Waits, Workspace};
 pub(crate) use call::{End, FreezeGate};
 pub use write::{take_namespace_lock, NamespaceLockFail};
@@ -130,7 +131,7 @@ pub(crate) struct Drv<'a> {
     pub input: &'a mut dyn Read,
     pub help: bool,
     pub move_token: Vec<u8>,
-    pub test_stop: Option<usize>,
+    pub stop: Stop,
     pub pid: Vec<u8>,
     pub start_token: Option<u64>,
     pub nonce: Nonce,
@@ -163,7 +164,7 @@ impl<'a> Drv<'a> {
             help,
             move_token,
             scratch_root: _,
-            test_stop,
+            stop,
             pid,
             start_token,
             nonce,
@@ -192,7 +193,7 @@ impl<'a> Drv<'a> {
             input,
             help,
             move_token,
-            test_stop,
+            stop,
             pid,
             start_token,
             nonce,
@@ -482,11 +483,7 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
     let help = env_bytes("CTX_HELP") == b"1";
     let move_token = env_bytes("CTX_STORAGE_MOVE");
     let scratch_root = env_bytes("CTX_SCRATCH_ROOT");
-    let stop = env_bytes("CTX_BATCH_TEST_STOP");
-    let test_stop = stop
-        .strip_prefix(b"action:")
-        .and_then(|r| std::str::from_utf8(r).ok())
-        .and_then(|r| r.parse::<usize>().ok());
+    let stop = Stop::from_edge(&env_bytes("CTX_BATCH_TEST_STOP"));
     let pid_num = std::process::id();
     let pid = pid_num.to_string().into_bytes();
     let start_token = crate::sys::own_start_token();
@@ -516,7 +513,7 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
         help,
         move_token,
         scratch_root,
-        test_stop,
+        stop,
         pid,
         start_token,
         nonce,

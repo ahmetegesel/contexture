@@ -17,6 +17,7 @@ use std::process::{Command, Stdio};
 use crate::flags;
 use crate::front::{Admission, DriverCall, EnvPaths, Front, FrontCall, FrontWorkspace};
 use crate::posix::{Call as PosixCall, End, Nonce, Sink, Waits, Workspace as PosixWorkspace};
+use crate::stop::Stop;
 use crate::sys::{
     cat, env_bytes, is_dir, is_file, os_bytes, path_of, placed, q, searchable, shell_pwd, status_rc,
 };
@@ -224,7 +225,7 @@ impl<'a> Front<'a> {
                 help: self.help,
                 move_token: self.move_token.clone(),
                 scratch_root: self.scratch_root.clone(),
-                test_stop: self.test_stop,
+                stop: self.stop.clone(),
                 pid: self.pid.clone(),
                 start_token: self.start_token,
                 nonce: self.nonce,
@@ -308,7 +309,7 @@ impl<'a> Front<'a> {
                 help: self.help,
                 move_token: self.move_token.clone(),
                 scratch_root: self.scratch_root.clone(),
-                test_stop: self.test_stop,
+                stop: self.stop.clone(),
                 pid: self.pid.clone(),
                 start_token: self.start_token,
                 nonce: self.nonce,
@@ -513,7 +514,7 @@ impl<'a> Front<'a> {
                 help: self.help,
                 move_token: self.move_token.clone(),
                 scratch_root: self.scratch_root.clone(),
-                test_stop: self.test_stop,
+                stop: self.stop.clone(),
                 pid: self.pid.clone(),
                 start_token: self.start_token,
                 nonce: self.nonce,
@@ -859,11 +860,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let move_token = env_bytes("CTX_STORAGE_MOVE");
     let env_driver = env_bytes("CTX_STORAGE_DRIVER");
     let scratch_root = env_bytes("CTX_SCRATCH_ROOT");
-    let stop = env_bytes("CTX_BATCH_TEST_STOP");
-    let test_stop = stop
-        .strip_prefix(b"action:")
-        .and_then(|r| std::str::from_utf8(r).ok())
-        .and_then(|r| r.parse::<usize>().ok());
+    let stop = Stop::from_edge(&env_bytes("CTX_BATCH_TEST_STOP"));
     let pid_num = std::process::id();
     let pid = pid_num.to_string().into_bytes();
     let start_token = crate::sys::own_start_token();
@@ -907,7 +904,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         move_token,
         env_driver,
         scratch_root,
-        test_stop,
+        stop,
         pid,
         start_token,
         nonce,

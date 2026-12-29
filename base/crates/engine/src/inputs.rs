@@ -9,6 +9,7 @@
 use ctx_storage::conf;
 use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
 use ctx_storage::posix::{fallback_tmp_value, Waits};
+use ctx_storage::stop::Stop;
 use ctx_storage::sys::{env_bytes, local_time, os_bytes, own_start_token, q, universal_clock};
 
 use crate::listing::Drawer;
@@ -84,11 +85,7 @@ pub fn app(d: &Drawer) -> App {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    let stop = env_bytes("CTX_BATCH_TEST_STOP");
-    let test_stop = stop
-        .strip_prefix(b"action:")
-        .and_then(|r| std::str::from_utf8(r).ok())
-        .and_then(|r| r.parse::<usize>().ok());
+    let stop = Stop::from_edge(&env_bytes("CTX_BATCH_TEST_STOP"));
     let me = std::env::current_exe()
         .map(|p| os_bytes(p.as_os_str()))
         .unwrap_or_else(|_| d.ctx_bin());
@@ -98,7 +95,7 @@ pub fn app(d: &Drawer) -> App {
         help: env_bytes("CTX_HELP") == b"1",
         env_driver: env_bytes("CTX_STORAGE_DRIVER"),
         scratch_root: env_bytes("CTX_SCRATCH_ROOT"),
-        test_stop,
+        stop,
         move_token: env_bytes("CTX_STORAGE_MOVE"),
         pid,
         start_token: own_start_token(),

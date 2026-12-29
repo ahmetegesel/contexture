@@ -460,7 +460,7 @@ impl Case {
             help: false,
             env_driver: ctx_storage::sys::env_bytes("CTX_STORAGE_DRIVER"),
             scratch_root: Vec::new(),
-            test_stop: None,
+            stop: ctx_storage::stop::Stop::none(),
             move_token: Vec::new(),
             pid: b"4242".to_vec(),
             start_token: None,

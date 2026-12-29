@@ -7,6 +7,7 @@ use std::time::Duration;
 use ctx_core::contract::ResolverAnswer;
 use ctx_storage::front::{Admission, FrontEdge, Opened, OpenedCall};
 use ctx_storage::posix::{Nonce, Sink};
+use ctx_storage::stop::Stop;
 use ctx_storage::sys::{dirname, is_file, logical, q, self_path};
 
 /// The record layer's one refusal carrier: the exit code and the one stderr line every caller
@@ -142,6 +143,15 @@ impl Store {
     pub fn with_help(&self, help: bool) -> Store {
         let mut copy = self.copy();
         copy.help = Some(help);
+        copy
+    }
+
+    /// A copy of this store carrying a stop value for its calls: the stop rides this copy's edge
+    /// for this store's calls alone, the process environment untouched and every other store
+    /// keeping its own stop.
+    pub fn with_stop(&self, stop: Stop) -> Store {
+        let mut copy = self.copy();
+        copy.edge.stop = stop;
         copy
     }
 

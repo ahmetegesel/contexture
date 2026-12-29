@@ -136,7 +136,7 @@ fn invoke_sinks(
         move_token: Vec::new(),
         env_driver: Vec::new(),
         scratch_root: append(&p, b"/.contexture/tmp"),
-        test_stop: None,
+        stop: ctx_storage::stop::Stop::none(),
         pid: b"4242".to_vec(),
         start_token: None,
         nonce: Nonce::fixed(7),

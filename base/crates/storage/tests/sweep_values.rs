@@ -103,7 +103,7 @@ fn direct_ws(
         help: false,
         move_token: Vec::new(),
         scratch_root: Vec::new(),
-        test_stop: None,
+        stop: ctx_storage::stop::Stop::none(),
         pid: pid.to_vec(),
         start_token: None,
         nonce: Nonce::fixed(7),

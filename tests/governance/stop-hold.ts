@@ -6,20 +6,24 @@ import { walk } from './walk';
 // end by the wall clock at one hold constant instead of a count of sleeps. It reads the product
 // crates' Rust sources outside their #[cfg(test)] modules through node fs only, never starting a
 // product process: one TEST_STOP_HOLD definition at the storage crate root as 120 s, both stop
-// sites (the engine package test_stop and the posix batch action stop) calling hold_by_clock with
-// that constant inside their matched env branches, no count loop over 12_000 and no other 10 ms
-// sleep site but the named bounded child-wait poll, and no environment variable, CLI flag or
-// configuration key naming or changing the hold besides the two existing stop selectors.
-// Comments and strings are blanked where only code matters, so a commented-out loop or a string
-// naming the hold is no site. Each crate's src carries its own file-count floor so a missing or
-// empty root reads red.
+// sites (the engine package test_stop and the storage Stop::hit HoldAction arm) calling
+// hold_by_clock with the hold handed to them, no count loop over 12_000 and no other 10 ms sleep
+// site but the named bounded child-wait poll, the shell selector parsed by Stop::from_edge at
+// its four existing edges, and no environment variable, CLI flag or configuration key naming or
+// changing the hold besides the two existing stop selectors. Comments and strings are blanked
+// where only code matters, so a commented-out loop or a string naming the hold is no site. Each
+// crate's src carries its own file-count floor so a missing or empty root reads red.
 
 export const STORAGE_LIB = 'base/crates/storage/src/lib.rs';
 export const STORAGE_SYS = 'base/crates/storage/src/sys.rs';
+export const STOP_FILE = 'base/crates/storage/src/stop.rs';
 export const PACKAGE_MOD = 'base/crates/engine/src/package/mod.rs';
 export const POSIX_BATCH = 'base/crates/storage/src/posix/batch.rs';
 export const POSIX_MOD = 'base/crates/storage/src/posix/mod.rs';
 export const RESOLVER_MOD = 'base/crates/storage/src/resolver/mod.rs';
+export const ENGINE_INPUTS = 'base/crates/engine/src/inputs.rs';
+export const RECORD_LIB = 'base/crates/record/src/lib.rs';
+export const EDGES = [POSIX_MOD, RESOLVER_MOD, ENGINE_INPUTS, RECORD_LIB] as const;
 export const CHILDREN_CHILD_WAIT = 'base/crates/engine/src/children.rs';
 export const SOURCE_ROOT = 'base/crates';
 
@@ -40,8 +44,8 @@ export const SELECTORS = ['CTX_PACKAGE_TEST_STOP', 'CTX_BATCH_TEST_STOP'] as con
 
 // the two existing stop selectors are the only literals naming a stop or a hold in an env, flag
 // or configuration context; the package selector stands once in its home file, the batch
-// selector at the resolver shell edge where the call value is read and the posix driver shell
-// edge where a direct call parses it
+// selector once at each of its four shell edges, each read parsed by Stop::from_edge into the
+// call's stop value
 export const SELECTOR_ALLOW: readonly { file: string; literal: string; occurrence: number; reason: string }[] = [
   {
     file: PACKAGE_MOD,
@@ -53,25 +57,25 @@ export const SELECTOR_ALLOW: readonly { file: string; literal: string; occurrenc
     file: POSIX_MOD,
     literal: 'CTX_BATCH_TEST_STOP',
     occurrence: 1,
-    reason: 'the posix batch action test stop selector at the shell edge, naming the action point and no hold value',
+    reason: 'the posix batch action test stop selector at the shell edge, parsed by Stop::from_edge into the call stop value, naming the action point and no hold value',
   },
   {
     file: RESOLVER_MOD,
     literal: 'CTX_BATCH_TEST_STOP',
     occurrence: 1,
-    reason: 'the resolver shell edge test stop selector, handed to the call as its test stop value, naming the action point and no hold value',
+    reason: 'the resolver shell edge test stop selector, parsed by Stop::from_edge into the front call stop value, naming the action point and no hold value',
   },
   {
-    file: 'base/crates/engine/src/inputs.rs',
+    file: ENGINE_INPUTS,
     literal: 'CTX_BATCH_TEST_STOP',
     occurrence: 1,
-    reason: 'the engine app edge test stop selector, handed to the opened call as its test stop value, naming the action point and no hold value',
+    reason: 'the engine app edge test stop selector, parsed by Stop::from_edge into the opened call stop value, naming the action point and no hold value',
   },
   {
-    file: 'base/crates/record/src/lib.rs',
+    file: RECORD_LIB,
     literal: 'CTX_BATCH_TEST_STOP',
     occurrence: 1,
-    reason: 'the record data entry app edge test stop selector, handed to the opened call as its test stop value, naming the action point and no hold value',
+    reason: 'the record data entry app edge test stop selector, parsed by Stop::from_edge into the opened call stop value, naming the action point and no hold value',
   },
 ];
 
@@ -113,7 +117,7 @@ export type SwitchScan = { scanned: string[]; hits: SwitchHit[]; remainder: stri
 
 export type HoldCall = { file: string; at: number; arg: string | null; allowed: boolean };
 
-export type SiteInfo = { fn: 'test_stop' | 'batch_action_stop'; file: string; at: number; arg: string | null; ok: boolean };
+export type SiteInfo = { fn: 'test_stop' | 'stop_hit'; file: string; at: number; arg: string | null; ok: boolean };
 
 export type SiteScan = {
   scanned: string[];
@@ -399,7 +403,9 @@ function callArgs(joined: string, open: number): string[] | null {
 
 const HOLD_CALL = '(?:[A-Za-z_]\\w*::)*hold_by_clock\\s*\\(';
 const HOLD_ARG = /^(?:(?:ctx_storage|crate)::)?TEST_STOP_HOLD$/;
-const BATCH_HOLD_ARG = /^(?:d|self)\.waits\.test_stop_hold$/;
+const HIT_HOLD_ARG = /^hold$/;
+const FROM_EDGE = /Stop\s*::\s*from_edge\s*\(\s*&\s*env_bytes\s*\(\s*"CTX_BATCH_TEST_STOP"\s*\)\s*\)/;
+const ACTION_PARSE_EDGE = /strip_prefix\s*\(\s*b"action:"\s*\)/;
 
 type RawCall = { file: string; index: number; at: number; arg: string | null };
 
@@ -594,24 +600,91 @@ function sitesFrom(loaded: Loaded): SiteScan {
     }
   }
 
-  // stop 2: the posix batch action stop, the hold inside its matched action condition, the
-  // selector and its action:<n> parse at the shell edge
-  const edge = loaded.byFile.get(POSIX_MOD);
-  if (edge === undefined) {
-    issues.push(`${POSIX_MOD}:0: batch-stop-edge-missing: file absent`);
+  // stop 2: the storage Stop::hit HoldAction arm, the hold inside its matched batch action
+  // condition, with the shell selector parsed by Stop::from_edge in the same file and the four
+  // existing edges handing its value in
+  const stop_file = loaded.byFile.get(STOP_FILE);
+  if (stop_file === undefined) {
+    issues.push(`${STOP_FILE}:0: batch-stop-missing: file absent`);
   } else {
-    const { joined } = edge;
-    if (joined.indexOf('"CTX_BATCH_TEST_STOP"') < 0) {
-      issues.push(`${POSIX_MOD}:0: batch-stop-selector: no CTX_BATCH_TEST_STOP selector at the shell edge`);
+    const { joined } = stop_file;
+    if (joined.indexOf('"CTX_BATCH_TEST_STOP"') >= 0) {
+      issues.push(`${STOP_FILE}:0: batch-stop-selector-home: the selector belongs at the shell edges`);
     }
     if (!/strip_prefix\s*\(\s*b"action:"\s*\)/.test(joined)) {
-      issues.push(`${POSIX_MOD}:0: batch-stop-selector: no action:<n> parse at the shell edge`);
+      issues.push(`${STOP_FILE}:0: stop-from-edge-parse: no action:<n> prefix parse in Stop::from_edge`);
     }
     if (!/\.parse\s*::\s*<\s*usize\s*>\s*\(\s*\)/.test(joined)) {
-      issues.push(`${POSIX_MOD}:0: batch-stop-selector: no usize parse at the shell edge`);
+      issues.push(`${STOP_FILE}:0: stop-from-edge-parse: no usize parse in Stop::from_edge`);
     }
-    if (/\btest_stop\s*:\s*None\b/.test(joined) || !/\btest_stop\b/.test(joined)) {
-      issues.push(`${POSIX_MOD}:0: batch-stop-value: the call's test_stop value is not handed in`);
+    const hitFn = /\bfn\s+hit\s*\(/.exec(joined);
+    if (hitFn === null) {
+      issues.push(`${STOP_FILE}:0: stop-hit-missing: no fn hit`);
+    } else {
+      const hitOpen = joined.indexOf('{', hitFn.index + hitFn[0].length);
+      const hitClose = hitOpen >= 0 ? braceEnd(joined, hitOpen) : -1;
+      if (hitOpen < 0 || hitClose < 0) {
+        issues.push(`${STOP_FILE}:${lineAt(joined, hitFn.index)}: stop-hit-shape: no function body`);
+      } else {
+        const body = joined.slice(hitOpen, hitClose + 1);
+        const localCalls = [...body.matchAll(new RegExp(HOLD_CALL, 'g'))].filter((m) => {
+          const pre = body.slice(Math.max(0, m.index! - 12), m.index!).trimEnd();
+          return !/\bfn$/.test(pre);
+        });
+        const arm = /\bStop::HoldAction\b/.exec(body);
+        const armArrow = arm !== null ? body.indexOf('=>', arm.index) : -1;
+        const armOpen = armArrow >= 0 ? body.indexOf('{', armArrow) : -1;
+        const armClose = armOpen >= 0 ? braceEnd(body, armOpen) : -1;
+        const armBody = armOpen >= 0 && armClose >= 0 ? body.slice(armOpen, armClose + 1) : '';
+        const call = localCalls.length === 1 ? localCalls[0]! : null;
+        const callOpen = call !== null ? call.index! + call[0].length - 1 : -1;
+        const callAbs = call !== null ? hitOpen + call.index! : -1;
+        const arg = call !== null && callOpen >= 0 ? (callArgs(body, callOpen)?.[0] ?? null) : null;
+        const argNorm = (arg ?? '').replace(/\s+/g, '');
+        let ok = true;
+        if (localCalls.length !== 1) {
+          ok = false;
+          issues.push(
+            localCalls.length === 0
+              ? `${STOP_FILE}:0: stop-hit-hold-missing: Stop::hit calls no hold_by_clock`
+              : `${STOP_FILE}:0: stop-hit-hold-count: ${localCalls.length} hold_by_clock calls in Stop::hit`,
+          );
+        } else if (!HIT_HOLD_ARG.test(argNorm)) {
+          ok = false;
+          issues.push(
+            `${STOP_FILE}:${lineAt(joined, callAbs)}: stop-hit-hold-arg: ${arg ?? 'missing argument'}`,
+          );
+        }
+        const cond = /if\s+point\s*==\s*StopPoint::BatchAction\(\s*\*action\s*\)\s*\{/.exec(armBody);
+        const condOpen = cond !== null ? cond.index + cond[0].length - 1 : -1;
+        const condClose = condOpen >= 0 ? braceEnd(armBody, condOpen) : -1;
+        if (call === null || armOpen < 0 || armClose < 0 || call.index! < armOpen || call.index! > armClose) {
+          ok = false;
+          issues.push(`${STOP_FILE}:${lineAt(joined, callAbs >= 0 ? callAbs : hitFn.index)}: stop-hit-branch: hold_by_clock outside the Stop::HoldAction arm`);
+        } else if (condOpen < 0 || condClose < 0 || call.index! - armOpen < condOpen || call.index! - armOpen > condClose) {
+          ok = false;
+          issues.push(`${STOP_FILE}:${lineAt(joined, callAbs)}: stop-hit-branch: hold_by_clock outside the matched batch action condition`);
+        }
+        const at = call !== null && callAbs >= 0 ? lineAt(joined, callAbs) : 0;
+        sites.push({ fn: 'stop_hit', file: STOP_FILE, at, arg: argNorm, ok });
+        if (call !== null && ok) allowedKeys.set(`${STOP_FILE}\n${callAbs}`, HIT_HOLD_ARG);
+      }
+    }
+  }
+  for (const edgeFile of EDGES) {
+    const edge = loaded.byFile.get(edgeFile);
+    if (edge === undefined) {
+      issues.push(`${edgeFile}:0: batch-stop-edge-missing: file absent`);
+      continue;
+    }
+    if (!FROM_EDGE.test(edge.joined)) {
+      issues.push(`${edgeFile}:0: batch-stop-from-edge: no Stop::from_edge over the CTX_BATCH_TEST_STOP read at this edge`);
+    }
+    if (ACTION_PARSE_EDGE.test(edge.joined)) {
+      issues.push(`${edgeFile}:0: batch-stop-parse-home: the action:<n> parse belongs in stop.rs`);
+    }
+    if (/\btest_stop\b/.test(edge.joined)) {
+      issues.push(`${edgeFile}:0: batch-stop-field: the edge still carries the test_stop field`);
     }
   }
   const batch = loaded.byFile.get(POSIX_BATCH);
@@ -623,37 +696,24 @@ function sitesFrom(loaded: Loaded): SiteScan {
       const pre = joined.slice(Math.max(0, m.index! - 12), m.index!).trimEnd();
       return !/\bfn$/.test(pre);
     });
-    const branchRe = /if\s+d\.test_stop\s*==\s*Some\(\s*s\.n\s*\)/;
-    const branch = branchRe.exec(joined);
-    const branchOpen = branch !== null ? joined.indexOf('{', branch.index + branch[0].length) : -1;
-    const branchClose = branchOpen >= 0 ? braceEnd(joined, branchOpen) : -1;
-    const call = localCalls.length === 1 ? localCalls[0]! : null;
-    const callOpen = call !== null ? call.index! + call[0].length - 1 : -1;
-    const arg = call !== null && callOpen >= 0 ? (callArgs(joined, callOpen)?.[0] ?? null) : null;
-    const argNorm = (arg ?? '').replace(/\s+/g, '');
-    let ok = true;
     if (joined.indexOf('"CTX_BATCH_TEST_STOP"') >= 0) {
-      ok = false;
       issues.push(`${POSIX_BATCH}:0: batch-stop-selector-home: the selector belongs at the shell edge`);
     }
-    if (localCalls.length !== 1) {
-      ok = false;
-      issues.push(
-        localCalls.length === 0
-          ? `${POSIX_BATCH}:0: batch-stop-hold-missing: the action stop calls no hold_by_clock`
-          : `${POSIX_BATCH}:0: batch-stop-hold-count: ${localCalls.length} hold_by_clock calls`,
-      );
-    } else if (!BATCH_HOLD_ARG.test(argNorm)) {
-      ok = false;
-      issues.push(`${POSIX_BATCH}:${lineAt(joined, callOpen)}: batch-stop-hold-arg: ${arg ?? 'missing argument'}`);
+    if (localCalls.length !== 0) {
+      issues.push(`${POSIX_BATCH}:0: batch-stop-hold-home: the hold call belongs in Stop::hit`);
     }
-    if (call !== null && (branchOpen < 0 || branchClose < 0 || call.index! < branchOpen || call.index! > branchClose)) {
-      ok = false;
-      issues.push(`${POSIX_BATCH}:${lineAt(joined, callOpen)}: batch-stop-branch: hold_by_clock outside the matched action condition`);
+    const guard = /if\s+steps\.get\(\s*i\s*\+\s*1\s*\)\.is_none_or\(\s*\|next\|\s*next\.n\s*!=\s*s\.n\s*\)\s*\{/.exec(joined);
+    const guardOpen = guard !== null ? guard.index + guard[0].length - 1 : -1;
+    const guardClose = guardOpen >= 0 ? braceEnd(joined, guardOpen) : -1;
+    const guardBody = guardOpen >= 0 && guardClose >= 0 ? joined.slice(guardOpen, guardClose + 1) : '';
+    const hitRe = /d\.stop\s*\.\s*hit\(\s*StopPoint::BatchAction\(\s*s\.n\s*\)\s*,\s*d\.waits\.test_stop_hold\s*,?\s*\)\s*;/;
+    const batchHits = [...joined.matchAll(/StopPoint::BatchAction/g)];
+    if (guard === null || !hitRe.test(guardBody)) {
+      issues.push(`${POSIX_BATCH}:0: batch-stop-hit: no Stop::hit over StopPoint::BatchAction(s.n) with d.waits.test_stop_hold at the last step boundary`);
     }
-    const at = call !== null ? lineAt(joined, callOpen) : 0;
-    sites.push({ fn: 'batch_action_stop', file: POSIX_BATCH, at, arg: argNorm, ok });
-    if (call !== null && ok) allowedKeys.set(`${POSIX_BATCH}\n${call.index!}`, BATCH_HOLD_ARG);
+    if (batchHits.length !== 1) {
+      issues.push(`${POSIX_BATCH}:0: batch-stop-hit-count: found ${batchHits.length} StopPoint::BatchAction hits`);
+    }
   }
 
   // every hold_by_clock call in every product source must be one of those two allowed sites

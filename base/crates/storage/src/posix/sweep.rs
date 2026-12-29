@@ -1258,7 +1258,7 @@ mod tests {
             help: false,
             move_token: Vec::new(),
             scratch_root: Vec::new(),
-            test_stop: None,
+            stop: crate::stop::Stop::none(),
             pid: b"4242".to_vec(),
             start_token: None,
             nonce: Nonce::fixed(1),

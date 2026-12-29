@@ -11,7 +11,8 @@ use std::io::Write;
 use super::undo::{self, Log, Rec};
 use super::walk::{entries, px_key};
 use super::{
-    esc, q, stdin_lines, tmp_dir, unescape, Drv, End, EXISTS, INVALID, NOT_FOUND, READ, WRITE,
+    esc, q, stdin_lines, tmp_dir, unescape, Drv, End, StopPoint, EXISTS, INVALID, NOT_FOUND, READ,
+    WRITE,
 };
 use crate::keyrule::{reserved, FoldSet};
 use crate::sys::{dirname, is_dir, is_file, is_link, path_of, searchable};
@@ -792,8 +793,7 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
         return Err(d.refuse(2, WRITE, b"cannot write the batch's undo log"));
     }
     drop(file);
-    // the call's test stop: action k blocks after its last step took effect and before the next
-    // action's first step for the wait handed in
+    d.stop.hit(StopPoint::Staged, d.waits.test_stop_hold);
     for (i, s) in steps.iter().enumerate() {
         let ok = d.held.with(|_st| match s.rec.kind {
             b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
@@ -808,12 +808,9 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
         if !ok {
             return Err(d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed()));
         }
-        if d.test_stop == Some(s.n) && steps.get(i + 1).is_none_or(|next| next.n != s.n) {
-            crate::sys::hold_by_clock(
-                d.waits.test_stop_hold,
-                std::time::Instant::now,
-                std::thread::sleep,
-            );
+        if steps.get(i + 1).is_none_or(|next| next.n != s.n) {
+            d.stop
+                .hit(StopPoint::BatchAction(s.n), d.waits.test_stop_hold);
         }
     }
     // the commit landed whole under the lock, so each folder's listing is read once for every put
@@ -840,6 +837,7 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
         }
     }
     d.drop_listings();
+    d.stop.hit(StopPoint::BeforeCommit, d.waits.test_stop_hold);
     let committed = d.held.with(|st| {
         let ok = crate::sys::replace_with(
             &log,
@@ -856,6 +854,7 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
     if !committed {
         return Err(d.refuse(2, WRITE, b"cannot write the batch's undo log"));
     }
+    d.stop.hit(StopPoint::Committed, d.waits.test_stop_hold);
     Ok(())
 }
 

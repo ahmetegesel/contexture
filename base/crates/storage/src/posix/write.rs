@@ -5,7 +5,7 @@ use std::fs;
 use std::io::Write;
 use std::time::Duration;
 
-use super::{esc, lock_dir_of, q, Drv, End, EXISTS, INVALID, NOT_FOUND, READ, WRITE};
+use super::{esc, lock_dir_of, q, Drv, End, StopPoint, EXISTS, INVALID, NOT_FOUND, READ, WRITE};
 use crate::keyrule::{FoldSet, PutRefusal};
 use crate::sys::{dirname, exists, is_dir, mkdir_p, path_of};
 
@@ -195,7 +195,9 @@ impl Drv<'_> {
             let (code, msg) = f.refusal(&self.sd.ns, tail);
             return Err(self.refuse(2, code, &msg));
         }
-        self.recover(tail)
+        self.recover(tail)?;
+        self.stop.hit(StopPoint::Locked, self.waits.test_stop_hold);
+        Ok(())
     }
 
     /// The namespace lock taken once, without waiting and without refusing: the in-memory lease
@@ -480,6 +482,9 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
     };
     let copied = std::io::copy(&mut *d.input, &mut f).is_ok() && f.flush().is_ok();
     drop(f);
+    if copied {
+        d.stop.hit(StopPoint::Staged, d.waits.test_stop_hold);
+    }
     let landed = copied && {
         #[cfg(not(windows))]
         let ok = crate::sys::replace(&tmp, &path).is_ok();
@@ -502,6 +507,7 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
         d.unlock();
         return d.fold_refusal(ns, key, &f);
     }
+    d.stop.hit(StopPoint::Committed, d.waits.test_stop_hold);
     d.unlock();
     if let Err(e) = d.answer(&q(&[
         b"{\"namespace\":\"",
@@ -571,6 +577,7 @@ fn write_delete(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
     if !d.sd.fallback.is_empty() {
         prune(&d.fallback_dir(), &rel);
     }
+    d.stop.hit(StopPoint::Committed, d.waits.test_stop_hold);
     d.unlock();
     if let Err(e) = d.answer(&q(&[
         b"{\"namespace\":\"",
@@ -721,6 +728,7 @@ pub(crate) fn promote(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
                 );
             }
         }
+        d.stop.hit(StopPoint::Committed, d.waits.test_stop_hold);
         d.unlock();
         moved = true;
     } else if !d.sd.fallback.is_empty() {

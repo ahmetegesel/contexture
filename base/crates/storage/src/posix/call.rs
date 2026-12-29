@@ -4,7 +4,7 @@
 use std::io::{Read, Write};
 use std::time::Duration;
 
-use super::{batch, esc, q, read, sweep, write, Drv, INVALID};
+use super::{batch, esc, q, read, sweep, write, Drv, Stop, INVALID};
 
 /// The three values of one storage call: the exit code, the answer's bytes, and the error's bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -155,8 +155,8 @@ pub struct Call<'a> {
     pub move_token: Vec<u8>,
     /// CTX_SCRATCH_ROOT, the front door's staging root
     pub scratch_root: Vec<u8>,
-    /// CTX_BATCH_TEST_STOP parsed as action:<n>
-    pub test_stop: Option<usize>,
+    /// the stop value of the change: none in production
+    pub stop: Stop,
     /// decimal process id bytes, read at the edge
     pub pid: Vec<u8>,
     /// this process's start time, read at the edge; none off Windows
