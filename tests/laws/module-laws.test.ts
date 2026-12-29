@@ -88,11 +88,28 @@ describe.concurrent('the module law fragments', () => {
     expect(scopes).toBeDefined();
     expect(scopes).toContain('description is the context and the reach of the scope and details its specification and how it lands');
     expect(scopes).toContain("what is left to do is the plan's and neither field tells where a scope stands");
-    expect(scopes).toContain('ctx unit scope begin starts a scope in hand, or waiting with --later, taking --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref');
+    expect(scopes).toContain('ctx unit scope begin starts a scope in hand, or waiting with --later, taking --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref, and --later requires --part-of saying what it is part of: this for one scope in hand, none, or a scope address;');
     const begin = text.split('\n').find((l) => l.startsWith('  begin: '));
     expect(begin).toBeDefined();
-    expect(begin).toContain('ctx unit scope begin starts a scope in hand with --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref');
+    expect(begin).toContain('ctx unit scope begin starts a scope in hand with --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref; --later begins it waiting and needs --part-of saying what it is part of: this for one scope in hand, none, or a scope address;');
     expect(begin).toContain("what is left to do is the plan's and neither field tells where a scope stands");
+  });
+
+  it('names the met flag and when it is needed, the parent a scope for later names, and the plan tick line flag', () => {
+    const text = readFileSync(UNIT_LAWS, 'utf8');
+    const scopes = text.split('\n').find((l) => l.startsWith('  scopes: '));
+    expect(scopes).toBeDefined();
+    expect(scopes).toContain('--later requires --part-of saying what it is part of: this for one scope in hand, none, or a scope address');
+    expect(scopes).toContain('ctx unit scope conclude takes --outcome and, when the scope carries criteria, --met="<what shows them met>", which prints as criteria shown met and is never stored, and ticks nothing');
+    const begin = text.split('\n').find((l) => l.startsWith('  begin: '));
+    expect(begin).toBeDefined();
+    expect(begin).toContain('--later begins it waiting and needs --part-of saying what it is part of: this for one scope in hand, none, or a scope address');
+    const plan = text.split('\n').find((l) => l.startsWith('  plan: '));
+    expect(plan).toBeDefined();
+    expect(plan).toContain('ctx unit plan tick takes --line=<N>[,<N>...] and ticks those lines');
+    const conclude = text.split('\n').find((l) => l.startsWith('  conclude and drop: '));
+    expect(conclude).toBeDefined();
+    expect(conclude).toContain('ctx unit scope conclude needs --outcome and, when the scope carries criteria, --met="<what shows them met>", which prints as criteria shown met and is never stored');
   });
 
   it('narrows the unit references line to no rhythm address and the declared required ref split', () => {
