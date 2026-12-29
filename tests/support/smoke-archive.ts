@@ -1,7 +1,7 @@
 // bun run smoke:archive <bare asset> [--scratch=<dir>] [--triple=<triple>] [--plant=<step>]: the
 // release smoke every platform's release job runs. It stages the bare asset with its SHA256SUMS,
 // runs install.sh --from into a scratch bin, runs ctx init, then boots the loader, a unit's
-// bootstrap, record and audit, a store container with a put and a get, a batch through the
+// ctx unit begin, ctx unit note add, and ctx unit check, a store container with a put and a get, a batch through the
 // placed driver, two concurrent writers of 25 records each into one unit, an extension install,
 // and ctx run of a shebang script; every exit code is read. On Windows this smoke proves the
 // installer and --version; the workspace half runs in the hosted Windows vitest rows, where the
@@ -190,23 +190,23 @@ async function main(): Promise<void> {
     ]);
 
     steps.push([
-      'bootstrap',
+      'unit-begin',
       () => {
         ok(run(ctx, ['unit', 'begin', 'smoke', '--objective=the release smoke workspace'], { cwd: ws }), 'ctx unit begin');
       },
     ]);
 
     steps.push([
-      'record',
+      'unit-note-add',
       () => {
         ok(run(ctx, ['unit', 'note', 'add', 'smoke', '--what=the release smoke writes its first record'], { cwd: ws }), 'ctx unit note add');
       },
     ]);
 
     steps.push([
-      'audit',
+      'unit-check',
       () => {
-        if (plant === 'audit') {
+        if (plant === 'unit-check') {
           const planted = join(ws, RECORD_ROOT, 'smoke', 'note', 'bad.md');
           mkdirSync(dirname(planted), { recursive: true });
           writeFileSync(planted, 'text: "a planted bad record"\n');
