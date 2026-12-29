@@ -27,7 +27,9 @@ against the live workspace.
 - `storage-wave/two-versions.ts`: step five's two-versions proof between the program of before
   (ctx built from cut 624f5d85) and the new branch program over one shared format-2 workspace.
 - `storage-wave/results/`: the committed `before.json` and small raw files of the census lane, the
-  step-four profile, and `step-five-two-versions.json`.
+  step-four profile, `step-five-two-versions.json`, and `step-seven.json` (the non-blind library
+  counter gate, the final logged fast and heavy sets, the ceiling hand-raise and lowering to
+  measured, timings, machine case, plants, proofs, and the raw-file manifest with sha256 sums).
 
 ## Scratch and path rules
 
