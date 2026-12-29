@@ -125,6 +125,52 @@ describe.concurrent('the live ceiling table validates and covers both sets', () 
   it('the fixture ceiling validates clean', () => {
     expect(ceilingErrors(ceilingText())).toEqual([]);
   });
+
+  it('the ledger README two-bases paragraph figures equal the live table', () => {
+    const readme = readFileSync(join(ROOT, 'tests/ledger/README.md'), 'utf8').replace(/\s+/g, ' ');
+    const parsed = parseCeiling(live());
+    const m =
+      /At closing task five the ceiling was based again on the merged tree of closing task one at head 9b2de1ba from the fresh logged fast and heavy runs: (\d+) rows, (\d+) floor-locked \(lowest=ceiling=measured, reason `-`\), (\d+) headroom rows, everyday \(all\) product_calls (\d+)\/(\d+), storage_calls (\d+)\/(\d+), child_starts (\d+)\/(\d+), release \(all\) product_calls (\d+)\/(\d+), storage_calls (\d+)\/(\d+), child_starts (\d+)\/(\d+); headroom rows: ([^;]+); each project/.exec(
+        readme,
+      );
+    expect(m, 'the README two-bases paragraph shape').not.toBeNull();
+    const groups = m!.slice(1);
+    const rowsCount = Number(groups[0]);
+    const floorLocked = Number(groups[1]);
+    const headroomCount = Number(groups[2]);
+    expect(parsed.rows).toHaveLength(rowsCount);
+    expect(parsed.rows.filter((r) => r.ceiling === r.lowest)).toHaveLength(floorLocked);
+    expect(parsed.rows.filter((r) => r.ceiling > r.lowest)).toHaveLength(headroomCount);
+    const cell = (set: string, project: string, metric: string): [number, number] => {
+      const row = parsed.rows.find((r) => r.set === set && r.project === project && r.metric === metric);
+      expect(row, `${set} ${project} ${metric}`).toBeDefined();
+      return [row!.lowest, row!.ceiling];
+    };
+    const metrics = ['product_calls', 'storage_calls', 'child_starts'] as const;
+    for (const set of ['everyday', 'release'] as const) {
+      for (let i = 0; i < metrics.length; i += 1) {
+        const [lowest, ceiling] = cell(set, ALL, metrics[i]!);
+        expect([Number(groups[3 + (set === 'release' ? 6 : 0) + i * 2]), Number(groups[3 + (set === 'release' ? 6 : 0) + i * 2 + 1])], `README ${set} (all) ${metrics[i]}`).toEqual([
+          lowest,
+          ceiling,
+        ]);
+      }
+    }
+    const listed = new Map<string, [number, number]>();
+    for (const item of groups[15]!.split(',').map((s) => s.trim())) {
+      const hit = /^(everyday|release) (\(all\)|[a-z0-9-]+) (product_calls|storage_calls|child_starts) (\d+)\/(\d+)$/.exec(item);
+      expect(hit, item).not.toBeNull();
+      listed.set(`${hit![1]}\u0000${hit![2]}\u0000${hit![3]}`, [Number(hit![4]), Number(hit![5])]);
+    }
+    const headroom = parsed.rows.filter((r) => r.ceiling > r.lowest);
+    expect(listed.size).toBe(headroom.length);
+    for (const row of headroom) {
+      expect(listed.get(`${row.set}\u0000${row.project}\u0000${row.metric}`), `${row.set} ${row.project} ${row.metric}`).toEqual([
+        row.lowest,
+        row.ceiling,
+      ]);
+    }
+  });
 });
 
 describe.concurrent('plant 1: a case that adds starts reads red naming project, metric and the new closed-list case', () => {

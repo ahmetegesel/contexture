@@ -358,45 +358,51 @@ test and P-L09). Its positive door wiring test for `unit.transfer`
   `lowest`, `ceiling`, `reason` and the escaping and sort order `tests/ledger/README.md` records.
   `everyday` is the fast set's 16 projects, `release` the heavy set's five projects
   (`driver-smoke`, `drivers`, `engine`, `packages`, `unit-verbs`); the metrics are `product_calls`
-  (every launch-log call line, one program start) and `storage_calls` (the sum of a call's storage
-  entries, read from the library counter on every platform for a covered call), each for `(all)`
-  and every project of its set, 46 rows. `lowest` is the
-  recorded floor; `ceiling` starts equal and only goes down by command; `reason` is `-` when the
-  two are equal and a non-placeholder sentence when a hand raise puts the ceiling above the floor.
-  A raise without a sentence is refused `RAISE without reason`, a ceiling below its floor is
-  refused, and the hand edit is a visible tracked change. The check is
+  (every launch-log call line, one program start), `storage_calls` (the sum of a call's storage
+  entries, read from the library counter on every platform for a covered call) and `child_starts`
+  (the sum of every call line's `children`, counted whether or not the call carries storage),
+  each for `(all)` and every project of its set, 69 rows. Every call line must carry `children`
+  as a non-negative safe integer; a missing, negative or non-integer `children` exits 1 naming
+  `malformed JSONL (call line children must be a non-negative integer)`. `lowest` is the recorded
+  floor; `ceiling` starts equal and only goes down by command; `reason` is `-` when the two are
+  equal and a non-placeholder sentence when a hand raise puts the ceiling above the floor. A raise
+  without a sentence is refused `RAISE without reason`, a ceiling below its floor is refused, and
+  the hand edit is a visible tracked change. The table was based again at closing task five on
+  the merged tree at head 9b2de1ba (figures and headroom row list in `tests/ledger/README.md`'s
+  two-bases paragraph, checked against the table by governance). The check is
   `bun tests/support/ceiling.ts --check --set=<everyday|release> --log=<dir>`
   (`--ceiling-file`, `--closed-list`, `--previous-closed-list` narrow it for scratch fixtures):
   it counts a logged run folder's `worker-*.jsonl` call lines, maps each call's file to its
-  project, compares `(all)` and each project row, and exits 0 clean printing
-  `ceiling: ok (<set>: <N> product calls, <M> storage calls, <F> files; within 46 row ceilings)`;
-  it exits 1 on a violation, one `ABOVE ceiling: <set> <project> <metric> <count> > <ceiling>`
-  line per breach, and names the cases new on the closed list for the over-ceiling projects by
-  diffing `tests/ledger/closed-list.tsv` against the closed list at the last commit touching
-  `ceiling.tsv` (`NEW closed-list case: <project> <file> :: <full_title>`; without git or history
-  it prints `CLOSED-LIST snapshot unavailable` and lists every current closed-list row of the
-  over-ceiling projects). Usage, unreadable files, a missing log folder or a log with no call
-  lines exit 2. Lowering to a measured run is one command,
+  project, compares `(all)` and each project row for all three metrics, and exits 0 clean
+  printing `ceiling: ok (<set>: <N> product calls, <M> storage calls, <C> child starts, <F>
+  files; within 69 row ceilings)`; it exits 1 on a violation, one `ABOVE ceiling: <set> <project>
+  <metric> <count> > <ceiling>` line per breach, and names the cases new on the closed list for
+  the over-ceiling projects by diffing `tests/ledger/closed-list.tsv` against the closed list at
+  the last commit touching `ceiling.tsv` (`NEW closed-list case: <project> <file> ::
+  <full_title>`; without git or history it prints `CLOSED-LIST snapshot unavailable` and lists
+  every current closed-list row of the over-ceiling projects). Usage, unreadable files, a missing
+  log folder or a log with no call lines exit 2. Lowering to a measured run is one command,
   `bun tests/support/ceiling.ts --lower --set=<everyday|release> --log=<dir>`, which rewrites that
-  set's rows atomically to `lowest=ceiling=measured` with reason `-` and refuses an upward count
-  naming `RAISE needed` rows. Time is printed and gates nothing: `run-set.ts` always prints
-  `set: fast rc=<code> wall=<s> s` or `set: heavy entries=<n> rc=<code> wall=<s> s` and writes
-  `wall.txt` in the log folder when `CTX_TEST_CALL_LOG` names one, and the ceiling check prints
-  `time: <s> s (printed, gates nothing)` when `wall.txt` is present, never gating on a missing,
-  zero or huge value. The live table's validity and the two kept plants (an added start reads red
-  naming the project and the new closed-list case; a raise without a reason is refused and with a
-  sentence is green) live in `tests/governance/ceiling.test.ts` in the governance project (50
-  files, 966 tests), so every task gate and the release gate cover them. Every later task's logged
-  fast proof run adds the check `bun tests/support/ceiling.ts --check --set=everyday --log=<dir>`;
-  the release gate's logged fast and heavy stages run `run-set.ts --ceiling`, whose chain
-  `tests/package.json` and `tests/governance/ship-gate.test.ts` pin; unlogged everyday runs run
-  no check and pay no logging. Limits: the launch log covers only `tests/support/exec.ts` launch
-  calls (direct child processes and cargo crates are outside, the closed list covering static
-  starts), the storage channel rides the library counter on every platform for covered calls and
-  `children` counts child starts, a call naming a store root of another kind than the drawer's
-  own carries null storage, a log whose every call carries null storage prints the notice that
-  storage calls read zero with the ceiling still governing,
-  and `tests/ledger/baseline.tsv` stays frozen from cut
+  set's rows atomically to `lowest=ceiling=measured` with reason `-` for all three metrics and
+  refuses an upward count naming `RAISE needed` rows. Time is printed and gates nothing:
+  `run-set.ts` always prints `set: fast rc=<code> wall=<s> s` or `set: heavy entries=<n>
+  rc=<code> wall=<s> s` and writes `wall.txt` in the log folder when `CTX_TEST_CALL_LOG` names
+  one, and the ceiling check prints `time: <s> s (printed, gates nothing)` when `wall.txt` is
+  present, never gating on a missing, zero or huge value. The live table's validity and the kept
+  plants (an added product start, storage-only and child-only over-ceiling logs each read red
+  naming the project, metric and new closed-list case, and bad `children` exits 1; a raise
+  without a reason is refused and with a sentence is green) live in
+  `tests/governance/ceiling.test.ts` in the governance project (50 files, 1027 tests), so every
+  task gate and the release gate cover them. Every later task's logged fast proof run adds the
+  check `bun tests/support/ceiling.ts --check --set=everyday --log=<dir>`; the release gate's
+  logged fast and heavy stages run `run-set.ts --ceiling`, whose chain `tests/package.json` and
+  `tests/governance/ship-gate.test.ts` pin; unlogged everyday runs run no check and pay no
+  logging. Limits: the launch log covers only `tests/support/exec.ts` launch calls (direct child
+  processes and cargo crates are outside, the closed list covering static starts), the storage
+  channel rides the library counter on every platform for covered calls and `children` counts
+  child starts, a call naming a store root of another kind than the drawer's own carries null
+  storage, a log whose every call carries null storage prints the notice that storage calls read
+  zero with the ceiling still governing, and `tests/ledger/baseline.tsv` stays frozen from cut
   `de8ffb61` (sha256 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`) with its
   raw-logs-absent `--check` fallback and the master's 2026-12-19 answer that it is no longer
   regenerable from its inputs.

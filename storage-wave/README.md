@@ -1,9 +1,9 @@
-# Storage wave: step-one census tools and the step-seven gate
+# Storage wave: step-one census tools and the closing-five gate
 
 Tracked tools and the frozen before form for step one of unit storage-inside-the-process, with the
-step-seven non-blind library counter gate beside them. Every tool is Bun TypeScript and runs from
-the worktree root. Nothing here merges, pushes, releases, or installs, and no tool runs a binary
-against the live workspace.
+closing task five non-blind library counter and child_starts ceiling gate beside them. Every tool
+is Bun TypeScript and runs from the worktree root. Nothing here merges, pushes, releases, or
+installs, and no tool runs a binary against the live workspace.
 
 ## Files
 
@@ -29,9 +29,13 @@ against the live workspace.
   `ctx-a3bf6b29` built from main's merged commit `a3bf6b29`.
 - `storage-wave/results/`: the committed `before.json` and small raw files of the census lane, the
   step-four profile, `step-five-two-versions.json` (step five's result kept as history),
-  `closing-two-versions.json` (closing task one's result), and `step-seven.json` (the non-blind
+  `closing-two-versions.json` (closing task one's result), `step-seven.json` (the non-blind
   library counter gate, the final logged fast and heavy sets, the ceiling hand-raise and lowering
-  to measured, timings, machine case, plants, proofs, and the raw-file manifest with sha256 sums).
+  to measured, timings, machine case, plants, proofs, and the raw-file manifest with sha256 sums),
+  and `closing-five.json` (closing task five's schema `storage-wave-closing-five/1`: the fresh
+  logged fast, fast-2 and heavy runs on the merged tree with product calls, storage calls and
+  child starts per project, walls, binary and log shas, targeted heavy repeat ranges, the rebased
+  69-row table sha256, README figures, step-one and step-seven reconciliation, and raw sources).
 
 ## Scratch and path rules
 
@@ -324,7 +328,8 @@ bun storage-wave/check-before.ts --self-test
 3. `bun tests/support/counter-check.ts <log-fast>` (root), the library counter non-blind check:
    at least one call carries a nonempty `storage` array and `children` is measured from the log.
 4. `bun tests/support/ceiling.ts --check --set=everyday --log=<log-fast>` and `--set=release
-   --log=<log-heavy>` (root), both required.
+   --log=<log-heavy>` (root), both required; each prints product calls, storage calls, child
+   starts and 69 row ceilings.
 5. `bun tests/support/closed-list.ts` (root).
 6. `bun run test:governance` (`tests/`).
 7. `bun run typecheck` (`tests/`).
@@ -332,11 +337,13 @@ bun storage-wave/check-before.ts --self-test
    shim parity record.
 9. `cargo check --all-targets --target x86_64-pc-windows-msvc` (`base/`).
 
-Default logs are `.contexture/tmp/storage-inside-the-process/step-seven/log-fast` and `log-heavy`,
-the step-seven logged sets; options `--log-fast=<dir>`, `--log-heavy=<dir>`,
-`--before=<file>`, `--only=<id>[,<id>...]` narrow a run, and `--self-test` checks the nine
-definitions, the pinned check commands and default log paths, and one planted bad before file
-without running a product. Step one's kept logs remain under
+Default logs are `.contexture/tmp/storage-inside-the-process/closing-five/log-fast` and
+`closing-five/log-heavy`, the closing task five logged sets (the fresh fast base, the fresh
+fast-2 variance run and the heavy base are kept under `closing-five/`); options
+`--log-fast=<dir>`, `--log-heavy=<dir>`, `--before=<file>`, `--only=<id>[,<id>...]` narrow a run,
+and `--self-test` checks the nine definitions, the pinned check commands and the closing-five
+default log paths, and one planted bad before file without running a product. Step-seven's kept
+logs remain under `.contexture/tmp/storage-inside-the-process/step-seven/` and step one's under
 `.contexture/tmp/storage-inside-the-process/step-one/`.
 
 ## Step-four profile

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // The storage wave gate: chains the nine checks of the census blueprint and exits 0 only when
-// all pass. Default paths: the final step-seven logged sets under
-// .contexture/tmp/storage-inside-the-process/step-seven/ and storage-wave/results/before.json.
+// all pass. Default paths: the closing task five logged sets under
+// .contexture/tmp/storage-inside-the-process/closing-five/ and storage-wave/results/before.json.
 // Check 3 is the library counter non-blind check; the exact library lines are pinned by check 2's
 // storage-counter harness test, and step one's before.json/check-before keep the historical shim
 // parity record.
@@ -28,8 +28,8 @@ interface GateOptions {
 }
 
 const defaultLogs = {
-  fast: '.contexture/tmp/storage-inside-the-process/step-seven/log-fast',
-  heavy: '.contexture/tmp/storage-inside-the-process/step-seven/log-heavy',
+  fast: '.contexture/tmp/storage-inside-the-process/closing-five/log-fast',
+  heavy: '.contexture/tmp/storage-inside-the-process/closing-five/log-heavy',
 };
 
 const gateChecks = (opts: GateOptions): SubCommand[] => [
@@ -183,14 +183,16 @@ const runSelfTest = (): number => {
   record(
     'pinned commands and working folders',
     displayCmd(c1.cmds[0]!) === 'cargo test --locked --manifest-path base/Cargo.toml -p ctx-storage count' &&
+      defaultLogs.fast === '.contexture/tmp/storage-inside-the-process/closing-five/log-fast' &&
+      defaultLogs.heavy === '.contexture/tmp/storage-inside-the-process/closing-five/log-heavy' &&
       displayCmd(c3.cmds[0]!) === `bun tests/support/counter-check.ts ${defaultLogs.fast}` &&
       c4.cmds.length === 2 &&
-      displayCmd(c4.cmds[0]!).includes('--check --set=everyday') &&
-      displayCmd(c4.cmds[1]!).includes('--check --set=release') &&
+      displayCmd(c4.cmds[0]!) === `bun tests/support/ceiling.ts --check --set=everyday --log=${defaultLogs.fast}` &&
+      displayCmd(c4.cmds[1]!) === `bun tests/support/ceiling.ts --check --set=release --log=${defaultLogs.heavy}` &&
       displayCmd(c8.cmds[0]!) === 'bun storage-wave/check-before.ts' &&
       c9.cwd === join(ROOT, 'base') &&
       displayCmd(c9.cmds[0]!) === 'cargo check --all-targets --target x86_64-pc-windows-msvc',
-    'cargo count, library counter non-blind check, ceiling sets, check-before, windows target check',
+    'cargo count, library counter non-blind check, ceiling sets on closing-five logs, check-before, windows target check',
   );
   const badBefore = join(scratch, 'bad-before.json');
   writeFileSync(badBefore, `${JSON.stringify({ schema: 'wrong' }, null, 2)}\n`);

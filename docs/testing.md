@@ -34,7 +34,7 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | `testing-r13` | Sandbox: stage, never borrow; each case copies a snapshot into its own sandbox under the run root, with no fixed name and no live drawer; concurrent by default. The stage and fresh helpers default to hard links to the one built binary (copies where a link cannot be made), staging excludes the engine entry, snapshot copies preserve the links, and explicit link mode is pinned by placed-links; on macOS the Vitest configuration sets `CTX_TEST_PLACE_MODE=copy` so the suite's default sandboxes hold the seven placed storage and data tools as plain private copies during concurrent runs, because AppleSystemPolicy intermittently denies an exec when the shared inode has its link count or timestamps changed. A test that removes, renames, replaces, or retimes a placed tool stages in copy mode with the seven as plain private copies, and the planting helpers refuse a hard link to the shared binary. The core posix driver is called in process by name and needs no placed driver; a script standing in for a driver stages at the extension tier under a name of its own, and the behavior test's reference is the core posix driver in process with its candidate staged there. | harness helpers; review | task activation |
 | `testing-r14` | No timing luck: wait for a condition, hold a lock with a plant, signal only after the waiter reads the pid, and kill the process group; no sleep decides a test. | harness helpers; review | task activation |
 | `testing-r15` | Run alone: run a new case alone first, then its project, then typecheck; read `.reports/last.json` when the console is compacted. | review | task activation |
-| `testing-r18` | Ceiling on program starts: the number of program starts (`product_calls`, every launch-log call line) and storage calls of a logged run is held under a tracked ceiling that only goes down; `storage` is the library's own standing counter (`CTX_TEST_STORAGE_LOG`) on every platform for a covered call, each call line also carrying `children` (the child starts the call made, `CTX_TEST_CHILD_LOG`), and `tests/support/counter-check.ts` proves the counter is non-blind and well formed while `tests/harness/storage-counter.test.ts` pins its exact lines on the in-process path (the step-one frozen before record keeps the POSIX shim parity); a count above it fails naming the breach and the new closed-list cases; lowering is one command, raising is a visible hand edit with a reason, and time is printed and gates nothing. | `tests/governance/ceiling.test.ts`; ceiling check on logged runs | logged run and release |
+| `testing-r18` | Ceiling on program starts: the number of program starts (`product_calls`, every launch-log call line), storage calls and child starts (`child_starts`, the sum of each call line's `children`, a non-negative safe integer required on every call line) of a logged run is held under a tracked ceiling that only goes down, in 69 rows over three metrics; `storage` is the library's own standing counter (`CTX_TEST_STORAGE_LOG`) on every platform for a covered call, each call line also carrying `children` (the child starts the call made, `CTX_TEST_CHILD_LOG`), and `tests/support/counter-check.ts` proves the counter is non-blind and well formed while `tests/harness/storage-counter.test.ts` pins its exact lines on the in-process path (the step-one frozen before record keeps the POSIX shim parity); a count above it fails naming the breach and the new closed-list cases; lowering is one command over all three metrics, raising is a visible hand edit with a reason, a ceiling stale against a changed suite is based again with floor and headroom rows, and time is printed and gates nothing. | `tests/governance/ceiling.test.ts`; ceiling check on logged runs | logged run and release |
 
 ## What deserves a test
 
@@ -384,16 +384,24 @@ closed list and the frozen baseline, with the exact tab-separated header `set`, 
 `metric`, `lowest`, `ceiling`, `reason` and the escaping and sort order `tests/ledger/README.md`
 records. `everyday` is the fast set's 16 projects and `release` the heavy set's five projects
 (`driver-smoke`, `drivers`, `engine`, `packages`, `unit-verbs`); `product_calls` counts every
-launch-log call line (one program start) and `storage_calls` sums a call's storage entries
-(`storage`, the library's standing counter for a covered call on every platform; `children`
-counts the child starts), each for `(all)` and
-every project of its set, 46 rows. `lowest` is the recorded
-floor; `ceiling` starts equal to it and only goes down by command; `reason` is `-` when the two
-are equal and a non-placeholder sentence when a hand raise puts the ceiling above the floor. The
-static validation refuses a ceiling below its lowest, a reason other than `-` on a floor-locked
-row, and a raise without a sentence (`RAISE without reason: <set> <project> <metric> <lowest> to
-<ceiling> (line <N>)`); the hand edit is a visible tracked change, and a hand edit raising the
-floor too is indistinguishable from a first setting without history, a named limit.
+launch-log call line (one program start), `storage_calls` sums a call's storage entries
+(`storage`, the library's standing counter for a covered call on every platform), and
+`child_starts` sums each call line's `children` (the child starts the call made), counted
+whether or not the call carries storage; every call line must carry `children` as a
+non-negative safe integer and a missing, negative or non-integer `children` fails the log as
+malformed (exit 1), each metric for `(all)` and every project of its set, 69 rows. `lowest` is
+the recorded floor; `ceiling` starts equal to it and only goes down by command; `reason` is `-`
+when the two are equal and a non-placeholder sentence when a hand raise puts the ceiling above
+the floor. The static validation refuses a ceiling below its lowest, a reason other than `-` on
+a floor-locked row, and a raise without a sentence (`RAISE without reason: <set> <project>
+<metric> <lowest> to <ceiling> (line <N>)`); the hand edit is a visible tracked change, and a
+hand edit raising the floor too is indistinguishable from a first setting without history, a
+named limit. At closing task five the table was based again on the merged tree of closing task
+one at head 9b2de1ba from the fresh logged fast and heavy runs (69 rows, 49 floor-locked and 20
+headroom rows; the exact figures and the headroom row list live in `tests/ledger/README.md`'s
+two-bases paragraph, which a governance test compares to the table), with the earlier step-seven
+base at the change of what a storage call costs and the rows the one wave's new cases had
+breached recorded there in one place.
 
 The check is `bun tests/support/ceiling.ts --check --set=<everyday|release> --log=<dir>`
 (`--ceiling-file`, `--closed-list` and `--previous-closed-list` narrow it for scratch fixtures). It
@@ -401,28 +409,33 @@ reads a logged run folder's `worker-*.jsonl` call lines, maps each call's file t
 (`tests/<project>/...`, `extensions/<ext>/tests/...`, and
 `tests/fixtures/worked-package/tests/...` to `packages`), counts `(all)` and each project, and
 compares them to that set's rows. Clean exits 0 printing `ceiling: ok (<set>: <N> product calls,
-<M> storage calls, <F> files; within 46 row ceilings)`; a violation exits 1 with one `ABOVE
-ceiling: <set> <project> <metric> <count> > <ceiling>` line per breach and, for the over-ceiling
-projects, names every case new on the closed list since the last commit touching `ceiling.tsv`
-(`NEW closed-list case: <project> <file> :: <full_title>`, the closed list read from git at that
-commit); without git or history it prints `CLOSED-LIST snapshot unavailable` and lists every
-current closed-list row of those projects. Usage, unreadable files, a missing log folder or a log
-with no call lines exit 2. Lowering to a measured run is one command, `bun tests/support/ceiling.ts
---lower --set=<everyday|release> --log=<dir>`: it rewrites that set's rows atomically to
-`lowest=ceiling=measured` with reason `-`, no-ops on an equal count, and refuses an upward count
-naming the `RAISE needed` rows and writing nothing; raising is a visible hand edit with its
-sentence reason, refused without one. The time of every run is printed and gates nothing:
-`tests/support/run-set.ts` always prints `set: fast rc=<code> wall=<s> s` or `set: heavy
-entries=<n> rc=<code> wall=<s> s` and writes `wall.txt` in `CTX_TEST_CALL_LOG` when set, and the
-ceiling check prints `time: <s> s (printed, gates nothing)` when `wall.txt` is present, never
-changing its exit on a missing, zero or huge value.
+<M> storage calls, <C> child starts, <F> files; within 69 row ceilings)`; a violation exits 1
+with one `ABOVE ceiling: <set> <project> <metric> <count> > <ceiling>` line per breach and, for
+the over-ceiling projects, names every case new on the closed list since the last commit
+touching `ceiling.tsv` (`NEW closed-list case: <project> <file> :: <full_title>`, the closed list
+read from git at that commit); without git or history it prints `CLOSED-LIST snapshot unavailable`
+and lists every current closed-list row of those projects. Usage, unreadable files, a missing log
+folder or a log with no call lines exit 2; a missing, negative or non-integer `children` on a
+call line exits 1 naming `malformed JSONL (call line children must be a non-negative integer)`.
+Lowering to a measured run is one command, `bun tests/support/ceiling.ts --lower
+--set=<everyday|release> --log=<dir>`: it rewrites that set's rows atomically to
+`lowest=ceiling=measured` with reason `-` for all three metrics, no-ops on an equal count, and
+refuses an upward count naming the `RAISE needed` rows and writing nothing; raising is a visible
+hand edit with its sentence reason, refused without one. The time of every run is printed and
+gates nothing: `tests/support/run-set.ts` always prints `set: fast rc=<code> wall=<s> s` or `set:
+heavy entries=<n> rc=<code> wall=<s> s` and writes `wall.txt` in `CTX_TEST_CALL_LOG` when set,
+and the ceiling check prints `time: <s> s (printed, gates nothing)` when `wall.txt` is present,
+never changing its exit on a missing, zero or huge value.
 
-The gate wiring: the live file's validity and the two kept plants (a case that adds starts reads
-red naming the project, metric and the new closed-list case, with a control at the ceiling green
-and a storage-only over-ceiling red; a raise without a reason is refused, the same row with a
-sentence is green, a ceiling below lowest is refused, and `--lower` rewrites downward and refuses
-upward) live in `tests/governance/ceiling.test.ts`, so every task gate's governance run and the
-release gate cover them (the governance project is 50 files and 966 tests at this change). Every
+The gate wiring: the live file's validity and the kept plants (a case that adds product starts
+reads red naming the project, metric and the new closed-list case, a control at the ceiling
+reads green, a storage-only over-ceiling log reads red naming `storage_calls`, a child-only
+over-ceiling log reads red naming `child_starts`, a missing, negative, fractional or string
+`children` exits 1, a raise without a reason is refused, the same row with a sentence is green,
+a ceiling below lowest is refused, and `--lower` rewrites all three metrics downward and refuses
+upward; a README-figure test compares the ledger's two-bases paragraph to the live table) live
+in `tests/governance/ceiling.test.ts`, so every task gate's governance run and the release gate
+cover them (the governance project is 50 files and 1027 tests at this change). Every
 later task's logged fast proof run adds `bun tests/support/ceiling.ts --check --set=everyday
 --log=<dir>`; the release gate starts with the `harness-plugins` bun suite and its exact chain is `bun run test:harness-plugins && cargo test --locked --manifest-path ../base/Cargo.toml && bun run test:extensions && bun support/run-set.ts fast --ceiling && bun support/run-set.ts heavy --ceiling && VITEST_PRERELEASE=1 vitest run`,
 where each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/release-gate/<fast|heavy>`,
@@ -522,7 +535,7 @@ The harness mechanics, the helpers, the projects, the commands, the roots, the t
 
 - The review checklist is the point-of-write enforcement. The lane recipe or task that writes a test carries this guide as a REF and the checklist as the review's first pass.
 - The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, refuses the retirement of setup and shared rows and of a command-line-own row without a `rust:` staying test under `base/crates/engine/tests/` and a plant or a process row without a `rust:` staying test under `base/crates/` and a plant, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green, a seeded command-line-own retirement green, a seeded process retirement green, the planted missing row red, and the command-line-own and process refusal readings red.
-- The ceiling on program starts (`tests/ledger/ceiling.tsv`, `tests/support/ceiling.ts`, `tests/governance/ceiling.test.ts`) is the start-count instrument: its static validation holds the table's schema, bounds and raise-with-reason rule; the check counts a logged run's launch-log call lines and storage entries and fails above the ceiling naming the breach and the new closed-list cases; `--lower` lowers one set in one command and refuses an upward count; a ceiling stale against a changed suite is reconciled by hand-raising every over-ceiling row to its measured count with a sentence reason first, then lowering both sets by command to `lowest=ceiling=measured` with reason `-`; the two kept plants and the CLI exit codes and null checks sit in the governance project, and the logged check runs on every later task's logged fast proof run and on the release gate's logged fast and heavy stages (`run-set.ts --ceiling`); the time is printed and never gated.
+- The ceiling on program starts (`tests/ledger/ceiling.tsv`, `tests/support/ceiling.ts`, `tests/governance/ceiling.test.ts`) is the start-count instrument: its static validation holds the 69-row table's schema over three metrics (`product_calls`, `storage_calls`, `child_starts`), bounds and raise-with-reason rule; the check counts a logged run's launch-log call lines, storage entries and child starts (requiring a non-negative safe integer `children` on every call line) and fails above the ceiling naming the breach and the new closed-list cases; `--lower` lowers one set in one command over all three metrics and refuses an upward count; a ceiling stale against a changed suite is based again with floor and headroom rows (headroom only where a row is observed varying or known timing-sensitive, with its sentence reason), the ledger's two-bases paragraph recording the rebase and the figures, which a governance test holds equal to the table; the kept plants, README-figure test and the CLI exit codes and null checks sit in the governance project, and the logged check runs on every later task's logged fast proof run and on the release gate's logged fast and heavy stages (`run-set.ts --ceiling`); the time is printed and never gated.
 - The timing reporter is the budget instrument. The release report records its numbers and names every breach and every named slow case.
 - The `posix-only` census is the platform instrument, with five plants and a floor.
 - The driver-nature source census (`tests/governance/driver-nature.test.ts`) holds the file driver's one source, the ten posix files above a ten-file floor, to its nature: no rule symbol, driver search arm, health verdict sentence or JSON, or declaration and search refusal text appears except the named Q3 leftovers/sweep classifier and plain-fact health present sites matched by exact path, symbol, and occurrence; the real tree reads zero, forbidden plants read red, the allowed exceptions stay green, and an absent walk fails its floor; the suite's thin second driver calls the product file driver directly with no driver source of its own.
