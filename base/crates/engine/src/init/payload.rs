@@ -7,6 +7,9 @@
 /// The loader written at the workspace root, or staged when a foreign AGENTS.md is preserved.
 pub const LOADER: &[u8] = include_bytes!("../../../../AGENTS.md");
 
+/// The onboarding text's path relative to the drawer.
+pub const ONBOARDING_REL: &[u8] = b"ONBOARDING.md";
+
 /// The adoption text written to .contexture/ONBOARDING.md.
 pub const ONBOARDING: &[u8] = include_bytes!("../../../../.contexture/ONBOARDING.md");
 

@@ -1,0 +1,26 @@
+$ CARGO_TARGET_DIR=target cargo test --manifest-path base/Cargo.toml -p ctx-engine --lib -- a_bare_driver_config_refuses_naming_the_extension_to_name
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.70s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 1 test
+test package::verbs::tests::a_bare_driver_config_refuses_naming_the_extension_to_name ... FAILED
+
+failures:
+
+---- package::verbs::tests::a_bare_driver_config_refuses_naming_the_extension_to_name stdout ----
+
+thread 'package::verbs::tests::a_bare_driver_config_refuses_naming_the_extension_to_name' (1009022522) panicked at crates/engine/src/package/verbs.rs:5693:9:
+assertion `left == right` failed
+  left: Some([101, 120, 116, 101, 110, 115, 105, 111, 110, 32, 105, 110, 115, 116, 97, 108, 108, 58, 32, 45, 45, 100, 114, 105, 118, 101, 114, 45, 99, 111, 110, 102, 105, 103, 32, 110, 101, 101, 100, 115, 32, 97, 110, 32, 101, 120, 116, 101, 110, 115, 105, 111, 110])
+ right: Some([101, 120, 116, 101, 110, 115, 105, 111, 110, 32, 105, 110, 115, 116, 97, 108, 108, 58, 32, 45, 45, 100, 114, 105, 118, 101, 114, 45, 99, 111, 110, 102, 105, 103, 32, 115, 101, 116, 115, 32, 111, 110, 101, 32, 100, 114, 105, 118, 101, 114, 32, 101, 120, 116, 101, 110, 115, 105, 111, 110, 39, 115, 32, 115, 101, 116, 116, 105, 110, 103, 59, 32, 110, 97, 109, 101, 32, 116, 104, 97, 116, 32, 101, 120, 116, 101, 110, 115, 105, 111, 110])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    package::verbs::tests::a_bare_driver_config_refuses_naming_the_extension_to_name
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 175 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
+rc=101

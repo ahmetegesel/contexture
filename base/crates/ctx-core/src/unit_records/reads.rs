@@ -15,8 +15,9 @@ use crate::text::{jbool, jstr};
 use crate::unit_records::{
     load_prefix, load_unit, need_decl, need_prefix, need_value, parse_brief, parse_plan,
     parse_report, parse_stamp, parsed, record_answer, record_name, refuse_text, scope_label,
-    BriefLine, ScopeRec,
+    BriefLine, KeyedRecord, ScopeRec,
 };
+use crate::wire::load_text as lt;
 use crate::wire::reads_text as rt;
 use crate::wire::unit_text::{self, RefusalText};
 
@@ -194,6 +195,19 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
         }
         segs[3] = b"brief".to_vec();
     }
+    // The opaque lane journal record an earlier build named with a made-up date
+    // (`1970-01-01-opaque-<hash>`) still answers under that old address at its current name
+    // `opaque-<hash>`.
+    if segs.len() == 5
+        && segs.get(1).map(Vec::as_slice) == Some(b"lane")
+        && segs.get(3).map(Vec::as_slice) == Some(b"journal")
+    {
+        if let Some(rest) = segs[4].strip_prefix(b"1970-01-01-") {
+            if rest.starts_with(b"opaque-") {
+                segs[4] = rest.to_vec();
+            }
+        }
+    }
     // The one renaming rule applies to every asked name, lane journal slugs among them: an old
     // time-stamped name finds its renamed record while an admitted name stays byte-identical.
     let path = crate::record_write::rename::normalize_name(&record_name(
@@ -347,6 +361,18 @@ fn fetch_target(
     if target.kind == TargetKind::LaneBriefSection {
         let key = target.section.as_deref().unwrap_or(b"");
         if !record_brief(&rec).iter().any(|l| l.key == key) {
+            return Ok(None);
+        }
+    }
+    if target.kind == TargetKind::LaneReportSection {
+        let want = target.section.as_deref().unwrap_or(b"");
+        let sections = rec
+            .field(b"report")
+            .filter(|f| f.shape == Shape::Block)
+            .and_then(|f| parse_report(&f.body).ok())
+            .unwrap_or_default();
+        let strict = sections.iter().any(|s| s.name == want);
+        if !strict && old_head_span(&rec, want).is_none() {
             return Ok(None);
         }
     }
@@ -560,12 +586,33 @@ fn render_finding(out: &mut Vec<u8>, rec: &Record) {
     if !refs.is_empty() {
         rt::push_field(out, b"refs", &join_bytes(&refs, b", "));
     }
+    let details = rec.value(b"details");
+    if !details.is_empty() {
+        rt::push_block_head(out, b"details");
+        for line in details.split(|&c| c == b'\n') {
+            rt::push_block_line(out, line);
+        }
+    }
 }
 
 fn render_record_body(out: &mut Vec<u8>, kind: TargetKind, rec: &Record) {
     if kind == TargetKind::Finding {
         render_finding(out, rec);
         return;
+    }
+    if matches!(kind, TargetKind::Entry | TargetKind::Journal) {
+        if let Some(f) = rec.field(b"what") {
+            let text = if f.shape == Shape::Block {
+                f.body.clone()
+            } else {
+                f.values.first().cloned().unwrap_or_default()
+            };
+            if text.contains(&b'\n') {
+                for line in text.split(|&c| c == b'\n').skip(1) {
+                    rt::push_indented(out, line);
+                }
+            }
+        }
     }
     let primary: &[u8] = match kind {
         TargetKind::Unit | TargetKind::Scope => b"objective",
@@ -958,6 +1005,7 @@ fn json_record(target: &Target, rec: &Record) -> Vec<u8> {
         out.push(b':');
         out.extend_from_slice(&json_field_value(f));
     }
+    crate::unit_records::load::push_mechanical_json(&mut out, rec);
     out.push(b'}');
     out
 }
@@ -1129,15 +1177,20 @@ fn list_traces(
     Ok(out)
 }
 
-fn trace_before(trace: &TraceView) -> Vec<u8> {
+fn trace_before(trace: &TraceView, part: &[u8]) -> Vec<u8> {
     let old_bytes = trace.whole.clone();
     let Ok(old) = store_text::parse(&old_bytes) else {
         return trace.whole.clone();
     };
-    let part = &trace.part;
     if !part.is_empty() {
         if let Some(f) = old.field(part) {
             return display_field_value(&old, f);
+        }
+        let base_part = crate::entry_text::base_part_label(part);
+        if base_part != part {
+            if let Some(f) = old.field(base_part) {
+                return display_field_value(&old, f);
+            }
         }
         if let Some(rest) = part.strip_prefix(rt::PLAN_LINE_PREFIX) {
             let line_no = std::str::from_utf8(rest)
@@ -1176,6 +1229,7 @@ fn record_summary_for_key_bytes(rec: &Record) -> Vec<u8> {
         b"text",
         b"what",
         b"for",
+        b"title",
     ] {
         let v = rec.value(name);
         if !v.is_empty() {
@@ -1191,8 +1245,26 @@ struct HistoryBuilt {
     current_status: Option<Vec<u8>>,
 }
 
+/// Whether an address names another owner than the unit and the store: its prefix before `#`.
+fn other_owner(raw: &[u8]) -> Option<&[u8]> {
+    let at = raw.iter().position(|&c| c == b'#')?;
+    let owner = &raw[..at];
+    if owner == b"unit" || owner == b"store" {
+        None
+    } else {
+        Some(owner)
+    }
+}
+
 fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision> {
     let raw = job.operand(0).unwrap_or(b"");
+    if let Some(owner) = other_owner(raw) {
+        return Err(refuse(
+            HISTORY,
+            ERR_ENTITY_NOT_FOUND,
+            rt::history_other_owner(raw, owner),
+        ));
+    }
     let Some(target) = parse_target(raw) else {
         return Err(refuse(
             HISTORY,
@@ -1267,10 +1339,158 @@ pub fn answer_history(
             }
         }
         let slot = rt::history_slot(if part.is_empty() { None } else { Some(&part) });
-        let before = trace_before(t);
+        let before = trace_before(t, &part);
         out.extend_from_slice(&rt::history_line(&time, &slot, &t.change, &t.why, &before));
     }
     Some(record_answer(HISTORY, out, Vec::new()))
+}
+
+/// Parse store trace rows (key and bytes) into the ordered trace views history prints.
+fn store_trace_views(trace_rows: &[(Vec<u8>, Vec<u8>)]) -> Vec<TraceView> {
+    let mut out = Vec::new();
+    for (tkey, bytes) in trace_rows {
+        let suffix = tkey.rsplit(|&c| c == b'/').next().unwrap_or(tkey);
+        if suffix == b"removed" || suffix.is_empty() || !suffix.iter().all(u8::is_ascii_digit) {
+            continue;
+        }
+        let Ok(rec) = store_text::parse(bytes) else {
+            continue;
+        };
+        let version_raw = rec.value(b"version");
+        let version = std::str::from_utf8(&version_raw)
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .or_else(|| {
+                std::str::from_utf8(suffix)
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+            })
+            .unwrap_or(0);
+        out.push(TraceView {
+            version,
+            at: rec.value(b"at"),
+            change: rec.value(b"change"),
+            why: rec.value(b"why"),
+            part: rec.value(b"part"),
+            whole: rec
+                .field(b"whole")
+                .map(|f| f.body.clone())
+                .unwrap_or_default(),
+        });
+    }
+    out.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.version.cmp(&b.version)));
+    out
+}
+
+/// Answer `ctx unit history store#<container>/<id>` from the store's own record, traces, and fixed
+/// removal record: its version traces in order, and a removed record's when and why. A store
+/// address with neither a standing record, a trace, nor a removal record names nothing. Pure over
+/// the bytes handed in; the app fetches the store's rows.
+///
+/// # Errors
+///
+/// Returns the refusal for a missing address or a malformed standing removal record.
+pub fn store_history_lines(
+    raw: &[u8],
+    key: &[u8],
+    current: Option<&[u8]>,
+    trace_rows: &[(Vec<u8>, Vec<u8>)],
+    removed_bytes: Option<&[u8]>,
+) -> Result<Vec<u8>, Box<crate::contract::Refusal>> {
+    let traces = store_trace_views(trace_rows);
+    let removed = removed_answer(HISTORY, key, removed_bytes)?;
+    let present = current.is_some();
+    if !present && removed.is_none() && traces.is_empty() {
+        let t = rt::history_names_nothing(raw);
+        return Err(Box::new(crate::unit_records::command_refusal(
+            HISTORY,
+            ERR_ENTITY_NOT_FOUND,
+            &t.act,
+            &t.why,
+            &t.next,
+        )));
+    }
+    let current_rec = current.and_then(|bytes| store_text::parse(bytes).ok());
+    let status_of = |rec: Option<&Record>| rec.map(|r| r.value(b"status"));
+    let mut status_after: std::collections::HashMap<u64, Option<Vec<u8>>> =
+        std::collections::HashMap::new();
+    for t in &traces {
+        let parsed = store_text::parse(&t.whole).ok();
+        status_after.insert(t.version, status_of(parsed.as_ref()));
+    }
+    let current_status = status_of(current_rec.as_ref());
+    let mut out = rt::history_head(raw);
+    for t in &traces {
+        let time = format_minute(&t.at);
+        let mut part = t.part.clone();
+        if part.is_empty() {
+            let before_status = status_of(store_text::parse(&t.whole).ok().as_ref());
+            let after_status = match status_after.get(&t.version.saturating_add(1)) {
+                Some(s) => s.clone(),
+                None => current_status.clone(),
+            };
+            if before_status.is_some() && after_status.is_some() && before_status != after_status {
+                part = b"status".to_vec();
+            }
+        }
+        let slot = rt::history_slot(if part.is_empty() { None } else { Some(&part) });
+        let before = trace_before(t, &part);
+        out.extend_from_slice(&rt::history_line(&time, &slot, &t.change, &t.why, &before));
+    }
+    if let Some(r) = removed {
+        out.extend_from_slice(&rt::history_removed_line(&r.at, &r.why));
+    }
+    Ok(out)
+}
+
+/// Whether a finding record still stands: neither withdrawn nor replaced.
+fn finding_stands(rec: &Record) -> bool {
+    !matches!(rec.value(b"status").as_slice(), b"replaced" | b"withdrawn")
+}
+
+/// The finding list's text form: every finding with its status, or only the ones that stand when
+/// `active_only` is set. The block carries the FINDINGS section header the load's block uses.
+pub fn finding_list_text(rows: &[KeyedRecord], active_only: bool) -> Vec<u8> {
+    let selected: Vec<&KeyedRecord> = rows
+        .iter()
+        .filter(|(_, _, rec)| !active_only || finding_stands(rec))
+        .collect();
+    let mut out = Vec::new();
+    out.extend_from_slice(&lt::sec_findings());
+    out.push(b'\n');
+    if selected.is_empty() {
+        out.extend_from_slice(&lt::none_line());
+        out.push(b'\n');
+        return out;
+    }
+    for (key, _, rec) in selected {
+        for line in crate::unit_records::load::finding_lines(&last_segment(key), rec) {
+            out.extend_from_slice(&line);
+            out.push(b'\n');
+        }
+    }
+    out
+}
+
+/// The finding list's JSON form: `{"unit":..., "findings":[...]}`, every finding with its status
+/// or only the standing ones when `active_only` is set.
+pub fn finding_list_json(unit: &[u8], rows: &[KeyedRecord], active_only: bool) -> Vec<u8> {
+    let items: Vec<Vec<u8>> = rows
+        .iter()
+        .filter(|(_, _, rec)| !active_only || finding_stands(rec))
+        .map(|(key, _, rec)| crate::unit_records::load::json_finding(&last_segment(key), rec))
+        .collect();
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&jstr(unit));
+    out.extend_from_slice(b",\"findings\":[");
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(item);
+    }
+    out.extend_from_slice(b"]}\n");
+    out
 }
 
 // ---------------------------------------------------------------- refers
@@ -1799,7 +2019,7 @@ fn collect_events(
         let mut push = |full: Vec<u8>, ver: u64, body: Vec<u8>| {
             seq += 1;
             events.push(EventLine {
-                time: format_minute(&full),
+                time: rt::event_time_utc(&format_minute(&full)),
                 sort_time: full,
                 key: key.clone(),
                 version: ver,

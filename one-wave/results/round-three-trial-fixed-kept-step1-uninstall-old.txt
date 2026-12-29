@@ -1,0 +1,15 @@
+old uninstall rc 0
+stdout:
+extension-uninstall: removed docs-discipline from .contexture/extensions (26 removed, 0 preserved, 0 already absent)
+extension-uninstall: kept the data of docs (12 keys); install docs-discipline again to use it
+stderr:
+compose: composed AGENTS.generated.md
+docs files after 12
+config docs line: absent
+config format: record.format: 1
+retained state files:
+.contexture/extensions/.state/ast-doc-graph.files
+.contexture/extensions/.state/git.files
+.contexture/extensions/.state/starter-rhythms.files
+.contexture/extensions/.state/toolchain-filters.files
+retained docs-discipline record:

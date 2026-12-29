@@ -1,0 +1,22 @@
+$ vitest run --project engine engine/migrate-records.test.ts -t "walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0"
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |engine| engine/migrate-records.test.ts (20 tests | 19 skipped) 6842ms
+   ✓ ctx migrate: format 2 records step (20)
+     ✓ walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0 6841ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 19 skipped (20)
+   Start at  14:19:53
+   Duration  7.25s (tests 100%)
+
+
+timing: 1 tests in 1 projects, 6.8 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 6.8 s (0.0 s to 6.8 s) 1 files 1 tests
+timing: slowest tests:
+  6.8 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

@@ -50,6 +50,27 @@ fn refuse(rc: i32, text: &[u8], sink: &mut Output) -> i32 {
     rc
 }
 
+/// The old-copy answer a --backup-old or --delete-old flag names, or the refusal when the flag
+/// repeats the answer already given or contradicts it.
+fn old_answer_flag(old: &[u8], flag: &[u8], answer: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
+    if old == answer {
+        Err(q(&[flag, b" is given twice"]))
+    } else if !old.is_empty() {
+        Err(b"--backup-old and --delete-old together; give the one answer the human chose".to_vec())
+    } else {
+        Ok(answer.to_vec())
+    }
+}
+
+/// The refusal when a bare install carries --driver-config: no extension is named to set.
+fn bare_driver_config_refusal(dcfg: &[u8]) -> Option<&'static [u8]> {
+    if dcfg.is_empty() {
+        None
+    } else {
+        Some(&b"extension install: --driver-config sets one driver extension's setting; name that extension"[..])
+    }
+}
+
 /// An extension name: letters, digits, dot, underscore, hyphen, not empty and not starting with a
 /// dot.
 fn pkg_name_ok(n: &[u8]) -> bool {
@@ -5005,27 +5026,17 @@ impl P<'_> {
                 flags::Kind::Flag {
                     name: b"backup-old",
                     value: None,
-                } => {
-                    if old == b"backup" {
-                        return say(1, &q(&[a, b" is given twice"]), sink);
-                    }
-                    if !old.is_empty() {
-                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose", sink);
-                    }
-                    old = b"backup".to_vec();
-                }
+                } => match old_answer_flag(&old, a, b"backup") {
+                    Ok(v) => old = v,
+                    Err(line) => return say(1, &line, sink),
+                },
                 flags::Kind::Flag {
                     name: b"delete-old",
                     value: None,
-                } => {
-                    if old == b"delete" {
-                        return say(1, &q(&[a, b" is given twice"]), sink);
-                    }
-                    if !old.is_empty() {
-                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose", sink);
-                    }
-                    old = b"delete".to_vec();
-                }
+                } => match old_answer_flag(&old, a, b"delete") {
+                    Ok(v) => old = v,
+                    Err(line) => return say(1, &line, sink),
+                },
                 flags::Kind::Flag {
                     name: b"driver-config",
                     value: Some(pair),
@@ -5164,8 +5175,8 @@ impl P<'_> {
             pin: Vec::new(),
         };
         if verb == b"install" && pos.is_empty() && aliases.is_empty() {
-            if !ans.dcfg.is_empty() {
-                return refuse(1, b"extension install: --driver-config sets one driver extension's setting; name that extension", sink);
+            if let Some(line) = bare_driver_config_refusal(&ans.dcfg) {
+                return refuse(1, line, sink);
             }
             return self.bare(&ans, sink);
         }
@@ -5642,7 +5653,46 @@ fn containers_of(lines: &[Rec]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{as_ok, jq};
+    use super::{as_ok, bare_driver_config_refusal, jq, old_answer_flag};
+
+    #[test]
+    fn the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together() {
+        assert_eq!(
+            old_answer_flag(b"", b"--backup-old", b"backup"),
+            Ok(b"backup".to_vec())
+        );
+        assert_eq!(
+            old_answer_flag(b"", b"--delete-old", b"delete"),
+            Ok(b"delete".to_vec())
+        );
+        assert_eq!(
+            old_answer_flag(b"backup", b"--backup-old", b"backup"),
+            Err(b"--backup-old is given twice".to_vec())
+        );
+        assert_eq!(
+            old_answer_flag(b"backup", b"--delete-old", b"delete"),
+            Err(
+                b"--backup-old and --delete-old together; give the one answer the human chose"
+                    .to_vec()
+            )
+        );
+        assert_eq!(
+            old_answer_flag(b"delete", b"--backup-old", b"backup"),
+            Err(
+                b"--backup-old and --delete-old together; give the one answer the human chose"
+                    .to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn a_bare_driver_config_refuses_naming_the_extension_to_name() {
+        assert_eq!(
+            bare_driver_config_refusal(b"limit=2\n"),
+            Some(&b"extension install: --driver-config sets one driver extension's setting; name that extension"[..])
+        );
+        assert_eq!(bare_driver_config_refusal(b""), None);
+    }
 
     #[test]
     fn as_flags_and_json_strings_read_as_the_shell_did() {

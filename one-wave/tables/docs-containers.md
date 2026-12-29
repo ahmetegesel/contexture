@@ -217,7 +217,7 @@ one fingerprint over the assembled doc.
 | --- | --- | --- |
 | W1 one listing and one batched read | A docs write reads its repo in one scan or one batched read: one listing of the repo's prefix and one batched read of many under the shared logic's size budget, about one to three program starts a write, against about twelve today and about three hundred ninety record by record. It does not read one get per record or per doc. The list-plus-batched-read split is a named choice (NC16; question 13). | R-WRITE; DOCSGROUND FOUND 10, QUESTION 7; CODE QUESTION 15; DOCSM R1; NC16 |
 | W2 assemble, edit, audit | The extension assembles each doc's bytes from its doc, member_source, rule, and entry records, printing blocks in grammar order and entries by name (1.2), runs the unchanged edit engine and the repo audit over the assembled tree, and validates the repo's ids as today. The codec sits in the corpus layer; the edit, audit, entity, query, nudge, and grammar engines stay as they are (NC16; question 13). The master's check names the accepted limit: the private door carries whole records and no granular form, so the docs extension keeps its edit engine and writes its own stretch edits over the assembled doc; accepted for this wave (MASTER). | DOCSGROUND FOUND 7; DOCSM R1, R18; R-DOC; R-ORDER; NC16; MASTER |
-| W3 split and diff | The edited doc is split back into its records; only records whose stored fields change are in the write list. A record whose bytes equal what stands is absent from the list and leaves no trace. A removed block, entry, or doc is a removal item with its non-empty reason, taken from the removal act's required `--reason=<text>` (NC15; question 12); `ctx docs write --replace` takes `--reason=<text>` when it drops a piece, and applies it to every piece it removes. A result equal to the stored doc writes nothing and answers unchanged. | R-TRACE (point five: equal bytes leave no trace); DOCSM R18; NC10; NC15 |
+| W3 split and diff | The edited doc is split back into its records; only records whose stored fields change are in the write list. A record whose bytes equal what stands is absent from the list and leaves no trace. A removed block, entry, or doc is a removal item with its non-empty reason, taken from the removal act's required `--reason=<text>` (NC15; question 12); `ctx docs write --replace` takes `--reason=<text>` when it drops a piece, and applies it to every piece it removes. A result equal to the stored doc writes nothing and answers unchanged. The dry run validates every planned doc and changed or removed piece record name against the naming rule (4) before it answers nothing written, so an inadmissible name, an old `.md`-suffixed record name among them, refuses rc 1 instead of passing while the real write refuses (`write::check_planned_names`; `write::check_planned_name`; `address::name_ok`; a direct write-pipeline check, the multi-doc sweep, and `ctx docs remove --dry-run` validating its doc and pieces alike). | R-TRACE (point five: equal bytes leave no trace); DOCSM R18; NC10; NC15 |
 | W4 one list of record writes | All records one docs command changes, including the repo version record, go through the private door as one list of record writes, all or nothing. The shared logic fills the mechanical fields, checks each record against its declaration, checks each removal's non-empty reason, keeps one trace per change in place, and builds the driver's batch itself; the extension never writes a raw bundle or storage lines. | R-DOOR; R-WRITE; R-TRACE; DOCSM R18; NC15 |
 | W5 one condition | The list is conditioned on the one repo version record's `_version` the write read, in place of one condition for every doc. A repo whose `repo_version` record is absent gets a create-only item `if-version=absent` in the same list, born at version 1 (NC7; question 5). A conflict (`ERR_CONFLICT`) or a changed repo version fails the whole list and the pipeline retries from the read, bounded at five attempts, then refuses rc 1 with the conflict line. A create-only conflict (`ERR_ENTITY_EXISTS`) on the repo version record retries from the read within the same five attempts (another writer's record now stands); a create-only conflict on any other record refuses at once. No lock spans calls. | R-WRITE (one repo version record conditioning each write); DOCSM R18; R-DOOR; NC7 |
 | W6 one repo version record | One small record per repo in container `repo_version`, key `repo_version/<repo>/version`, fields `repo` and `version`. Conversion creates one for each repo that holds docs, at `version: 1` and `_version: 1`; a repo's first docs write with no record creates it create-only at the same two values (NC7; question 5). Every docs write that changes something raises its `version` and its `_version` by one in the same write list and leaves one trace on the repo version record; a write that changes nothing does not raise it and writes nothing. The condition is on `_version` since the private door conditions on a record's version; the shared logic guarantees `version` equals `_version` on every write and refuses a write where they differ. | R-WRITE; NC7; NC10; R-DOOR |
@@ -294,7 +294,9 @@ Ruling: R-CONVERT; A35RO A; R-MIGRATE; R-TEXT; R-DOC; M20 PART 7.
    by design and counted. The proof of step four is counts of every kind of piece adding up
    against step one's census with what is dropped by design named and every old docs address
    and pointer answering, not a byte-equal rebuild (R-ORDER); the dry run lists every rename
-   and every drop and counts every kind of piece. A doc prints its blocks in grammar order
+   and every drop and counts every kind of piece. A key whose normalized segment ends with the
+   namespace suffix `.md` loses it in the record name (section 4), the shown field kept and the
+   rename listed. A doc prints its blocks in grammar order
    and entries by name; the code graph reads every doc again once after the migration, and
    the fingerprint changes once at the migration and holds after (R-ORDER; MASTER reading).
    Converted records land by the migrated path of step six: their unknown `_born` and
@@ -1008,12 +1010,22 @@ Ruling: R-DOC says the docs keep their own addresses on every surface, the docs 
 turning an address into a record name in its own code, names with spaces or a two-part id
 passing the one renaming rule, a space or a slash becoming a dash, the shown name staying a
 field and the old address still finding the record. R-NAME and R-RENAME give the rule: every
-refused character becomes a dash; a name already taken, a double or a case twin, takes the
-lowest free counter after it, the first keeping the plain name; a too-long name is shortened
-with a short fingerprint; no pointer is rewritten anywhere; whenever anyone asks for a name
-storage would refuse, ctx applies the same rule first; A35RO G widens the rule to a leading
-dash or underscore, a trailing dot, and a Windows reserved name, and caps a name so its
-trace's key fits.
+refused character becomes a dash; a leading dash or underscore becomes `x`; the namespace
+suffix `.md` the docs data file declares is stripped repeatedly from every record-name segment
+so no segment ever ends with it, because a record's trace key `_trace/<record-name>/<version>`
+makes every segment interior and ctx-core's reserved key rule refuses an interior segment
+ending with the suffix (`ctx_core::store_rule::key::key_admits_for`);
+the strip runs after byte mapping and the leading fix and before the trailing-dot clause (so
+`foo..md` becomes `foo-`, never a trailing dot), the Windows reserved-base clause, and the
+caps; a trailing dot becomes a dash; a Windows reserved base gets a trailing dash; a segment is
+capped at 200 bytes and a record name at 484 bytes shortened as prefix, dash, and the first 12
+hex digits of sha256 of the raw segment; a name already taken, a double or a case twin, takes
+the lowest free counter after it, the first keeping the plain name, and the counter is appended
+after the strip and never restores the suffix; no pointer is rewritten anywhere; whenever anyone
+asks for a name storage would refuse, ctx applies the same rule first; A35RO G widens the rule
+to a leading dash or underscore, a trailing dot, and a Windows reserved name, and caps a name so
+its trace's key fits. Stored ref and key fields keep the shown text as written, including a
+`.md` a ref ends with; only the record name and the trace key built from it drop the suffix.
 
 ### 4.1 The surfaced addresses
 
@@ -1068,6 +1080,23 @@ the encoding is a surface spelling only and never enters the record name.
 - An apostrophe and a space: the test step `Run an extension's tests` in `workspace/operations`
   has shown `step` `"Run an extension's tests"`; the apostrophe and spaces become dashes and
   the record name is `workspace/operations/test/Run-an-extension-s-tests`.
+- A suffix: the `@see_also` ref `docs/testing.md` in `workspace/testing` keeps its shown `ref`
+  `docs/testing.md`; the slash becomes a dash and the trailing `.md` is stripped, so the record
+  name is `workspace/testing/see_also/docs-testing` and its trace key
+  `_trace/workspace/testing/see_also/docs-testing/1` is admitted; `tests/README.md` maps the
+  same way to `workspace/testing/see_also/tests-README` (4.1; R-RENAME; `address::normalize_segment`,
+  `address::entry_record_name`). The old address
+  `docs#workspace/testing/see_also/docs/testing.md`, its bare form
+  `workspace/testing/see_also/docs/testing.md`, and its percent-encoded form
+  `docs#workspace/testing/see_also/docs%2Ftesting.md` resolve to that record by its shown `ref`
+  field (`ctx docs get wtest/unit/see_also/docs/testing.md` reads it); its normalized form
+  `docs#workspace/testing/see_also/docs-testing.md` resolves through the normalized-form match
+  when no shown key matches exactly and a sole candidate holds it, and the normalizer gives the
+  same stripped name for the old address and its normalized form
+  (`address::normalize_old_address`; `corpus::resolve_old_in_docs`). A record migrated before
+  this clause keeps its old `.md`-suffixed name and still reads through its shown `ref` field,
+  while its old trace key stays refused by ctx-core's key rule; the live migration runs with
+  the clause and the dry run refuses a planned old name rather than passing (4.3; 2.1 W3).
 - A keyless entry: an entry under `@dependency_rules` of `workspace/system-map` has a
   generated id as its record name, for example
   `workspace/system-map/dependency_rules/system-map-d-k7m2q` in `dependency_rules`, drawn at
@@ -1116,6 +1145,14 @@ it reaches the entry whose shown key it names and never another record (MCHECK a
 thirteen; MC2 98a938ab). A removed entry of a free container leaves its address answering
 removed and why and its name may be written again; a pitfall's id stays retired (RULED26
 ruling two).
+
+The record-name rule keeps every segment free of the namespace suffix, so every trace key
+`_trace/<record-name>/<version>` and removal key `_trace/<record-name>/removed` the docs
+extension plans is admitted on ctx-core's reserved key path (`ctx_core::store_rule::key::key_admits_for`
+with the docs facts and reserved true; `address::name_ok`). A planned name that breaks the rule,
+an old `.md`-suffixed name read from a pre-clause migrated corpus included, refuses the dry run
+rc 1 naming the record before anything is written, and the real write refuses alike
+(`write::check_planned_names`; 2.1 W3).
 
 ## 5. Stored example records
 

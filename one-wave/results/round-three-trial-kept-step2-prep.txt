@@ -1,0 +1,15 @@
+# kept data copy step 2 new machine ctx and starter-rhythms 1.1.4 at format 1
+date_utc: 2026-12-28T13:05:05Z
+new_runtime_link: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-kept-copy/bin/ctx
+ctx_version: ctx 0.96.0
+kept_retained_record:
+/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-kept-copy/copy-kept/.contexture/extensions/.state/retained/docs/origin
+package docs-discipline
+version 1.15.1
+module docs docs
+/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-kept-copy/copy-kept/.contexture/extensions/.state/retained/docs/data
+# the docs module's store declaration: the corpus keyed by repo/slug, in the drawer beside the other modules' data
+root: .contexture/docs
+suffix: .md
+key: <repo>/<slug>
+docs_files_still: 12

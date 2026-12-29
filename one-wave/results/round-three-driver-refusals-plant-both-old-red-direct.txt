@@ -1,0 +1,26 @@
+$ CARGO_TARGET_DIR=target cargo test --manifest-path base/Cargo.toml -p ctx-engine --lib -- the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.69s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 1 test
+test package::verbs::tests::the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together ... FAILED
+
+failures:
+
+---- package::verbs::tests::the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together stdout ----
+
+thread 'package::verbs::tests::the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together' (1009021127) panicked at crates/engine/src/package/verbs.rs:5675:9:
+assertion `left == right` failed
+  left: Err([45, 45, 98, 97, 99, 107, 117, 112, 45, 111, 108, 100, 32, 97, 110, 100, 32, 45, 45, 100, 101, 108, 101, 116, 101, 45, 111, 108, 100, 32, 116, 111, 103, 101, 116, 104, 101, 114])
+ right: Err([45, 45, 98, 97, 99, 107, 117, 112, 45, 111, 108, 100, 32, 97, 110, 100, 32, 45, 45, 100, 101, 108, 101, 116, 101, 45, 111, 108, 100, 32, 116, 111, 103, 101, 116, 104, 101, 114, 59, 32, 103, 105, 118, 101, 32, 116, 104, 101, 32, 111, 110, 101, 32, 97, 110, 115, 119, 101, 114, 32, 116, 104, 101, 32, 104, 117, 109, 97, 110, 32, 99, 104, 111, 115, 101])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    package::verbs::tests::the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 175 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
+rc=101

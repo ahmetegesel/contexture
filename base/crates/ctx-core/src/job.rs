@@ -583,6 +583,9 @@ pub struct SweepPlan {
     pub units: Vec<Bytes>,
     pub all: bool,
     pub declared: bool,
+    /// The record-shaped namespace: units are bare record keys and a whole-namespace plan
+    /// derives its segments from the record listing in one round.
+    pub record: bool,
 }
 
 /// ctx unit migrate --sweep: one segment's sweep call, its flags and the stamp the backup carries.

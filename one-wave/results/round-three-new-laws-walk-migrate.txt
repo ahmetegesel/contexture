@@ -1,0 +1,33 @@
+ctx migrate: plan (record.format 1, written by no ctx yet)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 1 (active 1, closed 0); unit declarations 8 (workspace-wide)
+    per unit record counts (sorted by unit; declarations stand workspace-wide):
+      u1: unit 1, scope 1, finding 1, entry 1, lane 0, lane journal 0, original 0 lines in 0 records
+    tasks: 1 (todo 1, in progress 0, done 0); scopes concluded 0, dropped 0
+    findings: 1 (supersedes links 0)
+    entries: 1 (live 1, closed 0); period markers dropped: 1 unit journal, 0 lane journal (1 total)
+    anchor lines with text kept: unit 0, lane 0; anchor-following blocks kept as lane journal records: 0
+    lanes: 0 (recipes 0, journals 0, reports 0); lane entries: 0 (live 0, closed 0); lane anchors dropped 0
+    store: declarations 0 (none); records 0, details 0 (none)
+    ideas: 0 (none); idea declarations 0
+    rhythms: files 0, converted 0; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
+    rhythm files left in place (no @rhythm header): 0 (none)
+    stamps: carried 0, failed 0
+    renames: 0
+    dropped: current anchors 1, period markers unit 1, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 2)
+    original kept: 0 lines in 0 records (unit 0, scope 0, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 0)
+    warnings: 0
+    modules declaring nothing: none
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by no ctx yet); seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx; recompose the law layer
+  step records-cleanup: remove 4 old documents and 0 old rhythm files after the format switch; the backup holds them
+ctx migrate: 3 steps
+ctx migrate: storage freeze taken with driver 'posix'
+ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-new-laws-on-migrated/walk/.contexture/backups/migrate-20261228-104741-75561
+  records-2: 13 records landed through the record path, no traces
+step records-2: done; stamped
+  record-format: record.format 2 and record.written-by ctx 0.96.0 (was written by no ctx yet)
+  record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed
+step record-format: done; stamped
+  records-cleanup: removed 4 old documents and 0 old rhythm files after the switch; the backup holds them
+step records-cleanup: done; stamped
+migrated: 3 steps; record.format 2, written by ctx 0.96.0

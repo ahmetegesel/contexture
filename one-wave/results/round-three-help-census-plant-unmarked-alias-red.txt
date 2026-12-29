@@ -1,0 +1,60 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |unit-verbs| unit-verbs/help-usage-and-refs.test.ts (3 tests | 1 failed) 1435ms
+   ❯ round three help usage, subcommand help, and refs updates (3)
+     × ctx unit help --usage lists the 37 new commands usage lines and no old alias in table order and argv order 273ms
+     ✓ each subcommand of scope, plan, note, wait, and finding answers its help with body, usage, and exit codes 337ms
+     ✓ scope update and finding update with --part=refs take --add and --replace with --with, each reference checked 1433ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  14:09:53
+   Duration  2.39s (tests 97%, transform 1%, setup 1%, import 1%)
+
+
+timing: 3 tests in 1 projects, 1.4 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 1.4 s (0.0 s to 1.4 s) 1 files 3 tests
+timing: slowest tests:
+  1.4 s unit-verbs unit-verbs/help-usage-and-refs.test.ts > round three help usage, subcommand help, and refs updates > scope update and finding update with --part=refs take --add and --replace with --with, each reference checked
+  0.3 s unit-verbs unit-verbs/help-usage-and-refs.test.ts > round three help usage, subcommand help, and refs updates > each subcommand of scope, plan, note, wait, and finding answers its help with body, usage, and exit codes
+  0.3 s unit-verbs unit-verbs/help-usage-and-refs.test.ts > round three help usage, subcommand help, and refs updates > ctx unit help --usage lists the 37 new commands usage lines and no old alias in table order and argv order
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit-verbs| unit-verbs/help-usage-and-refs.test.ts > round three help usage, subcommand help, and refs updates > ctx unit help --usage lists the 37 new commands usage lines and no old alias in table order and argv order
+AssertionError: expected 'usage:\n  ctx unit begin <unit> --obj…' to be 'usage:\n  ctx unit begin <unit> --obj…' // Object.is equality
+
+- Expected
++ Received
+
+@@ -36,10 +36,11 @@
+    ctx unit scope conclude <unit> [<scope>] --outcome="..." [--met="..."] [--digests=<address>...] [--rhythm="<name> <N> <GATE>"]
+    ctx unit scope drop <unit> [<scope>] --why="..." [--rhythm="<name> <N> <GATE>"]
+    ctx unit scope reopen <unit> [<scope>] (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+    ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+    ctx unit search "<query>" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]
++   ctx unit task <subcommand> <unit> [args...]
+    ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+    ctx unit wait <subcommand> <unit> [args...]
+    ctx unit wait on <unit> --on=human|<name> --for="..." --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm="<name> <N> <GATE>"]
+    ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+    ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+
+ ❯ unit-verbs/help-usage-and-refs.test.ts:69:19
+     67|     const sb = fresh('usage');
+     68|     const table = await ok(sb, 'help', '--usage');
+     69|     expect(table).toBe(`usage:\n${USAGE_LINES}\n`);
+       |                   ^
+     70|     const aliases = ['audit', 'board', 'bootstrap', 'entry', 'objectiv…
+     71|     for (const alias of aliases) {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+rc=1

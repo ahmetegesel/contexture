@@ -1,0 +1,30 @@
+all-units-sweep-wallclock | status: OPEN | dumped: 2026-12-07 | ref: unit#record-corrections-grounding/lane/final-report/report/DRIFTS_AND_INCIDENTS, ideas#unit-search-call-cost
+crate-heavy-testing | status: OPEN | dumped: 2026-12-09 | ref: unit#portable-runtime/entry/2026-12-09-event-1796801565, unit#portable-runtime/entry/2026-12-09-event-1796801579, unit#portable-runtime/entry/2026-12-09-event-1796802046, unit#portable-runtime/finding/CRATE_MOVE_CEILING, ideas#in-process-extension-runtime, unit#portable-runtime/finding/DOORWAY_COSTS, unit#portable-runtime/finding/PRE_STABLE_SPEED_FIRST, file#base/crates/engine/src/unit_verbs/record.rs, file#base/crates/ctx/src/main.rs
+ctx-everywhere | status: OPEN | dumped: 2026-12-01 | ref: unit#portable-runtime/finding/GLOBAL_DRAWER_ENABLED, unit#portable-runtime/finding/RUST_CTX_PER_MACHINE, unit#portable-runtime/finding/WORKSPACE_MIGRATE, unit#portable-runtime/task/installers-and-lookup, unit#portable-runtime/task/workspace-migrate, unit#portable-runtime/task/workspace-layout-revisit
+ctx-run-adoption | status: OPEN | dumped: 2026-09-26 | ref: unit#storage/entry/2026-09-26-event-1790452331
+destructive-verbs-and-the-reach-of-the-drawer-lookup | status: OPEN | dumped: 2026-12-26 | ref: unit#portable-runtime/entry/2026-12-05-event-1796454606, unit#portable-runtime/finding/PROBE_CEILING, unit#unified-ecosystem/entry/2026-12-26-word-yes-unit-portable-runtimes-three-own-threads-close-as-the-master-leaned
+docs-gate-empty-corpus | status: OPEN | dumped: 2026-11-27 | ref: unit#release-train/lane/ship-audit-v0-84-0/report, unit#release-train/entry/2026-11-27-event-1795776591
+docs-guide-surface | status: OPEN | dumped: 2026-11-13 | ref: unit#synaptiq-integration/entry/2026-11-13-event-1794598562
+docs-read-verb-for-graph | status: OPEN | dumped: 2026-11-25 | ref: unit#storage-driver-migration/lane/investigate-docs-root/report/HUMAN_QUESTIONS, unit#docs-plugins/finding/AST_DOC_GRAPH_FILES_ONLY_CORPUS
+docs-sources-match-no-file | status: OPEN | dumped: 2026-12-07 | ref: unit#unified-ecosystem/finding/WHAT_A_HANDED_OUT_UNIT_CARRIES, unit#unified-ecosystem/finding/OPENCODE_PLUGIN_REPLAYS_THE_BOOT
+extension-marketplace | status: OPEN | dumped: 2026-11-11 | ref: file#docs/plugins.md
+finding-schema-doc | status: OPEN | dumped: 2026-11-13
+guides-truth-read | status: OPEN | dumped: 2026-09-23 | ref: file#docs/the-engine.md
+in-process-extension-runtime | status: OPEN | dumped: 2026-12-01 | ref: unit#portable-runtime/finding/ANY_PROGRAM_HOOKS_FILTERS, unit#portable-runtime/finding/DOORWAY_COSTS, unit#portable-runtime/finding/PRE_STABLE_SPEED_FIRST, unit#portable-runtime/task/extension-authoring
+journal-load-weight | status: OPEN | dumped: 2026-11-30 | ref: unit#portable-runtime/lane/journal-close-list/recipe, unit#portable-runtime/finding/LANE_JOURNAL_GRANULARITY, unit#portable-runtime/task/native-builtins, file#base/.contexture/modules/unit/laws
+knowledge-promotion-extension | status: OPEN | dumped: 2026-11-13 | ref: unit#knowledge-promotion/entry/2026-11-13-event-1794604940
+kv-cache-handoff-overhead | status: OPEN | dumped: 2026-12-18 | ref: unit#measure-contexture-gain/finding/CONTEXTURE_OVERHEAD_DIAGNOSIS
+lane-part-improvements | status: OPEN | dumped: 2026-12-10 | ref: unit#opencode-plugin-handoff/lane/lane-improvements/report, unit#opencode-plugin-handoff/lane/lane-load-check/report, unit#opencode-plugin-handoff/entry/2026-12-10-event-1796858301, file#.contexture/tmp/opencode-plugin/plugin.log
+legacy-sunset | status: OPEN | dumped: 2026-11-07 | ref: unit#drawer-layout/entry/2026-11-07-event-1794033824
+mechanical-update-installer | status: OPEN | dumped: 2026-11-21 | ref: unit#onboarding-installer-and-readme/task/design-installer-and-onboarding, file#docs/adoption.md
+onboarding-redelivery | status: OPEN | dumped: 2026-09-23 | ref: file#docs/adoption.md#the-manual-path
+personal-memory | status: OPEN | dumped: 2026-11-11
+resolver-enter-drawer-root | status: OPEN | dumped: 2026-11-27 | ref: unit#storage-driver-migration/lane/review-retire-sqlite-path-variable/report/QUESTIONS, unit#storage-driver-migration/entry/2026-11-27-event-1795771697
+retire-docs-root-move-guard | status: OPEN | dumped: 2026-11-25 | ref: unit#storage-driver-migration/lane/investigate-docs-root/report/MIGRATION, unit#storage-driver-migration/lane/build-docs-root-move/report/DRIFT, unit#release-train/entry/2026-11-27-event-1795781912
+retire-search-schema-grammar | status: OPEN | dumped: 2026-11-25 | ref: unit#storage-driver-migration/lane/ground-sqlite-driver/report/HUMAN_QUESTIONS, unit#storage-driver-migration/entry/2026-11-24-event-1795548775
+rhythm-enforcement | status: OPEN | dumped: 2026-09-22 | ref: file#AGENTS.md#rhythms, unit#unified-ecosystem/finding/RHYTHMS_AS_SETTLED
+run-compaction-cost | status: OPEN | dumped: 2026-11-24 | ref: unit#run-binary-passthrough/lane/execute-binary-2/report/PERFORMANCE, unit#run-binary-passthrough/entry/2026-11-24-event-1795556484
+search-fanout-wallclock | status: OPEN | dumped: 2026-11-25 | ref: unit#small-ideas-batch/lane/review-help-verb-level/report/FINDINGS
+single-put-batch-listing | status: OPEN | dumped: 2026-11-27 | ref: unit#storage-driver-migration/lane/review-posix-batch-walk/report/QUESTIONS, unit#storage-driver-migration/entry/2026-11-27-event-1795771697
+unit-scoped-rhythms | status: OPEN | dumped: 2026-11-30 | ref: file#docs/rhythms.md, file#base/.contexture/modules/rhythm/module, file#base/.contexture/modules/rhythm/README.md, unit#unified-ecosystem/finding/RHYTHMS_AS_SETTLED
+unit-search-call-cost | status: OPEN | dumped: 2026-11-15 | ref: unit#knowledge-promotion/finding/UNIT_VERBS_AREA_FLOOR, unit#knowledge-promotion/lane/build-unit-verbs-budget/report/WHY

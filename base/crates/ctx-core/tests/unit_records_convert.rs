@@ -604,6 +604,23 @@ fn unit_container_declarations_all_say_remove_never() {
 }
 
 #[test]
+fn converted_finding_declaration_carries_the_details_block_field() {
+    let c = convert_unit_declarations(NOW);
+    let (_, bytes) = c
+        .records
+        .iter()
+        .find(|(k, _)| k.as_slice() == b"_decl/unit/finding")
+        .expect("finding declaration");
+    let s = String::from_utf8_lossy(bytes);
+    assert!(
+        s.contains(
+            "fields: \"withdrawn_why: optional line\"\nfields: \"details: optional block\"\nfields: \"original: optional block never\"\n"
+        ),
+        "{s}"
+    );
+}
+
+#[test]
 fn renamed_names_are_listed_and_old_addresses_resolve() {
     let old = OldUnit {
         state: b"status: ACTIVE\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\n".to_vec(),
@@ -674,7 +691,7 @@ fn renamed_names_are_listed_and_old_addresses_resolve() {
     assert!(c
         .renames
         .iter()
-        .any(|r| r.kind == b"journal" && r.old == b"s:1" && r.new == b"s-1-2"));
+        .any(|r| r.kind == b"lane/lane-bad/journal" && r.old == b"s:1" && r.new == b"s-1-2"));
 
     let mut children = BTreeMap::new();
     let mut journals = BTreeMap::new();
@@ -1387,7 +1404,7 @@ fn anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on
 
     let block_text = b"orphan block line one\norphan block line two\n  indented block line";
     let hex = ctx_core::sha256::hex(block_text);
-    let mut slug = b"1970-01-01-opaque-".to_vec();
+    let mut slug = b"opaque-".to_vec();
     slug.extend_from_slice(&hex[..12]);
     let mut key = b"u1/lane/l1/journal/".to_vec();
     key.extend_from_slice(&slug);
@@ -1397,11 +1414,14 @@ fn anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on
     assert!(bo.contains("orphan block line one"), "{bo}");
     assert!(bo.contains("orphan block line two"), "{bo}");
     assert!(bo.contains("  indented block line"), "{bo}");
+    assert!(
+        block.field(b"date").is_none(),
+        "an opaque block record carries no date nobody knew"
+    );
     assert_no_times(record(&c.records, &key));
-    assert!(c
-        .renames
-        .iter()
-        .any(|r| r.new == slug && r.old == b"orphan block line one"));
+    assert!(c.renames.iter().any(|r| r.new == slug
+        && r.old == b"orphan block line one"
+        && r.kind == b"lane/l1/journal"));
 }
 
 #[test]
@@ -1489,7 +1509,7 @@ fn unknown_status_words_are_kept_as_original_text_and_warned() {
                 word: b"PAUSED".to_vec()
             }));
     assert!(c.warnings.iter().any(|w| w.namespace == UNIT_NS
-        && w.key == b"t-wait"
+        && w.key == b"u1/scope/t-wait"
         && w.kind
             == ctx_core::unit_records::convert::WarningKind::UnknownStatus {
                 word: b"BLOCKED".to_vec()
@@ -1552,8 +1572,8 @@ fn conversion_warnings_carry_kind_names_keys_and_unknown_status_words() {
         .collect();
     for want in [
         "unknown status unit u1: PAUSED",
-        "missing receipt unit done-task",
-        "unknown status unit wait-task: WAITING",
+        "missing receipt u1/scope/done-task",
+        "unknown status u1/scope/wait-task: WAITING",
         "missing recipe unit u1/lane/l1",
     ] {
         assert!(
@@ -1569,4 +1589,44 @@ fn conversion_warnings_carry_kind_names_keys_and_unknown_status_words() {
     assert!(kinds.contains(&"unknown status".to_string()));
     assert!(kinds.contains(&"missing receipt".to_string()));
     assert!(kinds.contains(&"missing recipe".to_string()));
+}
+
+#[test]
+fn scope_warnings_name_the_owning_unit_and_scope_address_even_when_a_slug_repeats() {
+    let unit = |status: &str| OldUnit {
+        state: b"status: ACTIVE\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\n".to_vec(),
+        backlog: format!("@task bios-map\n  STATUS: {status}\n  OBJECTIVE: \"repeat\"\n")
+            .into_bytes(),
+        ..OldUnit::default()
+    };
+    let input = WorkspaceInput {
+        now: NOW.to_vec(),
+        units: vec![
+            (b"alpha".to_vec(), unit("DONE")),
+            (b"beta".to_vec(), unit("WAITING")),
+            (b"gamma".to_vec(), unit("DONE")),
+        ],
+        store_declarations: Vec::new(),
+        store_records: Vec::new(),
+        ideas: Vec::new(),
+        ideas_present: false,
+        rhythms: Vec::new(),
+        taken: TakenNames::default(),
+    };
+    let m = convert_workspace(&input).expect("workspace convert");
+    let texts: Vec<String> = m
+        .warnings
+        .iter()
+        .map(|w| String::from_utf8_lossy(&w.text()).to_string())
+        .collect();
+    for want in [
+        "missing receipt alpha/scope/bios-map",
+        "unknown status beta/scope/bios-map: WAITING",
+        "missing receipt gamma/scope/bios-map",
+    ] {
+        assert!(
+            texts.iter().any(|t| t == want),
+            "missing {want} in {texts:?}"
+        );
+    }
 }

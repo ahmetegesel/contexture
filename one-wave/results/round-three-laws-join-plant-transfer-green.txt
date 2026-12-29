@@ -1,0 +1,9 @@
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.66s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 1 test
+test unit_verbs::transfer::tests::retired_refusal_names_the_write_first_then_the_let_go_as_two_writes_and_teaches_no_join ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 170 filtered out; finished in 0.00s
+

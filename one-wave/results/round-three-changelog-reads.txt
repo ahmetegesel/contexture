@@ -1,0 +1,19 @@
+== build: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit get joindemo --json
+{"address":"unit#joindemo","container":"unit","name":"joindemo","title":"joindemo","objective":"join demo","status":"active","_born":"2026-12-28T12:00:10.447926Z","_changed":"2026-12-28T12:00:10.447926Z","_change":"not_said","_version":"1"}
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit events joindemo
+events of joindemo in order of time:
+  2026-12-28 12:00 UTC unit begun: join demo
+  2026-12-28 12:00 UTC scope s1 begun: join scope
+  2026-12-28 12:00 UTC wait w1 on human: an answer
+  2026-12-28 12:00 UTC finding FJ1 settled: joined finding
+  2026-12-28 12:00 UTC wait w1 arrived: came
+  2026-12-28 12:00 UTC plan of s1: ticked first step
+  2026-12-28 12:00 UTC scope s1 concluded: done
+  2026-12-28 12:00 UTC lane l1 delegated: goal text
+  2026-12-28 12:00 UTC wait w2 on lane: goal text
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit get joindemo/lane/l1/report/NO_SUCH
+refused: get: joindemo/lane/l1/report/NO_SUCH names nothing; check the address
+rc=1

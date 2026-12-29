@@ -1,0 +1,200 @@
+$ vitest run --project laws
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |laws| laws/boot-native.test.ts (6 tests) 290ms
+ ✓ |laws| laws/compose-merge.test.ts (10 tests) 299ms
+ ✓ |laws| laws/renamed-framing.test.ts (2 tests) 301ms
+ ✓ |laws| laws/installer-recompose.test.ts (3 tests) 346ms
+   ✓ the installer recompose (3)
+     ✓ [modules-r19] recomposes the layer when a law-bearing package installs, and restores it byte for byte when it uninstalls 345ms
+ ✓ |laws| laws/compose-fragment-swap.test.ts (4 tests) 381ms
+ ❯ |laws| laws/compose-base.test.ts (16 tests | 1 failed) 391ms
+   ❯ the base-only composition (unit, lane, and rhythm, no docs) (14)
+     × [modules-r19] composes rc0 and writes a layer byte-equal to the golden 95ms
+     ✓ [modules-r19] heads the layer with the core version and both checksums, and the golden carries the current core version 95ms
+     ✓ [modules-r19] composes the unit, lane, rhythm, and store preambles alone, with no docs law 95ms
+     ✓ [modules-r19] composes the one extension authoring law line into @laws 95ms
+     ✓ [modules-r12, modules-r19] composes the unit module's sweep consent law once into @laws, after the store's laws, ahead of every unit record clause 95ms
+     ✓ [modules-r19] seats the module preambles in the workspace order: lane, rhythm, store, unit 95ms
+     ✓ [modules-r12, modules-r19] composes the unit record clause and the lane subagent and boundary-warning clauses, and no git section 95ms
+     ✓ [modules-r19] composes the search delegation bullet bounded against unbounded: an unbounded lookup runs in a lane, a bounded one (the docs map, a default ctx search) is the dispatcher's own read, and no corpus search sits among the delegated lookups 95ms
+     ✓ [modules-r19] composes @boot 9 with the record's derived move and a start gate for a newly confirmed rhythm: the next gate ctx rhythm current names when that rhythm is in force, else its first step 95ms
+     ✓ [modules-r19] composes @laws#cli-doorway naming the record reached through ctx unit and ctx rhythm, and no ctx lane doorway 95ms
+     ✓ [modules-r19] composes @layout with ctx lane off the runtime verbs and no rhythm storage path, and the retired refresh clause once from the unit module 94ms
+     ✓ [modules-r19] opens no custom section and seats the preambles between @layout and @record 94ms
+     ✓ [modules-r19] composes byte-identically a second time from scratch, and --check verifies the current layer rc0 138ms
+     ✓ [modules-r12, modules-r19] reads a changed unit law as stale: --check refuses rc1 writing nothing, and the compose recomposes with the clause 137ms
+   ✓ the sources hash and the determinism comparator (synthetic tree) (2)
+     ✓ [modules-r19] moves the sources hash with a package version change: --check refuses rc1, the compose rewrites the header 44ms
+     ✓ reads DIFF for a changing input, so the byte comparator discriminates 44ms
+ ❯ |laws| laws/compose-refusals.test.ts (5 tests | 1 failed) 410ms
+   ❯ the compose refusals (5)
+     ✓ [modules-r19] refuses rc2 an unreadable workspace overlay, writing nothing 152ms
+     ✓ [modules-r19] refuses rc2 an unreadable install record, writing nothing 151ms
+     ✓ [modules-r19] refuses rc2 an unreadable module laws fragment, writing nothing 151ms
+     ✓ [modules-r19] refuses rc2 a laws folder it cannot enter naming the core law source, writing nothing 151ms
+     × [modules-r19] ends by SIGPIPE when its stderr is a broken pipe, the layer written and its scratch already removed, as the shell composer's exit trap removed it 158ms
+ ❯ |laws| laws/module-laws.test.ts (13 tests | 2 failed) 11ms
+   ❯ the module law fragments (13)
+     ✓ [modules-r12, plugins-r2] keeps the eleven docs laws and the layout, boot, and close clauses in the docs module, the conventions read as the workspace's own rules when it keeps one, the new laws path free 10ms
+     ✓ [modules-r12] keeps the lane subagent clauses in the lane module 10ms
+     ✓ [modules-r12, the-record-r-nudge] keeps the sweep consent law in the unit module: its one @laws slug binding every sweep that writes, both forms with or without --delete, to the human's word in the session, naming the dry run as the one form run without it, and on the leftovers nudge the dry run shown and the move or the delete asked, naming no storage path and no dash as punctuation 9ms
+     × narrows the unit references line to no rhythm address and the declared required ref split 9ms
+     × teaches the one joined form wait arrived with finding settle as it parses and tells plan tick and scope conclude as two commands 9ms
+     ✓ [the-record-r-lst33] names the unit listing among the unit laws' named looks by a form the verb runs, ctx unit list --repo=<repo> 9ms
+     ✓ [the-record-r-lst33] carries clarifications one and two in the core laws: read-whole keeps raw logs and dumps searched and read around hits, compact-streams wraps raw shell and runs ctx verbs unwrapped 9ms
+     ✓ [modules-r12] names the lane brief, not the recipe, where the lane brief is meant in the subagent clauses and the lane module 9ms
+     ✓ pins the subagent clauses of step 1 optional parameters, step 2 the lane load and brief, and the dispatch journal bullet 9ms
+     ✓ pins the waiting-scope conclusion, the open-wait close clause, the period end without the retired sweep, and the installed close gates 9ms
+     ✓ [the-record-r-9rk9q] pins the unit close act and the note natural leave that names the unit close, derived at load and never stored 9ms
+     ✓ [modules-r12, the-record-r-9rk9q] requires --remove and --reason on the docs fixed-pitfalls removal command 9ms
+     ✓ [the-record-r-9rk9q, the-record-r-xfer1] states the record liveness rule of the new model: no record is edited in place, nothing in a unit is removed, and each leaving act names its why 9ms
+ ✓ |laws| laws/boot.test.ts (1 test) 25ms
+ ✓ |laws| laws/crlf.test.ts (4 tests) 52ms
+ ✓ |laws| laws/loader.test.ts (6 tests) 3ms
+ ✓ |laws| laws/compose-refusals-native.test.ts (10 tests) 486ms
+ ❯ |laws| laws/core-source.test.ts (4 tests | 2 failed) 8ms
+   ❯ the core law source and the composer (4)
+     ✓ ships the core source, and the composer is ctx compose itself: the build places nothing in the laws folder 7ms
+     × keeps the 14-block skeleton in order, the version on line 1, the storage layout line, and an empty @record 7ms
+     ✓ carries the one extension authoring law line pointing at the guide and the builtin rhythm 7ms
+     × says in the layout that driver extensions are off until the storage move is reworked, naming no store-move engine and no driver backup or delete answer 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |laws| laws/compose-base.test.ts > the base-only composition (unit, lane, and rhythm, no docs) > [modules-r19] composes rc0 and writes a layer byte-equal to the golden
+AssertionError: expected 55 to be -1 // Object.is equality
+
+- Expected
++ Received
+
+- -1
++ 55
+
+ ❯ laws/compose-base.test.ts:24:63
+     22|     const bytes = layerBytes(base);
+     23|     expect(bytes).toBeDefined();
+     24|     expect(firstByteDifference(bytes!, readFileSync(GOLDEN))).toBe(-1);
+       |                                                               ^
+     25|   });
+     26|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  |laws| laws/compose-refusals.test.ts > the compose refusals > [modules-r19] ends by SIGPIPE when its stderr is a broken pipe, the layer written and its scratch already removed, as the shell composer's exit trap removed it
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ laws/compose-refusals.test.ts:145:58
+    143|     const r = await exec('perl', ['-e', brokenStderr, CTX, 'compose'],…
+    144|     expect(r.code).toBe(141);
+    145|     expect(layerBytes(sb)?.equals(readFileSync(GOLDEN))).toBe(true);
+       |                                                          ^
+    146|     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.st…
+    147|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  |laws| laws/core-source.test.ts > the core law source and the composer > keeps the 14-block skeleton in order, the version on line 1, the storage layout line, and an empty @record
+AssertionError: expected '  .contexture/storage/: the storage c…' to contain 'the driver resolver, the store-data r…'
+
+Expected: "the driver resolver, the store-data reader, the move engine (off with driver extensions until the storage move is reworked), the module-facing library, the store contract, and the built-in posix driver;"
+Received: "  .contexture/storage/: the storage core, not a module: the driver resolver, the store-data reader, the move engine (store-move, every namespace from one driver to another under the move's freeze), the module-facing library, the store contract, and the built-in posix driver; a driver serves only the store contract (contract 6), and the record's operations are the unit module's (ctx unit help)"
+
+ ❯ laws/core-source.test.ts:21:24
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  |laws| laws/core-source.test.ts > the core law source and the composer > says in the layout that driver extensions are off until the storage move is reworked, naming no store-move engine and no driver backup or delete answer
+AssertionError: expected '@layout\n  AGENTS.md       = the load…' to contain 'the move engine (off with driver exte…'
+
+- Expected
++ Received
+
+- the move engine (off with driver extensions until the storage move is reworked)
++ @layout
++   AGENTS.md       = the loader: the harness's every-turn file; its first instruction composes or verifies the generated layer, then loads it whole
++   AGENTS.generated.md = the generated law layer: composed by ctx compose at install and boot, gitignored; never edit
++   AGENTS.workspace.md = the workspace's shared overlay, tracked: @replace | @append per section; survives every sync untouched; wins over local
++   AGENTS.local.md = your amendments; amend, never contradict: the laws stand; survives every sync untouched
++   .contexture/laws/ = the law sources: core.md the core law source
++   workspace configuration = module-scoped settings, loaded at boot via ctx config load (schemas via ctx config schema)
++   ctx                         = the runtime (run ctx help; --help and -h are the same table): ctx unit <verb>, ctx rhythm <verb>, ctx store <verb>, ctx docs <verb>, ctx run <cmd>, ctx compose [--check], ctx extension install|uninstall|list|catalog|info|search|update|check|guide|new (install and uninstall only on the human's explicit go at the act; the verb checks no go; the uninstall's keep or delete answer for an extension's data is the human's too, relayed and never defaulted; driver extensions are off until the storage move is reworked), ctx init, ctx migrate, ctx <module>
++   rhythm records = the rhythm module's one record container, one copy for each rhythm, the workspace's copy over an extension's copy over the builtin, read and written through ctx rhythm (list, show, current, write, remove); the contract and the default live in @rhythms
++   .contexture/storage/: the storage core, not a module: the driver resolver, the store-data reader, the move engine (store-move, every namespace from one driver to another under the move's freeze), the module-facing library, the store contract, and the built-in posix driver; a driver serves only the store contract (contract 6), and the record's operations are the unit module's (ctx unit help)
++
+
+ ❯ laws/core-source.test.ts:42:20
+     40|     const layout = core.slice(core.indexOf('@layout\n'), core.indexOf(…
+     41|     expect(layout).toContain('driver extensions are off until the stor…
+     42|     expect(layout).toContain('the move engine (off with driver extensi…
+       |                    ^
+     43|     expect(layout).not.toContain('store-move');
+     44|     expect(layout).not.toContain("a driver extension's backup or delet…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  |laws| laws/module-laws.test.ts > the module law fragments > narrows the unit references line to no rhythm address and the declared required ref split
+AssertionError: expected '  references: a pointer names its tar…' not to contain 'rhythm#'
+
+Expected: "rhythm#"
+Received: "  references: a pointer names its target exactly by its full address, <owner>#<path>, the owner the text before the first hash: unit#<unit>/scope/<slug>, unit#<unit>/note/<id>, unit#<unit>/wait/<id>, unit#<unit>/finding/<NAME>, unit#<unit>/entry/<slug> (an old entry), unit#<unit>/lane/<lane>, unit#<unit>/lane/<lane>/brief, unit#<unit>/lane/<lane>/report, unit#<unit>/lane/<lane>/report/<SECTION>, unit#<unit>/lane/<lane>/journal/<slug>, rhythm#<name> or rhythm#<extension>/<name>, store#<container>/<id>, docs#<repo>/<slug>/<id>, and a workspace file as file#<path>[#<symbol>]; one token without blanks, control characters, or double quotes; ctx unit get <address> reads a unit address and ctx <owner> get reads another owner's; references are stored as built-in ref lines on the record, never a declared field; every act that writes a reference refuses a reference to nothing in the core's own decision; a law points by section and step; old addresses answer (task translated to scope, lane recipe to brief); stored old pointers stay as written and reads resolve them; a vague prose mention is a defect."
+
+ ❯ laws/module-laws.test.ts:77:25
+     75|     const refs = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l…
+     76|     expect(refs).toHaveLength(1);
+     77|     expect(refs[0]).not.toContain('rhythm#');
+       |                         ^
+     78|     expect(refs[0]).not.toContain('never a declared field');
+     79|     expect(refs[0]).toContain('a rhythm is not a reference address, be…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  |laws| laws/module-laws.test.ts > the module law fragments > teaches the one joined form wait arrived with finding settle as it parses and tells plan tick and scope conclude as two commands
+AssertionError: expected '  the write is one: each command one …' to contain 'the one joined form is ctx unit wait …'
+
+Expected: "the one joined form is ctx unit wait arrived <unit> <wait> ... + finding settle <unit> <NAME> ..., which lands the arrival and the finding settle as one write or nothing lands"
+Received: "  the write is one: each command one write, and a moment holding two acts is one command joined by + landing whole or not at all, as ctx unit plan tick + ctx unit scope conclude, or ctx unit wait arrived + ctx unit finding settle; a refusal names the whole and lands nothing"
+
+ ❯ laws/module-laws.test.ts:92:19
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed | 9 passed (13)
+      Tests  6 failed | 78 passed (84)
+   Start at  12:53:39
+   Duration  7.70s (tests 93%, setup 3%, transform 2%, import 2%, worker 1%)
+
+
+timing: 84 tests in 1 projects, 0.5 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  laws 0.5 s (0.0 s to 0.5 s) 13 files 84 tests
+timing: slowest tests:
+  0.3 s laws laws/installer-recompose.test.ts > the installer recompose > [modules-r19] recomposes the layer when a law-bearing package installs, and restores it byte for byte when it uninstalls
+  0.3 s laws laws/renamed-framing.test.ts > the composed framing of a renamed module > [modules-r15, modules-r19] frames every clause of an automatically renamed module in each block and its @module header with both names
+  0.3 s laws laws/installer-recompose.test.ts > the installer recompose > [modules-r19] fails the install rc2 when the recompose refuses a duplicate law slug, leaving the layer untouched
+  0.3 s laws laws/renamed-framing.test.ts > the composed framing of a renamed module > [modules-r15, modules-r19] frames an --as alias the same way, in every block its clauses reach
+  0.3 s laws laws/boot-native.test.ts > the loader's step 1 at boot (ctx compose from the workspace root) > [modules-r19] reads an absent layer as stale for --check writing nothing, then composes it, and verifies it current silently
+  0.3 s laws laws/compose-merge.test.ts > the discovery filters and the docs composition > [modules-r19, the-engine-r-n791r] ctx compose prints no discovery warning on a current layer while ctx help warns on the same plants
+  0.3 s laws laws/boot-native.test.ts > the loader's step 1 at boot (ctx compose from the workspace root) > [modules-r19] reads a stale layer red for --check writing nothing, recomposes it with the late clause, and then verifies it current
+  0.3 s laws laws/boot-native.test.ts > the legacy layer cleanup (the composer default mode, until the idea legacy-sunset retires it) > [modules-r19] replaces a root layer that is a symlink into the legacy path before the cleanup, so the root layer survives it
+  0.3 s laws laws/installer-recompose.test.ts > the installer recompose > [modules-r19] fails the install rc2 in a payload without the core law source, naming it, the overlay and its record in place and no layer
+  0.3 s laws laws/compose-merge.test.ts > the discovery filters and the docs composition > [modules-r19] composes the extension module once no workspace folder shadows its name (the shadow assertion discriminates)
+timing: slowest beforeAll hooks:
+  0.3 s laws laws/compose-base.test.ts > the sources hash and the determinism comparator (synthetic tree)
+  0.2 s laws laws/compose-merge.test.ts > the synthetic merge
+  0.1 s laws laws/compose-base.test.ts > the base-only composition (unit, lane, and rhythm, no docs)
+  0.1 s laws laws/compose-fragment-swap.test.ts > the compose fragment swap
+  0.1 s laws laws/compose-refusals-native.test.ts > the compose refusals
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+error: script "test:laws" exited with code 1

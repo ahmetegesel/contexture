@@ -1,0 +1,6 @@
+== kept prep
+runtime before /Users/ahmetegesel/.local/bin/ctx
+runtime after /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/bin/ctx sha 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+docs-discipline # version: 1.16.1
+starter-rhythms # version: 1.1.4
+docs binary sha c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2

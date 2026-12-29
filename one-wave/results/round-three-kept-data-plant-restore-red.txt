@@ -1,0 +1,21 @@
+
+running 1 test
+package::install::tests::a_returning_module_restores_the_data_format_its_kept_record_carried --- FAILED
+
+failures:
+
+---- package::install::tests::a_returning_module_restores_the_data_format_its_kept_record_carried stdout ----
+
+thread 'package::install::tests::a_returning_module_restores_the_data_format_its_kept_record_carried' (1003534051) panicked at crates/engine/src/package/install.rs:4735:9:
+assertion `left == right` failed
+  left: [50]
+ right: [49]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    package::install::tests::a_returning_module_restores_the_data_format_its_kept_record_carried
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 166 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`

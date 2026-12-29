@@ -1,0 +1,34 @@
+area                   files  commands  unit  rhythm  removed-names  removed-flags  lane-flags  words  tokens  old-aliases  prompt-brief  violations
+---------------------  -----  --------  ----  ------  -------------  -------------  ----------  -----  ------  -----------  ------------  ----------
+laws-loader            11     150       130   20      0              0              0           0      0       0            0             0         
+help-modules           163    293       234   59      0              0              0           0      0       0            0             0         
+guides                 10     286       229   57      0              0              0           0      0       0            0             0         
+onboarding-installers  3      36        31    5       0              0              0           0      0       0            0             0         
+rhythms-draft          18     174       141   33      0              0              0           1      0       0            0             16        
+workspace-modules      10     3         3     0       0              0              0           0      0       0            0             0         
+plugin                 42     34        32    2       0              0              0           0      0       0            0             0         
+rust-shipped-text      324    509       439   70      0              0              0           1      0       0            0             1         
+prompt-brief           3      0         0     0       0              0              0           0      0       0            6             0         
+
+canonical: 37 ctx unit, 5 ctx rhythm; allowed ctx unit top-level verbs 32 plus help, allowed ctx rhythm verbs 5 plus help
+totals: commands 1485 (ctx unit 1239, ctx rhythm 246), violations 17
+
+unknown-command: one-wave/drafts/system-map.md:12: ctx unit commands :: responsibilities: "The machine shape first: install.sh, or install.ps1 on Windows, places the binary once per machine on the PATH from the release's bare per-platform asset, and ct
+unknown-command: one-wave/drafts/system-map.md:12: ctx rhythm commands :: responsibilities: "The machine shape first: install.sh, or install.ps1 on Windows, places the binary once per machine on the PATH from the release's bare per-platform asset, and ct
+unknown-command: one-wave/drafts/system-map.md:30: ctx unit commands :: responsibilities: "The record surface: the 37 ctx unit commands for the unit and its scopes, the plan, notes, waits, findings, lanes, and the reads (load, get, history, refers, eve
+unknown-command: one-wave/drafts/system-map.md:83: ctx rhythm verbs :: responsibilities: "The unit of work as records: the unit module's eight containers (unit, scope, note, wait, finding, entry, lane, journal) and the rhythm module's rhythm container
+forbidden-word: one-wave/drafts/testing.md:62: the master :: - rule: "The whole suite keeps a closed list: every case that starts the built program is named in tests/ledger/closed-list.tsv with its kind and its reason, across the 17 vitest p
+unknown-command: one-wave/drafts/the-engine.md:3: ctx unit commands :: description: "The ctx engine, one native binary: discovery, help assembly, the run engine, the hook runner, the configuration owner, the extension installer, the storage contract 6
+unknown-command: one-wave/drafts/the-engine.md:3: ctx rhythm commands :: description: "The ctx engine, one native binary: discovery, help assembly, the run engine, the hook runner, the configuration owner, the extension installer, the storage contract 6
+unknown-command: one-wave/drafts/the-engine.md:22: ctx unit commands :: - rule: "A module's verbs are its manifest's # command lines, in line order, each naming a program (a module-relative path or a bare declared PATH word) with fixed arguments and {m
+unknown-command: one-wave/drafts/the-engine.md:73: ctx unit commands :: - rule: "Every ctx unit and ctx rhythm command is a job the command line hands in and the shared loop answers from the pure core: the core decides the job and answers with data (ct
+unknown-command: one-wave/drafts/the-engine.md:73: ctx rhythm command :: - rule: "Every ctx unit and ctx rhythm command is a job the command line hands in and the shared loop answers from the pure core: the core decides the job and answers with data (ct
+unknown-command: one-wave/drafts/the-engine.md:73: ctx rhythm commands :: - rule: "Every ctx unit and ctx rhythm command is a job the command line hands in and the shared loop answers from the pure core: the core decides the job and answers with data (ct
+unknown-command: one-wave/drafts/the-engine.md:139: ctx unit record-write :: - rule: "A write may carry a condition: --if-match=<fingerprint>|absent on a store write, and an if-match= line on a batch action, the fingerprint the lowercase SHA-256 of the valu
+unknown-command: one-wave/drafts/the-engine.md:220: ctx unit task map :: - rule: "Today's verbs run as quiet aliases, naming the new verb's answer until the stable version: ctx unit objective and ctx unit refs map to ctx unit update; ctx unit bootstrap 
+unknown-command: one-wave/drafts/the-engine.md:220: ctx unit rename-free :: - rule: "Today's verbs run as quiet aliases, naming the new verb's answer until the stable version: ctx unit objective and ctx unit refs map to ctx unit update; ctx unit bootstrap 
+unknown-command: one-wave/drafts/the-engine.md:223: ctx unit commands :: - rule: "The 37 ctx unit commands are: unit begin, close, reopen, update; scope begin, turn-to, park, conclude, drop, reopen, update; plan add, tick; note add, let-go, update; wait
+unknown-command: one-wave/drafts/the-engine.md:223: ctx rhythm commands :: - rule: "The 37 ctx unit commands are: unit begin, close, reopen, update; scope begin, turn-to, park, conclude, drop, reopen, update; plan add, tick; note add, let-go, update; wait
+forbidden-word: base/crates/engine/src/unit_verbs/wire.rs:74: the master :: : error: the master; the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)
+
+rc=1

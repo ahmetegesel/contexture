@@ -1,0 +1,21 @@
+
+running 1 test
+migrate::records::tests::kept_data_of_an_uninstalled_extension_names_the_module_its_key_count_and_conversion --- FAILED
+
+failures:
+
+---- migrate::records::tests::kept_data_of_an_uninstalled_extension_names_the_module_its_key_count_and_conversion stdout ----
+
+thread 'migrate::records::tests::kept_data_of_an_uninstalled_extension_names_the_module_its_key_count_and_conversion' (1003532317) panicked at crates/engine/src/migrate/records.rs:1669:9:
+assertion `left == right` failed
+  left: [KeptData { module: [100, 111, 99, 115], package: [100, 111, 99, 115, 45, 100, 105, 115, 99, 105, 112, 108, 105, 110, 101], version: [49, 46, 49, 53, 46, 49], format: Some([49]), keys: 13 }]
+ right: [KeptData { module: [100, 111, 99, 115], package: [100, 111, 99, 115, 45, 100, 105, 115, 99, 105, 112, 108, 105, 110, 101], version: [49, 46, 49, 53, 46, 49], format: Some([49]), keys: 12 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    migrate::records::tests::kept_data_of_an_uninstalled_extension_names_the_module_its_key_count_and_conversion
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 166 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`

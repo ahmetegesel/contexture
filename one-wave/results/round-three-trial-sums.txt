@@ -1,0 +1,97 @@
+# Round three trial sums, recomputed from raw files and copy trees at 7f489167
+# Every number names its raw file; arithmetic is shown.
+
+COPIES (raw: round-three-trial-copies.txt)
+  master docs: 12
+  master units: 9348
+  master store: 927
+  master ideas: 81
+  master rhythms: 2
+  master extension rhythms: 4
+  copy-guide docs: 12 = master docs 12
+  copy-guide units: 9348 = master units 9348
+  copy-guide store: 927 = master store 927
+  copy-guide ideas: 81 = master ideas 81
+
+GUIDE COPY DRY RUN (raw: round-three-trial-guide-step4-dryrun.stdout, .stderr, .rc, .time)
+  rc: 0 (raw: round-three-trial-guide-step4-dryrun.rc)
+  timing seconds: 123.690 = 1798462600.906232 - 1798462477.215912 (raw: round-three-trial-guide-step4-dryrun.time)
+  stdout lines: 354; stderr lines: 104 (wc -l of the raw files)
+  units: 112 = active 14 + closed 98; unit declarations: 8
+  tasks/scopes: 1269 = todo 77 + in progress 6 + done 1186; concluded 1186, dropped 0
+  findings: 1179 (supersedes links 44)
+  entries: 10370 = live 4138 + closed 6232; period markers dropped: 290 = unit 288 + lane 2
+  lanes: 2977; lane entries: 19070 = live 19036 + closed 34; lane anchors dropped 2
+  original kept: 57138 lines = unit 267 + scope 26 + finding 114 + entry 234 + lane 55934 + lane journal 563; records 3591
+  original sum check: 57138 = 267 + 26 + 114 + 234 + 55934 + 563
+  dropped: anchors 112 + unit markers 288 + lane markers 2 + unowned rhythm 0 + duplicate rhythm 0 = 402 (raw line total 402)
+  store: declarations 3, records 924, details 924; ideas: 81 = DROPPED 15 + OPEN 30 + PICKED 36, idea declarations 1
+  ideas sum check: 15 + 30 + 36 = 81
+  rhythms: files 6 converted 6; rhythm declarations 1; unowned 0 duplicate 0 left-in-place 0
+  stamps carried 51, failed 0; renames 20; warnings 198
+
+GUIDE COPY MIGRATE (raw: round-three-trial-guide-step5-migrate.stdout, .stderr, .rc, .time)
+  rc: 0 (raw: round-three-trial-guide-step5-migrate.rc)
+  timing seconds: 424.232 = 1798463032.940577 - 1798462608.708862 (raw: round-three-trial-guide-step5-migrate.time)
+  stdout lines: 795; stderr lines: 104 (wc -l of the raw files)
+  steps: migrated: 4 steps (raw: migrated line)
+  records-2 landed: 36106 (raw stdout)
+  docs record lists landed: 12 (raw stdout); JSON result lines: 428
+  recompute from copy-guide tree files:
+    units: 34988 = unit 112 + scope 1269 + finding 1179 + entry 10370 + lane 2977 + lane_journal 19073 + unit declarations 8
+      check: 112 + 1269 + 1179 + 10370 + 2977 + 19073 = 34980; + 8 = 34988
+    store: 1029 = detail records 924 + declarations 3 + removal records 102
+    ideas: 82 = data 81 + declarations 1
+    rhythms: 7 = data 6 + declarations 1
+    records-2 sum: 36106 = 34988 + 1029 + 82 + 7 (matches raw 36106: yes)
+  docs records recompute: data files 428 = workspace doc records 12 + workspace piece records 415 + repo_version 1
+    docs lists sum check: 428 = 12 + 415 + 1 (matches JSON result lines 428 and raw lists 12)
+    docs declarations (installed at format 1, not migrated): 25; docs files total: 453 = 25 + 428
+  total records landed by ctx migrate: 36534 = records-2 36106 + docs lists 428
+  final namespace files: units 34988, store 1029, ideas 82, rhythms 7, docs 453; total 36559 = 34988 + 1029 + 82 + 7 + 453
+  cleanup removed: 9351 old documents and 4 old rhythm files (raw stdout)
+  guide backup migrate-20261228-150111-39957 total files: 10390 (find)
+    breakdown: MANIFEST 1 + config.before 1 + extensions 12 + old-rhythms 6 + payload 14 + records 10356 = 10390
+    records sum: 10356 = unit 9348 + store 927 + ideas 81 = 10356
+    old documents removed check: 9351 = backup records 10356 - detail files rewritten in place 924 - ideas files rewritten in place 81 = 9351
+    old documents removed bytes check: 9351 = unit 9348 + store containers declarations 3
+    old rhythm files: backup old-rhythms 6 = extensions removed 4 + workspace converted in place 2
+    backup extensions/docs files: 12; hash set digest 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04; master docs hash set digest 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04; equal: True
+  docs index (raw: round-three-trial-guide-verify-docs-index.stdout): lines 13, footer 'index complete: 12 entries', entries 12
+  docs audit rc: 0 (raw: round-three-trial-guide-verify-docs-audit.rc); stdout lines 0, stderr lines 0
+  compose --check rc: 0; unit check rc: 0 (checked unit bilingo-workspace-integration against the declarations: 222 records, every one as declared)
+  unit load page 1 rc: 0; page 2 rc: 0; final line: load complete: pages 2/2
+  detail drift rc: 1; detail scope rc: 1 (raw: round-three-trial-guide-verify-detail-drift.rc, -detail-scope.rc)
+  ideas get rc: 0; ideas list rc: 0
+
+KEPT DATA COPY (raw: round-three-trial-kept-step*.{stdout,stderr,rc,time})
+  old ctx uninstall --keep-data rc: 0 (raw .rc); kept keys: 12 (raw stdout: kept the data of docs (12 keys))
+  kept data line dry run occurrences: 1; keys 12; kept by docs-discipline 1.15.1 (raw: round-three-trial-kept-step3-dryrun.stdout)
+  kept data line run occurrences: 1 (raw: round-three-trial-kept-step4-migrate.stdout)
+  step3 dry run rc: 0; stdout lines 353, stderr 0; last line: 'dry run: 3 steps, nothing written'
+  step3 timing seconds: 92.430 = 1798463205.891541 - 1798463113.461431
+  step4 first migrate rc: 0; stdout lines 363, stderr 0
+  step4 timing seconds: 233.861 = 1798463443.825637 - 1798463209.964600
+  step4 landed records-2: 36104; steps: migrated: 3 steps; removed: 9351 old documents, 2 old rhythm files (raw stdout)
+  step4 records-2 recompute: 36104 = units 34988 + store 1029 + ideas 82 + rhythms (data 4 + declarations 1 = 5) = 36104
+  kept backup 1 migrate-20261228-150827-90253 total files: 10376 = MANIFEST 1 + config.before 1 + old-rhythms 4 + payload 14 + records 10356
+    backup 1 extensions/docs files: 0 (no extensions folder)
+    backup 1 old-rhythms breakdown: extensions 2 removed + rhythms 2 converted in place
+    backup 1 records: 10356 = unit 9348 + store 927 + ideas 81 = 10356
+  step5 docs reinstall at format 2 rc: 0; took back kept line: 'extension-install: took back the kept data of docs'; owed stderr: 'docs install: the docs corpus is at its old data format; ctx migrate is owed to convert it'
+  step6 dry run 2 rc: 0; lines 4; step lines: 1; 'docs: data format 1 -> 2, its '# hook: upgrade' runs under the held freeze and its returned record lists land'; 'dry run: 1 step, nothing written'
+  step7 second migrate rc: 0; stdout lines 438 (JSON 428), stderr 104
+  step7 timing seconds: 3.619 = 1798463465.032857 - 1798463461.414281
+  step7 result: 'extension-data-format: docs upgraded to 2; the record reads 2; 12 record lists landed'; 'migrated: 1 step; record.format 2, written by ctx 0.96.0'
+  kept final namespace files: units 34988, store 1029, ideas 82, rhythms 7, docs 453
+  kept final docs files: 453 = declarations 25 + data 428 = 25 + 428
+  kept second migrate landed docs records: JSON lines 428 = workspace 427 + repo_version 1 = 428
+  kept total landed by migrations: 36532 = first 36104 + second 428
+  kept backup 2 migrate-20261228-151104-52169 total files: 29 = MANIFEST 1 + config.before 1 + extensions 12 + payload 15
+  kept backup 2 extensions/docs files: 12; hash set digest 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04; equal to master docs: True
+  kept docs index (raw: round-three-trial-kept-verify-docs-index.stdout): lines 13, footer 'index complete: 12 entries', entries 12
+  kept docs audit rc: 0 (raw: round-three-trial-kept-verify-docs-audit.rc); stdout lines 0, stderr lines 0
+  kept compose --check rc: 0; unit check rc: 0; ideas get rc 0; ideas list rc 0
+  kept final rhythm records: 7 files = declarations 1 + data 6; extension rhythm files left under extensions/rhythms: 2
+
+GUIDE WALK: step 1 no git dir; step 2 runtime link -> bin/ctx sha256 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388; step 3 docs-discipline 1.16.1 rc 0, starter-rhythms 1.1.4 rc 0, ideas rebuilt from git archive 7f489167, source diff vs worktree 0, binary sha256 2260221d88648dbc7390f11921a677a0b7fbb11fc6819fdb06464898df72e9e0; step 4 dry run rc 0; step 5 migrate rc 0; verify compose --check rc 0, docs audit rc 0, index 12, unit check rc 0, unit load pages 2/2, ideas get rc 0, detail drift and scope rc 1; catalog pin stayed v0.96.0 pin 8dc45b2c because no new release tag exists and ctx --version prints 0.96.0 for both binaries; docs-discipline and starter-rhythms lines point at their branch sources, the other three stay 0.96.0 with no reinstall needed (extension list 5 installed, 0 drift).

@@ -1,0 +1,30 @@
+== build: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store put containers/memo --description=notes --minting=given --add-fields=title: required line
+memo
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store put memo/m1 --title=hello
+m1
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store delete memo/m1
+store delete: error: a reason is required (--why="<reason>") (ERR_INVALID_ARGUMENT)
+rc=1
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store delete memo/m1 --why=superseded
+m1
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store get memo/m1
+store#memo/m1: removed
+  why: superseded
+  at: 2026-12-28T12:00:06.207439Z
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store put containers/notesbox --description=notes box --minting=given --add-fields=title: required line
+notesbox
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store delete containers/notesbox
+store delete: error: a reason is required (--why="<reason>") (ERR_INVALID_ARGUMENT)
+rc=1
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store delete containers/notesbox --why=no longer needed
+notesbox
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx store list containers --dropped
+notesbox | description: notes box | minting: given
+rc=0

@@ -1,0 +1,63 @@
+== payload byte equality against base payload
+equal .contexture/laws/core.md
+equal .contexture/ONBOARDING.md
+equal .contexture/modules/unit/module
+equal .contexture/modules/unit/laws
+equal .contexture/modules/unit/data
+equal .contexture/modules/unit/README.md
+equal .contexture/modules/store/module
+equal .contexture/modules/store/laws
+equal .contexture/modules/store/data
+equal .contexture/modules/lane/module
+equal .contexture/modules/lane/laws
+equal .contexture/modules/rhythm/module
+equal .contexture/modules/rhythm/data
+equal .contexture/modules/rhythm/README.md
+equal .contexture/storage/config
+payload-equal-fail=0
+== overlays and workspace module untouched
+unchanged AGENTS.workspace.md
+unchanged AGENTS.local.md
+unchanged .contexture/modules/notes/module
+unchanged .contexture/modules/notes/laws
+== backup payload bytes
+backup .contexture/backups/migrate-20261228-104741-75561
+backup payload files:
+./.contexture/ONBOARDING.md
+./.contexture/laws/core.md
+./.contexture/modules/lane/laws
+./.contexture/modules/lane/module
+./.contexture/modules/rhythm/README.md
+./.contexture/modules/rhythm/module
+./.contexture/modules/store/data
+./.contexture/modules/store/laws
+./.contexture/modules/store/module
+./.contexture/modules/unit/README.md
+./.contexture/modules/unit/data
+./.contexture/modules/unit/laws
+./.contexture/modules/unit/module
+./.contexture/storage/config
+backup old equal .contexture/laws/core.md
+backup old equal .contexture/ONBOARDING.md
+backup old equal .contexture/modules/unit/module
+backup old equal .contexture/modules/unit/laws
+backup old equal .contexture/modules/unit/data
+backup old equal .contexture/modules/unit/README.md
+backup old equal .contexture/modules/store/module
+backup old equal .contexture/modules/store/laws
+backup old equal .contexture/modules/store/data
+backup old equal .contexture/modules/lane/module
+backup old equal .contexture/modules/lane/laws
+backup old equal .contexture/modules/rhythm/module
+backup old equal .contexture/modules/rhythm/README.md
+backup old equal .contexture/storage/config
+backup omits created .contexture/modules/rhythm/data
+== config
+record.format: 2
+record.written-by: 0.96.0
+== old unit documents removed
+gone .contexture/units/u1/state.md
+gone .contexture/units/u1/backlog.md
+gone .contexture/units/u1/knowledge.md
+gone .contexture/units/u1/journal.md
+compare-fail=0

@@ -375,6 +375,10 @@ fn finding_draft_from_job(
         digests_raw,
         refs,
         settled_addr,
+        details: job
+            .flag(b"details")
+            .filter(|v| !v.is_empty())
+            .map(<[u8]>::to_vec),
         replaced: Vec::new(),
     })
 }

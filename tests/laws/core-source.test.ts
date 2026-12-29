@@ -18,7 +18,7 @@ describe.concurrent('the core law source and the composer', () => {
     expect(core.split('\n')[0]).toMatch(/^# contexture v\d+\.\d+\.\d+:/);
     const storage = core.split('\n').filter((l) => /^ {2}\.contexture\/storage\/: the storage core/.test(l));
     expect(storage).toHaveLength(1);
-    expect(storage[0]).toContain('the driver resolver, the store-data reader, the move engine (store-move, every namespace from one driver to another under the move\'s freeze), the module-facing library, the store contract, and the built-in posix driver;');
+    expect(storage[0]).toContain('the driver resolver, the store-data reader, the move engine (off with driver extensions until the storage move is reworked), the module-facing library, the store contract, and the built-in posix driver;');
     expect(blockClauses(core, 'record')).toEqual([]);
     expect(blockClauses(core, 'refresh')).toEqual([]);
     expect(core).not.toContain('.contexture/rhythms/');
@@ -33,5 +33,14 @@ describe.concurrent('the core law source and the composer', () => {
     expect(line).toContain('ctx extension guide');
     expect(line).toContain('ctx rhythm show authoring');
     expect(line!.split('\n')).toHaveLength(1);
+  });
+
+  it('says in the layout that driver extensions are off until the storage move is reworked, naming no store-move engine and no driver backup or delete answer', () => {
+    const core = readFileSync(CORE_SRC, 'utf8');
+    const layout = core.slice(core.indexOf('@layout\n'), core.indexOf('\n@boot\n'));
+    expect(layout).toContain('driver extensions are off until the storage move is reworked');
+    expect(layout).toContain('the move engine (off with driver extensions until the storage move is reworked)');
+    expect(layout).not.toContain('store-move');
+    expect(layout).not.toContain("a driver extension's backup or delete answer");
   });
 });

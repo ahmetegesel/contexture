@@ -1,0 +1,19 @@
+# guide walk copy-guide steps 1 and 2
+date_utc: 2026-12-28T12:54:11Z
+copy: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-kept-copy/copy-guide
+step1_git_dir_absent: yes
+step1_reading: not applicable, the copy is an untracked workspace copy with no git line or history
+step2_changelog_read: CHANGELOG.md at 7f489167 Unreleased read: MINOR record format 2, upgrade path via docs/adoption.md record migration, docs-discipline 1.16.1 and starter-rhythms 1.1.4 at format 1, dry run then migrate, Breaking list read
+old_runtime_link: /Users/ahmetegesel/.local/bin/ctx
+new_runtime_link: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-kept-copy/bin/ctx
+runtime_sha256: 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+new_binary_sha256: 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+ctx_version_after_install: ctx 0.96.0
+placed_links:
+store-data -> ../../runtime resolves=yes
+driver -> ../../../runtime resolves=yes
+driver-resolver -> ../../runtime resolves=yes
+store-clear -> ../../runtime resolves=yes
+store-move -> ../../runtime resolves=yes
+driver-behavior -> ../../runtime resolves=yes
+data -> ../../../runtime resolves=yes

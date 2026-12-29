@@ -1,0 +1,357 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |docs-discipline| tests/integration/get-verb.test.ts (13 tests) 3704ms
+   ✓ ctx docs get (13)
+     ✓ [docs-module-r-98mvk, docs-module-r-yyfxd] a search row read line pasted unquoted into a POSIX shell prints the entry its argv form prints 2484ms
+     ✓ [docs-module-r5, docs-module-r21, docs-module-r-98mvk] one key form across get, query --entry, and entry: the encoded key a row prints answers each verb as the natural key does 2541ms
+     ✓ [the-record-r-hxgfj, docs-module-r-98mvk] a REF naming an encoded docs address passes the write time check through ctx docs get, and one naming a missing encoded key refuses 2676ms
+     ✓ [docs-module-r-98mvk] an entry keyed by more than one token answers only its encoded key: its natural spelling, never an address, refuses 2301ms
+     ✓ [docs-module-r-98mvk] colliding renamed entry keys each answer their own record by shown key and never another record 3064ms
+     ✓ [docs-module-r-98mvk] a removed non-colliding entry answers removed and why at its old address 2577ms
+     ✓ [docs-module-r-98mvk] collided removed entries answer their own reason and refuse when two removals collide 3116ms
+     ✓ [docs-module-r-98mvk] refuses an absent entity rc 1 with one line, nothing on stdout 2301ms
+     ✓ [docs-module-r-98mvk] refuses an absent doc rc 1 with one line, nothing on stdout 2301ms
+     ✓ [docs-module-r-98mvk] refuses a path without a key rc 1 with one line, nothing on stdout 2301ms
+     ✓ [docs-module-r-98mvk] refuses a malformed repo rc 1 with one line, nothing on stdout 2301ms
+     ✓ [docs-module-r-98mvk] refuses a flag rc 1 with one line, nothing on stdout 2301ms
+     ✓ [docs-module-r4] a sole --help or -h prints the table ctx docs help get prints rc 0, and the table names the path forms 2420ms
+ ✓ |docs-discipline| tests/integration/write-race.test.ts (8 tests) 4759ms
+   ✓ the docs write pipeline commits one conditioned batch and retries it (3)
+     ✓ [modules-r9, docs-module-r18] two concurrent writers of one doc both land through the retry: neither edit is lost (posix) 3771ms
+     ✓ [docs-module-r18, docs-module-r23] two concurrent creators of one slug: exactly one lands, the other refuses ERR_ENTITY_EXISTS (posix) 3641ms
+     ✓ [docs-module-r18, docs-module-r23] two concurrent write creators of one slug: the loser words the conflict with --replace (posix) 4117ms
+   ✓ every docs write refuses while storage is being moved (5)
+     ✓ [the-engine-r-mvf01, docs-module-r18] ctx docs new refuses rc 2 under its own name with the freeze's message and code, nothing written 1310ms
+     ✓ [the-engine-r-mvf01, docs-module-r18] ctx docs header refuses rc 2 under its own name with the freeze's message and code, nothing written 1303ms
+     ✓ [the-engine-r-mvf01, docs-module-r18] ctx docs remove refuses rc 2 under its own name with the freeze's message and code, nothing written 1313ms
+     ✓ [the-engine-r-mvf01, docs-module-r18] ctx docs replace refuses rc 2 under its own name with the freeze's message and code, nothing written 1308ms
+     ✓ [the-engine-r-mvf01, docs-module-r18] ctx docs ids refuses rc 2 under its own name with the freeze's message and code, nothing written 1388ms
+ ✓ |docs-discipline| tests/integration/dead-globs.test.ts (25 tests) 5237ms
+   ✓ the check verb judges a glob that claimed a deleted path against the working tree (12)
+     ✓ [docs-module-r8, docs-module-r9] deleting the only file a glob claims reads DEAD SOURCE rc 1 with the widened FAILED line 1629ms
+     ✓ [docs-module-r9] a surviving match keeps the glob alive: a tracked path 2908ms
+     ✓ [docs-module-r9] a surviving match keeps the glob alive: an untracked path git does not ignore (an uncommitted replacement) 2178ms
+     ✓ [docs-module-r9] a surviving match keeps the glob alive: a path the delta adds 2327ms
+     ✓ [docs-module-r9] a surviving match keeps the glob alive: the new path of a rename 2054ms
+     ✓ [docs-module-r9] an ignored path never keeps a glob alive 1736ms
+     ✓ [docs-module-r9] a deleted path still in the index keeps nothing alive, nor does a path the delta deletes while it is still on disk 3724ms
+     ✓ [docs-module-r8, docs-module-r9] a survivor holding a quote keeps the glob alive, tracked or untracked 3308ms
+     ✓ [docs-module-r8, docs-module-r9] a survivor holding a backslash keeps the glob alive, tracked or untracked 3307ms
+     ✓ [docs-module-r8, docs-module-r9] a survivor holding a non-ASCII byte keeps the glob alive, tracked or untracked 3308ms
+     ✓ [docs-module-r9] a deleted path holding a quote, still in the index, keeps nothing alive 3307ms
+     ✓ [docs-module-r10] the verb always sets its own universe list, so an inherited DOCS_UNIVERSE_LIST never reaches the engine 1343ms
+   ✓ the check verb in a parent workspace whose root is no work tree: each repository judged against its own listing (5)
+     ✓ [docs-module-r9, docs-module-r16] a child repository's doc reads its own listing under its prefix 3054ms
+     ✓ [docs-module-r17] a workspace glob outside every child and a child that is no work tree are skipped and named in a [CHECK NOTICE] while a listed child is judged 2484ms
+     ✓ [docs-module-r10, docs-module-r17] a root with no .git of its own inside an enclosing repository that ignores it reads unlisted, its globs named in the notice, never judged against the empty listing 3307ms
+     ✓ [docs-module-r17] a delta without a D or R line prints no glob notice 1962ms
+     ✓ [docs-module-r16] the check and the gate list the same children under DOCS_PRODUCT_REPOS_DIR 2019ms
+   ✓ the check verb over a nested repository: the root's <dir>/ line dropped, the child's own listing in the union (2)
+     ✓ [docs-module-r16] a workspace glob over a child repository's files reads dead once the child holds none, never kept alive by the root's <dir>/ line 1280ms
+     ✓ [docs-module-r16] a child repository's untracked file keeps a workspace glob alive 946ms
+   ✓ the gate judges a dead glob in every form but --drift (6)
+     ✓ [docs-module-r9, docs-module-r16] the default form reads a working tree deletion of the only file a glob claims as DEAD SOURCE 963ms
+     ✓ [docs-module-r9, docs-module-r16] --since reads a committed deletion as DEAD SOURCE 1589ms
+     ✓ [docs-module-r16] --stdin judges against the working tree, the delta deleting a path still on disk 986ms
+     ✓ [docs-module-r17] a candidate of a repository git lists nothing for is named in a [GATE NOTICE] 1599ms
+     ✓ [docs-module-r10, docs-module-r16, docs-module-r17] --drift skips the glob test with a [GATE NOTICE] only when its incoming delta deletes a path, an inherited universe list never judged 1991ms
+     ✓ [docs-module-r10, docs-module-r16] --test-matrix clears the inherited shebang and universe lists, so all eight scenarios pass 506ms
+ ✓ |docs-discipline| tests/integration/gate.test.ts (31 tests) 7462ms
+   ✓ the gate through ctx on posix (13)
+     ✓ RS13 [docs-module-r16, docs-module-r25] --test-matrix passes all 8 scenarios and leaves TMPDIR empty 2469ms
+     ✓ S18 [docs-module-r4, docs-module-r15] the changes verb is retired: the module lists no such verb and a call refuses rc 1 2641ms
+     ✓ S19 [docs-module-r16] git mode: a code change alone reads STALE once the doc is committed 3608ms
+     ✓ S20 [docs-module-r15, docs-module-r16] git mode: the doc file modified by the write rides git 4805ms
+     ✓ [docs-module-r16, docs-module-r17] warns about a branch other than main 3428ms
+     ✓ [docs-module-r16, docs-module-r17] --drift checks the incoming remote delta, and the gate warns how far behind the branch is 5702ms
+     ✓ [docs-module-r10] the default delta governs a shebang script and leaves a plain extensionless file out 3678ms
+     ✓ [docs-module-r17] a clean tree reads 0 modified files and names its limit in a notice 3543ms
+     ✓ [docs-module-r16] the default delta reads a non-ASCII path byte for byte, at the root and in a child repository, as its plain twin 4261ms
+     ✓ [docs-module-r16, docs-module-r17] a path with a quote and a backslash reads right, and a path with a tab is named in a notice 3770ms
+     ✓ [docs-module-r16] --stdin reads a path git quotes in the caller delta 3189ms
+     ✓ [docs-module-r16] --drift reads an incoming non-ASCII path byte for byte 5442ms
+     ✓ [docs-module-r16] an untracked, unignored corpus doc rides no working delta: its claimed file reads UNTRACKED CLAIMANT, as an ignored one does 2367ms
+   ✓ the gate --since=<rev> on posix: the root repository from <rev> to the working tree (13)
+     ✓ [docs-module-r16] a code-only commit on a clean tree reads STALE 3910ms
+     ✓ [docs-module-r16] the doc in the same commit reads FRESH 5000ms
+     ✓ [docs-module-r8, docs-module-r9] a rename in the range reads its old path as a dead source and its new path as uncovered 4430ms
+     ✓ [docs-module-r14, docs-module-r17] an untracked corpus reads UNTRACKED CLAIMANT and names the limit in a notice 1640ms
+     ✓ [docs-module-r16, docs-module-r17] an untracked corpus git does not ignore reads as the ignored corpus does: UNTRACKED CLAIMANT, the process-owned clean, and the notice 1625ms
+     ✓ [docs-module-r16] a committed non-ASCII change reads STALE DOC as its plain twin does 2444ms
+     ✓ [docs-module-r17] an empty range names its limit in a notice 2067ms
+     ✓ [docs-module-r16, docs-module-r17] a child repository keeps its working delta, and the notice names it 2163ms
+     ✓ [docs-module-r16] refuses an unknown revision rc 1 1345ms
+     ✓ [docs-module-r16] refuses an empty revision rc 1 1262ms
+     ✓ [docs-module-r16] refuses --since beside --stdin rc 1 1192ms
+     ✓ [docs-module-r16] refuses --since beside --drift rc 1 1141ms
+     ✓ [docs-module-r16] refuses --since outside a repository rc 1 746ms
+   ✓ the gate when .contexture/ is tracked (adopting repository layout) (5)
+     ✓ [docs-module-r10] untracked .contexture/ runtime, extensions, and a written conventions doc pass clean 982ms
+     ✓ [docs-module-r10] added or modified unclaimed .contexture/ scripts pass clean 934ms
+     ✓ [docs-module-r10, docs-module-r16] claimed .contexture/ module scripts stay governed while unclaimed .contexture/ paths pass 1376ms
+     ✓ [docs-module-r8, docs-module-r10] spaced and git-quoted unclaimed .contexture/ scripts pass clean 1174ms
+     ✓ [docs-module-r10, docs-module-r14] claimed .contexture/ scripts with an untracked claimant report UNTRACKED CLAIMANT (CLEAN PROCESS-OWNED) 1013ms
+ ✓ |docs-discipline| tests/integration/read-doc.test.ts (8 tests) 2602ms
+   ✓ ctx docs read: the printed doc at the logical address and the hash only form (8)
+     ✓ [docs-module-r27] a doc read by <repo> <slug> prints its canonical printed doc, a no-EOL input included (posix) 1642ms
+     ✓ [docs-module-r27] the logical address docs/<repo>/<slug>.md names the same printed doc, whatever prefix the caller put before docs/ (posix) 1506ms
+     ✓ [docs-module-r27, docs-module-r28] --hash answers every doc at its logical address with the sha256 of its printed doc (posix) 1062ms
+     ✓ [docs-module-r28] --hash narrows to a repo and to a doc (posix) 1216ms
+     ✓ [docs-module-r27] null check: a changed field changes the printed doc and the hash (posix) 1365ms
+     ✓ [docs-module-r27] refuses a missing doc, a missing repo, and a bare invocation (posix) 1225ms
+     ✓ [docs-module-r27] an empty corpus refuses --hash rc 1, never an empty success (posix) 1331ms
+     ✓ [docs-module-r27] a repo named docs is addressable in every form (posix) 2178ms
+ ✓ |docs-discipline| tests/integration/launch-count.test.ts (3 tests) 3090ms
+   ✓ a docs write starts at most three programs (3)
+     ✓ a single-doc write lists its repo prefix once, reads one batched get, and writes one list 852ms
+     ✓ a whole-corpus replace lists the store once, reads one batched get, and writes one combined list 855ms
+     ✓ a whole-corpus ids lists the store once, reads one batched get, and writes one combined list 738ms
+ ✓ |docs-discipline| tests/integration/write-verbs.test.ts (39 tests) 8124ms
+   ✓ the write verbs through ctx on posix: one success per verb, the stored bytes (11)
+     ✓ [modules-r9, docs-module-r23] new 3268ms
+     ✓ [modules-r9, docs-module-r23] write 4055ms
+     ✓ [modules-r9, docs-module-r23] header 3117ms
+     ✓ [modules-r9, docs-module-r21] rule 3539ms
+     ✓ [modules-r9, docs-module-r21] pitfall 2870ms
+     ✓ [modules-r9, docs-module-r21] entry 3749ms
+     ✓ [modules-r9, docs-module-r24] section 4189ms
+     ✓ [modules-r9, docs-module-r24] replace 3643ms
+     ✓ W25 [docs-module-r24] remove 5279ms
+     ✓ [docs-module-r24] remove --dry-run prints the doc it would delete and writes nothing 5027ms
+     ✓ W27 [docs-module-r22] ids keys the legacy entries and names the count 3422ms
+   ✓ the free-name declaration rule through the docs verbs (5)
+     ✓ a removed doc name is free again: ctx docs new re-creates it at the version after its last one with the first life traces kept 5655ms
+     ✓ a removed entry keyed by its own text is free again: re-adding it continues its version and keeps the first trace 3882ms
+     ✓ correcting an entry keyed by its own text does not hold the old text: the old name may be written again 5205ms
+     ✓ an entry whose ref ends with the namespace suffix strips it from the record name and its removal trace lands 5110ms
+     ✓ a removed pitfall id stays retired: adding it again refuses naming the removal 4399ms
+   ✓ a dispatched docs verb stages its scratch inside the per-verb root the engine sweeps (1)
+     ✓ [docs-module-r25, the-engine-r20] a verb killed while it holds its scratch leaves nothing the next dispatch does not remove 2506ms
+   ✓ a components entry takes its kind through --kind on posix (2)
+     ✓ [docs-module-r19] adds a component with its kind 1398ms
+     ✓ [docs-module-r19] changes the kind of an existing component 1662ms
+   ✓ the write pipeline through ctx on posix (14)
+     ✓ W4 [docs-module-r18] write --replace of the stored bytes writes nothing 2851ms
+     ✓ W3 [docs-module-r18] write --replace dropping a piece without --reason prints the pinned replacement-drop refusal 2734ms
+     ✓ W21 [docs-module-r19] a --stdin body past the argument and environment limit lands whole 2771ms
+     ✓ W26 [docs-module-r22] ids --dry-run counts and writes nothing 2524ms
+     ✓ W28 [docs-module-r22] an ids rerun keys 0 and writes nothing 2488ms
+     ✓ W30 [docs-module-r18] entry --dry-run prints and writes nothing 2219ms
+     ✓ W40 [docs-module-r18] a missing doc 1656ms
+     ✓ W41 [docs-module-r24] a stale replace count names the real count 1641ms
+     ✓ W42 [modules-r9, docs-module-r18] the result fails the repo audit: an id another doc holds 1626ms
+     ✓ W43 [modules-r9, docs-module-r18] the result fails the repo audit: an unknown block 1343ms
+     ✓ W51 [docs-module-r23] new over an existing doc 1247ms
+     ✓ W52 [docs-module-r23] write over an existing doc without --replace 1163ms
+     ✓ W53 [docs-module-r23] --replace of an absent doc 1262ms
+   ✓ opaque ids through ctx on posix (6)
+     ✓ [docs-module-r22] a fixed seed yields its id, and a second add under it draws again past the id it meets 1228ms
+     ✓ [docs-module-r22] removing the highest id and adding again never hands the removed id out 1505ms
+     ✓ [docs-module-r22] with no fixed seed each call draws its own: two adds at once take different ids 722ms
+     ✓ [docs-module-r22] with /dev/urandom unread the seed is the process id beside the clock: two adds at once still draw apart 759ms
+     ✓ [docs-module-r22] either id form named by --id addresses its entry and refuses a second entry under it 1324ms
+     ✓ [docs-module-r22] an id of neither form refuses naming both 626ms
+ ✓ |docs-discipline| tests/integration/read-verbs.test.ts (38 tests) 8160ms
+   ✓ the read verbs through ctx on posix (19)
+     ✓ [docs-module-r4, docs-module-r15] ctx docs help check holds the pushed range form for both corpus halves, and the nudge help names its backlog file by a placeholder 3856ms
+     ✓ [docs-module-r2] audit takes a repo 2619ms
+     ✓ [docs-module-r2] audit takes an address 2462ms
+     ✓ [docs-module-r2] audit takes a literal repo pattern 2317ms
+     ✓ [docs-module-r2] audit takes a prefixed address 2184ms
+     ✓ [docs-module-r7] audit refuses a doc the corpus lacks rc 1 3096ms
+     ✓ [docs-module-r7] audit refuses a repo the corpus lacks rc 1 3028ms
+     ✓ [docs-module-r7] audit refuses a path outside the corpus forms rc 1 2978ms
+     ✓ [docs-module-r7] a damaged grammar is named after a bad argument, as the shell wrapper read it 3661ms
+     ✓ EC5 [docs-module-r5] a rules miss refuses rc 1 2920ms
+     ✓ EC5 [docs-module-r5] a pitfalls miss refuses rc 1 2816ms
+     ✓ EC5 [docs-module-r5] a edge miss refuses rc 1 3578ms
+     ✓ EC5 [docs-module-r5] a file miss refuses rc 1 3490ms
+     ✓ EC5 [docs-module-r5] a section miss refuses rc 1 3396ms
+     ✓ EC4 [docs-module-r-yyfxd] the search verb passes a backslash term through the environment, literal 3287ms
+     ✓ [docs-module-r5] the retired query --search form refuses rc 1 naming ctx docs search 3187ms
+     ✓ EC6 [docs-module-r2] a draft path reads the stored doc by its address, never the file 579ms
+   ✓ the check verb governs a shebang script by its first line, read under the workspace root (2)
+     ✓ [docs-module-r10] from a working folder elsewhere: the script reads UNCOVERED, a plain file and a folder stay out 1565ms
+     ✓ [docs-module-r11] a symbolic link is no shebang script, whether its target lies inside the workspace root or outside it 1432ms
+   ✓ the check verb reads a path git quotes in a plain git delta (2)
+     ✓ [docs-module-r8] a non-ASCII path and a path with a quote and a backslash read byte for byte, as their plain twin 1287ms
+     ✓ [docs-module-r8] a path with a control character is named in a notice, never dropped silently, and a rename keeps its readable side 1236ms
+   ✓ the check refuses at its selection as the shell wrapper did (3)
+     ✓ [docs-module-r7] check refuses a doc the corpus lacks rc 1 1039ms
+     ✓ [docs-module-r7] check refuses a repo the corpus lacks rc 1 936ms
+     ✓ [docs-module-r7] check refuses an invalid repo in a pattern rc 1 877ms
+   ✓ the nudge through its unit (5)
+     ✓ RS5b [docs-module-r26] the task entered through the unit verbs reads through get as the sample block byte for byte 827ms
+     ✓ RS5b [docs-module-r26] the unit form equals the backlog-file form behind the one conventions line, the top pitfall first 812ms
+     ✓ [docs-module-r26] an empty corpus refuses the unit form rc 1, as the shell docs_args read it 669ms
+     ✓ RS5b [docs-module-r26] the nudge help states the backlog-file form rule, a first argument holding a / or ending in .md, and a bare name names a unit, refusing rc 1 when the store holds none 989ms
+     ✓ RS5b [docs-module-r26] the backlog-file form reads a backlog outside the record and names the unit form for the record's own scopes 858ms
+   ✓ the nudge tasks through its unit (7)
+     ✓ RS5c [docs-module-r26] with no task the unit form nudges every IN_PROGRESS task in backlog order 860ms
+     ✓ RS5c [docs-module-r26] --task names the tasks, repeatable 1270ms
+     ✓ RS5c [docs-module-r26] a named task nudges whatever its status (the force) 919ms
+     ✓ RS5c [docs-module-r26] no named task and none in progress prints nothing rc 0; a named one still nudges 1296ms
+     ✓ RS5c [docs-module-r26] an idle unit with an empty corpus prints nothing rc 0 without scanning, while an in-progress or named task refuses rc 1 1472ms
+     ✓ RS5c [docs-module-r26] a named task the unit lacks refuses rc 1, and a missing or empty value refuses rc 1 1326ms
+     ✓ RS5c [docs-module-r26] the backlog-file form refuses --task 919ms
+ ✓ |docs-discipline| tests/integration/change-diff.test.ts (21 tests) 8200ms
+   ✓ the check reads the sample and the matrix deltas (8)
+     ✓ an empty delta reads the check whole wi… 5886ms
+     ✓ code and its riding doc read fresh 5886ms
+     ✓ the code alone reads its doc stale 5901ms
+     ✓ a new file no doc claims reads uncovered 5886ms
+     ✓ a deletion whose doc rides reads clean 5901ms
+     ✓ the POSIX class glob claims the alpha f… 5901ms
+     ✓ a digit-led file the class does not cla… 5886ms
+     ✓ an extensionless shebang script is gove… 5659ms
+   ✓ the gate runs every form (9)
+     ✓ the default form over a clean tree names the empty delta 2485ms
+     ✓ the default form reads a code change STALE 2518ms
+     ✓ the default form reads a riding doc FRESH 2571ms
+     ✓ --stdin takes the caller delta at the logical address 2471ms
+     ✓ --since reads a committed range 1712ms
+     ✓ --since names the caller revision, never the resolved commit, in its notice 1370ms
+     ✓ --drift reads an incoming remote change in a child repository 1512ms
+     ✓ an untracked path git quotes reads once 939ms
+     ✓ --test-matrix passes all eight scenarios 339ms
+   ✓ the nudge runs both forms (4)
+     ✓ the unit form nudges the in-progress task behind the conventions line 5366ms
+     ✓ a named task nudges whatever its status 5133ms
+     ✓ the backlog-file form reads a backlog outside the record 4889ms
+     ✓ the unit form refuses an absent named task through the record 4599ms
+ ✓ |docs-discipline| tests/integration/corpus-root.test.ts (16 tests) 8287ms
+   ✓ the corpus at a declared folder other than docs, the plain install, its corpus in the drawer (7)
+     ✓ [docs-module-r12, docs-module-r16] a tracked corpus reads STALE DOC on a code change alone and FRESH once its doc is written 2812ms
+     ✓ [docs-module-r14] an untracked corpus reads UNTRACKED CLAIMANT and the process-owned clean on a code change 2499ms
+     ✓ [docs-module-r12] the check over a caller's stdin delta takes a doc at its path under the declared folder and at its logical address 1989ms
+     ✓ [docs-module-r12, docs-module-r14] an untracked doc beside a tracked claimant never rides: the tracked claimant keeps the delta rule 2159ms
+     ✓ [docs-module-r16, docs-module-r17] --since counts the docs git does not track at the declared folder: none for a tracked corpus, every doc for an ignored one 3626ms
+     ✓ [docs-module-r12] in the gate's git halves a tracked adopter file at a doc's logical address is an ordinary file, never the doc 1771ms
+     ✓ [docs-module-r16, the-engine-r21] the root answer names this module alone, so a foreign module data file cannot refuse the gate or the check 1854ms
+   ✓ the corpus at a declared folder other than docs, an alias install (7)
+     ✓ [docs-module-r12, docs-module-r16] a tracked corpus reads STALE DOC on a code change alone and FRESH once its doc is written 2187ms
+     ✓ [docs-module-r14] an untracked corpus reads UNTRACKED CLAIMANT and the process-owned clean on a code change 1731ms
+     ✓ [docs-module-r12] the check over a caller's stdin delta takes a doc at its path under the declared folder and at its logical address 1225ms
+     ✓ [docs-module-r12, docs-module-r14] an untracked doc beside a tracked claimant never rides: the tracked claimant keeps the delta rule 1287ms
+     ✓ [docs-module-r16, docs-module-r17] --since counts the docs git does not track at the declared folder: none for a tracked corpus, every doc for an ignored one 2852ms
+     ✓ [docs-module-r12] in the gate's git halves a tracked adopter file at a doc's logical address is an ordinary file, never the doc 1494ms
+     ✓ [docs-module-r16, the-engine-r21] the root answer names this module alone, so a foreign module data file cannot refuse the gate or the check 1786ms
+   ✓ a declared folder holding a dollar sign and glob brackets (1)
+     ✓ [docs-module-r12, docs-module-r14, docs-module-r17] reaches git as its own bytes: the tracked claimant reads STALE DOC, then FRESH, and --since counts no untracked doc 1775ms
+   ✓ a declared folder holding a double quote, which git quotes in every path it lists (1)
+     ✓ [docs-module-r12, docs-module-r16, docs-module-r17] reads the corpus paths git lists as their bytes: --since counts no untracked doc, and an untracked doc beside a tracked claimant never rides 1502ms
+ ✓ |docs-discipline| tests/integration/record-nudge.test.ts (5 tests) 5660ms
+   ✓ the docs nudge on a format 2 record workspace (5)
+     ✓ the kept JSON reads answer the record data through task list --status=progress --json and get --json 390ms
+     ✓ the nudge finds every scope field as JSON data and matches the doc owning each keyword 671ms
+     ✓ scope-in-hand fires the nudge on begin in hand and turn-to, not on a waiting begin, and load-end fires it on the last page 1222ms
+     ✓ load-end prints no nudge when no scope is in hand 901ms
+ ✓ |docs-discipline| tests/store/parity-smoke.test.ts (7 tests) 1393ms
+   ✓ the read verbs on a store driver's store answer what the engines answer over files (7)
+     ✓ [docs-module-r1] the index 608ms
+     ✓ [docs-module-r1] a projection 608ms
+     ✓ [docs-module-r1] a search 608ms
+     ✓ [docs-module-r1] the rules of a repo 676ms
+     ✓ [docs-module-r1] the pitfalls 762ms
+     ✓ [docs-module-r1] the nudge of the sample backlog 847ms
+     ✓ [docs-module-r1] the whole audit is silent 922ms
+ ✓ |docs-discipline| tests/store/store-roundtrip.test.ts (7 tests) 1396ms
+   ✓ the corpus in a store driver's store (7)
+     ✓ RS8 [docs-module-r1, plugins-r2] every staged doc was written through ctx docs write, and the docs folder is gone 598ms
+     ✓ RS9 [docs-module-r1] demo-orders/operational reads back unchanged through write --replace --dry-run 857ms
+     ✓ RS9 [docs-module-r1] demo-orders/order-flow reads back unchanged through write --replace --dry-run 858ms
+     ✓ RS9 [docs-module-r1] demo-web/cart-ui reads back unchanged through write --replace --dry-run 855ms
+     ✓ RS9 [docs-module-r1] workspace/conventions reads back unchanged through write --replace --dry-run 857ms
+     ✓ RS9 [docs-module-r1] workspace/system-map reads back unchanged through write --replace --dry-run 858ms
+     ✓ RS9 [docs-module-r1] null check: a planted line never reads unchanged 910ms
+ ✓ |docs-discipline| tests/integration/aliased-install.test.ts (6 tests) 2088ms
+   ✓ the docs module installed under an alias (6)
+     ✓ [modules-r5, modules-r13] the hooks nudge through the alias: scope-in-hand and the load's last page nudge the task, no hook failing 335ms
+     ✓ [modules-r10, modules-r15] a plain docs installed beside the alias keeps its own store: a doc written through it lands in its own store, and a removal through it never reaches the alias 707ms
+ ✓ |docs-discipline| tests/integration/search-verb.test.ts (17 tests) 2038ms
+   ✓ ctx docs search (17)
+     ✓ [docs-module-r-yyfxd] answers rows whose read prints the entity, the address being docs# and the read path 1229ms
+     ✓ [docs-module-r-yyfxd] an entry keyed by more than one token is its own row of type entry under its encoded key, its read printing the entry whole; a keyless entry stays on the header row, whose read prints its line 1285ms
+     ✓ [docs-module-r-yyfxd] zero hits is an answer, rc 0, in the text and --json forms 1234ms
+     ✓ [docs-module-r-yyfxd] --limit caps the rows once and total counts every match; --repo and --type narrow 1290ms
+     ✓ [docs-module-r-yyfxd] refuses a bare value form rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses an unknown flag rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses a second query rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses a blank query rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses a carriage return rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses a zero limit rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses a non numeric limit rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses an unknown type rc 1 with one stderr line, nothing on stdout 1199ms
+     ✓ [docs-module-r-yyfxd] refuses a ranked mode rc 1 with one stderr line, nothing on stdout 1149ms
+     ✓ [docs-module-r-yyfxd] refuses a repo the corpus lacks rc 1 with one stderr line, nothing on stdout 1353ms
+     ✓ [docs-module-r-yyfxd] under the fan-out marker a ranked mode falls back to exact and an unknown type answers zero hits 1446ms
+     ✓ [docs-module-r4] a sole --help prints the table ctx docs help search prints rc 0; a bare search refuses with its usage 1264ms
+     ✓ [docs-module-r4, docs-module-r-yyfxd] the word help is the query, alone or with arguments after it, as ctx search hands it, while --help with arguments refuses at the engine 419ms
+ ✓ |docs-discipline| tests/integration/migration-failover.test.ts (3 tests) 2135ms
+   ✓ ruling one: a doc that does not fit lands as it stands, the audit names it, and docs commands put it right (3)
+     ✓ converts, lands, audits, and fixes every kind 1381ms
+     ✓ dry-runs the docs upgrade preview with the issues named and writes nothing 382ms
+     ✓ names a nested non-doc file under the corpus root in the dry run preview and the audit 371ms
+ ✓ |docs-discipline| tests/static/package-shape.test.ts (5 tests) 4ms
+ ✓ |docs-discipline| tests/integration/probe.test.ts (4 tests) 832ms
+ ✓ |docs-discipline| tests/fault/read-refusal.test.ts (6 tests) 1224ms
+   ✓ RS5f the read verbs on a driver that declares no store (6)
+     ✓ [docs-module-r1, the-engine-r15] audit refuses rc 2 naming the missing store family 418ms
+     ✓ [docs-module-r1, the-engine-r15] query --index refuses rc 2 naming the missing store family 513ms
+     ✓ [docs-module-r1, the-engine-r15] gate refuses rc 2 naming the missing store family 569ms
+     ✓ [docs-module-r1, the-engine-r15] nudge refuses rc 2 naming the missing store family 688ms
+     ✓ [docs-module-r1, the-engine-r15] check refuses rc 2 naming the missing store family 716ms
+     ✓ [docs-module-r1, the-engine-r15] null check: the same verb on the shipped posix driver answers 743ms
+ ✓ |docs-discipline| tests/integration/place-dist.test.ts (3 tests) 507ms
+   ✓ the shared docs dist is placed once by global setup and read-only in workers (3)
+     ✓ [docs-module-r15] concurrent placeDist and addModule calls beside extension tree copies leave the shared dist unchanged and copy cleanly 429ms
+ ✓ |docs-discipline| tests/integration/multi-diff.test.ts (4 tests) 1243ms
+   ✓ the multi-doc verbs reach the whole corpus the shell could not (4)
+     ✓ a whole-corpus ids reaches every repo 387ms
+     ✓ a whole-corpus replace counts and rewrites every repo, not only the first changed one 557ms
+     ✓ a count past the shell integer range refuses and writes nothing 561ms
+     ✓ a whole-corpus count mismatch across repos writes nothing and names every changed doc 670ms
+ ✓ |docs-discipline| tests/integration/module-hooks.test.ts (12 tests) 3593ms
+   ✓ the docs module part hooks, in order on one workspace (6)
+     ✓ RS3a [plugins-r1, plugins-r2, modules-r13] an extension install runs the root move guard alone, silent over an empty corpus, and writes no conventions doc 742ms
+     ✓ RS3c [plugins-r2, modules-r13] a re-install leaves a present conventions doc byte for byte 316ms
+ ✓ |docs-discipline| tests/integration/space-root.test.ts (2 tests) 939ms
+ ✓ |docs-discipline| tests/integration/root-move.test.ts (6 tests) 3075ms
+   ✓ the docs namespace rooted in the drawer, beside an adopter's own docs folder (1)
+     ✓ [docs-module-r2, docs-module-r5] a tracked guide and an adopter's nested pages are never corpus docs, keys, or strays 935ms
+   ✓ the install hook old-place guard and data-format acceptance gate (5)
+     ✓ [plugins-r2, modules-r13] install over a format-1 install record accepts, prints ctx migrate is owed, and docs verbs refuse rc 1 until migration 683ms
+     ✓ [plugins-r2, modules-r13] the upgrade hook converts the old markdown over _data reads, emits records, and writes nothing 485ms
+     ✓ [plugins-r2] the upgrade hook passes over a malformed old doc, naming the piece, what is off, and the fix command 433ms
+     ✓ [plugins-r2, modules-r13] a fresh install beside adopter pages that are no corpus docs passes the guard and seeds nothing 959ms
+     ✓ [plugins-r2] a fresh install over corpus docs left in two repos names both 953ms
+
+ Test Files  24 passed (24)
+      Tests  289 passed (289)
+   Start at  15:48:54
+   Duration  11.71s (tests 99%)
+
+
+timing: 289 tests in 1 projects, 11.3 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  docs-discipline 11.3 s (0.0 s to 11.3 s) 24 files 289 tests
+timing: slowest tests:
+  5.9 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > the code alone reads its doc stale
+  5.9 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > the POSIX class glob claims the alpha f…
+  5.9 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > a deletion whose doc rides reads clean
+  5.9 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > an empty delta reads the check whole wi…
+  5.9 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > code and its riding doc read fresh
+  5.9 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > a new file no doc claims reads uncovered
+  5.9 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > a digit-led file the class does not cla…
+  5.7 s docs-discipline tests/integration/gate.test.ts > the gate through ctx on posix > [docs-module-r16, docs-module-r17] --drift checks the incoming remote delta, and the gate warns how far behind the branch is
+  5.7 s docs-discipline tests/integration/change-diff.test.ts > the check reads the sample and the matrix deltas > an extensionless shebang script is gove…
+  5.7 s docs-discipline tests/integration/write-verbs.test.ts > the free-name declaration rule through the docs verbs > a removed doc name is free again: ctx docs new re-creates it at the version after its last one with the first life traces kept
+timing: slowest beforeAll hooks:
+  5.1 s docs-discipline tests/integration/read-verbs.test.ts > the nudge tasks through its unit
+  2.4 s docs-discipline tests/integration/write-race.test.ts > every docs write refuses while storage is being moved
+  2.0 s docs-discipline tests/integration/corpus-root.test.ts > the corpus at a declared folder other than docs, an alias install
+  1.5 s docs-discipline tests/integration/record-nudge.test.ts > the docs nudge on a format 2 record workspace
+  1.3 s docs-discipline tests/integration/corpus-root.test.ts > the corpus at a declared folder other than docs, the plain install, its corpus in the drawer
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

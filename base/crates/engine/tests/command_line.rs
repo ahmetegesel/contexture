@@ -233,8 +233,8 @@ fn transfer_help_flags_print_the_help_table() {
         "transfer",
         "ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]",
         &[
-            "transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is let go, withdrawn, or dropped there and written in the right one, in two commands, or left where it is",
-            "the refusal names the acts: first let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); no joined form is parsed",
+            "transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is written in the right one first, then let go, withdrawn, or dropped in the wrong one, in two writes, or left where it is",
+            "the refusal names the acts in that order: first write it in the right unit (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command; no joined form is parsed",
             "exit codes: 1 the retired refusal (ERR_INVALID_ARGUMENT); nothing written",
             "example: ctx unit transfer signup-city onboarding-week --task=find-the-drop",
         ],
@@ -339,8 +339,6 @@ fn record_help_lists_the_six_verdicts_and_both_closer_rules() {
 fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     let _serial = support::serial();
     let case = support::case("h-usage");
-    let stamp = "ctx unit stamp <slug>";
-    let record = r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]"#;
     let got = case.cli(&["unit", "help", "--usage", "stamp", "record"]);
     assert_eq!(
         got.2,
@@ -355,8 +353,8 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     assert_eq!(
         String::from_utf8_lossy(&got.0),
-        format!("usage:\n  {stamp}\n  {record}\n"),
-        "usage named verbs stdout"
+        "usage:\n",
+        "usage named aliases stdout"
     );
     let task = case.cli(&["unit", "help", "--usage", "task"]);
     assert_eq!(
@@ -368,9 +366,34 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     assert_eq!(String::from_utf8_lossy(&task.1), "", "usage task stderr");
     assert_eq!(
         String::from_utf8_lossy(&task.0),
-        "usage:\n  ctx unit task <subcommand> <unit> [args...]\n  ctx unit task add <unit> <slug> --objective=\"...\" [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"] [--json]\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"] [--json]\n  ctx unit task start <unit> <slug> [--json]\n  ctx unit task complete <unit> <slug> --evidence=\"...\" [--json]\n  ctx unit task reopen <unit> <slug> [--json]\n  ctx unit task drop <unit> <slug> [--reason=\"...\"] [--json]\n  ctx unit task list <unit> [--status=todo|progress|done|all] [--json]\n  ctx unit task show <unit> <slug> [--json]\n",
+        "usage:\n",
         "usage task stdout"
     );
+    let new_only = case.cli(&["unit", "help", "--usage", "scope", "finding", "plan"]);
+    assert_eq!(
+        new_only.2,
+        0,
+        "usage new verbs rc: {}",
+        String::from_utf8_lossy(&new_only.1)
+    );
+    let new_only_text = String::from_utf8_lossy(&new_only.0);
+    assert!(
+        new_only_text.contains("  ctx unit scope begin <unit> <scope>"),
+        "{new_only_text}"
+    );
+    assert!(
+        new_only_text.contains("  ctx unit finding settle <unit> <NAME>"),
+        "{new_only_text}"
+    );
+    assert!(
+        new_only_text.contains("  ctx unit plan tick <unit>"),
+        "{new_only_text}"
+    );
+    assert!(
+        !new_only_text.contains("ctx unit finding add"),
+        "{new_only_text}"
+    );
+    assert!(!new_only_text.contains("ctx unit task"), "{new_only_text}");
     let all = case.cli(&["unit", "help", "--usage"]);
     assert_eq!(
         all.2,
@@ -385,31 +408,47 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     let all_text = String::from_utf8_lossy(&all.0);
     let lines: Vec<&str> = all_text.lines().collect();
-    assert_eq!(lines.len(), 74, "usage table order line count: {all_text}");
+    assert_eq!(lines.len(), 47, "usage table order line count: {all_text}");
     assert_eq!(lines[0], "usage:");
-    assert_eq!(lines[1], "  ctx unit audit <slug>");
-    assert_eq!(lines[2], "  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]");
-    assert_eq!(lines[5], "  ctx unit check <unit> [<container>]");
-    assert_eq!(lines[12], "  ctx unit events <unit>");
-    assert_eq!(lines[23], "  ctx unit get <address>... [--json]");
-    assert_eq!(lines[24], "  ctx unit history <address>");
+    assert_eq!(lines[1], "  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[2], "  ctx unit check <unit> [<container>]");
+    assert_eq!(lines[11], "  ctx unit get <address>... [--json]");
     assert_eq!(
-        lines[25],
+        lines[13],
         "  ctx unit lane <subcommand> <unit> <lane> [args...]"
     );
-    assert_eq!(lines[26], "  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]");
-    assert_eq!(lines[27], "  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...");
-    assert_eq!(
-        lines[28],
-        "  ctx unit lane report <unit> <lane> < report.txt"
-    );
-    assert_eq!(lines[34], "  ctx unit note <subcommand> <unit> [args...]");
-    assert_eq!(lines[43], "  ctx unit refers <address> [--all] [--json]");
-    assert_eq!(lines[67], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
-    assert_eq!(lines[68], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
-    assert_eq!(lines[73], "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[22], "  ctx unit note <subcommand> <unit> [args...]");
+    assert_eq!(lines[31], "  ctx unit scope <subcommand> <unit> [args...]");
+    assert_eq!(lines[40], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[46], "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
     for line in &lines[1..] {
         assert!(line.starts_with("  ctx unit "), "usage line shape: {line}");
+    }
+    for alias in [
+        "audit",
+        "board",
+        "bootstrap",
+        "entry",
+        "objective",
+        "record",
+        "refresh",
+        "refs",
+        "refs-to",
+        "stamp",
+        "task",
+        "transfer",
+        "finding add",
+        "finding show",
+        "finding supersede",
+        "finding drop",
+        "finding list",
+    ] {
+        assert!(
+            !all_text
+                .lines()
+                .any(|l| l.starts_with(&format!("  ctx unit {alias} "))),
+            "usage table lists old alias {alias}: {all_text}"
+        );
     }
     let unknown = case.cli(&["unit", "help", "--usage", "nosuch"]);
     assert_eq!(unknown.2, 1, "usage unknown verb rc");
@@ -1887,7 +1926,7 @@ fn reading_help_tables_carry_their_rules_and_flags() {
     assert_eq!(load_help.2, 0, "load help rc");
     let load_text = text(&load_help.0);
     for line in [
-        "  sections in order: the unit's objective and status (active or closed); next: the innermost scope in hand's chain, else the first waiting scope's chain, else no open scope; NEW FROM OUTSIDE (shown until you act there) for what arrived on a wait; PART OF for a referenced unit; IN HAND each scope in full with objective, criteria, plan lines with ticks, the notes about it, waits about it; WAITING (one line each); OPEN WAITS each open wait once; ABOUT NO SCOPE notes; FINDINGS all and whole; CONCLUDED OR DROPPED (one line each); FROM BEFORE THE CHANGE old entries shown apart with a footer naming how many and the read of one whole; and the rhythm line labeled rhythm:, the one line ctx rhythm current prints",
+        "  sections in order: the unit's objective and status (active or closed); next: the innermost scope in hand's chain, else the first waiting scope's chain, else no open scope; NEW FROM OUTSIDE (shown until you act there) for what arrived on a wait; REFERENCED <unit> (read only) for a referenced unit, its scope lines and the first line of each standing finding with full addresses and no references, appending ; details: present after the statement when the finding carries details; IN HAND each scope in full with objective, criteria, plan lines with ticks, the notes about it, and one refs: line of its references after the notes when it carries any; WAITING (one line each: its objective, then next: <its first unticked plan line> when one stands unticked, then 1 note or N notes when notes in front are about it); OPEN WAITS each open wait once, naming each scope it is about by its id; ABOUT NO SCOPE notes; FINDINGS all and whole, one refs: line of its references after its said by line when it carries any and never what a finding digested, and one short mark, details: present, on a standing finding that carries details, never the details text; CONCLUDED OR DROPPED (one line each); FROM BEFORE THE CHANGE old entries shown apart with a footer naming how many and the read of one whole; and the rhythm line labeled rhythm:, the one line ctx rhythm current prints",
         "  the view compresses: every unit#<unit>/ of the loaded unit prints as ~/, named once per page by the legend line that ends the map block, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the ref units keep their addresses full; the item reads (ctx unit get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped",
     ] {
         assert!(
@@ -3479,14 +3518,14 @@ fn migrate_help_flags_print_the_help_table() {
         "  ctx unit migrate --sweep [--dry-run] [--delete] --all\n",
         "\n",
         "help:\n",
-        "  --sweep runs the sweep alone: what the record's storage holds beyond its records (the keys the unit verbs read: its unit record, its scopes, notes, waits, findings, entries, lanes, and lane journal entries) is moved into a backup stamped for the run, or with --delete removed outright with no backup kept; it takes every kind the storage diagnostic names (ctx unit diagnose --leftovers): stray files, folders outside the key shape, empty folders, symbolic links (moved as links, never followed), special files, lock or write remnants, keys the root shadows, keys outside the record rules, such as old lane scratch under a unit, and keys the key rule refuses, a key folder holding no record below it moved or removed whole as one item and counted as emptied; the reserved declaration and trace areas are never leftovers; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it, its lines ending leaving <n> unreadable folders untouched (their rights need fixing); a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too, since the sweep never parses such a name\n",
-        "  --sweep sweeps each named unit (one the storage layer holds), or with --all every first key segment of the storage layer's root and deprecated root, each under its unit lock, closed units included, then with --all what lies at the top of the roots outside every unit folder; it prints one line per unit, unit <unit>: ..., a first key segment holding no unit state labelled outside the units, key segment <segment>: ..., and one line for the top of the roots, outside the units: ..., each with every kind swept, its count and bytes, and the folders emptied, then one closing line: the items and bytes moved and the backup's stamp, or deleted with no backup kept; a second run moves nothing\n",
+        "  --sweep runs the sweep alone: what the record's storage holds beyond its records (the keys the unit verbs read: its unit record, its scopes, notes, waits, findings, entries, lanes, and lane journal entries) is moved into a backup stamped for the run, or with --delete removed outright with no backup kept; it takes every kind the storage diagnostic names (ctx unit diagnose --leftovers): stray files, folders outside the key shape, empty folders, symbolic links (moved as links, never followed), special files, lock or write remnants, keys the root shadows, keys outside the record rules, such as old lane scratch under a unit, and keys the key rule refuses, a key folder holding no record below it moved or removed whole as one item and counted as emptied; at record format 2 the sweep also names and sweeps records of no declared container, the key-shaped records the unit verbs do not read, into the same backup or out of existence with --delete, and says records where a document drawer says documents; the reserved declaration and trace areas are never leftovers; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it, its lines ending leaving <n> unreadable folders untouched (their rights need fixing); a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too, since the sweep never parses such a name\n",
+        "  --sweep sweeps each named unit (one the storage layer holds), or with --all every first key segment of the storage layer's root and deprecated root, each under its unit lock, closed units included, then with --all what lies at the top of the roots outside every unit folder; it prints one line per unit, unit <unit>: ..., a first key segment holding no unit record labelled outside the units, key segment <segment>: ..., and one line for the top of the roots, outside the units: ..., each with every kind swept, its count and bytes, and the folders emptied, then one closing line: the items and bytes moved and the backup's stamp, or deleted with no backup kept; a second run moves nothing\n",
         "  --sweep --dry-run computes the same sweep, takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do; the human's word comes before a sweep, the dry run first\n",
-        "  the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched, and rc 1 before anything of it is swept, the dry run alike, for a unit or key prefix whose keys the storage layer holds in both roots\n",
+        "  on a document drawer the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched (at record format 2 the unit declaration record _decl/unit admits it), and rc 1 before anything of it is swept, the dry run alike, for a unit or key prefix whose keys the storage layer holds in both roots\n",
         "  a refusal midway first prints the line of every unit swept before it and one line with the run total swept before the stop and the backup's stamp when one was made (stopped: swept <n> items before the stop, moved into the backup stamped <stamp>, stopped: swept <n> items before the stop, deleted with no backup kept, or stopped: nothing swept before the stop, the dry run's close saying would stop after n items; nothing written), then the refusal, the units swept before it staying swept; a hangup, an interrupt, or a termination stops the sweep: the verb sends its children a termination, waits for them, names the stop on one line, and exits 129, 130, or 143\n",
         "  the whole workspace migration (converting records and old files to format 2) is ctx migrate; this verb keeps the sweep\n",
         "  a sweep run (never a dry run) holds back the leftovers nudge of ctx unit list while it sweeps, so no listing measures during the sweep, its mark carrying the verb's pid so a mark whose verb is gone holds nothing back, and lets the next listing measure again once it ends or is stopped by a signal\n",
-        "  exit codes: 0 swept or nothing to do; 1 a bare call, a bad argument, an unknown unit, or a unit or key prefix whose keys the storage layer holds in both roots or a unit declaration that does not declare the state unsearched; 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept; a storage layer without the sweep refuses); 129, 130, or 143 a sweep stopped by a signal\n",
+        "  exit codes: 0 swept or nothing to do; 1 a bare call, a bad argument, an unknown unit, or a unit or key prefix whose keys the storage layer holds in both roots or, on a document drawer, a unit declaration that does not declare the state unsearched; 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept; a storage layer without the sweep refuses); 129, 130, or 143 a sweep stopped by a signal\n",
         "  example: ctx unit migrate --sweep --dry-run --all\n",
     );
     let flag = case.cli(&["unit", "migrate", "--help"]);
@@ -3501,8 +3540,8 @@ fn migrate_help_flags_print_the_help_table() {
         "a key folder holding no record below it moved or removed whole as one item and counted as emptied",
         "a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it",
         "a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too",
-        "a first key segment holding no unit state labelled outside the units, key segment <segment>: ...",
-        "the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched",
+        "a first key segment holding no unit record labelled outside the units, key segment <segment>: ...",
+        "on a document drawer the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched",
         "a unit or key prefix whose keys the storage layer holds in both roots",
         "stopped: swept <n> items before the stop, moved into the backup stamped <stamp>",
         "a hangup, an interrupt, or a termination stops the sweep",
@@ -11800,7 +11839,7 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
     assert_eq!(text(&usage.1), "", "usage stderr");
     assert_eq!(
         text(&usage.0),
-        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan <subcommand> <unit> [args...]\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope <subcommand> <unit> [args...]\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit reopen <unit> [--changed=\"<why>\" | --wrong=\"<why>\"] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n",
+        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan <subcommand> <unit> [args...]\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope <subcommand> <unit> [args...]\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit reopen <unit> [--changed=\"<why>\" | --wrong=\"<why>\"] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n",
         "usage stdout"
     );
     let begin = case.cli(&["unit", "begin"]);
@@ -11911,6 +11950,117 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
             "undeclared flag on {act}"
         );
     }
+    let begin_help = case.cli(&["unit", "help", "scope", "begin"]);
+    assert_eq!(begin_help.2, 0, "scope begin help rc");
+    assert_eq!(text(&begin_help.1), "", "scope begin help stderr");
+    for line in [
+        "  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]...",
+        "--criteria, --description (the context and the reach of the scope), --details (the specification and how it lands), and each --plan line land with it (an empty --description or --details counts as missing)",
+        "what is left to do is the plan's and neither description nor details says where a scope stands",
+    ] {
+        assert!(
+            text(&begin_help.0).contains(line),
+            "scope begin help missing {line:?}: {}",
+            text(&begin_help.0)
+        );
+    }
+    let desc = case.cli(&[
+        "unit",
+        "scope",
+        "begin",
+        "u",
+        "s",
+        "--objective=O",
+        "--desc=x",
+    ]);
+    assert_eq!(
+        (desc.2, text(&desc.0), text(&desc.1)),
+        (
+            1,
+            String::new(),
+            "refused: scope begin: unknown option '--desc=x'; check the flags (ctx unit help scope)\n"
+                .to_string()
+        ),
+        "short desc is alias-only"
+    );
+    let settle_help = case.cli(&["unit", "help", "finding", "settle"]);
+    assert_eq!(settle_help.2, 0, "finding settle help rc");
+    assert_eq!(text(&settle_help.1), "", "finding settle help stderr");
+    for line in [
+        "  ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]",
+        "the statement, the reason, and what was ruled out are the truth in front whole, and a statement says when its details are to be read",
+        "--details holds what is behind them, how it came, its cases, and the words of the day, stays out of the load and prints whole by ctx unit get, marked there by one short line, and nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&settle_help.0).contains(line),
+            "finding settle help missing {line:?}: {}",
+            text(&settle_help.0)
+        );
+    }
+    let replace_help = case.cli(&["unit", "help", "finding", "replace"]);
+    assert_eq!(replace_help.2, 0, "finding replace help rc");
+    for line in [
+        "  ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]",
+        "a replaced finding keeps its own details and its successor inherits none unless --details is passed",
+        "nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&replace_help.0).contains(line),
+            "finding replace help missing {line:?}: {}",
+            text(&replace_help.0)
+        );
+    }
+    let withdraw_help = case.cli(&["unit", "help", "finding", "withdraw"]);
+    assert_eq!(withdraw_help.2, 0, "finding withdraw help rc");
+    for line in [
+        "the statement, the reason, and what was ruled out are the truth in front whole, and a statement says when its details are to be read",
+        "details hold what is behind them, how it came, its cases, and the words of the day, stay out of the load and are marked there, and nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&withdraw_help.0).contains(line),
+            "finding withdraw help missing {line:?}: {}",
+            text(&withdraw_help.0)
+        );
+    }
+    let update_help = case.cli(&["unit", "help", "finding", "update"]);
+    assert_eq!(update_help.2, 0, "finding update help rc");
+    for line in [
+        "parts are statement, reason, ruled_out, details, settled_in, digests, refs, withdrawn_why",
+        "details takes any of the three granular forms (--replace with --with, --add, or --set) and its trace names the part details",
+        "a statement says when its details are to be read",
+        "nothing that binds an act stands in the details alone",
+    ] {
+        assert!(
+            text(&update_help.0).contains(line),
+            "finding update help missing {line:?}: {}",
+            text(&update_help.0)
+        );
+    }
+    let load_help = case.cli(&["unit", "help", "load"]);
+    assert_eq!(load_help.2, 0, "load help rc");
+    assert!(
+        text(&load_help.0).contains("details: present"),
+        "load help lacks the finding details mark: {}",
+        text(&load_help.0)
+    );
+    let settle_usage = case.cli(&["unit", "finding", "settle", "u"]);
+    assert_eq!(settle_usage.2, 1, "finding settle missing operand rc");
+    assert!(
+        text(&settle_usage.1).contains(
+            "Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]"
+        ),
+        "finding settle usage line lacks details: {}",
+        text(&settle_usage.1)
+    );
+    let replace_usage = case.cli(&["unit", "finding", "replace", "u"]);
+    assert_eq!(replace_usage.2, 1, "finding replace missing operand rc");
+    assert!(
+        text(&replace_usage.1).contains(
+            "Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"]"
+        ),
+        "finding replace usage line lacks details: {}",
+        text(&replace_usage.1)
+    );
 }
 
 // [the-engine-r4, the-engine-r7] the family three record commands' help usage lines and their
@@ -11935,6 +12085,7 @@ fn family_three_commands_help_usage_and_direct_refusals() {
         "  ctx unit wait <subcommand> <unit> [args...]",
         "  ctx unit wait on <unit> --on=human|<name> --for=\"...\" --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait let-go <unit> <wait> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
         "  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",

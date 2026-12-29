@@ -1,0 +1,36 @@
+detail drift rc 1
+stdout:
+stderr:
+Traceback (most recent call last):
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 534, in <module>
+    main()
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 485, in main
+    scopes, unsaid = scope_problems(a.unit)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 210, in scope_problems
+    tasks, findings = holdings(unit)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 185, in holdings
+    tasks = json.loads(must(["unit", "task", "list", unit, "--status=all", "--json"]))["tasks"]
+KeyError: 'tasks'
+detail scope rc 1
+stdout:
+stderr:
+Traceback (most recent call last):
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 534, in <module>
+    main()
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 507, in main
+    reading(a.unit, a.task)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 311, in reading
+    tasks, findings = holdings(unit)
+  File "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/detail/bin/detail", line 185, in holdings
+    tasks = json.loads(must(["unit", "task", "list", unit, "--status=all", "--json"]))["tasks"]
+KeyError: 'tasks'
+detail module files:
+.contexture/modules/detail/bin/detail
+.contexture/modules/detail/help/drift
+.contexture/modules/detail/help/get
+.contexture/modules/detail/help/put
+.contexture/modules/detail/help/scope
+.contexture/modules/detail/help/seed
+.contexture/modules/detail/help/swap
+.contexture/modules/detail/laws
+.contexture/modules/detail/module

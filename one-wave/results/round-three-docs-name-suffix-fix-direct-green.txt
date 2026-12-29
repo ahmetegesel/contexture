@@ -1,0 +1,26 @@
+   Compiling docs-core v0.1.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/extensions/docs-discipline/rust/crates/docs-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running tests/address_cases.rs (extensions/docs-discipline/rust/target/debug/deps/address_cases-5a9fa153a3c461de)
+
+running 8 tests
+test name_ok_accepts_only_admitted_names ... ok
+test old_addresses_resolve_through_the_same_normalizer ... ok
+test the_namespace_suffix_is_stripped_before_trailing_dot_windows_and_caps ... ok
+test counters_after_the_suffix_strip_end_with_the_counter_and_never_the_suffix ... ok
+test the_table_5_section_4_mapping_examples_hold ... ok
+test widened_clauses_cover_leading_dashes_underscores_trailing_dots_and_windows_names ... ok
+test collisions_take_the_lowest_free_counter_and_case_twins_count_as_taken ... ok
+test the_caps_shorten_with_the_twelve_hex_digits_of_the_original_hash ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/old_address_cases.rs (extensions/docs-discipline/rust/target/debug/deps/old_address_cases-49f9d9e2d1cf1962)
+
+running 4 tests
+test removed_old_entry_candidates_answer_only_a_sole_removed_record ... ok
+test old_doc_addresses_parse_into_shown_parts ... ok
+test see_also_md_refs_resolve_old_addresses_to_the_stripped_record_and_an_old_name_still_reads ... ok
+test colliding_old_entry_addresses_resolve_by_shown_key_field ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

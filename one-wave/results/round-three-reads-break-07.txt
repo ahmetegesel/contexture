@@ -1,0 +1,23 @@
+
+running 1 test
+test events_times_say_they_are_universal_time ... FAILED
+
+failures:
+
+---- events_times_say_they_are_universal_time stdout ----
+
+thread 'events_times_say_they_are_universal_time' (1008156470) panicked at crates/ctx-core/tests/unit_records_reads.rs:2521:5:
+events of u in order of time:
+  2026-12-15 10:00 unit begun: A unit
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    events_times_say_they_are_universal_time
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.26s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`

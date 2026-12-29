@@ -1,0 +1,112 @@
+active-recency [closed] no open scope
+agy-compaction-guard [closed] no open scope
+automated-test-learning [closed] no open scope
+base-module-discovery [closed] no open scope
+bilingo-mvp-integration [closed] no open scope
+bilingo-workspace-integration [active] no open scope
+cli-help-and-governance [closed] no open scope
+code-graph-in-rust [closed] no open scope
+code-skeletonization [closed] no open scope
+compaction-snapshot [closed] no open scope
+compaction-status-tool [closed] no open scope
+context-mode-rtk [closed] no open scope
+contexture-cost-map [closed] no open scope
+core-separation [closed] no open scope
+ctx-config-surface [closed] no open scope
+custom-filter-dsl [closed] no open scope
+cv-creator-integration [closed] no open scope
+dbg-anchor [closed] no open scope
+dbg-merge [closed] no open scope
+digestion-shape-simulation [closed] no open scope
+docs-audience-separation [closed] no open scope
+docs-plugin-in-rust [closed] no open scope
+docs-plugins [closed] no open scope
+docs-split [closed] no open scope
+drawer-layout [closed] no open scope
+extension-foundation [active] the unit > settle-naming-and-authoring-scope
+fd-unit [closed] no open scope
+files-or-database-grounding [closed] no open scope
+filter-tests-rehome [closed] no open scope
+fold [closed] no open scope
+harness-design-research [closed] no open scope
+harness-foundation-recon [closed] no open scope
+harness-plugin-gains [closed] no open scope
+harvest-explicit-verdict [closed] no open scope
+hook-system [closed] no open scope
+idea-triage [closed] no open scope
+instruction-framing [closed] no open scope
+knowledge-promotion [closed] no open scope
+lighter-load-rules [closed] no open scope
+make-the-tests-before-and-after-picture-cheap [closed] no open scope
+measure-contexture-gain [active] the unit > run-round-one-deepseek-pilot
+mode-layer-core-needs [closed] no open scope
+mvp-prototype-5-5-memory-engine [closed] no open scope
+neutral-sample-2026-10-26 [closed] the unit > code-ref-sweep
+new-shape-recast [closed] no open scope
+nod-harness-investigation [closed] no open scope
+onboarding-installer-and-readme [closed] no open scope
+one-conversation-core-needs [closed] no open scope
+one-wave-records-and-commands [active] the unit > report-round-three-and-hand-back
+opencode-compaction-plugin [closed] no open scope
+opencode-plugin-handoff [active] the unit > test-a-new-unit-after-a-closed-handoff
+opencode-plugin-rework [closed] no open scope
+opencode-replay-plugin [closed] no open scope
+periods-and-handoffs-grounding [closed] no open scope
+pieces-as-records-grounding [closed] no open scope
+piri-compaction-setup [closed] no open scope
+piri-semantic-reconciliation [closed] no open scope
+piri-workspace-integration [active] the unit > leftovers-review
+portable-runtime [closed] no open scope
+prompt-shielding [closed] no open scope
+prove-logic-once-by-the-tests-alone [closed] no open scope
+recall-cache [closed] no open scope
+record-correction-verbs [closed] no open scope
+record-corrections-grounding [closed] no open scope
+record-grounding [closed] no open scope
+record-liveness-census [closed] no open scope
+record-size-census [closed] no open scope
+release-train [active] no open scope
+replay-plugin-fixes [closed] no open scope
+repo-search-fts5 [closed] no open scope
+repo-search-joint [closed] no open scope
+retire-fold [closed] the unit > scope-fold-retirement
+run-binary-passthrough [closed] no open scope
+run-capture-anonymous [closed] no open scope
+rust-driver [closed] the unit > design-decisions
+sample-fold [closed] no open scope
+small-ideas-batch [closed] no open scope
+storage [closed] no open scope
+storage-driver-migration [closed] no open scope
+storage-inside-the-process [active] the unit > make-the-file-driver-functions
+storage-service [closed] the unit > service-key-handling
+stream-compaction [closed] no open scope
+stream-compaction-strengthening [closed] no open scope
+synaptiq-era-design [closed] no open scope
+synaptiq-integration [active] no open scope
+team-demo [closed] no open scope
+team-demo-pitch [closed] no open scope
+team-promotion [closed] no open scope
+test-cpu-and-fseventsd [active] no open scope
+test-empty-unit [closed] no open scope
+test-suite-future [closed] no open scope
+token-analytics [closed] no open scope
+token-efficiency-quick-wins [closed] no open scope
+token-reduction-tools [active] the unit > analyze-syntax-parsers
+toolchain-filters-in-rust [closed] no open scope
+tree-sitter-search [closed] no open scope
+u1 [closed] no open scope
+ua [closed] no open scope
+ub [closed] no open scope
+unified-ecosystem [active] the unit > decide-open-items-from-the-record-shape, the unit > unify-contexture-workspace-and-recon-stages
+upstream-backlog [closed] no open scope
+verb-choice-trial [closed] no open scope
+what-a-unit-leaves-on-disk [active] the unit > bring-the-texts-in-step-prove-report-and-hand-back
+whole-load-and-load-rules [closed] no open scope
+windows-releases [closed] no open scope
+windows-runtime-anchor [closed] no open scope
+windows-suite-speed [active] no open scope
+workspace-convention [closed] no open scope
+workspace-record [closed] the unit > lane-isolation-dogfood
+workspace-sync [closed] no open scope
+workspace-tmp [closed] no open scope
+write-path [closed] no open scope

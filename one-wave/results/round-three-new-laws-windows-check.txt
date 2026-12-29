@@ -1,0 +1,10 @@
+    Checking ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+   Compiling windows_x86_64_msvc v0.52.6
+    Checking windows-targets v0.52.6
+    Checking windows-sys v0.59.0
+    Checking ctx-storage v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/storage)
+    Checking ctx-loop v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-loop)
+    Checking ctx-record v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/record)
+    Checking ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Checking ctx v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.11s

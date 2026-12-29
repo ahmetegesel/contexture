@@ -1,0 +1,37 @@
+== master old doc .contexture/docs/workspace/testing.md see_also entries (read only)
+    summary: "A red on a load-sensitive case is a class, not a one-off, so a green rerun alone absolves nothing."
+    class: gotcha
+    severity: high
+    trigger: "A lock wait, installer take back, data doorway case, or batch crash case runs beside other projects and reads red on an unchanged tree."
+    consequence: "A rerun turns green while the class returns under load, and the release gate meets it again with less time to name the cause."
+    evidence: "tests/support/timing.ts, tests/support/locks.ts, finding SEARCH_FANOUT_COST"
+
+@see_also
+  - ref: tests/README.md
+    why: "The harness mechanics, the commands, the helpers, the projects and the timing reporter the standard's rules point to."
+  - ref: docs/testing.md
+    why: "The tracked guide for maintainers: the standard's reasons, budgets, flake policy, platform rule, evidence rule and review checklist."
+  - ref: conventions
+    why: "The folded rules the standard cites: rule/rust/tests (logic is proven once, where it lives, and the outside cases prove the doors) and rule/rust/fix-with-test (red before and green after)."
+== copy-guide migrated testing see_also stored record files and ref lines
+--- conventions.md
+ref: "conventions"
+_change: "not_said"
+_version: "1"
+--- docs-testing.md
+ref: "docs/testing.md"
+_change: "not_said"
+_version: "1"
+--- tests-README.md
+ref: "tests/README.md"
+_change: "not_said"
+_version: "1"
+== copy-guide docs root .md.md count: 0
+== copy-guide see_also files:
+conventions.md
+docs-testing.md
+tests-README.md
+== old address get raw:
+rc=0
+  - ref: docs/testing.md
+    why: "The tracked guide for maintainers: the standard's reasons, budgets, flake policy, platform rule, evidence rule and review checklist."

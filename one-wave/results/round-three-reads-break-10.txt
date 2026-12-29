@@ -1,0 +1,21 @@
+
+running 1 test
+test get_refuses_a_lane_report_section_the_report_does_not_hold_in_text_and_json ... FAILED
+
+failures:
+
+---- get_refuses_a_lane_report_section_the_report_does_not_hold_in_text_and_json stdout ----
+
+thread 'get_refuses_a_lane_report_section_the_report_does_not_hold_in_text_and_json' (1008160704) panicked at crates/ctx-core/tests/unit_records_reads.rs:165:18:
+expected refusal, got Planned(Plan { writes: [], upkeep: None, hooks: [] })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    get_refuses_a_lane_report_section_the_report_does_not_hold_in_text_and_json
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.21s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`

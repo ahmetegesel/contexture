@@ -1,0 +1,20 @@
+area                   files  commands  unit  rhythm  removed-names  removed-flags  lane-flags  words  tokens  old-aliases  prompt-brief  violations
+---------------------  -----  --------  ----  ------  -------------  -------------  ----------  -----  ------  -----------  ------------  ----------
+laws-loader            11     150       130   20      0              0              0           0      0       0            0             0         
+help-modules           163    290       231   59      0              0              0           0      0       0            0             0         
+guides                 10     271       214   57      0              0              0           0      0       0            0             0         
+onboarding-installers  3      36        31    5       0              0              0           0      0       0            0             0         
+rhythms-draft          11     97        87    10      0              0              0           0      0       0            0             0         
+workspace-modules      10     3         3     0       0              0              0           0      0       0            0             0         
+plugin                 42     34        32    2       0              0              0           0      0       0            0             0         
+rust-shipped-text      324    495       425   70      0              0              0           0      0       0            0             0         
+planted                1      153       132   21      0              0              0           0      4       0            0             4         
+prompt-brief           3      0         0     0       0              0              0           0      0       0            6             0         
+
+canonical: 37 ctx unit, 5 ctx rhythm; allowed ctx unit top-level verbs 32 plus help, allowed ctx rhythm verbs 5 plus help
+totals: commands 1376 (ctx unit 1153, ctx rhythm 223), violations 4
+
+storage-token: .contexture/tmp/r3-new-laws-on-migrated/walk/AGENTS.generated.md:93: not_said :: unit of work = the unit; outlives working periods; each piece of it is a record in one of the module's containers, with real fields and the mechanical fields _born, _changed, _chan
+storage-token: .contexture/tmp/r3-new-laws-on-migrated/walk/AGENTS.generated.md:96: not_said :: the unit: the state where the unit stands: its objective, status (active | closed, stored and shown alike), outcome, part_of, repos, ref_units, title, rhythm_stamp, and original bl
+storage-token: .contexture/tmp/r3-new-laws-on-migrated/walk/AGENTS.generated.md:105: not_said :: original: a migrated record carries an optional original block holding the old fields that fit no declared field, never changed, absent when none; migrated data records omit unknow
+storage-token: .contexture/tmp/r3-new-laws-on-migrated/walk/AGENTS.generated.md:111: not_said :: liveness :: entries and records are never edited in place: a change is a new version with one trace holding the whole record as it stood, and nothing in a unit is removed; a note o

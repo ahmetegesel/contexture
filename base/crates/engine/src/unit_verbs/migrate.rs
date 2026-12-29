@@ -4,15 +4,16 @@
 //! stamp, and the signal handling stay this command's own. The root move and the pointer rewrite
 //! are ctx migrate's steps, and every non sweep form refuses naming it.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, Once};
 
-use ctx_core::contract::{
-    Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_ENTITY_NOT_FOUND, ERR_STORAGE_READ,
-};
+use ctx_core::contract::{Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_STORAGE_READ};
 use ctx_core::job::{Caller, Job, SweepCall, SweepGuard, SweepPlan};
-use ctx_core::sweep::{record_leftover_keys, record_segments};
+use ctx_core::sweep::{record_leftover_keys, record_segment_targets, RecordSegment};
 use ctx_storage::flags;
-use ctx_storage::sys::{env_bytes, is_file, path_of, placed};
+use ctx_storage::sys::{
+    dirname, env_bytes, exists, is_file, mkdir_p, move_entry, path_of, placed, remove_file,
+};
 
 use crate::stream::Output;
 use crate::views;
@@ -153,10 +154,15 @@ fn stopped(
     del: bool,
     stamp: &[u8],
     n: i64,
+    record: bool,
 ) -> Vec<u8> {
     let mut out = Vec::new();
     for (segment, flat) in done {
-        let text = views::sweep_summary(flat);
+        let text = if record {
+            views::sweep_summary_records(flat)
+        } else {
+            views::sweep_summary(flat)
+        };
         let t = text.strip_suffix(b"\n").unwrap_or(&text).to_vec();
         out.extend_from_slice(&label(segment, &t));
     }
@@ -207,112 +213,114 @@ fn swept_before(r: &Refusal) -> i64 {
     s.parse().unwrap_or(0)
 }
 
-/// The one synthetic sweep answer of a record-shaped dry run: the keys beyond the declared
-/// records counted under the outside-keys kind, no folder emptied, no unreadable folder left.
-fn record_sweep_flat(count: usize, bytes: usize) -> Vec<u8> {
-    format!(
-        "{{\"mode\":\"move\",\"dry_run\":true,\"stamp\":null,\"root\":{{\"state\":\"walked\",\"kinds\":{{\"outside_keys\":{{\"count\":{count},\"bytes\":{bytes}}}}},\"emptied\":0,\"left\":0}},\"fallback\":{{\"state\":\"none\"}}}}"
-    )
-    .into_bytes()
+/// The record-shaped sweep's read context: the declared record root, the namespace listing,
+/// and each listed key's byte size.
+struct RecordSweep {
+    root_rel: Vec<u8>,
+    keys: Vec<Vec<u8>>,
+    sizes: Vec<usize>,
 }
 
-/// A record-shaped dry run: every key of the unit namespace the declared records and the
-/// reserved areas leave beyond them is named in the sweep line form, and nothing is written.
-fn record_dry_run(
-    inputs: &crate::inputs::Inputs,
-    all: bool,
-    units: &[Vec<u8>],
-    sink: &mut Output,
-) -> i32 {
-    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
-    let keys = match store.list_checked(b"") {
-        Ok(k) => k,
-        Err(f) => {
-            sink.err(&f.stderr);
-            return f.rc;
-        }
-    };
-    let segments = if all {
-        record_segments(&keys)
-    } else {
-        let mut segs = Vec::new();
-        for unit in units {
-            if !keys.iter().any(|k| k.as_slice() == unit.as_slice()) {
-                let r = Refusal::new(
-                    Function::UnitSweep,
-                    ERR_ENTITY_NOT_FOUND,
-                    RefusalKind::UnitNotFound { unit: unit.clone() },
-                );
-                return wire::refused(&r, sink);
-            }
-            segs.push(SweepSegment::Unit(unit.clone()));
-        }
-        segs
-    };
-    if segments.is_empty() {
-        wire::out(b"swept: no unit to sweep\n", sink);
-        return 0;
-    }
-    let leftovers = record_leftover_keys(&keys, None);
-    let mut out = Vec::new();
-    let mut flats: Vec<Vec<u8>> = Vec::new();
-    for segment in &segments {
-        let (name, top): (&[u8], bool) = match segment {
-            SweepSegment::Unit(n) | SweepSegment::Prefix(n) => (n.as_slice(), false),
-            SweepSegment::Top => (&[][..], true),
-        };
-        let bucket: Vec<&Vec<u8>> = leftovers
-            .iter()
-            .filter(|k| {
-                if top {
-                    !k.contains(&b'/')
-                } else {
-                    k.as_slice() == name
-                        || (k.starts_with(name) && k.get(name.len()) == Some(&b'/'))
-                }
-            })
-            .collect();
-        let bytes: usize = if bucket.is_empty() {
-            0
-        } else {
-            let keys_ref: Vec<&[u8]> = bucket.iter().map(|k| k.as_slice()).collect();
-            match store.record_get_many(&keys_ref) {
-                Ok(values) => values.iter().map(|v| v.as_ref().map_or(0, Vec::len)).sum(),
-                Err(_) => 0,
-            }
-        };
-        let raw = record_sweep_flat(bucket.len(), bytes);
-        let flat = match ctx_storage::json::flatten(&raw) {
-            Ok(v) => v,
-            Err(_) => raw,
-        };
-        let summary = views::sweep_summary(&flat);
-        let text = summary.strip_suffix(b"\n").unwrap_or(&summary).to_vec();
-        out.extend_from_slice(&label(segment, &text));
-        flats.push(flat);
-    }
-    let refs: Vec<&[u8]> = flats.iter().map(Vec::as_slice).collect();
-    out.extend_from_slice(&views::sweep_close(&refs));
-    wire::out(&out, sink);
-    0
-}
-
-/// Whether the unit namespace on disk is at the record shape: the declared record root holds the
-/// unit declaration record, checked without a storage call so an old document drawer's
-/// undeclared refusal still reads nothing.
-fn record_sweep_world(root: &[u8]) -> bool {
+/// The record-shaped unit namespace's root, when the unit declaration record stands there: the
+/// declared record root holds `_decl/unit.md`, checked without a storage call so an old document
+/// drawer's undeclared refusal still reads nothing.
+fn record_sweep_root(root: &[u8]) -> Option<Vec<u8>> {
     let data_file = cat(&[root, b"/.contexture/modules/unit/data"]);
     let Ok(text) = std::fs::read(path_of(&data_file)) else {
-        return false;
+        return None;
     };
-    let Some(rel) = text.split(|&c| c == b'\n').find_map(|line| {
+    let rel = text.split(|&c| c == b'\n').find_map(|line| {
         let line = line.strip_suffix(b"\r").unwrap_or(line).trim_ascii();
         line.strip_prefix(b"root:").map(|v| v.trim_ascii().to_vec())
-    }) else {
-        return false;
-    };
+    })?;
     let decl = cat(&[root, b"/", &rel, b"/_decl/unit.md"]);
-    is_file(&decl)
+    is_file(&decl).then_some(rel)
+}
+
+/// The record-shaped sweep's read context, read once through the store's own record listing and
+/// batched get of the keys beyond the declared records.
+fn record_sweep_context(
+    inputs: &crate::inputs::Inputs,
+    root_rel: Vec<u8>,
+) -> Result<RecordSweep, ctx_loop::store::Fail> {
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let keys = store.list_checked(b"")?;
+    let leftovers = record_leftover_keys(&keys, None);
+    let refs: Vec<&[u8]> = leftovers.iter().map(Vec::as_slice).collect();
+    let values = store.record_get_many(&refs)?;
+    let mut lens: HashMap<Vec<u8>, usize> = HashMap::new();
+    for (key, value) in leftovers.iter().zip(values.iter()) {
+        lens.insert(key.clone(), value.as_ref().map_or(0, Vec::len));
+    }
+    let sizes = keys
+        .iter()
+        .map(|key| lens.get(key).copied().unwrap_or(0))
+        .collect();
+    Ok(RecordSweep {
+        root_rel,
+        keys,
+        sizes,
+    })
+}
+
+/// One segment's records of no declared container: moved into the same stamped backup tree
+/// storage.sweep uses (`sweep-<stamp>/unit/root/<key>.md`), or with --delete removed, then the
+/// folders their removal leaves empty are removed up to the record root.
+fn apply_record_sweep(
+    root: &[u8],
+    ctx: &RecordSweep,
+    segment: &RecordSegment,
+    del: bool,
+    stamp: &[u8],
+) -> Result<(), Vec<u8>> {
+    for key in &segment.keys {
+        let src = cat(&[root, b"/", &ctx.root_rel, b"/", key, b".md"]);
+        if !is_file(&src) {
+            continue;
+        }
+        if del {
+            if !remove_file(&src) {
+                return Err(cat(&[b"could not delete the record ", key]));
+            }
+        } else {
+            let dst = cat(&[
+                root,
+                b"/.contexture/backups/sweep-",
+                stamp,
+                b"/unit/root/",
+                key,
+                b".md",
+            ]);
+            let parent = dirname(&dst).to_vec();
+            if !mkdir_p(&parent) {
+                return Err(cat(&[
+                    b"could not make the backup folder for the record ",
+                    key,
+                ]));
+            }
+            if exists(&dst) {
+                return Err(cat(&[
+                    b"the backup already holds the place of the record ",
+                    key,
+                ]));
+            }
+            if !move_entry(&src, &dst) {
+                return Err(cat(&[b"could not move the record ", key]));
+            }
+        }
+    }
+    let root_dir = cat(&[root, b"/", &ctx.root_rel]);
+    for key in &segment.keys {
+        let src = cat(&[root, b"/", &ctx.root_rel, b"/", key, b".md"]);
+        let mut dir = dirname(&src).to_vec();
+        while dir.len() > root_dir.len() && dir.starts_with(&root_dir) {
+            if std::fs::remove_dir(path_of(&dir)).is_err() {
+                break;
+            }
+            dir = dirname(&dir).to_vec();
+        }
+    }
+    Ok(())
 }
 
 /// The declaration guard: the state is declared unsearched, as the data reader marked it.
@@ -617,22 +625,27 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             return undeclared_read(sink);
         }
     };
-    if record_sweep_world(root) && !declared {
-        if !dry {
-            settle(root, dry);
-            line(
-                b"migrate: error: sweeping a record-shaped workspace runs as a dry run only for now; the record sweep run follows later (ERR_INVALID_ARGUMENT)",
-                sink,
-            );
-            return 1;
+    let record_root = record_sweep_root(root);
+    let record = record_root.is_some() && !declared;
+    let declared = declared || record;
+    let record_ctx = if record {
+        match record_sweep_context(inputs, record_root.unwrap_or_default()) {
+            Ok(ctx) => Some(ctx),
+            Err(f) => {
+                settle(root, dry);
+                sink.err(&f.stderr);
+                return f.rc;
+            }
         }
-        return record_dry_run(inputs, all, &units, sink);
-    }
+    } else {
+        None
+    };
     let plan = Job::SweepPlan(SweepPlan {
         caller: Caller::default(),
         units,
         all,
         declared,
+        record,
     });
     let segments = match job(inputs, &plan) {
         Ran::Answered { answer, .. } => match *answer {
@@ -675,7 +688,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                     Answer::SweepGuarded { walked } => fallback_walked = walked,
                     Answer::SweepRefused { refusal } => {
                         settle(root, dry);
-                        wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                        wire::out(&stopped(&done, dry, del, &stamp, items, record), sink);
                         return wire::refused(&refusal, sink);
                     }
                     _ => {
@@ -686,12 +699,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 },
                 Ran::Refused(r) => {
                     settle(root, dry);
-                    wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                    wire::out(&stopped(&done, dry, del, &stamp, items, record), sink);
                     return wire::refused(&r, sink);
                 }
                 Ran::Failed { rc, err } => {
                     settle(root, dry);
-                    wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                    wire::out(&stopped(&done, dry, del, &stamp, items, record), sink);
                     sink.err(&err);
                     return rc;
                 }
@@ -700,7 +713,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         match job(inputs, &call_job(segment, dry, del, &stamp)) {
             Ran::Answered { answer, .. } => match *answer {
                 Answer::Swept { segment, upkeep } => {
-                    let flat = match flat_of(&upkeep.answer) {
+                    let mut flat = match flat_of(&upkeep.answer) {
                         Ok(v) => v,
                         Err(e) => {
                             settle(root, dry);
@@ -708,13 +721,33 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                             return 2;
                         }
                     };
+                    if let Some(ctx) = &record_ctx {
+                        let targets = record_segment_targets(&ctx.keys, &ctx.sizes, &segment);
+                        if !dry {
+                            if let Err(msg) = apply_record_sweep(root, ctx, &targets, del, &stamp) {
+                                settle(root, dry);
+                                line(
+                                    &cat(&[b"migrate: error: ", &msg, b" (ERR_STORAGE_WRITE)"]),
+                                    sink,
+                                );
+                                return 2;
+                            }
+                        }
+                        flat = views::with_record_leftovers(
+                            &flat,
+                            targets.keys.len() as i64,
+                            targets.bytes as i64,
+                            targets.folders as i64,
+                            (!dry && !del).then_some(stamp.as_slice()),
+                        );
+                    }
                     items += views::sweep_items(&flat);
                     done.push((segment, flat));
                 }
                 Answer::SweepRefused { refusal } => {
                     settle(root, dry);
                     let n = items + swept_before(&refusal);
-                    wire::out(&stopped(&done, dry, del, &stamp, n), sink);
+                    wire::out(&stopped(&done, dry, del, &stamp, n, record), sink);
                     return wire::refused(&refusal, sink);
                 }
                 _ => {
@@ -726,12 +759,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             Ran::Refused(r) => {
                 settle(root, dry);
                 let n = items + swept_before(&r);
-                wire::out(&stopped(&done, dry, del, &stamp, n), sink);
+                wire::out(&stopped(&done, dry, del, &stamp, n, record), sink);
                 return wire::refused(&r, sink);
             }
             Ran::Failed { rc, err } => {
                 settle(root, dry);
-                wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                wire::out(&stopped(&done, dry, del, &stamp, items, record), sink);
                 sink.err(&err);
                 return rc;
             }
@@ -743,11 +776,20 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return 0;
     }
     for (segment, flat) in &done {
-        let text = views::sweep_summary(flat);
+        let text = if record {
+            views::sweep_summary_records(flat)
+        } else {
+            views::sweep_summary(flat)
+        };
         let t = text.strip_suffix(b"\n").unwrap_or(&text).to_vec();
         wire::out(&label(segment, &t), sink);
     }
     let flats: Vec<&[u8]> = done.iter().map(|(_, f)| f.as_slice()).collect();
-    wire::out(&views::sweep_close(&flats), sink);
+    let closing = if record {
+        views::sweep_close_records(&flats)
+    } else {
+        views::sweep_close(&flats)
+    };
+    wire::out(&closing, sink);
     0
 }

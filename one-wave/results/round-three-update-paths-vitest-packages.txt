@@ -1,0 +1,490 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+ ✓ |packages| packages/driver-lifecycle.test.ts (34 tests | 10 skipped) 3197ms
+   ✓ a driver extension install: the answers up front (4)
+     ✓ [the-engine-r17, the-engine-r22] with posix holding records and no answer, no terminal refuses rc 1 with one line naming the extension, what the answer decides, both flags, and that the answer is the human's; nothing is written 1185ms
+     ✓ [the-engine-r22] the flags refuse rc 1 before anything is written: both answers, a driver setting on an uninstall, on a bare install, on a feature extension, an undeclared key, a bad value, a storage variable, and a required setting with no default left unanswered 1044ms
+     ✓ [the-engine-r22] the question goes through the CTX_PACKAGE_TTY seam once, re-asks an unknown answer, and backs the old copy up; end of input refuses rc 1 writing nothing 929ms
+     ✓ [the-engine-r17, the-engine-r22] --delete-old deletes the old posix copy with no backup, a second driver extension is refused while one is installed, and a source listing no key needs no answer, a configured driver line that resolves nothing taking the install from posix 2438ms
+   ✓ a driver extension install: a failure at each step unwinds to the workspace it found (9)
+     ✓ [the-engine-r17, the-engine-r22] the probe refusing 1356ms
+     ✓ [the-engine-r17, the-engine-r22] the probe failing 1116ms
+     ✓ [the-engine-r17, the-engine-r22] the behavior test 2738ms
+     ✓ [the-engine-r17, the-engine-r22] the prepare hook 871ms
+     ✓ [the-engine-r17, the-engine-r22] the preflight 2467ms
+     ✓ [the-engine-r17, the-engine-r22] the copy 1443ms
+     ✓ [the-engine-r17, the-engine-r22] the unreadable configuration at the gate 2404ms
+     ✓ [the-engine-r17, the-engine-r22] the check 1959ms
+     ✓ [the-engine-r17, the-engine-r-mvf01] the freeze refusing (a drawer lock folder that cannot hold the marker) unwinds the prepare through the cleanup hook 1838ms
+   ✓ a driver extension install: a hangup or termination during a held step (3)
+     ✓ [the-engine-r17] SIGTERM while the slow-prepare seam holds stops the held step with every process under it, unwinds, exits 143, and leaves no process 2495ms
+     ✓ [the-engine-r17] SIGHUP while the slow-batch seam holds stops the held step with every process under it, unwinds, exits 129, and leaves no process 2524ms
+     ✓ [the-engine-r17] SIGTERM while the slow-prepare-child seam holds stops the held step with every process under it, unwinds, exits 143, and leaves no process 2553ms
+   ✓ a driver extension install past its check, and under the engine (2)
+     ✓ [the-engine-r17, the-engine-r22] past the check a failing extension install hook only warns: rc 0, the extension line written, and ctx extension list reads no drift 1983ms
+     ✓ [the-engine-r17, the-engine-r22] a termination sent to the engine alone reaches the installer, which unwinds before the engine exits 143, leaving no process 1897ms
+   ✓ a driver extension reinstall (4)
+     ✓ [the-engine-r17, the-engine-r22] at the same format a plain update lands when every namespace dumps the same, and a forgotten format bump, a scan defect, or a changed setting is refused with the files rolled back 1725ms
+     ✓ [the-engine-r17, the-engine-r22] at another format the record moves out through posix and back in; a failing move in leaves it verified in posix with the old version installed and not configured, and the next install moves it in 1682ms
+     ✓ [the-engine-r17, the-engine-r22] at another format a move in failing at its behavior test, after the move out passed, keeps posix configured: the record reads from posix with the old version installed, and the next install moves it in 1838ms
+     ✓ [the-engine-r17, the-engine-r22] at another format a termination during the move in's behavior test, after the move out passed, keeps posix configured and says so 1807ms
+   ✓ crash recovery from the move state (9)
+     ✓ [the-engine-r17, the-engine-r-mvf01] past the check a failed old copy step warns rc 0 and keeps its run, and a move into the configured driver stopped after its switch is rolled forward by the next install, finishing that step under the stopped run's stamp 1611ms
+     ✓ [the-engine-r17, the-engine-r-mvf01] a crash during the check, after the switch, is rolled forward by the next install: the check run again in the stopped run's folder, then its old copy step under its stamp 1358ms
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+ ✓ |packages| packages/sources-git-native.test.ts (12 tests) 5900ms
+   ✓ extension sources: the git URL form (6)
+     ✓ [the-engine-r22, modules-r15] a file:// bare repository installs by tag with its exact commit pinned, and a fresh clone reproduces the pin from the cache and by the pin alone 449ms
+     ✓ [the-engine-r22] a branch and an exact commit ref each resolve to their own commit 1239ms
+     ✓ [the-engine-r22] an absent ref and a pin the repository no longer holds each refuse rc 1, writing nothing 705ms
+     ✓ [the-engine-r22] a malformed ref and a clone that fails each refuse, naming the cause, writing nothing 374ms
+     ✓ [the-engine-r22] an inherited GIT_DIR cannot redirect the fetch or its checkout 726ms
+   ✓ extension sources: the GitHub form through a sandbox git configuration (3)
+     ✓ [the-engine-r22, modules-r15] owner/repo/sub@tag installs the subfolder under its own name, and a fresh clone fetches the pinned commit through the mapping 754ms
+     ✓ [the-engine-r22] owner/repo@branch installs under the repository name 375ms
+   ✓ extension sources: ctx extension update and the pin (3)
+     ✓ [the-engine-r22] a configuration pin drifted from the record reads as drift, and update moves that pin alone, the installed tree untouched 387ms
+     ✓ [the-engine-r22] update refuses a fetched tree whose name differs from the line, naming the found name 346ms
+ ✓ |packages| packages/real-catalog.test.ts (15 tests) 2954ms
+   ✓ the real catalog installs by catalog name through ctx extension (7)
+     ✓ [plugins-r1, plugins-r2, plugins-r6, modules-r13, modules-r10] docs-discipline lands its module, grammar, and rhythms under the extension root, writes no conventions doc, and serves its store; starter-rhythms owns work.md 2891ms
+     ✓ [plugins-r6] docs-discipline installs on a pre-rhythm drawer without rhythm records, leaving its rhythm files for migrate, and uninstalls cleanly 1814ms
+     ✓ [plugins-r6, modules-r20] starter-rhythms puts work and debug in the rhythm list with their use-when and activation 1239ms
+     ✓ [plugins-r6] ast-doc-graph installs and uninstalls by its catalog name, leaving nothing of its own 1417ms
+     ✓ [plugins-r6] toolchain-filters installs and uninstalls by its catalog name, leaving nothing of its own 1447ms
+     ✓ [plugins-r6] starter-rhythms installs and uninstalls by its catalog name, leaving nothing of its own 1328ms
+     ✓ [plugins-r6, modules-r19] git lands its module and laws, creates the @git section after @update with both clauses, appends the boot ground clause, and uninstalls to the pre-install layer bytes 1239ms
+   ✓ the real package manifests (8)
+     ✓ [plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata; the catalog and info readiness runs on POSIX, the shipped extensions are out of scope on Windows 350ms
+ ✓ |packages| packages/uninstall-data.test.ts (23 tests) 3082ms
+   ✓ ctx extension uninstall: the data answer (23)
+     ✓ [modules-r13, the-engine-r22] with no answer and no terminal the uninstall refuses rc 1 before any hook, one line naming the extension, each namespace with its key count, both flags, and that the answer is the human's; nothing is written and the declaration line stays 1903ms
+     ✓ [modules-r13] the question goes through the CTX_PACKAGE_TTY seam once, re-asks an unknown answer, and acts on keep; end of input refuses rc 1 writing nothing 2776ms
+     ✓ [modules-r13, the-engine-r-cj0ey, the-engine-r22] keep: after the hooks and before the files go, the data declaration is kept under the installed name with its origin, the keys stay listed through the resolver, and the outcome follows the removal line 2411ms
+     ✓ [modules-r13, modules-r15] keep moves a changed data file into the kept declaration and reports it, and replaces a stale kept declaration of the name 2183ms
+     ✓ [modules-r13, modules-r15, the-engine-r22] keep under an alias, then the same package returns: the module comes back under its kept name, the kept declaration leaves, and its verbs read the kept keys 2455ms
+     ✓ [modules-r15] a failed install over kept data leaves the kept declaration in place, and the retry takes it back 2286ms
+     ✓ [modules-r13] delete: every key of the namespace goes through the configured driver after the hooks, and nothing outside its keys is touched 2081ms
+     ✓ [modules-r13] a delete that fails after the record goes stops the uninstall rc 2 naming the namespace and the keys deleted so far, with the extension removed and still declared, and a rerun settles the rest 1775ms
+     ✓ [modules-r13] a namespace whose key count fails counts as holding data: the refusal names it with an unknown count, and keep retains it 2013ms
+     ✓ [modules-r13] a data carrying module whose namespace holds no key is neither asked about nor kept 1371ms
+     ✓ [the-engine-r22] ctx extension ["uninstall","pkg-memos","--keep-data","--delete-data"] refuses rc 1 with one line before the extension script runs, writing nothing 1459ms
+     ✓ [the-engine-r22] ctx extension ["uninstall","pkg-memos","--delete-data","--delete-data"] refuses rc 1 with one line before the extension script runs, writing nothing 1302ms
+     ✓ [the-engine-r22] either flag on an extension with no data carrying module is accepted and changes nothing beyond the uninstall 1482ms
+     ✓ [modules-r13, the-engine-r22] kept data of an extension that is not installed: no answer refuses, --keep-data changes nothing rc 0, --delete-data deletes it by the extension name 2258ms
+     ✓ [the-engine-r22] ctx extension list prints one line per kept namespace before the closing line: the extension that kept it, its key count (unknown when the count fails), and the two ways forward, naming no storage path 2258ms
+     ✓ [modules-r15] another package installing a module under a kept name takes the automatic name instead, the kept data untouched; a root over kept data refuses as kept data; an --as naming another name for a kept module refuses naming the kept one; a refused install writes nothing 2367ms
+     ✓ [modules-r15] a re-install that would leave an installed module's data undeclared refuses rc 1 before any write, naming the module, its namespace, and the way forward: an --as moving it, and a version dropping it 1064ms
+     ✓ [modules-r13, modules-r15] a kept declaration the storage core cannot read names its one repair: another data package's install and the delete by name both say to install the extension that kept it again, writing nothing 967ms
+     ✓ [modules-r15] the same package returns over its kept data only while the returning module declares it under the kept roots: a version without its data file, or storing it under another root, refuses rc 1 before any write and the kept data stays 1120ms
+     ✓ [modules-r15] a kept declaration the reader refuses is repaired by the same package's return, which takes it back 1147ms
+     ✓ [modules-r15] a take back that fails part way restores the kept declarations it already took, and the retry takes both 1305ms
+     ✓ [modules-r13] a delete that stops at a later namespace first names the keys the earlier namespaces lost, so no deletion goes unreported 1153ms
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+ ✓ |packages| packages/authoring.test.ts (40 tests) 11032ms
+   ✓ ctx extension new: the four skeletons and the existing folder refusal (13)
+     ✓ [the-engine-r22] new --lang=none writes ./notes under the caller folder, not the workspace root, and the skeleton passes check unchanged 2284ms
+     ✓ [the-engine-r22] new --lang=sh writes ./notes under the caller folder, not the workspace root, and the skeleton passes check unchanged 3484ms
+     ✓ [the-engine-r22] new --lang=python writes ./notes under the caller folder, not the workspace root, and the declaration files are byte exact 522ms
+     ✓ [the-engine-r22] new --lang=go writes ./notes under the caller folder, not the workspace root, and the declaration files are byte exact 494ms
+     ✓ [the-engine-r22] the none skeleton is declarations only: a standalone law fragment, a rhythm, and a generated container 450ms
+     ✓ [the-engine-r22] the sh skeleton carries a working command, its help, a data declaration, and a law; the script is executable 413ms
+     ✓ [the-engine-r22] the python and go skeletons write exactly six files, and only the python program is executable 611ms
+     ✓ [the-engine-r22] new with no --lang writes the none skeleton, and an existing folder or file refuses before any write 743ms
+     ✓ [the-engine-r22] new refuses a usage error, a malformed name, an unknown language, and an undeclared flag 1003ms
+     ✓ [the-engine-r22] two none skeletons install beside each other, each keeping its own law fragment 1966ms
+     ✓ [the-engine-r22] the sh skeleton installs and its hello command reaches the module store through ctx _data 1168ms
+     ✓ [the-engine-r22] the python skeleton's command source is the exact store write its run would prove 361ms
+     ✓ [the-engine-r22] the go skeleton's command source is the exact store write its run would prove 343ms
+   ✓ the installer writes rhythm and declaration records (9)
+     ✓ [the-engine-r22] a malformed rhythm file refuses install before any write, naming the file, with no overlay and no rhythm record 777ms
+     ✓ [the-engine-r22] a rhythm file missing its activation refuses install by the one core grammar, naming the file 703ms
+     ✓ [the-engine-r22] a rhythm file with no @rhythm line is no rhythm: install lands no rhythm record for it 1092ms
+     ✓ [the-engine-r22] a malformed rhythm file refuses an update naming the file and keeps the installed overlay and rhythm record as they stood 776ms
+     ✓ [the-engine-r22] a malformed declaration file refuses install before any write, naming the file, with no overlay, install record, or declaration record 435ms
+     ✓ [the-engine-r22] a malformed declaration file refuses an update naming the file and keeps the installed declaration record and overlay as they stood 637ms
+     ✓ [the-engine-r22] uninstall --keep-data removes the extension rhythm records while keeping the data and declaration records 1024ms
+     ✓ [the-engine-r22] an update dropping a declaration file deletes its declaration record untraced while the kept declaration stays, and uninstall --delete-data removes the rest 1392ms
+   ✓ ctx extension check: a pass, the static failures, and the live failures (18)
+     ✓ [the-engine-r22] check reads the workspace and writes nothing there, and refuses a folder that is absent or an argument it cannot use 2959ms
+     ✓ [the-engine-r22] the live run clears the caller's record and extension variables before the scratch children 2796ms
+     ✓ [the-engine-r22] a declared need absent, a binary file missing, and a binary for another platform each fail needs and binaries 450ms
+     ✓ [the-engine-r22] a filter program a host # binary: line installs passes declared files and needs, and another triple may be absent 2848ms
+     ✓ [the-engine-r22] a command program a host # binary: line installs passes declared files, the shape the docs and graph ports carry 2658ms
+     ✓ [the-engine-r22] the declared files row still fails a binary-installed filter without its host line, and the needs row still fails its host source 302ms
+     ✓ [the-engine-r22] a data file name Windows cannot store warns rather than refuses: a root, a namespace, and a suffix 10028ms
+     ✓ [the-engine-r22] a hook that fails at its point fails the hooks row alone 3132ms
+     ✓ [the-engine-r22] a filter that fails on the sample stream fails the filter row alone 2886ms
+     ✓ [the-engine-r22] a command writing outside its data roots and scratch fails the data row alone 2855ms
+     ✓ [the-engine-r22] a package hook writing into the extension tree fails the uninstall row alone 3154ms
+     ✓ [the-engine-r22] kept data removed by an uninstall hook is not found on reinstall, and the delete answer leaves none 2893ms
+     ✓ [the-engine-r22] a driver kind extension passes the shipped differential behavior test, and a divergent driver fails it alone 6711ms
+ ✓ |packages| packages/held-groups.test.ts (3 tests | 1 skipped) 4673ms
+   ✓ held children in a process group of their own (3)
+     ✓ [the-engine-r22] a termination sent to ctx alone during a feature install stops the run at its next step: its foreground hook ends first, the overlay and its record stand together, the extension line stays unwritten, and a rerun finishes it 4672ms
+ ✓ |packages| packages/catalog-sources-native.test.ts (20 tests) 11204ms
+   ✓ extension sources: the catalog name (7)
+     ✓ [the-engine-r22] a configured catalog resolves a ./ source inside it to a pinned GitHub line, installs with the preview, and a fresh clone reproduces the pin 713ms
+     ✓ [the-engine-r22] a name in two catalogs refuses naming both and name@catalog; a named catalog installs its own; a missing catalog names the configured ones 1299ms
+     ✓ [the-engine-r22] the local catalog folder is searched first, name@catalog does not read it, the line stays a local name with no pin, and config load warns on no catalog key 721ms
+     ✓ [the-engine-r22] a catalog repository installs each of its own extensions and one outside source by name, and a fresh clone bare installs all three from their pins 799ms
+     ✓ [the-engine-r22] a repository holding several extension folders and no catalog file refuses rc 1 listing the folders and the owner/repo/<sub>@<ref> form; the form installs one 490ms
+   ✓ extension catalogs: the official default, the off switch, and the management verbs (7)
+     ✓ [the-engine-r22] the official default installs its catalog entry by name, resolves the ./ source at the tag, and update pins the default 932ms
+     ✓ [the-engine-r22] catalog add writes a line (a pinned one included), remove deletes it and keeps the installed extension, and a missing name refuses 378ms
+     ✓ [the-engine-r22] catalog update pins an unpinned catalog, moves the pin when its ref moved, keeps the installed extension, and the pinned catalog resolves at the pin 1144ms
+   ✓ extension search and info: every catalog, the cache, and the fetch (6)
+     ✓ [the-engine-r22] search with no text lists the local folder, a configured catalog, and the official, with readiness only for what the cache holds 429ms
+     ✓ [the-engine-r22] search filters case-insensitively, keeps a local row a bare name, and is read only by default 382ms
+     ✓ [the-engine-r22] a name in two configured catalogs lists both rows as name@catalog and names the ambiguity 571ms
+     ✓ [the-engine-r22] info reads the manifest from the cache with no fetch, names the fetch for an outside tree, and fetches it on --fetch 391ms
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+ ✓ |packages| packages/catalog-metadata-native.test.ts (12 tests) 12211ms
+   ✓ catalog metadata: one file, a blobless clone, the split keys, and the cap (12)
+     ✓ a catalog file over 1 MiB refuses naming its size and the catalog, before any list is cached 432ms
+     ✓ a host that ignores the filter falls back to the repository files, and the install still copies only the picked folder 1476ms
+     ✓ two catalogs in one repository share the repository clone and keep a list key each, read from the list cache with no clone 858ms
+     ✓ info --fetch reads only the entry manifest at the list commit, and the install fetches only the picked folder 1138ms
+     ✓ a catalog at exactly 1 MiB reads and caches, one byte over refuses 413ms
+     ✓ an unpinned catalog ref reads fresh on --fetch after the ref moves 574ms
+     ✓ an unpinned catalog does not read a pinned sibling clone at another commit 883ms
+     ✓ a configured remote catalog with no catalog file refuses rc 1, with or without --fetch 390ms
+     ✓ a picked folder of exactly 10,000 files installs and 10,001 refuses, its glob path read literally 4803ms
+     ✓ a manifest of exactly 1 MiB reads and one byte over refuses naming the size 417ms
+     ✓ a manifest-only info refuses --probe with a declared probe and names the install that fetches the tree 421ms
+ ✓ |packages| packages/installer-settle.test.ts (8 tests) 14523ms
+   ✓ the extension overlay note and its edges (8)
+     ✓ [the-engine-r-pk1cr] a torn note body is settled, not left behind 562ms
+     ✓ [the-engine-r-pk1cr] a torn note header is settled, not left behind 517ms
+     ✓ [the-engine-r-pk1cr] a bare install settles a declared extension dead note before its preflight 548ms
+     ✓ [the-engine-r-pk1cr] an uninstall killed after its record with the data file changed is finished by the settle 1183ms
+     ✓ [the-engine-r-pk1cr] a changed recorded file is preserved across an uninstall and its settle 572ms
+     ✓ [the-engine-r-pk1cr] a wide upgrade with unicode, a mode, a stale file, and a dropped hook lands the whole run at its instants 7279ms
+     ✓ [the-engine-r-pk1cr, CONTAINER_PART] a dead uninstall note carrying a container drop is settled forward, its records removed and its declaration retired 3770ms
+ ✓ |packages| packages/declaration-native.test.ts (23 tests) 3420ms
+   ✓ the extension declaration in the workspace configuration (20)
+     ✓ [the-engine-r22] an install writes its extension line, a path inside the workspace relative to its root, every alias the record holds; a re-install replaces it in place; every other line stays byte for byte 3302ms
+     ✓ [the-engine-r22] a leftover package.<name> line refuses rc 1 naming ctx migrate, before any extension verb 989ms
+     ✓ [the-engine-r22] a catalog name is declared by its name, the file made when absent; an uninstall removes the line alone 3418ms
+     ✓ [the-engine-r22] an uninstall the configuration holds no line for writes nothing: an absent file stays absent, and a file lacking the line stays byte for byte 3402ms
+     ✓ [the-engine-r22, install/equals-form] the declarations read the one configuration grammar: an equals separator and a quoted source, single or double, list and install alike 1045ms
+     ✓ [the-engine-r22, install/equals-form] a quoted source holding a blank reads whole through the one grammar: an extension under a folder with a space lists and installs by its declared source 1045ms
+     ✓ [the-engine-r22, plugins-r6] the bare install installs every declared extension the record lacks, with its declared flags, and a second bare install prints one line and writes nothing 1185ms
+     ✓ [the-engine-r22, plugins-r6] the bare install leaves a declared driver extension to an install by name, one line naming it: a feature and a driver declared install the feature alone, ctx extension list keeping the driver declared and not installed 1082ms
+     ✓ [the-engine-r22, plugins-r6] a bare install of a declared driver extension alone installs nothing rc 0, the nothing to install line after its skip line 962ms
+     ✓ [the-engine-r22] a bare install whose pending declared extension carries a manifest the reader refuses stops rc 1 naming the extension, before any install 880ms
+     ✓ [the-engine-r22] a bare install with nothing declared prints one plain line rc 0 and writes nothing, and the compose never installs a declared extension 1107ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/pkg-x --as=x\n" rc 1 with one line before any install, writing nothing 763ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/pkg-x --as=x=Upper\n" rc 1 with one line before any install, writing nothing 720ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/pkg-x --as=x=-dash\n" rc 1 with one line before any install, writing nothing 676ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x: ./catalog/absent\n" rc 1 with one line before any install, writing nothing 636ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-y: ./catalog/pkg-x\n" rc 1 with one line before any install, writing nothing 1159ms
+     ✓ [the-engine-r22] a bare install refuses the declaration "extension.pkg-x:\n" rc 1 with one line before any install, writing nothing 369ms
+     ✓ [the-engine-r25] the configuration's value readers stay undisturbed by extension lines: the resolver still takes the storage driver line 2000ms
+   ✓ ctx extension list: the declared packages against the installed ones (3)
+     ✓ [the-engine-r22] names nothing declared or installed in one line rc 0 497ms
+     ✓ [the-engine-r22] lists versions, modules, and aliases in name order and flags the three drifts, read only, its text naming no storage or implementation path 612ms
+     ✓ [the-engine-r22] .contexture/plugins/<name> takes precedence over ./extensions/<name> for bare declared install and list drift detection 439ms
+ ✓ |packages| packages/package-verb.test.ts (28 tests) 3328ms
+   ✓ ctx extension: the group and its help (11)
+     ✓ [the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension in every form 1061ms
+     ✓ [the-engine-r22] ctx extension bare, help, --help, and -h each list the ten sub-verbs, install, uninstall, and update with the go clause, list, search, catalog, info, guide, new, and check 1054ms
+     ✓ [the-engine-r22] the detail helps state the verb scratch and the unqualified info fetch, and a held tree with no needs proves the scratch row 1059ms
+     ✓ [the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the ten 853ms
+     ✓ [the-engine-r22] ctx help prints one usage line per sub-verb, install, uninstall, and update carrying the go clause, list, search, catalog, info, guide, new, and check as they read 814ms
+     ✓ [the-engine-r22] ctx extension install --help prints the usage, the naming forms, the go line, and the exit codes rc 0 745ms
+     ✓ [the-engine-r22] ctx extension install -h prints the usage, the naming forms, the go line, and the exit codes rc 0 723ms
+     ✓ [the-engine-r22] ctx extension uninstall --help prints the usage, the naming forms, the go line, and the exit codes rc 0 698ms
+     ✓ [the-engine-r22] ctx extension uninstall -h prints the usage, the naming forms, the go line, and the exit codes rc 0 682ms
+     ✓ [the-engine-r22] ctx extension update --help prints its usage, what it moves, what it refuses, the preview, and the go line rc 0 666ms
+     ✓ [the-engine-r22] ctx extension update -h prints its usage, what it moves, what it refuses, the preview, and the go line rc 0 612ms
+   ✓ ctx extension list: its help and its argument refusal (3)
+     ✓ [the-engine-r22] ctx extension list --help prints its usage, the drift classes, and the read only line rc 0 on stdout 563ms
+     ✓ [the-engine-r22] ctx extension list -h prints its usage, the drift classes, and the read only line rc 0 on stdout 514ms
+     ✓ [the-engine-r22] ctx extension list with an argument refuses rc 1 with one line, writing nothing 465ms
+   ✓ ctx extension: the refusals before the exec (8)
+     ✓ [the-engine-r22] ctx extension install ["--as=m=n"] refuses rc 1 with one line, writing nothing 389ms
+     ✓ [the-engine-r22] ctx extension install ["a","b"] refuses rc 1 with one line, writing nothing 900ms
+     ✓ [the-engine-r22] ctx extension uninstall [] refuses rc 1 with one line, writing nothing 658ms
+     ✓ [the-engine-r22] ctx extension install [".hidden"] refuses rc 1 with one line, writing nothing 558ms
+     ✓ [the-engine-r22] ctx extension uninstall ["bad name"] refuses rc 1 with one line, writing nothing 486ms
+     ✓ [the-engine-r22] ctx extension install ["nosuch"] refuses rc 1 with one line, writing nothing 412ms
+     ✓ [the-engine-r22] ctx extension install ["./catalog/absent"] refuses rc 1 with one line, writing nothing 339ms
+     ✓ [the-engine-r22] the group answers before discovery: a broken module adds no warning to its refusal or its help, while ctx help on the same sandbox warns 388ms
+   ✓ ctx extension: the installer and uninstaller runs (6)
+     ✓ [the-engine-r22] install by path and uninstall by name answer the run's own lines and exit code, the record landed and then removed 2641ms
+     ✓ [the-engine-r22] a catalog name installs extensions/<name> at the workspace root, and uninstalls by that name 2626ms
+     ✓ [the-engine-r22] .contexture/plugins/<name> resolves ahead of ./extensions/<name> on install and uninstall 2474ms
+ ✓ |packages| packages/install-aliases.test.ts (19 tests) 5485ms
+   ✓ extension-install: install aliases (19)
+     ✓ [modules-r15, the-engine-r22, modules-r19] two packages carrying a module of one name coexist: the second installs as <extension>-<module>, the first keeps its name, and the name lands on the extension line 4722ms
+     ✓ [modules-r15, the-engine-r22] --as overrides the automatic name on a clash, and a fresh clone reproduces the recorded name from the extension line 1426ms
+     ✓ [modules-r15, the-engine-r22] a re-install without --as keeps the recorded alias, and the uninstall removes the alias folder by its recorded paths 4706ms
+     ✓ [modules-r15] an alias that collides refuses naming --as, and an alias onto another module of the extension refuses, writing nothing 1207ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos"] refuses rc 1 with one line before the installer runs, writing nothing 1175ms
+     ✓ [the-engine-r22] ctx extension install ["--as==x"] refuses rc 1 with one line before the installer runs, writing nothing 1150ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=Memos2"] refuses rc 1 with one line before the installer runs, writing nothing 1125ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=.hidden"] refuses rc 1 with one line before the installer runs, writing nothing 1101ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=_lead"] refuses rc 1 with one line before the installer runs, writing nothing 1074ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=a","--as=memos=b"] refuses rc 1 with one line before the installer runs, writing nothing 1002ms
+     ✓ [the-engine-r22] ctx extension install ["--as=memos=a","--as=other=a"] refuses rc 1 with one line before the installer runs, writing nothing 960ms
+     ✓ [the-engine-r22] ctx extension install ["--as=ghost=g"] refuses rc 1 with one line before the installer runs, writing nothing 858ms
+     ✓ [modules-r15, modules-r10, the-engine-r22] a module installed under an alias stores under its installed name, so it keeps its store apart from the plain install whose declared root it copies 4607ms
+     ✓ [modules-r15, the-engine-r22] a storage root another installed module resolves to refuses naming the root and --as, writing nothing, and installs under an alias; a re-install never collides with itself 5484ms
+     ✓ [modules-r15, the-engine-r22] two modules of one package sharing a storage root refuse naming --as, writing nothing 1316ms
+     ✓ [modules-r15, the-engine-r22] a workspace data file that cannot be read beside the good ones refuses an install rc 2 naming that module, writing nothing, since its root cannot be checked; read again, its root collides 1401ms
+     ✓ [modules-r15, the-engine-r22] an extension whose module data file cannot be read beside a good one refuses rc 1 naming it, writing nothing 402ms
+     ✓ [modules-r15, the-engine-r22] a re-install repairs its own installed data file that cannot be read: the replaced copy takes no part in the root check 570ms
+ ✓ |packages| packages/containers.test.ts (24 tests) 3369ms
+   ✓ extension containers: the manifest line, the declaration, and the owner (24)
+     ✓ [CONTAINER_PART] install declares the container with the extension as owner, get prints the owner line only when set, and the install record carries the pair 2611ms
+     ✓ [CONTAINER_PART, store-r2] the container works through the ctx store verbs: a record writes, reads, and lists under the declared fields 1712ms
+     ✓ [CONTAINER_PART] a user set or delete of an owned declaration refuses naming the owner, and the owner is a store kept field on put 1853ms
+     ✓ [AUTO_RENAME_ON_CLASH, CONTAINER_PART] a live name clash folded ASCII case refuses asking for --as=container:, never renaming, and writes nothing 2913ms
+     ✓ [CONTAINER_PART] --as=container:<name>=<alias> installs the container under the alias, the extension line records it, and a fresh clone reproduces it 2979ms
+     ✓ [CONTAINER_PART] a re-install without --as keeps the recorded alias, and an update changes the declaration forward keeping the owner 2449ms
+     ✓ [CONTAINER_PART] a re-install keeps the recorded container alias and refuses a different one, naming the recorded name and writing nothing 2206ms
+     ✓ [store-r8, CONTAINER_PART] a dropped declaration name is free: another extension takes it with its owner 2855ms
+     ✓ [CONTAINER_PART] the native store internal entry writes the owner and counts records: own refuses without the installer tag and for an owner a live declaration lacks 2913ms
+     ✓ [CONTAINER_PART] a container the store refuses after the overlay leaves the overlay and record in place, and the next install declares it 1804ms
+     ✓ [CONTAINER_PART] a malformed declaration file refuses at install before any write, naming the file and the line 2341ms
+     ✓ [CONTAINER_PART] the uninstall answer keeps the container live and owned, or drops it with every record and id retired 3094ms
+     ✓ [CONTAINER_PART] the uninstall question names each live container with its record count and both flags, and a run with no terminal refuses 2760ms
+     ✓ [F11] a record container line with no live declaration reads absent at the uninstall, not a refusal 2639ms
+     ✓ [F11] an update dropping a container line takes keep, leaves it live and owned, and the record line goes 3024ms
+     ✓ [CONTAINER_PART] an update dropping a container line takes delete, removing its records and dropping the declaration with its ids retired 2968ms
+     ✓ [F11] an update dropping a container line refuses without an answer, naming the container and its records 1077ms
+     ✓ [F10] a re-declare under a new name after an internal drop does not inherit the recorded alias refusal 1134ms
+     ✓ [CONTAINER_PART, F12] the update preview prints the container declaration content and the changed set field by field 869ms
+     ✓ [F12] an aliased container previews its changed declaration by the manifest name, not the recorded alias 814ms
+     ✓ [CONTAINER_PART] uninstall --keep-data keeps a migrated _decl owned container live and owned 780ms
+     ✓ [CONTAINER_PART] uninstall --delete-data drops a migrated _decl owned container, retiring its ids untraced and leaving a workspace declaration untouched 820ms
+     ✓ [CONTAINER_PART] update dropping a container line with --delete-data drops a migrated _decl owned declaration and retires its ids untraced 757ms
+     ✓ [CONTAINER_PART] update dropping a container line with --keep-data keeps a migrated _decl owned declaration live and owned, and uninstall --delete-data drops it 711ms
+ ✓ |packages| packages/sources.test.ts (3 tests) 950ms
+   ✓ extension sources: the archive form and the cache (3)
+     ✓ [the-engine-r22] an archive update re-fetches its URL, compares the sha256, installs changed content with the preview, and moves its pin only then 729ms
+ ✓ |packages| packages/sources-git.test.ts (1 test) 1232ms
+   ✓ extension sources: ctx extension update and the pin (1)
+     ✓ [the-engine-r22] update fetches the declared ref, resolves its new commit, installs the new tree, and moves the line and record pins together 1231ms
+ ✓ |packages| packages/sources-native.test.ts (9 tests) 1701ms
+   ✓ extension sources: the archive form and the cache (5)
+     ✓ [the-engine-r22, modules-r15] an archive downloads, checks and pins its sha256, installs from the cache, and a fresh clone reproduces the pin with no server 687ms
+ ✓ |packages| packages/into-discovery-native.test.ts (2 tests) 445ms
+   ✓ extension-install into discovery: the engine, the resolver, and the rhythm list see the overlay (2)
+     ✓ [the-engine-r22, modules-r20] the rhythm list reads the extension root after the workspace, the law fragment is recorded, and the uninstall leaves the list 444ms
+ ✓ |packages| packages/install-overlay-native.test.ts (5 tests) 457ms
+   ✓ extension-install: the six package shapes (4)
+     ✓ [modules-r16, plugins-r9] a module, laws, and rhythms package lands its module and rhythm and no templates folder 392ms
+     ✓ [modules-r16, plugins-r9] a rhythms-only package lands its rhythm part 456ms
+ ✓ |packages| packages/install-refusals-native.test.ts (25 tests) 814ms
+   ✓ extension-install: the manifest refusals at install (6)
+     ✓ [the-engine-r23, modules-r16] an extension without a manifest refuses rc1 naming it 669ms
+     ✓ [the-engine-r23, modules-r16] a manifest with requires refuses rc1 naming the rule 669ms
+     ✓ [the-engine-r23, modules-r16, modules-r15] a payload path outside the declared parts refuses rc1 naming it 669ms
+     ✓ [the-engine-r23, modules-r16, modules-r15] a declared part that is absent refuses rc1 naming it 669ms
+     ✓ [the-engine-r23, modules-r16, modules-r15] a module folder not declared as a module part refuses rc1 naming it 650ms
+     ✓ [the-engine-r23, modules-r16] a driver extension carrying a module part refuses rc1 through the install wrapper 616ms
+   ✓ extension-install: the collision classes (19)
+     ✓ [modules-r15, the-engine-r22] a core path refuses rc1 and writes nothing there 600ms
+     ✓ [modules-r15, the-engine-r22] an extension carrying the record root refuses rc1 as a core path and writes nothing there 583ms
+     ✓ [modules-r15, the-engine-r22] an extension carrying the law sources refuses rc1 as a core path and writes nothing there 565ms
+     ✓ [modules-r15, the-engine-r22] a path outside the extension root refuses rc1 539ms
+     ✓ [modules-r15, the-engine-r22] an existing non-recorded file refuses rc1 and keeps its bytes 520ms
+     ✓ [modules-r15, the-engine-r22] another extension's file refuses rc1 naming the recording package and keeps its bytes 682ms
+     ✓ [modules-r15] a module name clash with a workspace module installs as <extension>-<module> 491ms
+     ✓ [modules-r15] the automatic name lands on the extension line, and a fresh clone reproduces it with a bare install 671ms
+     ✓ [modules-r15] a bare install takes an automatic clash name onto an extension line that lacked --as 441ms
+     ✓ [modules-r15, container-part] the automatic rename reaches module folders alone, never another part 723ms
+ ✓ |packages| fixtures/worked-package/tests/notes.test.ts (7 tests) 2062ms
+   ✓ the worked example package: notes, from manifest to uninstall (7)
+     ✓ [modules-r18, modules-r13] the install lands the module, its laws, data, and part hook, lists it, and the hook seeds the welcome note through the verb 599ms
+     ✓ [modules-r18, modules-r15] an install under an alias runs the module unchanged: the hook seeds the welcome note through the alias, and the verbs store under the alias's namespace 804ms
+     ✓ [modules-r18] the verbs put, show, and list notes over the posix store and refuse a malformed key 722ms
+     ✓ [modules-r18] a re-install never overwrites a present note 776ms
+     ✓ [modules-r18] the uninstall asks for the notes, keeps them on --keep-data while the module and its record go, and the re-install brings the module back over them 1134ms
+ ✓ |packages| packages/sources-preview.test.ts (2 tests) 394ms
+   ✓ extension sources: the declaration preview (2)
+     ✓ [the-engine-r22] a re-install prints the changed set against the installed copy 350ms
+ ✓ |packages| packages/installer-signals.test.ts (6 tests) 17281ms
+   ✓ a feature extension run stopped by a signal names the state and the way forward (6)
+     ✓ [the-engine-r-pk2sg] an install stopped by HUP after its record lands exits 129 with the extension installed and undeclared, its remaining hooks and compose unrun, and the install again finishes 2658ms
+     ✓ [the-engine-r-pk2sg] an install stopped by INT after its record lands exits 130 with the extension installed and undeclared, its remaining hooks and compose unrun, and the install again finishes 2619ms
+     ✓ [the-engine-r-pk2sg] an install stopped by TERM after its record lands exits 143 with the extension installed and undeclared, its remaining hooks and compose unrun, and the install again finishes 2483ms
+     ✓ [the-engine-r-pk2sg] an uninstall stopped by HUP after its removal exits 129 with the extension removed and still declared, its data delete and compose unrun, and the next run settles it 2066ms
+     ✓ [the-engine-r-pk2sg] an uninstall stopped by INT after its removal exits 130 with the extension removed and still declared, its data delete and compose unrun, and the next run settles it 5382ms
+     ✓ [the-engine-r-pk2sg] an uninstall stopped by TERM after its removal exits 143 with the extension removed and still declared, its data delete and compose unrun, and the next run settles it 2072ms
+ ✓ |packages| packages/kept-data-format.test.ts (1 test) 6016ms
+   ✓ extension-install: kept data carries its data format (1)
+     ✓ [the-engine-r22] a kept origin records the data format the install record held, and a reinstall restores it so ctx migrate runs the upgrade hook 6015ms
+ ✓ |packages| packages/probe-policy.test.ts (1 test) 583ms
+   ✓ ctx extension catalog and info: the declared probe policy (1)
+     ✓ [the-engine-r22] no flag runs no declared probe, --probe runs it, and install still runs it 581ms
+ ✓ |packages| packages/uninstall.test.ts (1 test) 757ms
+   ✓ extension-uninstall: the removal and the changed-file preservation (1)
+     ✓ [the-engine-r22, modules-r15] preserves a changed file and every forged record line, removes the unchanged overlay and the record, and refuses a second uninstall 756ms
+ ✓ |packages| packages/crlf-records.test.ts (5 tests) 1150ms
+   ✓ CRLF install records, manifests, and kept origins read as their LF twins (5)
+     ✓ [the-engine-r22] a reinstall over an install record of CRLF lines is an update that keeps the recorded alias, and writes the record LF 487ms
+     ✓ [the-engine-r22] an uninstall over an install record of CRLF lines removes every recorded file, none read as already absent 468ms
+     ✓ [modules-r15] a kept declaration whose origin holds CRLF lines returns with its package, and the record it lands is LF 1117ms
+     ✓ [modules-r15] the kept data of an extension no longer installed, its origin holding CRLF lines, is deleted by the extension's name 1149ms
+ ✓ |packages| packages/binaries.test.ts (9 tests) 1227ms
+   ✓ the extension binary lines (9)
+     ✓ [the-engine-r23, modules-r16] an extension with one installed path for two platforms installs the matching file, mode 755, records it, and keeps the ignore line 444ms
+     ✓ [the-engine-r23, modules-r16] the other platform installs its own file at the same path 443ms
+     ✓ [the-engine-r23, modules-r16] no matching platform refuses before any write, naming every platform the extension ships 443ms
+     ✓ [the-engine-r23, modules-r16] a matching platform whose file is absent refuses naming the extension-root file 416ms
+     ✓ [the-engine-r23, modules-r16] an installed path colliding with a payload file refuses naming both, before any write 416ms
+     ✓ [the-engine-r23, modules-r16] a re-install replaces the platform file and the record, keeps one ignore line, and the uninstall removes the file, record, and line 1225ms
+     ✓ [the-engine-r23, modules-r16] a failed install after the overlay rolls the binary and its ignore line back 390ms
+     ✓ [the-engine-r23, modules-r16] an --as alias moves the installed binary with its module and the command runs it 536ms
+     ✓ [the-engine-r23, modules-r16] the installer's ignore line keeps the binary out of git where the extension root is tracked 492ms
+ ✓ |packages| packages/catalog-and-info.test.ts (7 tests) 1255ms
+   ✓ ctx extension catalog (4)
+     ✓ [the-engine-r22, plugins-r6] renders not run by default and ready, partial, unmet, error with --probe, absent probes, /dev/null stdin, installed/declared states, and shadowing with zero internal leaks 1254ms
+   ✓ ctx extension info (3)
+     ✓ [the-engine-r22, modules-r16] inspects a catalog or path package in text and JSON, flags before or after, with zero internal leaks 846ms
+     ✓ [the-engine-r22, the-engine-r23] inspects a driver extension and handles error, missing, malformed, and usage refusals 878ms
+ ✓ |packages| packages/reinstall-upgrade-native.test.ts (2 tests) 1267ms
+   ✓ extension-install: the re-install is an update (2)
+     ✓ [the-engine-r22, modules-r15] a re-install that drops a changed file preserves it, reports it, and keeps it recorded 724ms
+     ✓ [the-engine-r22, modules-r15] an upgrade dropping a whole module prunes its emptied folders, so a later re-add installs and dispatches 1266ms
+ ✓ |packages| packages/install-refusals.test.ts (11 tests) 1425ms
+   ✓ extension-install: the manifest refusals at install (1)
+     ✓ [the-engine-r23, modules-r16, modules-r15] a feature extension carrying a driver path refuses rc1 naming the mismatch 917ms
+   ✓ extension-install: the collision classes (8)
+     ✓ [modules-r15, modules-r14] a module named after the unit builtin installs as <extension>-<module>, saying the name 1379ms
+     ✓ [modules-r15, modules-r14] a module named after the lane builtin installs as <extension>-<module>, saying the name 1249ms
+     ✓ [modules-r15, modules-r14] a module named after the rhythm builtin installs as <extension>-<module>, saying the name 1424ms
+     ✓ [modules-r15, modules-r14] a module named after the store builtin installs as <extension>-<module>, saying the name 1251ms
+     ✓ [modules-r15, modules-r14] a module named after a reserved name installs as <extension>-<module>, saying the name 1231ms
+     ✓ [modules-r15, modules-r14] a module named after the compose builtin installs as <extension>-<module>, saying the name 1232ms
+     ✓ [modules-r15, modules-r14] a module named after the extension builtin installs as <extension>-<module>, saying the name 1231ms
+     ✓ [modules-r4] identical filter patterns across installed filters warn at install, naming both and the setting 937ms
+   ✓ extension-install: the one driver name ahead of the extension root is posix (N16) (2)
+     ✓ N16 [modules-r15]: a driver named posix refuses rc1 naming the core posix driver and writes nothing 846ms
+     ✓ N16 [modules-r15, the-engine-r19]: a driver of the same name in a retired place (the storage core, the workspace drivers, a module) stands ahead of nothing, so the driver extension installs 918ms
+ ✓ |packages| packages/part-hooks.test.ts (7 tests | 1 skipped) 1103ms
+   ✓ extension-install: the module part hooks (2)
+     ✓ [modules-r13, the-engine-r22] the install hook runs after the overlay and the record with the roots exported; the uninstall hook runs before the removal 796ms
+     ✓ [modules-r13] a failing install hook fails the install rc2, naming itself, with the overlay and the record in place 768ms
+   ✓ extension-install and extension-uninstall: package-level lifecycle hooks (5)
+     ✓ [modules-r13, the-engine-r22] feature extension hooks/install runs after module part hooks with /dev/null stdin and full env; stashed hooks/uninstall runs LIFO even after catalog deletion 1101ms
+     ✓ [modules-r13] an upgrade that drops hooks/uninstall removes the stashed uninstall hook 772ms
+     ✓ [modules-r13] a failing package hooks/install exits rc 2 with overlay and record in place; a failing stashed uninstall exits rc 2 leaving everything in place 783ms
+     ✓ [modules-r13, modules-r15] a mid-install rollback restores or cleans up the stashed uninstall hook atomically 850ms
+ ✓ |packages| packages/hook-identity.test.ts (5 tests | 1 skipped) 951ms
+   ✓ hook identity: each part hook its own module, every other hook none (5)
+     ✓ [the-engine-r12, modules-r5] each module part hook runs with its own installed name as CTX_MODULE and its own folder as CTX_MODULE_DIR, the roots, the engine, the C locale, and the extension variables, overwriting what the caller exported 950ms
+     ✓ [the-engine-r12, modules-r15] a module installed under an alias sees the alias as its tag and the alias folder as its folder, at install and at uninstall 933ms
+     ✓ [the-engine-r12, modules-r13] the extension install hook and the stashed extension uninstall hook carry no tag and no module folder, whatever the caller exported 907ms
+     ✓ [the-engine-r12, modules-r13] the readiness probe ctx extension catalog and info run carries no tag and no module folder, whatever the caller exported 509ms
+ ✓ |packages| packages/install-overlay.test.ts (8 tests) 957ms
+   ✓ extension-install: the overlay, the record, and the modes (2)
+     ✓ [the-engine-r22, modules-r15, plugins-r1] installs only the extension tree, records paths, modes, and law fragments, and keeps the modes 607ms
+     ✓ [the-engine-r22, modules-r15] a read-only extension root refuses rc2 and writes nothing; a writable one installs 955ms
+   ✓ extension-install: the six package shapes (2)
+     ✓ [modules-r16, plugins-r9, the-engine-r23] a driver extension records its kind, driver name, and storage format and lands the driver executable 606ms
+     ✓ [modules-r16, plugins-r9] a filters-only package lands its filter part 604ms
+   ✓ extension-install: the mid-write rollback and the payload path rules (N14, N15) (4)
+     ✓ N14 [the-engine-r22, modules-r15]: an update whose later move fails restores every moved file and the record, rc2 708ms
+     ✓ N14 [the-engine-r22, modules-r15]: a fresh install whose later move fails removes every moved file and writes no record, rc2 603ms
+     ✓ N14 [the-engine-r22, modules-r15]: a failed fresh install leaves no folder of its own, so the extension installs once the fault is gone 939ms
+     ✓ N14 [the-engine-r22, modules-r15]: a payload file that cannot be staged refuses rc2 and leaves the extension tree as it was 609ms
+ ✓ |packages| packages/binaries-native.test.ts (4 tests) 735ms
+   ✓ the extension binary lines (4)
+     ✓ [the-engine-r23, modules-r16] a malformed binary line refuses at the manifest read naming the line, before any write 455ms
+     ✓ [the-engine-r23, modules-r16] a re-install that drops the binary line removes the file and its ignore line 733ms
+     ✓ [the-engine-r23, modules-r16] an installed path that is a directory on a re-install refuses naming it 702ms
+     ✓ [the-engine-r23, modules-r16] a fresh clone whose extension root is machine state bare-installs the clone machine's own file from the extension source 690ms
+ ✓ |packages| packages/host-needs.test.ts (11 tests) 1082ms
+   ✓ the host needs an extension declares (4)
+     ✓ [modules-r16] a declared need met by a version flag installs, and a higher range refuses naming the found version 912ms
+     ✓ [modules-r16] a missing program and an unreadable version refuse naming the need and the reason 1076ms
+     ✓ [modules-r16] the version flag is the argument that answers, and a range without one is refused at the manifest line 859ms
+     ✓ [modules-r16] ctx compares the running binary, never a PATH lookup, and a mismatched os refuses naming the host 869ms
+   ✓ the declared probe at install (7)
+     ✓ [modules-r16] a feature probe answering 1 refuses naming its line, and 3 installs with a warning naming the partial line 1000ms
+     ✓ [modules-r16] a driver probe keeps refusing on 1 and on 3 864ms
+     ✓ [modules-r16] a probe in a non-shell language runs directly, and a hooks/probe file with no declared line never runs 1003ms
+     ✓ [modules-r16] a refused package runs no probe 809ms
+     ✓ [modules-r16] a declared probe absent from the PATH refuses naming it 808ms
+     ✓ [modules-r16] catalog --no-probe skips only the declared probe, and the help says the needs are still resolved 893ms
+     ✓ [modules-r16, the-engine-r22] catalog and info answer os and needs as found and met, in JSON and text 925ms
+ ✓ |packages| packages/into-discovery.test.ts (4 tests | 1 skipped) 330ms
+   ✓ extension-install into discovery: the engine, the resolver, and the rhythm list see the overlay (4)
+     ✓ [the-engine-r1, modules-r14] the installed module lists beside the base lane module and its verb dispatches 329ms
+ ✓ |packages| packages/programs.test.ts (3 tests) 464ms
+   ✓ the declared program check at install (3)
+     ✓ [modules-r16, modules-r13] an extension hook in a non shell language is presence found and runs directly 461ms
+ ✓ |packages| packages/guide.test.ts (3 tests) 497ms
+   ✓ ctx extension guide: the built-in authoring text in layers (3)
+     ✓ [the-engine-r22] no topic prints the stance and the topic list, and every topic prints its own layer, read only 490ms
+     ✓ [the-engine-r22] an unknown topic and a second argument refuse rc 1, and the help prints the usage 328ms
+ ✓ |packages| packages/driver-fixture.test.ts (9 tests | 3 skipped) 751ms
+   ✓ the fixture driver extension moves the record through the driver extension lifecycle (9)
+     ✓ [the-engine-r17] the prepare hook refuses a store already at the place, an absent folder above it, and a place outside the workspace, writing nothing 745ms
+     ✓ [the-engine-r17] an unreadable configuration refuses at the drawer gate before the preview, writing nothing 629ms
+     ✓ [plugins-r9, modules-r16] its manifest validates and reads its kind, driver name, storage format, and part as declared 506ms
+     ✓ [plugins-r9, the-engine-r23] its driver sits at the extension-relative driver path with no module file and declares fixture, 6.0.0, contract 6 398ms
+     ✓ [the-engine-r17] a part copied under another name answers that name in health, leftovers, and sweep, never the fixture name 458ms
+     ✓ [the-engine-r22] the twin helper inherits no config schema: a twin declares one only when the case gives it 373ms
+ ✓ |packages| packages/programs-native.test.ts (3 tests) 334ms
+   ✓ the declared program check at install (3)
+     ✓ [modules-r16] a module part hook in a non shell language runs its declared program with the module tag 332ms
+ ✓ |packages| packages/uninstall-native.test.ts (1 test) 693ms
+   ✓ extension-uninstall: the removal and the changed-file preservation (1)
+     ✓ [the-engine-r22, modules-r15] a preserved stale file of an upgrade survives the extension uninstall while the record and the module folder go 691ms
+ ✓ |packages| packages/child-state.test.ts (1 test) 115ms
+ ✓ |packages| packages/declaration.test.ts (2 tests) 77ms
+ ✓ |packages| packages/sources-preview-native.test.ts (1 test) 125ms
+ ✓ |packages| packages/worked-example.test.ts (2 tests) 3ms
+ ✓ |packages| packages/manifest-grammar.test.ts (75 tests) 83ms
+ ✓ |packages| packages/reinstall-upgrade.test.ts (1 test) 663ms
+   ✓ extension-install: the re-install is an update (1)
+     ✓ [the-engine-r22, modules-r15] an upgrade lands the new files, removes the stale unchanged one, and records the extension version and kind 661ms
+ ✓ |packages| packages/installer-crash.test.ts (7 tests) 215653ms
+   ✓ the extension overlay settles a dead run before its preflight (7)
+     ✓ [the-engine-r-pk1cr] first: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 25444ms
+     ✓ [the-engine-r-pk1cr] upgrade: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 17565ms
+     ✓ [the-engine-r-pk1cr] takeback: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 17014ms
+     ✓ [the-engine-r-pk1cr] uninstall-delete: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 16083ms
+     ✓ [the-engine-r-pk1cr] uninstall-keep: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch 17767ms
+     ✓ [the-engine-r-pk1cr] a live run's note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes 121419ms
+     ✓ [the-engine-r-pk1cr] a dead note whose pid a live process took reads dead by its start time and is settled without touching that process; a note naming neither record state refuses rc 2 and keeps its stage 357ms
+
+ Test Files  48 passed (48)
+      Tests  488 passed | 17 skipped (505)
+   Start at  11:28:18
+   Duration  216.07s (tests 100%)
+
+
+timing: 488 tests in 1 projects, 215.7 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  packages 215.7 s (0.0 s to 215.7 s) 48 files 488 tests
+timing: slowest tests:
+  121.4 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] a live run's note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes
+  25.4 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] first: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch
+  17.8 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] uninstall-keep: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch
+  17.6 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] upgrade: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch
+  17.0 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] takeback: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch
+  16.1 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight > [the-engine-r-pk1cr] uninstall-delete: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch
+  10.0 s packages packages/authoring.test.ts > ctx extension check: a pass, the static failures, and the live failures > [the-engine-r22] a data file name Windows cannot store warns rather than refuses: a root, a namespace, and a suffix
+  7.3 s packages packages/installer-settle.test.ts > the extension overlay note and its edges > [the-engine-r-pk1cr] a wide upgrade with unicode, a mode, a stale file, and a dropped hook lands the whole run at its instants
+  6.7 s packages packages/authoring.test.ts > ctx extension check: a pass, the static failures, and the live failures > [the-engine-r22] a driver kind extension passes the shipped differential behavior test, and a divergent driver fails it alone
+  6.0 s packages packages/kept-data-format.test.ts > extension-install: kept data carries its data format > [the-engine-r22] a kept origin records the data format the install record held, and a reinstall restores it so ctx migrate runs the upgrade hook
+timing: slowest beforeAll hooks:
+  0.8 s packages fixtures/worked-package/tests/notes.test.ts
+  0.0 s packages packages/installer-crash.test.ts > the extension overlay settles a dead run before its preflight
+  0.0 s packages packages/catalog-metadata-native.test.ts > catalog metadata: one file, a blobless clone, the split keys, and the cap
+  0.0 s packages packages/catalog-sources-native.test.ts
+  0.0 s packages packages/real-catalog.test.ts > the real package manifests
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=0

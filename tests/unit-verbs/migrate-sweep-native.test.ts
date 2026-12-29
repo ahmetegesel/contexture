@@ -151,9 +151,9 @@ describe.concurrent('ctx unit migrate --sweep --dry-run on record format 2', () 
     expect([dry.code, dry.stderr]).toEqual([0, '']);
     expect(dry.stdout).toBe(
       [
-        'unit alpha: keys outside the document rules 1 (5 bytes); 0 folders emptied',
-        'unit beta: nothing beyond the documents',
-        'outside the units: nothing beyond the documents',
+        'unit alpha: records of no declared container 1 (5 bytes); 0 folders emptied',
+        'unit beta: nothing beyond the records',
+        'outside the units: nothing beyond the records',
         'dry run: would move 1 item (5 bytes) and empty 0 folders; nothing written',
         '',
       ].join('\n'),
@@ -167,7 +167,7 @@ describe.concurrent('ctx unit migrate --sweep --dry-run on record format 2', () 
     expect([named.code, named.stderr]).toEqual([0, '']);
     expect(named.stdout).toBe(
       [
-        'unit alpha: keys outside the document rules 1 (5 bytes); 0 folders emptied',
+        'unit alpha: records of no declared container 1 (5 bytes); 0 folders emptied',
         'dry run: would move 1 item (5 bytes) and empty 0 folders; nothing written',
         '',
       ].join('\n'),
@@ -175,8 +175,90 @@ describe.concurrent('ctx unit migrate --sweep --dry-run on record format 2', () 
     const clean = await unit(sb, 'migrate', '--sweep', '--dry-run', 'beta');
     expect([clean.code, clean.stderr]).toEqual([0, '']);
     expect(clean.stdout).toBe(
-      'unit beta: nothing beyond the documents\ndry run: nothing beyond the documents; nothing to sweep\n',
+      'unit beta: nothing beyond the records\ndry run: nothing beyond the records; nothing to sweep\n',
     );
+    const only = await unit(sb, 'migrate', '--sweep', 'alpha');
+    expect([only.code, only.stderr]).toEqual([0, '']);
+    expect(only.stdout).toMatch(/^unit alpha: records of no declared container 1 \(5 bytes\); 0 folders emptied\nswept: moved 1 item \(5 bytes\) into the backup stamped [0-9]{8}-[0-9]{6}-[0-9]+ and emptied 0 folders\n$/);
+  });
+});
+
+describe.concurrent('ctx unit migrate --sweep on record format 2', () => {
+  const plantRecordKinds = (sb: string): void => {
+    plant(sb, join(RECORD_ROOT, 'alpha/junk.txt'), 'hello');
+    plant(sb, join(RECORD_ROOT, 'alpha/oldscratch/a'), 'hi');
+    mkdirSync(join(sb, RECORD_ROOT, 'alpha/empty'));
+    plant(sb, join(RECORD_ROOT, 'alpha/other/x.md'), '{}');
+    plant(sb, join(RECORD_ROOT, 'stray.txt'), 'top');
+  };
+  const RECORD_LINES = [
+    'unit alpha: stray files 1 (5 bytes), folders outside the key shape 1 (2 bytes), empty folders 1 (0 bytes), records of no declared container 1 (2 bytes); 1 folder emptied',
+    'unit beta: nothing beyond the records',
+    'outside the units: stray files 1 (3 bytes); 0 folders emptied',
+  ];
+
+  it('[the-record-r2-sweep-record] the run moves every planted kind into the stamped backup and never a declared record, declaration, or trace, diagnose counts nothing beyond the records after, every record still answers, and --delete removes the same kinds with no backup', async () => {
+    const sb = stage('posix', 'record-sweep-write');
+    plantUnitDeclarations(sb);
+    await must(unit(sb, 'begin', 'alpha', '--objective=First unit'));
+    await must(unit(sb, 'scope', 'begin', 'alpha', 's1', '--objective=Scope one'));
+    await must(unit(sb, 'begin', 'beta', '--objective=Second unit'));
+    plantRecordKinds(sb);
+    const root = join(sb, RECORD_ROOT);
+    plant(sb, join(RECORD_ROOT, '_trace/alpha/scope/s1/1'), 'old');
+    const declarations = readFileSync(join(root, '_decl/unit.md'), 'utf8');
+    const unitRecord = readFileSync(join(root, 'alpha.md'), 'utf8');
+    const scopeRecord = readFileSync(join(root, 'alpha/scope/s1.md'), 'utf8');
+    const probe = await unit(sb, 'diagnose', '--leftovers');
+    expect(probe.code).toBe(0);
+    expect(probe.stdout).toContain('stray files 2 (8 bytes), folders outside the key shape 1 (2 bytes), empty folders 1 (0 bytes)');
+    const before = tree(root);
+    const dry = await unit(sb, 'migrate', '--sweep', '--dry-run', '--all');
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toBe([...RECORD_LINES, 'dry run: would move 5 items (12 bytes) and empty 1 folder; nothing written', ''].join('\n'));
+    expect(tree(root), 'the dry run writes nothing').toEqual(before);
+    expect(existsSync(join(sb, BACKUPS))).toBe(false);
+    const sweep = await unit(sb, 'migrate', '--sweep', '--all');
+    expect([sweep.code, sweep.stderr]).toEqual([0, '']);
+    const lines = sweep.stdout.split('\n');
+    expect(lines.slice(0, 3)).toEqual(RECORD_LINES);
+    const stamp = /^swept: moved 5 items \(12 bytes\) into the backup stamped ([0-9]{8}-[0-9]{6}-[0-9]+) and emptied 1 folder$/.exec(lines[3] ?? '')?.[1];
+    expect(stamp, lines[3]).toBeDefined();
+    expect(lines.slice(4)).toEqual(['']);
+    expect(tree(join(sb, BACKUPS, `sweep-${stamp}`, 'unit/root'))).toEqual([
+      'alpha/', 'alpha/empty/', 'alpha/junk.txt=hello', 'alpha/oldscratch/', 'alpha/oldscratch/a=hi',
+      'alpha/other/', 'alpha/other/x.md={}', 'stray.txt=top',
+    ]);
+    expect(readFileSync(join(root, '_decl/unit.md'), 'utf8'), 'the declaration untouched').toBe(declarations);
+    expect(readFileSync(join(root, 'alpha.md'), 'utf8'), 'the unit record untouched').toBe(unitRecord);
+    expect(readFileSync(join(root, 'alpha/scope/s1.md'), 'utf8'), 'the scope record untouched').toBe(scopeRecord);
+    expect(readFileSync(join(root, '_trace/alpha/scope/s1/1'), 'utf8'), 'the trace untouched').toBe('old');
+    const after = await unit(sb, 'diagnose', '--leftovers');
+    expect([after.code, after.stderr]).toEqual([0, '']);
+    expect(after.stdout).toMatch(/root: \d+ documents in \d+ entries, nothing beyond them/);
+    const listed = await unit(sb, 'list');
+    expect([listed.code, listed.stdout]).toEqual([0, 'alpha\n  status: active\n  next: the unit > s1\n  objective: First unit\n\nbeta\n  status: active\n  next: no open scope\n  objective: Second unit\nclosed: 0\n']);
+    expect((await unit(sb, 'get', 'alpha/scope/s1')).code).toBe(0);
+    const again = await unit(sb, 'migrate', '--sweep', '--all');
+    expect([again.code, again.stdout, again.stderr]).toEqual([0,
+      ['unit alpha: nothing beyond the records', 'unit beta: nothing beyond the records', 'outside the units: nothing beyond the records', 'swept: nothing beyond the records; nothing moved', ''].join('\n'), '']);
+    const del = stage('posix', 'record-sweep-delete');
+    plantUnitDeclarations(del);
+    await must(unit(del, 'begin', 'alpha', '--objective=First unit'));
+    await must(unit(del, 'scope', 'begin', 'alpha', 's1', '--objective=Scope one'));
+    await must(unit(del, 'begin', 'beta', '--objective=Second unit'));
+    plant(del, join(RECORD_ROOT, 'alpha/junk.txt'), 'hello');
+    plant(del, join(RECORD_ROOT, 'alpha/other/x.md'), '{}');
+    const dryDel = await unit(del, 'migrate', '--sweep', '--delete', '--dry-run', '--all');
+    expect([dryDel.code, dryDel.stdout]).toEqual([0,
+      ['unit alpha: stray files 1 (5 bytes), records of no declared container 1 (2 bytes); 1 folder emptied', 'unit beta: nothing beyond the records', 'outside the units: nothing beyond the records', 'dry run: would delete 2 items (7 bytes) and empty 1 folder; nothing written', ''].join('\n')]);
+    const gone = await unit(del, 'migrate', '--sweep', '--delete', '--all');
+    expect([gone.code, gone.stdout, gone.stderr]).toEqual([0,
+      ['unit alpha: stray files 1 (5 bytes), records of no declared container 1 (2 bytes); 1 folder emptied', 'unit beta: nothing beyond the records', 'outside the units: nothing beyond the records', 'swept: deleted 2 items (7 bytes) with no backup kept and emptied 1 folder', ''].join('\n'), '']);
+    expect(existsSync(join(del, BACKUPS)), 'delete keeps no backup').toBe(false);
+    const clean = await unit(del, 'diagnose', '--leftovers');
+    expect(clean.stdout).toMatch(/root: \d+ documents in \d+ entries, nothing beyond them/);
+    expect((await unit(del, 'get', 'alpha/scope/s1')).code).toBe(0);
   });
 });
 

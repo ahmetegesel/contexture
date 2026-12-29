@@ -1,0 +1,15 @@
+# guide walk copy-guide step 3 ideas module rebuild from branch sources at 7f489167
+old_ideas_module_version: # version: 1.2.2
+old_ideas_binary_sha256: 7c94d8558a81bdf08949ba51ffdea21c965bd97351fabe49094802e07977b1b1
+command_extract: git -C .worktrees/one-wave-round-three archive 7f489167 .contexture/modules/ideas | tar -x -C copy-guide
+extract_rc: 0
+command_build: cd .contexture/modules/ideas/rust && cargo build --release
+   Compiling ideas v0.1.0 (/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-kept-copy/copy-guide/.contexture/modules/ideas/rust)
+    Finished `release` profile [optimized] target(s) in 3.32s
+build_rc: 0
+copy_bin_rc: 0
+new_ideas_module_version: # version: 1.3.1
+new_ideas_binary_sha256: 2260221d88648dbc7390f11921a677a0b7fbb11fc6819fdb06464898df72e9e0
+worktree_ideas_binary_sha256: 5131c1393da60e3ca14ab3404e9485c8fdc940f1ea558c3e88990ae8fdbcd2ba
+source_diff_vs_worktree_tracked_excluding_bin_target:
+source_diff_rc: 0

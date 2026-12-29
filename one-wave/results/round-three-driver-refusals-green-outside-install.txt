@@ -1,0 +1,25 @@
+$ bunx vitest run --project engine engine/driver-extensions-off.test.ts
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |engine| engine/driver-extensions-off.test.ts (5 tests) 670ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  14:32:08
+   Duration  8.16s (tests 97%, setup 1%, transform 1%, import 1%)
+
+
+timing: 5 tests in 1 projects, 0.7 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.7 s (0.0 s to 0.7 s) 1 files 5 tests
+timing: slowest tests:
+  0.3 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder
+  0.2 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 1 before any file lands
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a driver extension install refuses up front at record format 2 before any file lands
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's
+  0.1 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 1 when the configured driver is a driver extension's
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=0

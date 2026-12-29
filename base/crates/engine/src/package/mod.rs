@@ -475,18 +475,40 @@ pub(crate) const NOT_A_PACKAGE_HOOKS: &[&str] = &[
     "CTX_EXTENSION_INSTALL",
 ];
 
-/// The environment names a pattern `CTX_STORAGE_[A-Za-z0-9_]*` matches, sorted.
-pub(crate) fn storage_vars() -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = std::env::vars_os()
-        .map(|(k, _)| os_bytes(&k))
-        .filter(|k| {
-            k.strip_prefix(b"CTX_STORAGE_")
-                .is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'))
-        })
+/// Whether one environment key names a storage variable: CTX_STORAGE_ followed only by ASCII
+/// letters, digits, or underscores.
+pub(crate) fn storage_var_key(k: &[u8]) -> bool {
+    k.strip_prefix(b"CTX_STORAGE_")
+        .is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'))
+}
+
+/// The storage variable names among the given environment keys, sorted and unique.
+pub(crate) fn storage_var_names<'a>(keys: impl Iterator<Item = &'a [u8]>) -> Vec<Vec<u8>> {
+    let mut v: Vec<Vec<u8>> = keys
+        .filter(|k| storage_var_key(k))
+        .map(<[u8]>::to_vec)
         .collect();
     v.sort();
     v.dedup();
     v
+}
+
+/// The environment names a pattern `CTX_STORAGE_[A-Za-z0-9_]*` matches, sorted.
+pub(crate) fn storage_vars() -> Vec<Vec<u8>> {
+    let keys: Vec<Vec<u8>> = std::env::vars_os().map(|(k, _)| os_bytes(&k)).collect();
+    storage_var_names(keys.iter().map(Vec::as_slice))
+}
+
+/// The refusal line when the environment sets storage variable names, already joined for the
+/// answer; None when it sets none.
+pub(crate) fn storage_env_refusal(names: &[u8]) -> Option<Vec<u8>> {
+    (!names.is_empty()).then(|| {
+        q(&[
+            b"the environment sets ",
+            names,
+            b"; a storage variable can point a driver elsewhere, so unset it and run again",
+        ])
+    })
 }
 
 /// ls -ld's permission column without its type letter, the link's own when the path is one.
@@ -589,3 +611,40 @@ pub(crate) fn every_entry(dir: &[u8]) -> Vec<Vec<u8>> {
 
 /// The state folder's records, the leaf's one definition.
 pub(crate) use crate::install_state::state_records;
+
+#[cfg(test)]
+mod tests {
+    use super::{storage_env_refusal, storage_var_key, storage_var_names};
+
+    #[test]
+    fn the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name() {
+        assert!(storage_var_key(b"CTX_STORAGE_DRIVER"));
+        assert!(storage_var_key(b"CTX_STORAGE_MOVE"));
+        assert!(!storage_var_key(b"CTX_STORAGE"));
+        assert!(!storage_var_key(b"CTX_ROOT"));
+        assert!(!storage_var_key(b"CTX_STORAGE_DRIVER-X"));
+        let keys: [&[u8]; 5] = [
+            b"CTX_STORAGE_MOVE",
+            b"CTX_ROOT",
+            b"CTX_STORAGE_DRIVER",
+            b"CTX_STORAGE_DRIVER",
+            b"CTX_STORAGE_OTHER",
+        ];
+        assert_eq!(
+            storage_var_names(keys.into_iter()),
+            vec![
+                b"CTX_STORAGE_DRIVER".to_vec(),
+                b"CTX_STORAGE_MOVE".to_vec(),
+                b"CTX_STORAGE_OTHER".to_vec(),
+            ]
+        );
+        assert_eq!(
+            storage_env_refusal(b"CTX_STORAGE_DRIVER"),
+            Some(
+                b"the environment sets CTX_STORAGE_DRIVER; a storage variable can point a driver elsewhere, so unset it and run again"
+                    .to_vec()
+            )
+        );
+        assert_eq!(storage_env_refusal(b""), None);
+    }
+}

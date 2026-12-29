@@ -395,8 +395,15 @@ that answer; the remaining ones stand on the provisional answer.
   recording a fact the old verb never took print `not said`; close has no alias and requires
   its outcome whoever calls it (MCHECK answer five). Q38 unit status words `active` and
   `closed`. Q39 container words `entry` and `journal` with `gate` gone.
-- Scope and writes: Q4 only a note, a handback, and an update cross into another unit. Q5 a
-  waiting scope's line stays one line, notes about no scope in `ABOUT NO SCOPE`. Q6 finding's
+- Scope and writes: Q4 only a note, a handback, and an update cross into another unit. Q5
+  answered by the ruling of 2026-12-28: a waiting scope's line prints its objective always,
+  then `; next: <its first unticked plan line>` when one stands unticked, then `; 1 note` or
+  `; N notes` when notes in front are about it; old entries never count and notes about no
+  scope show in `ABOUT NO SCOPE`. Round four task 2 adds: an in-hand scope prints its
+  references as one `refs:` line last after its notes and a standing finding prints its
+  references after its `said by` line, never what a finding digested, with the viewed unit's
+  own addresses shortened as `~/` under the legend line that follows `WRITE SCOPE` on every
+  page while the refs form and `--json` keep full addresses. Q6 finding's
   scope. Q9 no `--from`; into a closed unit only `--wrong` (CORR verdict 11, not
   provisional). Q10 first note is `--note`. Q11 optional `--ref` on scope begin, note add,
   finding settle and replace, lane record. Q12 `--read-at` filled by the command, optional on
@@ -654,16 +661,59 @@ lines), the idea declaration example without moves and without `never` on `dumpe
 answer, scope update outcome and dropped_why gating, transfer's two-command refusal, the record
 sweep's dry run, load ref_units and arrivals and withdrawn findings, events order, lane brief
 fixed blocks, history part status, not_said display, and the format 1 admitted catalog verbs)
-in `commands.md` and `unit-containers.md`.
+in `commands.md` and `unit-containers.md`, and again on 2026-12-28 for the round three refs-row
+sync of `commands.md` at branch head `834a7956` (scope update and finding update
+`--part=refs` take `--add` and `--replace` with `--with` beside `--set`, reflected in the
+Requires, Refuses, section 1.5, and section 3 rows), and again on 2026-12-28 for the round
+three docs naming-rule suffix fix in `docs-containers.md` (sections 2.1, 2.2, 4.2, and 4.3:
+a record-name segment strips the namespace suffix `.md`, the old address and its normalized
+form resolve alike, and the dry run validates planned record names), and on 2026-12-28 for
+round four task 1's waiting scope line in `commands.md` (the load's `WAITING` line shows the
+objective, next: and the note count, with pinned waiting, ride, and lane handed-from examples;
+park's answer and note add's answer and their pinned examples; question 5 answered by the
+ruling of 2026-12-28) and this README's Q5 note, and on 2026-12-28 for round four task 2's
+load references, legend, and compression in `commands.md` and `unit-containers.md` (an
+in-hand scope and a standing finding print `refs:` lines and a finding never prints what it
+digested, the legend line after WRITE SCOPE on every page and the viewed unit's own
+addresses shortened to `~/` in the record text load while the refs form and `--json` keep
+full addresses, with pinned examples in commands 1.6 and the reference-lines row of
+unit-containers section 1.2), and on 2026-12-28 for round four task 3's optional
+`--description` and `--details` on `ctx unit scope begin` in `commands.md` and
+`unit-containers.md` (each landing with the scope in its one write, an empty value counting
+as missing, the description the context and the reach of the scope and the details its
+specification and how it lands, what is left to do is the plan's and neither field saying
+where a scope stands, with the usage and Requires of commands 1.1, the task add alias row's
+short `--desc` alone, the scope field rows, begin move row, pinned example, and question 3 of
+unit-containers), and on 2026-12-28 for round four task 4's optional finding `details` part
+in `commands.md` and `unit-containers.md` (the statement, the reason, and what was ruled out
+the truth in front whole, the optional details block for what is behind them, how it came,
+its cases, and the words of the day, nothing that binds an act in the details alone and a
+statement saying when its details are to be read; `--details` on `ctx unit finding settle`
+and `replace` with an empty value counting as missing, a replaced finding keeping its own
+details and its successor inheriting none unless passed, `details` a part of `ctx unit
+finding update` in its three forms with changed or wrong and its why and its trace naming
+the part `details`, `ctx unit get` printing the block whole, the text load printing the one
+short mark `details: present` and never the details text,
+`has_details` true or false and never the text in the load JSON, the finding declaration
+carrying `details: optional block` after `withdrawn_why` and before `original`, with the
+finding rows of commands 1.2, the finding alias rows in 2.1, the load and get rows of 1.6,
+the finding update parts row in 1.5, the section 3 references row, and the finding field,
+declaration note, moves, and example in unit-containers 2.5, 3.4, and 4.5), and on
+2026-12-29 for the round four harden fixes in `commands.md` and `unit-containers.md` (the
+finding details mark `details: present` without a command hint, a ride finding line
+appending `; details: present` after the statement when the finding carries details, the
+referenced-unit heading `REFERENCED <unit> (read only)`, finding update's `--part=details`
+in its three granular forms with standalone `--details` on settle and replace only, and the
+history read printing the old details body for all three forms).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 865 | 144,272 | `ed08e1fb9316d0cf820bd495602826eff4b5f6155fb216c438ba05ddf0005ed1` |
-| `commands.md` | 1,832 | 309,815 | `c5660d6e46259cd32a02f57337afb1e7ad4ab5e9b580fc2b5c14181b2c59e16f` |
+| `unit-containers.md` | 867 | 149,691 | `9eb8662084ec0a0286ddd1296e6c0d98aca69267eac7976c48a0cace4537a352` |
+| `commands.md` | 1,893 | 325,227 | `7e8e631f91e823289f0f8fa918113b4a3eabe97741588b6b2602fb75ad9b5ce3` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
-| `docs-containers.md` | 1,839 | 146,463 | `e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020` |
-| **Total (five tables)** | **5,711** | **793,696** | |
+| `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
+| **Total (five tables)** | **5,811** | **818,236** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

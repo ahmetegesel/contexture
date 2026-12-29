@@ -1,0 +1,20 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |engine| engine/migrate-records.test.ts (20 tests | 19 skipped) 2ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 19 skipped (20)
+   Start at  11:22:38
+   Duration  358ms (setup 30%, import 28%, transform 26%, tests 9%, worker 7%)
+
+
+timing: 1 tests in 1 projects, 0.0 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.0 s (0.0 s to 0.0 s) 1 files 1 tests
+timing: slowest tests:
+  0.0 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > the guide record step 3 leads from the workspace root and names the preview, sources, and both new extension versions
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=0

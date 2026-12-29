@@ -1,0 +1,306 @@
+   Compiling docs-core v0.1.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/extensions/docs-discipline/rust/crates/docs-core)
+   Compiling docs v0.1.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/extensions/docs-discipline/rust/crates/docs)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.12s
+     Running unittests src/main.rs (extensions/docs-discipline/rust/target/debug/deps/docs-160ca8f562a26ed9)
+
+running 11 tests
+ctx docs query: --file needs a value
+test lifecycle::tests::guard_applies_only_when_the_answer_names_a_folder ... ok
+test get::tests::a_path_splits_into_its_three_forms ... ok
+test nudge::tests::a_slash_or_md_first_argument_is_the_file_form ... ok
+test nudge::tests::enrich_reads_the_core_get_record_json_with_the_stored_ref_field ... ok
+test nudge::tests::scopes_parse_both_legacy_tasks_and_new_scopes_as_json_data ... ok
+test query::tests::the_entry_form_takes_the_first_hash ... ok
+test query::tests::a_value_takes_the_next_argument ... ok
+test search::tests::the_blank_query_reads_only_spaces ... ok
+test lifecycle::tests::the_old_place_scan_leaves_a_foreign_repo_name_out ... ok
+test lifecycle::tests::the_old_place_scan_reads_an_at_doc_line_and_dedupes_repos ... ok
+test lifecycle::tests::install_asks_the_doorway_root_and_queries_the_index_only_with_a_folder ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/require_lines.rs (extensions/docs-discipline/rust/target/debug/deps/require_lines-fabea429a9c97137)
+
+running 1 test
+test a_direct_run_without_a_module_tag_names_the_module_need ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/verb_args.rs (extensions/docs-discipline/rust/target/debug/deps/verb_args-0603634a690a92ee)
+
+running 4 tests
+test a_single_dash_word_is_a_positional_repo_not_an_option ... ok
+test a_double_dash_word_stays_an_unknown_option ... ok
+test search_refuses_the_type_and_mode_before_the_repo ... ok
+test the_query_usage_lines_read_whole_with_no_label ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (extensions/docs-discipline/rust/target/debug/deps/docs_core-01497cda37605258)
+
+running 105 tests
+test audit::tests::the_line_number_shapes_read_as_the_shell_engine_read_them ... ok
+test args::tests::a_logical_address_is_read_from_any_prefix ... ok
+test args::tests::no_argument_selects_the_whole_corpus_in_store_order ... ok
+test args::tests::a_repo_and_a_doc_address_select_in_store_order ... ok
+test args::tests::a_miss_names_what_it_looked_for ... ok
+test check::tests::a_header_sources_value_reads_the_brackets_the_shell_read ... ok
+test address::tests::caps_and_collisions_follow_the_rule ... ok
+test address::tests::addresses_map_to_record_names ... ok
+test address::tests::refused_bytes_and_widening_clauses_normalize ... ok
+test check::tests::a_logical_doc_touch_takes_exactly_three_segments ... ok
+test address::tests::old_addresses_resolve_through_the_same_normalizer ... ok
+test check::tests::the_governed_set_excludes_the_specs_and_reads_the_extensions ... ok
+test delta::tests::a_control_character_field_is_left_out_and_a_rename_keeps_its_other_side ... ok
+test delta::tests::a_corpus_path_reads_under_its_declared_root_only ... ok
+test delta::tests::a_listing_decodes_an_octal_path_and_leaves_out_a_control_one ... ok
+test declarations::tests::there_are_twenty_five_declarations ... ok
+test delta::tests::a_plain_and_a_quoted_delta_decode_to_their_bytes ... ok
+test delta::tests::a_rendered_line_round_trips_through_the_check_readers ... ok
+test delta::tests::a_statusless_line_is_one_path_and_a_copy_stays_combined ... ok
+test delta::tests::an_empty_product_folder_variable_reads_as_projects ... ok
+test delta::tests::an_untracked_path_is_left_as_git_spelled_it ... ok
+test delta::tests::corpus_root_or_sentinel_reads_a_folder_an_alias_and_none ... ok
+test delta::tests::the_universe_lines_split_into_repositories_and_paths ... ok
+test delta::tests::untracked_half_filters_only_the_docs_under_the_answered_root ... ok
+test audit::tests::a_pitfall_with_several_defects_reads_in_the_grammars_field_order ... ok
+test assembly::tests::layers_print_by_order_field_and_comments_are_never_stored ... ok
+test assembly::tests::a_doc_prints_blocks_in_grammar_order_and_entries_by_name ... ok
+test edit::tests::the_line_number_guard_reads_the_three_shell_shapes ... ok
+test editargs::tests::a_control_the_verb_does_not_take_reads_as_a_field_action ... ok
+test audit::tests::the_messages_read_the_shell_engines_words ... ok
+test editargs::tests::a_flag_on_a_fieldless_verb_and_a_malformed_flag_refuse ... ok
+test audit::tests::a_clean_doc_reads_silent_and_rc_zero ... ok
+test editargs::tests::a_stdin_field_reads_dashes_as_underscores_and_an_empty_one_is_no_control ... ok
+test editargs::tests::controls_actions_and_positionals_split_as_the_shell_read_them ... ok
+test editargs::tests::the_empty_control_forms_read_as_the_shell_parses_them ... ok
+test glob::tests::a_brace_group_is_an_alternation_and_a_dot_is_literal ... ok
+test declarations::tests::every_declaration_round_trips_its_emitted_bytes ... ok
+test glob::tests::a_malformed_bracket_matches_nothing_and_names_itself ... ok
+test edit::tests::show_answers_an_entry_by_its_natural_encoded_and_ordinal_key ... ok
+test glob::tests::a_star_claims_without_crossing_a_slash_and_a_double_star_crosses ... ok
+test glob::tests::an_exact_spelling_claims_before_any_pattern_is_read ... ok
+test delta::tests::a_hidden_folder_is_no_child_repository ... ok
+test glob::tests::an_unknown_or_unterminated_class_matches_nothing_as_the_shell_died ... ok
+test glob::tests::the_bracket_family_reads_negation_ranges_and_a_literal_close ... ok
+test glob::tests::the_prefix_is_the_literal_head_cut_before_a_live_metacharacter ... ok
+test glob::tests::the_posix_classes_match_the_c_locale_bytes_the_shell_matched ... ok
+test glob::tests::the_shell_regex_operators_keep_their_meaning ... ok
+test glob::tests::the_source_list_splits_at_depth_zero_and_trims ... ok
+test glob::tests::the_specificity_counts_the_literal_part_then_the_wildcards ... ok
+test entity::tests::get_answers_the_header_the_ids_and_the_encoded_keys ... ok
+test entity::tests::search_rows_carry_the_header_and_the_encoded_key ... ok
+test entity::tests::a_bare_marker_is_no_row_and_a_comment_line_never_matches ... ok
+test json::tests::reads_surrogate_pairs ... ok
+test grammar::tests::the_schema_parses_the_grammar_asset ... ok
+test json::tests::reads_values_and_preserves_number_spelling ... ok
+test json::tests::refuses_what_strict_json_refuses ... ok
+test model::tests::a_doc_opens_as_its_byte_lines ... ok
+test edit::tests::show_refuses_an_absent_entry_and_names_the_block ... ok
+test model::tests::blocks_entries_and_fields_read_the_doc ... ok
+test model::tests::field_names_follow_the_indent ... ok
+test model::tests::key_specs_read_natural_and_composite_keys ... ok
+test model::tests::keys_are_validated_unquoted_and_encoded ... ok
+test multi::tests::a_count_reads_the_notes_last_field ... ok
+test multi::tests::a_summary_names_the_verb_and_the_count ... ok
+test multi::tests::the_count_value_saturates_a_number_past_u64 ... ok
+test nudge::tests::a_setup_block_follows_the_sorted_match_order_not_the_corpus_order ... ok
+test nudge::tests::a_setup_task_forces_its_operational_doc_and_its_steps ... ok
+test nudge::tests::a_task_naming_nothing_the_corpus_owns_matches_none ... ok
+test nudge::tests::the_first_in_progress_task_wins_and_the_force_takes_a_named_done_one ... ok
+test query::tests::a_projection_strips_the_boilerplate_and_the_quotes ... ok
+test query::tests::a_rules_projection_reads_the_block_and_the_badge ... ok
+test query::tests::the_index_lists_every_doc_and_marks_completion ... ok
+test query::tests::the_owner_answers_the_most_specific_source ... ok
+test records::tests::a_record_refuses_malformed_lines_and_shapes ... ok
+test query::tests::the_pitfalls_mode_reads_the_summary_trigger_and_evidence ... ok
+test records::tests::a_record_round_trips_the_stored_grammar ... ok
+test records::tests::list_lines_render_core_compatible_and_parse_both_forms ... ok
+test records::tests::declarations_parse_and_emit_in_their_field_order ... ok
+test sha256::tests::the_slices_sum_to_the_whole ... ok
+test wire::tests::base64_refuses_a_bad_alphabet_and_length ... ok
+test grammar::tests::a_planted_schema_enum_reads_as_a_disagreement ... ok
+test grammar::tests::a_planted_prose_field_reads_as_a_disagreement ... ok
+test wire::tests::base64_round_trips_every_tail_length ... ok
+test wire::tests::json_field_decodes_the_fixed_escapes_only ... ok
+test grammar::tests::the_schema_the_prose_and_the_audit_agree ... ok
+test wire::tests::list_keys_reads_the_list_answer ... ok
+test wire::tests::refusal_line_strips_the_doorway_prefix ... ok
+test wire::tests::scan_items_reads_the_scan_answer ... ok
+test write::tests::a_dry_show_follows_the_note_line ... ok
+test write::tests::planned_old_md_record_names_refuse_and_stripped_names_pass ... ok
+test write::tests::the_answer_prefixes_the_note_and_keeps_its_other_lines ... ok
+test write::tests::the_audit_labels_order_as_the_shell_glob_does ... ok
+test scratch::tests::a_scratch_is_made_under_the_named_root_and_removed_on_drop ... ok
+test write::tests::the_write_wire_carries_no_mechanical_fields ... ok
+test grammar::tests::a_planted_block_shape_or_shared_order_reads_as_a_disagreement ... ok
+test grammar::tests::a_planted_bad_type_or_presence_reads_as_a_disagreement ... ok
+test delta::tests::the_universe_leaves_out_a_control_character_path ... ok
+test check::tests::a_doc_touch_under_the_answered_folder_or_alias_reads_fresh ... ok
+test sha256::tests::the_known_vectors ... ok
+test delta::tests::corpus_untracked_reads_the_answered_folder_alias_and_sentinel ... ok
+test check::tests::a_claimant_reads_tracked_at_the_answered_folder_and_alias_but_not_under_the_sentinel ... ok
+test check::tests::a_logical_doc_touch_rides_the_delta_only_when_logical_rides_is_handed_true ... ok
+test check::tests::a_rename_keeps_both_paths_when_a_name_holds_a_space ... ok
+test check::tests::an_untracked_claimant_under_the_answered_folder_or_alias_reads_process_owned ... ok
+test check::tests::the_claimant_trackedness_probe_runs_once_per_claimant_path ... ok
+
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/address_cases.rs (extensions/docs-discipline/rust/target/debug/deps/address_cases-5a9fa153a3c461de)
+
+running 8 tests
+test name_ok_accepts_only_admitted_names ... ok
+test collisions_take_the_lowest_free_counter_and_case_twins_count_as_taken ... ok
+test the_namespace_suffix_is_stripped_before_trailing_dot_windows_and_caps ... ok
+test old_addresses_resolve_through_the_same_normalizer ... ok
+test the_table_5_section_4_mapping_examples_hold ... ok
+test widened_clauses_cover_leading_dashes_underscores_trailing_dots_and_windows_names ... ok
+test counters_after_the_suffix_strip_end_with_the_counter_and_never_the_suffix ... ok
+test the_caps_shorten_with_the_twelve_hex_digits_of_the_original_hash ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/assembly_cases.rs (extensions/docs-discipline/rust/target/debug/deps/assembly_cases-862732897ddf7060)
+
+running 6 tests
+test a_header_only_doc_prints_with_one_closing_newline_and_no_block_markers ... ok
+test blocks_print_in_grammar_order_entries_by_name_and_one_closing_newline ... ok
+test block_scalars_use_the_canonical_indent_and_one_line_text_is_quoted ... ok
+test a_map_rule_block_prints_its_id_in_the_marker_and_skips_the_body_field ... ok
+test assembly_refuses_bad_inputs_and_the_printed_hash_is_the_doc_hash ... ok
+test layers_and_stages_print_by_their_order_field_then_name ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/audit_cases.rs (extensions/docs-discipline/rust/target/debug/deps/audit_cases-9a234ac7e96e931f)
+
+running 9 tests
+test the_sample_reads_clean_silent_and_rc_zero ... ok
+test an_opaque_id_reads_as_one_id ... ok
+test w42_an_id_another_doc_of_the_repo_holds ... ok
+test a_line_number_evidence_with_the_l_form_reads_in_both_engines ... ok
+test a_line_number_an_invalid_kind_and_a_slug_mismatch_are_refused ... ok
+test ec1_one_id_namespace_per_repo_across_kinds ... ok
+test ec7_the_pitfall_schema_comes_from_the_grammar ... ok
+test ec1_null_the_same_ids_in_two_repos_read_clean ... ok
+test an_unknown_block_header_is_refused ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/check_cases.rs (extensions/docs-discipline/rust/target/debug/deps/check_cases-e80daa1810639052)
+
+running 2 tests
+test the_twelve_capture_deltas_read_the_goldens_bytes ... ok
+test the_matrix_reads_the_eight_scenario_verdicts ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/convert_cases.rs (extensions/docs-discipline/rust/target/debug/deps/convert_cases-304987a534e2040f)
+
+running 8 tests
+test malformed_and_non_doc_old_files_no_longer_stop_conversion ... ok
+test entry_key_collisions_take_the_lowest_counter_and_list_the_rename ... ok
+test exact_duplicate_input_keys_still_refuse ... ok
+test rule_id_collisions_and_case_twins_take_counters ... ok
+test converted_wires_carry_no_mechanical_fields ... ok
+test conversion_renames_colliding_docs_across_one_repo_in_store_order ... ok
+test conversion_counts_each_drop_kind_exactly ... ok
+test conversion_passes_over_failing_docs_and_names_issues_with_docs_commands ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/declaration_cases.rs (extensions/docs-discipline/rust/target/debug/deps/declaration_cases-4019f18aff1d3713)
+
+running 6 tests
+test the_doc_declaration_matches_table_5_26_field_for_field ... ok
+test block_and_list_shapes_match_the_grammar_scalars ... ok
+test the_declarations_folder_ships_exactly_the_twenty_five_files ... ok
+test the_never_markers_follow_the_table_and_no_docs_container_is_never_removed ... ok
+test the_field_sets_cover_every_container_shape ... ok
+test every_shipped_file_parses_to_its_declaration_and_round_trips ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/edit_cases.rs (extensions/docs-discipline/rust/target/debug/deps/edit_cases-889402e891751afb)
+
+running 2 tests
+test the_opaque_id_draw_and_address_cases_match ... ok
+test the_edit_engine_answers_the_w1_to_w60_goldens_and_refusals ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/failover_cases.rs (extensions/docs-discipline/rust/target/debug/deps/failover_cases-704f955148ff00cf)
+
+running 5 tests
+test record_audit_names_a_nested_non_doc_file_left_in_place ... ok
+test an_unknown_block_before_or_after_a_known_block_enters_original_once_and_naming_matches_the_audit ... ok
+test duplicate_rule_ids_and_ids_across_docs_take_the_lowest_counter_and_are_named ... ok
+test record_audit_names_the_same_pieces_with_the_same_off_and_command ... ok
+test conversion_passes_all_eight_and_names_each_with_a_docs_command ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/json_cases.rs (extensions/docs-discipline/rust/target/debug/deps/json_cases-e845e7bc8b62dade)
+
+running 3 tests
+test whitespace_and_escapes_are_accepted_in_their_places ... ok
+test every_json_kind_decodes_and_object_members_are_looked_up ... ok
+test strict_json_shapes_are_refused ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/old_address_cases.rs (extensions/docs-discipline/rust/target/debug/deps/old_address_cases-49f9d9e2d1cf1962)
+
+running 4 tests
+test removed_old_entry_candidates_answer_only_a_sole_removed_record ... ok
+test old_doc_addresses_parse_into_shown_parts ... ok
+test see_also_md_refs_resolve_old_addresses_to_the_stripped_record_and_an_old_name_still_reads ... ok
+test colliding_old_entry_addresses_resolve_by_shown_key_field ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/read_cases.rs (extensions/docs-discipline/rust/target/debug/deps/read_cases-1910669d19ab9e80)
+
+running 8 tests
+test the_glob_rule_answers_the_table ... ok
+test the_query_engine_agrees_with_awk_on_the_field_edges ... ok
+test the_entry_reader_answers_the_show_cases ... ok
+test the_entity_engine_answers_get ... ok
+test the_owner_lookup_agrees_with_awk_on_the_owner_fixtures ... ok
+test the_entity_engine_agrees_with_awk_on_search ... ok
+test the_query_engine_agrees_with_awk_on_every_committed_answer ... ok
+test the_entity_key_encoding_agrees_with_awk_on_every_awkward_byte ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/record_shape_cases.rs (extensions/docs-discipline/rust/target/debug/deps/record_shape_cases-cd8759792c0fde7f)
+
+running 3 tests
+test a_keyless_entry_keeps_its_generated_record_name_across_an_edit ... ok
+test one_doc_splits_to_records_and_prints_in_grammar_order_entries_by_name ... ok
+test conversion_counts_every_piece_and_emits_one_wire_per_doc ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/records_cases.rs (extensions/docs-discipline/rust/target/debug/deps/records_cases-22a6a0ff8a179dd3)
+
+running 9 tests
+test a_list_field_repeats_its_line_and_a_block_field_keeps_its_body ... ok
+test a_never_field_refuses_a_change_while_an_ordinary_field_can_change ... ok
+test malformed_stored_text_is_refused_by_the_parser ... ok
+test declarations_parse_the_pinned_idea_example_and_refuse_malformed_lines ... ok
+test migrated_records_omit_unknown_times_and_keep_both_when_known ... ok
+test the_stored_order_is_declaration_fields_refs_then_mechanical ... ok
+test the_unknown_mechanical_omits_times_and_emits_not_said_version_one ... ok
+test validation_refuses_unknown_fields_missing_fields_bad_shapes_and_bad_values ... ok
+test every_container_shape_emits_parses_and_validates_round_trip ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests docs_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

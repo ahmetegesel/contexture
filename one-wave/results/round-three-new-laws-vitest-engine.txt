@@ -1,0 +1,335 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |engine| engine/data-doorway-native.test.ts (9 tests) 3471ms
+   ✓ ctx _data: the private doorway (5)
+     ✓ answers before discovery, outside help and the laws, and refuses a caller ctx did not start 824ms
+     ✓ refuses a module that declares no data file, naming the file it lacks, and answers a declared module its root while the retired write and fields operations refuse 1064ms
+     ✓ gets one key raw, one or several with --fingerprint, the value a JSON string or base64, an absent key's fingerprint the word absent 1080ms
+     ✓ lists, scans, and searches the drawer through the storage layer's one line answers, and record-write removes a declared record 1380ms
+     ✓ applies every storage gate through the resolver: help mode, the move freeze, the key rule, and the driver resolution 1075ms
+   ✓ ctx _data: the conditions (1)
+     ✓ checks and writes a version condition under one lock: of two writers reading one version, exactly one lands 3469ms
+   ✓ ctx _data: the typed records (2)
+     ✓ creates and updates through record-write, reads through record-get, refuses stale versions and missing fields, and answers a removed address 1644ms
+     ✓ writes a free name again at the version after its last one, gives the removal record way in the same write, and keeps the first life traces 1357ms
+   ✓ ctx _data: the coverage the drawer inherits (1)
+     ✓ lets a feature extension's uninstall count the drawer's keys, and deletes them on the delete answer 1777ms
+ ✓ |engine| engine/search-native.test.ts (32 tests) 6657ms
+   ✓ the ctx search builtin (31)
+     ✓ [the-engine-r-ha7uc] runs every module carrying a search verb in discovery order, one group each, the rest not searched, rc 0 2794ms
+     ✓ [the-engine-r-ha7uc] the text form prints each group, its rows with their reads, then the closing line 2638ms
+     ✓ [the-engine-r-ha7uc] each child gets the query, the shared flags in the --flag=value form, --json, the marker, and no stdin 2458ms
+     ✓ [the-engine-r-ha7uc] a failing, a malformed, and a short answer each read failed with its reason, the other groups still print, rc 2 3128ms
+     ✓ [the-engine-r-ha7uc] a malformed answer's reason names the bad token and the unknown escape, as the storage core's json.awk named them 2387ms
+     ✓ [the-engine-r-ha7uc] a child's stderr on success prints after the results, prefixed with its module name 2293ms
+     ✓ [the-engine-r-ha7uc] a module's declared search program runs with its fixed arguments, and an undeclared scripts/search is never spawned 2248ms
+     ✓ [the-engine-r-ha7uc] a module past search.timeout is stopped with its grandchild, reads failed, and no process survives 6070ms
+     ✓ [the-engine-r-ha7uc] refuses an unknown flag rc 1 with one stderr line, nothing run 2195ms
+     ✓ [the-engine-r-ha7uc] refuses a bare value form rc 1 with one stderr line, nothing run 2102ms
+     ✓ [the-engine-r-ha7uc] refuses a second query rc 1 with one stderr line, nothing run 2045ms
+     ✓ [the-engine-r-ha7uc] refuses no query rc 1 with one stderr line, nothing run 1899ms
+     ✓ [the-engine-r-ha7uc] refuses a blank query rc 1 with one stderr line, nothing run 1845ms
+     ✓ [the-engine-r-ha7uc] refuses a carriage return rc 1 with one stderr line, nothing run 1755ms
+     ✓ [the-engine-r-ha7uc] refuses a zero limit rc 1 with one stderr line, nothing run 1653ms
+     ✓ [the-engine-r-ha7uc] refuses a word limit rc 1 with one stderr line, nothing run 2912ms
+     ✓ [the-engine-r-ha7uc] refuses an unknown module rc 1 with one stderr line, nothing run 1474ms
+     ✓ [the-engine-r-ha7uc] refuses a module without a search verb rc 1 with one stderr line, nothing run 1372ms
+     ✓ [the-engine-r-ha7uc] refuses an unregistered mode rc 1 with one stderr line, nothing run 1281ms
+     ✓ [the-engine-r-ha7uc] refuses --modes beside a query rc 1 with one stderr line, nothing run 1228ms
+     ✓ [the-engine-r-ha7uc] refuses --modes beside a flag at its default value rc 1 with one stderr line, nothing run 1081ms
+     ✓ [the-engine-r-ha7uc] refuses an empty --module rc 1 with one stderr line, nothing run 1024ms
+     ✓ [the-engine-r-ha7uc] refuses a query beginning with a dash, the stated limit rc 1 with one stderr line, nothing run 822ms
+     ✓ [the-engine-r-ha7uc] a search.timeout that is not a positive whole number refuses rc 1 naming the key 957ms
+     ✓ [the-engine-r-ha7uc] the query word help reaches every module as its query, and the --json answer encodes every control character of the query 1096ms
+     ✓ [the-engine-r-ha7uc] the discovery stays quiet: a module whose verb table warns prints nothing on stderr 1057ms
+     ✓ [the-engine-r-ha7uc, the-engine-r4] --help answers rc 0 on stdout with an empty stderr from the arm; ctx help prints its one usage line 746ms
+     ✓ [the-engine-r-ha7uc] --modes lists the registry with descriptions, --json the list; exact alone under posix 559ms
+     ✓ [the-engine-r-ha7uc] with no module in the drawer the run exits 0 and its closing line says so 334ms
+     ✓ [the-engine-r-ha7uc] ctx search config manages search.timeout (load, get, set, unset, schema, --help) and ctx search honors the updated bound 2803ms
+     ✓ [the-engine-r-ha7uc] searches literal config via flag-first form, documents it in --help, and covers search config sub-helps 1058ms
+   ✓ the ctx search builtin over a store driver's registry (1)
+     ✓ [the-engine-r-ha7uc] the fixture driver's registry holds exact alone, so a ranked mode refuses before any module runs 497ms
+ ✓ |engine| engine/run-capture.test.ts (10 tests) 3315ms
+   ✓ ctx run capture (3)
+     ✓ CT-RD [the-engine-r14]: run --diagnose reports the temp directory, the anonymous capture, and the builtin filters by name, never their folder, rc 0 460ms
+     ✓ CT-RD [the-engine-r14]: the wrapped command never sees the runner capture files, while it sees its own 460ms
+     ✓ CT-RD [the-engine-r14]: the capture carries stdin, keeps stderr out of stdout and visible, and keeps the exit code 669ms
+   ✓ a reader that stops early (2)
+     ✓ [the-engine-r14] a raw passthrough stops writing and the run keeps the command's exit code and stderr, as the shell runner's cat did 1038ms
+     ✓ [the-engine-r14] null check: a filtered output into the closed pipe ends the run by SIGPIPE, as the shell runner's printf did 1109ms
+   ✓ the runner signalled alone (3)
+     ✓ CT-RS [the-engine-r14]: SIGTERM to the ctx run pid alone exits 143 and leaves no wrapped child 694ms
+     ✓ CT-RS [the-engine-r14]: SIGTERM to the ctx run pid alone stops a hanging filter child too 714ms
+     ✓ CT-RS [the-engine-r14]: a normal run keeps its output, its filter capture and its exit status 467ms
+   ✓ a run holding the terminal (1)
+     ✓ CT-RT [the-engine-r14]: the wrapped command reads the terminal, as the shell run did (the BSD script pty case; the Linux pty form is unproven here) 1223ms
+ ✓ |engine| engine/ideas.test.ts (31 tests) 8604ms
+   ✓ the ideas workspace module (needs its tracked folder .contexture/modules/ideas) (31)
+     ✓ the binary sits at the manifest's installed name on every host, so an .exe-only placement resolves nothing 1645ms
+     ✓ [modules-r3] the verb table is add, drop, get, list, pick, search, and set, no verb deletes, and the one program carries them all 3081ms
+     ✓ never delete: an idea is out of the store verbs' reach, and every verb leaves the idea in place 3217ms
+     ✓ [modules-r10] the data file declares the ideas container in field lines, and every read checks them 1834ms
+     ✓ [modules-r10] the read default is the data file's: an idea with no status reads OPEN until the default leaves the field line 2172ms
+     ✓ [the-engine-r-mrwga] add lands an idea OPEN with dumped today through the checked write, prints its id, and get prints it canonical 3460ms
+     ✓ add refuses each malformed or breaking write with one line, writing nothing 4227ms
+     ✓ a value holding a newline keeps its refusal on one line through the payload escape 2512ms
+     ✓ a multi-block add creates and writes the second block under the create fingerprint, removing the created idea when that write refuses 2265ms
+     ✓ a multi-block set writes the first block and restores the pre-set record when a later block refuses 2034ms
+     ✓ add takes --dumped only as a real calendar date: the month 01 to 12, the day within its month, leap years counted; any other value refuses naming the field and the value 4662ms
+     ✓ a value of only blanks for what, why, or reason refuses exactly as the empty value of that field does, naming the field, writing nothing 4663ms
+     ✓ [the-engine-r-sx11j] add checks each ref for its shape and its target through the owner's get before the write, and keeps the refs after the declared fields 4820ms
+     ✓ pick sets PICKED with picked_by and drop sets DROPPED with reason, each in one write printing the id, and list moves the idea 4185ms
+     ✓ [ideas-r4] pick writes the table 3 4.4 trace bytes with part status, and drop records the same part 2615ms
+     ✓ pick and drop refuse a missing pair, a missing idea, and an idea that is not OPEN, writing nothing 4846ms
+     ✓ a stored field that a move would leave beside the wrong status refuses with the module's own line; the move's own field is overwritten 2144ms
+     ✓ [the-engine-r-mrwga] set changes what on an OPEN, a PICKED, and a DROPPED idea alike, prints the id, and get prints the new value 2603ms
+     ✓ set sets each declared field by its flag or by one stdin block, and unsets each optional field 2661ms
+     ✓ set refuses an empty or blank value of every field exactly as add and drop refuse the empty value, and the write path keeps what required, status one of its set, and dumped a date 3658ms
+     ✓ set refuses no flag, an unknown id, an unknown flag, a field given twice, two stdin flags, a newline, and invalid UTF-8, writing nothing; the id never changes and no rename flag exists 2764ms
+     ✓ set gates nothing: a status with no pair, a pair beside the wrong status, and any one line picked_by each land 3733ms
+     ✓ [the-engine-r-sx11j] set checks an added ref before the lock as add does, removes a held ref with no target check, and applies the ref actions in flag order 3602ms
+     ✓ [modules-r10] set writes the raw record: an idea stored with no status keeps no status line through a field change and through a ref change 931ms
+     ✓ [the-engine-r-uv5a3] set waits on the storage namespace lock and lands once it is released 2203ms
+     ✓ list is complete and uncapped in id order, --json answers every record whole, and a bad filter refuses naming it 1206ms
+     ✓ list matches --status against each status as a whole: the pipe joined form the usage prints is no status and refuses naming it, never an empty answer 1441ms
+     ✓ search answers the shared shape: rows of type idea reading ctx ideas get <id>, zero hits rc 0, and ctx search groups them under ideas 1937ms
+     ✓ the address ideas#<id> resolves: the unit's write time ref check passes through ctx ideas get and refuses a missing idea 697ms
+     ✓ [the-engine-r-uv5a3] the writers serialize through the storage layer: concurrent adds of one id leave one idea, and a pick waits on a held namespace lock 3622ms
+     ✓ [the-engine-r-mvf01] while storage is being moved, add and pick refuse rc 2 under their own names with the freeze's message and code, and every view reads unchanged 1051ms
+ ✓ |engine| engine/config-owner.test.ts (5 tests) 8799ms
+   ✓ the configuration owner: the lock, its waits, and its signals (5)
+     ✓ a SIGINT while the writer holds the lock and stages removes the lock and the stage, exit 130, the configuration untouched 6918ms
+     ✓ a SIGTERM while the writer holds the lock and stages removes the lock and the stage, exit 143, the configuration untouched 6921ms
+     ✓ a SIGHUP while the writer holds the lock and stages removes the lock and the stage, exit 129, the configuration untouched 6921ms
+     ✓ a signal whose cleanup removed the stage before the writer opened it leaves no stage, the writer never making it again 8798ms
+     ✓ a waiter stopped while a live holder holds the lock removes nothing, the holder keeping its lock 6920ms
+ ✓ |engine| engine/config-owner-native.test.ts (4 tests) 2189ms
+   ✓ the configuration owner: the locked writer and preservation (1)
+     ✓ writes one canonical line, preserves unrelated lines, comments, blank lines, CRLF, and no trailing newline byte for byte 493ms
+   ✓ the configuration owner: the lock, its waits, and its signals (3)
+     ✓ a second writer waits while a live holder holds the lock and lands once it is released 1741ms
+     ✓ breaks a dead-pid lock at once and a pidless lock after its grace 2188ms
+     ✓ refuses an unwritable lock folder with rc 2 ERR_STORAGE_WRITE 485ms
+ ✓ |engine| engine/no-shell.test.ts (3 tests) 1556ms
+   ✓ the engine starts no sh or awk for its own work (3)
+     ✓ every engine path answers under a PATH whose sh, bash, and awk fail, and none of the three runs 1555ms
+     ✓ the instrument: a declared part runs its program directly, so no sh or awk starts from PATH, and an extension part hook still runs directly 570ms
+     ✓ out of the shims' sight: a verb of no executable format runs by /bin/sh, which the C library's execvp starts by its path, so the launch census holds that start 446ms
+ ✓ |engine| engine/manifest-declarations.test.ts (2 tests) 1253ms
+   ✓ the manifest declaration lines outside the binary (2)
+     ✓ a migrated module answers its command, help, hook and filter; a header script beside it declares nothing 567ms
+     ✓ a declared install and uninstall hook runs at the extension lifecycle 685ms
+ ✓ |engine| engine/format-gate.test.ts (5 tests) 1245ms
+   ✓ the format 1 admission gate (5)
+     ✓ admits migrate, extension install/update/list, catalog add/update/list, the version, a bare module word, and every help form 375ms
+     ✓ admits the private _data root under the install hook and the upgrade reads only with the freeze held 469ms
+ ✓ |engine| engine/machine.test.ts (1 test) 1005ms
+   ✓ a machine drawer: the runtime it starts is the running binary (1)
+     ✓ carries no engine entry, record.format 2, and still fires the point hooks, the ref owner get, and the docs index path 1004ms
+ ✓ |engine| engine/help-native.test.ts (32 tests) 837ms
+   ✓ the engine-owned help (15)
+     ✓ N1 [the-engine-r7]: null check: the awk verb runs without the flag, and a help flag after the first argument reaches the verb 459ms
+   ✓ the subcommand grammar: # subcommand: sections in the leading header block (13)
+     ✓ [the-engine-r4, the-engine-r7]: section one: ctx sx help go <sub>, ctx sx --help go <sub>, and a sole -h or --help after it print the section table, the hook run with CTX_HELP_SUB, rc 0 361ms
+     ✓ [the-engine-r4, the-engine-r7]: section three: ctx sx help go <sub>, ctx sx --help go <sub>, and a sole -h or --help after it print the section table, the hook run with CTX_HELP_SUB, rc 0 361ms
+     ✓ [the-engine-r5]: an unknown word in the subcommand slot, help among them, refuses rc 1 with one stderr line and the verb table on stderr, and the verb never runs 602ms
+   ✓ the help surface hides the hook runner (3)
+     ✓ HK-S9: null check: the fixture hook modules are staged with their manifest lines, so the hidden words exist on disk 742ms
+ ✓ |engine| engine/aliases-native.test.ts (1 test) 852ms
+   ✓ an aliased module in the help and the search fan-out (1)
+     ✓ [the-engine-r-ha7uc] the search group of an aliased module carries the alias key, its text header names the origin, and --module takes the installed name or, when no module holds it, the one alias of an origin 851ms
+ ✓ |engine| engine/search.test.ts (2 tests) 834ms
+   ✓ the ctx search builtin (1)
+     ✓ [the-engine-r-ha7uc] a TERM to the engine mid search stops the running child with its grandchild and removes the run's scratch, rc 143 524ms
+ ✓ |engine| engine/data-doorway.test.ts (1 test) 812ms
+   ✓ ctx _data: the coverage the drawer inherits (1)
+     ✓ proves a non shell extension: a Node load-end hook fired by ctx unit load writes its own drawer with its own tag 810ms
+ ✓ |engine| engine/driver-extensions-off.test.ts (5 tests) 668ms
+ ✓ |engine| engine/anchor-compose.test.ts (10 tests) 363ms
+   ✓ ctx compose runtime anchor repair (10)
+     ✓ repairs all eight missing with their parent folders and then the record reads 349ms
+     ✓ leaves the tree unchanged under --check whether the layer is stale or current, writing no runtime 349ms
+     ✓ never repairs on help or usage refusals 362ms
+     ✓ normalizes seven plain copies with no anchor, and leaves a complete plain runtime with an anchor alone 350ms
+ ✓ |engine| engine/bounded-children.test.ts (6 tests) 456ms
+   ✓ bounded children: process groups, notes, and the guarded sweep (6)
+     ✓ [the-engine-r-ha7uc, the-engine-r20] a search killed outright leaves its child's group noted; the next dispatch stops the group with its grandchild and removes the folders 454ms
+     ✓ [the-engine-r20] a noted group whose leader is a live process of another start time is a reused id: the sweep leaves it running, says so, and removes the folder 451ms
+     ✓ [the-engine-r20] a note with no start time and a live leader is left running too, said as an unreadable start; a note naming no live process is stopped quietly 442ms
+     ✓ [the-engine-r20] a noted group whose leader is gone while members live cannot be told from a reused id: the sweep leaves the members running, says so, and removes the folder 453ms
+     ✓ [the-engine-r20] the next dispatch sweeps the scratch a killed extension install or uninstall leaves, by the pid in its name, and keeps a live run's and a name without a pid 450ms
+ ✓ |engine| engine/builtin-table-native.test.ts (3 tests) 843ms
+   ✓ the builtin table the binary carries (3)
+     ✓ answers every module table byte equal to the v0.86.0 baseline 356ms
+     ✓ lists and helps a builtin from the binary with no scripts, lib, or manifest in the drawer 486ms
+ ✓ |engine| engine/config.test.ts (4 tests) 682ms
+   ✓ the ctx config builtin (3)
+     ✓ [the-engine-r-08d1g] load omits unset keys without defaults, excludes extension.* silently, filters by --module, and warns on undeclared and legacy config without failing 370ms
+     ✓ [the-engine-r-08d1g] get reads set values and defaults, refuses extension.<name> pointing to ctx extension list, and refuses unset/unknown keys rc 1 378ms
+     ✓ schema lists core and module schemas (including aliased modules) in text and JSON and filters by namespace 364ms
+   ✓ ctx extension and the configuration owner locked writer integration (1)
+     ✓ install/uninstall preserves comments and unrelated keys byte-exact 681ms
+ ✓ |engine| engine/discovery.test.ts (16 tests) 535ms
+   ✓ discovery over both module roots (12)
+     ✓ CT-D1 [the-engine-r1, modules-r1]: ctx help lists a module with a summary and hides every unlisted shape 304ms
+     ✓ CT-D1 [the-engine-r1, the-engine-r2, modules-r1, modules-r6]: the broken shapes and the reserved name warn on stderr; a commandless manifest and the legal shapes stay silent 303ms
+     ✓ CT-XR1 [the-engine-r1, modules-r14]: the workspace modules list before the extension modules, each root in byte order; collisions stay unlisted 303ms
+     ✓ CT-XR1 [the-engine-r1, modules-r14, modules-r6]: the workspace name, builtin, and reserved collisions in the extension root warn 303ms
+     ✓ CT-D1 [the-engine-r1, modules-r1, modules-r19]: a module name holding an uppercase letter warns in each root with the lowercase rule and never lists, and the compose leaves its laws out 314ms
+     ✓ CT-D1 [the-engine-r1, modules-r1, modules-r19]: a module name starting with an underscore or a dash warns in each root with the module name rule and never lists, and the compose leaves its laws out 314ms
+     ✓ CT-XR1 [the-engine-r2, modules-r6]: a valid module named compose warns in each root and never lists, since the engine builtin holds the name 305ms
+     ✓ CT-XR1 [the-engine-r2, modules-r6]: a valid module named extension warns in each root and never lists, since the engine builtin holds the name 305ms
+     ✓ CT-XR1 [the-engine-r2, modules-r6]: a valid module named package warns in each root and never lists, since the engine builtin holds the name 305ms
+     ✓ CT-XR1 [the-engine-r2, modules-r6]: a valid module named search warns in each root and never lists, since the engine builtin holds the name 305ms
+     ✓ CT-XR1 [the-engine-r2, modules-r6]: a valid module named config warns in each root and never lists, since the engine builtin holds the name 305ms
+     ✓ [the-engine-r1, modules-r14]: an absent extension root is silent and lists no extension module 308ms
+ ✓ |engine| engine/lookup-native.test.ts (10 tests) 328ms
+ ✓ |engine| engine/run-selection.test.ts (16 tests) 426ms
+   ✓ ctx run filter merge (6)
+     ✓ CT-R2 [the-engine-r10, modules-r4]: the first module claiming a command wins and a later claim warns as a clash naming both and the setting 318ms
+     ✓ CT-R2 [the-engine-r10, modules-r4]: run.filter-prefer settles a command clash silently in its listed order 405ms
+     ✓ CT-R2 [the-engine-r10, modules-r4]: a malformed run.filter-prefer refuses rc 1 naming the setting 321ms
+     ✓ CT-R2 [the-engine-r10]: the run module builtin filter is named in a clash and in run.filter-prefer 380ms
+     ✓ CT-R2 [the-engine-r10, modules-r4]: the self declared priority over is retired: a rules file carrying it claims nothing 318ms
+     ✓ CT-R2 [the-engine-r10]: a declared default filter answers before the builtin log, reported in debug 321ms
+   ✓ ctx run signature bounds and root order (3)
+     ✓ N10 [the-engine-r10]: a signature on line 40 selects its filter 320ms
+     ✓ N10 [the-engine-r10]: a signature on line 41 is past the sample and never selects 317ms
+     ✓ N11 [the-engine-r10]: on a shared signature the workspace module wins over an extension module that sorts first by name 319ms
+ ✓ |engine| engine/lookup.test.ts (1 test) 261ms
+ ✓ |engine| engine/dispatch.test.ts (12 tests) 319ms
+ ✓ |engine| engine/crlf.test.ts (1 test) 389ms
+   ✓ a module's manifest, help file, hook line, and rules file read alike in LF and CRLF (1)
+     ✓ [the-engine-r1, r4, r6, r10, r12] the listing, the help tables, the hook point, and the filter selection answer alike over twin workspaces 387ms
+ ✓ |engine| engine/aliases.test.ts (1 test) 120ms
+ ✓ |engine| engine/run-binary-native.test.ts (10 tests) 228ms
+ ✓ |engine| engine/module-manifest.test.ts (2 tests) 259ms
+ ✓ |engine| engine/run-guards.test.ts (8 tests) 211ms
+ ✓ |engine| engine/version.test.ts (3 tests) 184ms
+ ✓ |engine| engine/builtins.test.ts (7 tests) 180ms
+ ✓ |engine| engine/module-config-native.test.ts (1 test) 82ms
+ ✓ |engine| engine/scratch-root.test.ts (2 tests) 107ms
+ ✓ |engine| engine/reserved.test.ts (25 tests) 74ms
+ ✓ |engine| engine/run-binary.test.ts (1 test) 88ms
+ ✓ |engine| engine/builtin-table.test.ts (1 test) 34ms
+ ✓ |engine| engine/help.test.ts (15 tests) 21651ms
+   ✓ the help hook: a verb declaring # help-from: code appends its help mode output below the header table (15)
+     ✓ [the-engine-r7, the-engine-r4]: a shell hook runs once with no argument, empty stdin, the workspace root, its own scratch, and the four variables; its stdout follows the table and one empty line byte for byte 1665ms
+     ✓ [the-engine-r7, modules-r2]: an awk hook guards in BEGIN and END, gets no argument, and its output is appended 1669ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: sh1 1664ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: awk1 1664ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: fail1 1664ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: err1 1664ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: empty1 1664ms
+     ✓ [the-engine-r4]: ctx hk <verb> -h, ctx hk <verb> --help, and ctx hk help <verb> print the same bytes, rc 0: badval 1663ms
+     ✓ [the-engine-r7]: a failing hook keeps the table alone with one stderr warning, its partial output dropped, rc 0 1662ms
+     ✓ [the-engine-r7]: a hook writing stderr and exiting 0 appends its stdout, its stderr discarded 1661ms
+     ✓ [the-engine-r7]: a hook exiting 0 with empty stdout adds nothing and warns nothing 1661ms
+     ✓ [the-engine-r7]: a hook past its 20 s wall clock bound is stopped with its process group well before its own 60 s sleep, the table stands with one warning, and no folder is left 21602ms
+     ✓ [the-engine-r7]: a TERM to the engine mid hook stops the hook with its descendants and removes its folders, rc 143 1894ms
+     ✓ [the-engine-r-helpm]: a red plant hook writing through ctx store put is refused by the storage core in help mode, and nothing lands 2163ms
+     ✓ [the-engine-r4]: the hook never runs for ctx help, ctx help --all, ctx <module>, or ctx <module> help; null check: ctx hk help mark runs it once 1903ms
+stdout | engine/data-lock-race.test.ts > the storage namespace lock: no posix write loses its key > keeps every one of 1000 racing puts over 25 rounds that each start under a dead holder's lock
+data-lock-race round walls: 1277, 1352, 1667, 1932, 1344, 1797, 1588, 2012, 1453, 1325, 1651, 1657, 1163, 1045, 1465, 1582, 1179, 1367, 1205, 1255, 1015, 1382, 1684, 1536, 1369
+
+ ✓ |engine| engine/data-lock-race.test.ts (2 tests) 66264ms
+   ✓ the configuration lock: no writer loses another writer's update (1)
+     ✓ keeps every one of 1000 racing writes over 25 rounds that each start under a dead holder's lock 27392ms
+   ✓ the storage namespace lock: no posix write loses its key (1)
+     ✓ keeps every one of 1000 racing puts over 25 rounds that each start under a dead holder's lock 38871ms
+ ✓ |engine| engine/migrate-records.test.ts (19 tests) 97881ms
+   ✓ ctx migrate: format 2 records step (19)
+     ✓ dry-runs the conversion counts with drops named and writes nothing, then migrates a copied fixture workspace 6027ms
+     ✓ stops after extension-data-format before the switch, lands the hook lists, leaves format 1 and old documents, then resumes through the switch and cleanup 7592ms
+     ✓ fails a malformed rhythm file naming the file and writes nothing 501ms
+     ✓ counts an unparseable unit stamp and leaves it off the migrated unit 3800ms
+     ✓ names a module holding data and declaring nothing in the dry run and refuses the run 435ms
+     ✓ resumes after a kill between units at the next unit, reuses the backup, and leaves no traces 7267ms
+     ✓ resumes after the format switch and before cleanup, removing the old documents then 9105ms
+     ✓ runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value 4265ms
+     ✓ lists every renamed record name in the dry run 4643ms
+     ✓ keeps legacy lane recipes and non-section reports, keeps next_action as original text, and leaves old pointers as written 4838ms
+     ✓ resolves old @head report sections before and after strict sections and leaves an absent head empty 4269ms
+     ✓ migrates a real docs-discipline 1.16.1 format 1 corpus over colliding old markdown docs and lands null-time records 5159ms
+     ✓ refuses the dry run and the run while an installed module holds whole documents and declares no containers 923ms
+     ✓ walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0 7782ms
+     ✓ names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch 6145ms
+     ✓ restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records 6863ms
+     ✓ names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate 10530ms
+     ✓ dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent 3719ms
+     ✓ lands anchor blocks, anchor text, recipe header and hash lines, and header values as original text, and prints warnings by kind and key 4014ms
+ ✓ |engine| engine/migrate.test.ts (46 tests) 129753ms
+   ✓ ctx migrate: the plan and the dry run (3)
+     ✓ prints the plan and each step changes and writes nothing 711ms
+     ✓ leaves a dead writer's batch untouched, so the dry run writes nothing 731ms
+   ✓ ctx migrate: the run, the backup and the stamp (5)
+     ✓ rewrites the pointer, backs the old bytes up, and stamps the format with the writing ctx 4850ms
+     ✓ moves a unit still in the deprecated root whole and removes the emptied root 4361ms
+     ✓ refuses a unit held in both roots alone, with no fallback unit to trigger the step 410ms
+     ✓ refuses before moving an earlier fallback unit when a later unit is held in both roots 476ms
+   ✓ ctx migrate: the freeze (2)
+     ✓ reports and clears a dead holder before the run 3828ms
+   ✓ ctx migrate: the resume (1)
+     ✓ resumes from the last stamped step, skips it, and reuses the backup 6489ms
+   ✓ ctx migrate: the refusals (2)
+     ✓ serves a shell-era drawer to ctx migrate alone 1470ms
+   ✓ ctx migrate: the extension data formats and upgrade hooks (13)
+     ✓ records the install data format, backs the module data up, runs the upgrade hook after it, and stamps the new number 4681ms
+     ✓ dry-runs an upgrade hook preview, relaying its issues and command names, and writes nothing 399ms
+     ✓ refuses a landed record list before the switch, leaves the step unstamped and format 1 4697ms
+     ✓ clears an old document colliding with the incoming migrated record, keeps the backup, and lands null-time bytes 5125ms
+     ✓ restores a colliding old document when the landing refuses, keeps format 1 and the step unstamped, and reruns to land it 8342ms
+     ✓ separates two upgrade hook lines outputs with a blank line so both lists land 4537ms
+     ✓ keeps indented block blank lines inside a list and separates lists only at truly empty lines 4127ms
+     ✓ lets the dry-run preview hook read the private doorway in its format 1 scratch copy 664ms
+     ✓ refuses a lower manifest number naming both, and writes nothing 452ms
+     ✓ refuses a rise with no upgrade hook, naming the missing line 412ms
+     ✓ stops on a failing upgrade hook, keeps the old record, and resumes after the hook is fixed 8131ms
+     ✓ leaves a module with no data-format line out of the record and the compare 478ms
+     ✓ refuses a broken install record, a malformed installed module file, and a number it cannot compare, writing nothing 1113ms
+   ✓ ctx migrate: the format 0 shell-era step (20)
+     ✓ migrates a v0.89.1 drawer built from its release or its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots 10670ms
+     ✓ plans the format 0 step alone for a transplanted runtime, backs its plain files up, and reseeds so the record steps run next 6405ms
+     ✓ refuses a workspace module whose config script sources config-lib, and keeps an ordinary one 2575ms
+     ✓ rewrites the staged loader when a foreign AGENTS.md is preserved 1805ms
+     ✓ accepts the whole v0.89 line, v0.89.0 as well as the v0.89.1 patch 1157ms
+     ✓ refuses an older drawer, naming its release Updating guide, and writes nothing 2515ms
+     ✓ refuses an above-line drawer, a malformed core header, and a mismatched pair, writing nothing 3762ms
+     ✓ keeps the vendored catalog when a catalog line points at it or a folder beyond the five names it 5597ms
+     ✓ refreshes the shipped sources to the configured official catalog, keeping the vendored copy when it is off or the folder itself 4936ms
+     ✓ refuses an unreadable or malformed workspace configuration before any write 2674ms
+     ✓ leaves a driver extension installed through the format 0 step, its LF and CRLF record kinds read alike 3498ms
+     ✓ resumes after the vendored catalog removal from the backup copy 6706ms
+     ✓ leaves an extension with an unmet need uninstalled, its data kept and named 1768ms
+     ✓ resumes an interrupted format 0 step from its marker 3478ms
+     ✓ seeds the LF block once when absent, keeps an existing block whole, and refuses a half block 4851ms
+
+ Test Files  40 passed (40)
+      Tests  365 passed (365)
+   Start at  10:51:35
+   Duration  131.06s (tests 99%)
+
+
+timing: 365 tests in 1 projects, 129.8 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 129.8 s (0.0 s to 129.8 s) 40 files 365 tests
+timing: slowest tests:
+  38.9 s engine engine/data-lock-race.test.ts > the storage namespace lock: no posix write loses its key > keeps every one of 1000 racing puts over 25 rounds that each start under a dead holder's lock
+  27.4 s engine engine/data-lock-race.test.ts > the configuration lock: no writer loses another writer's update > keeps every one of 1000 racing writes over 25 rounds that each start under a dead holder's lock
+  21.6 s engine engine/help.test.ts > the help hook: a verb declaring # help-from: code appends its help mode output below the header table > [the-engine-r7]: a hook past its 20 s wall clock bound is stopped with its process group well before its own 60 s sleep, the table stands with one warning, and no folder is left
+  10.7 s engine engine/migrate.test.ts > ctx migrate: the format 0 shell-era step > migrates a v0.89.1 drawer built from its release or its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots
+  10.5 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate
+  9.1 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > resumes after the format switch and before cleanup, removing the old documents then
+  8.8 s engine engine/config-owner.test.ts > the configuration owner: the lock, its waits, and its signals > a signal whose cleanup removed the stage before the writer opened it leaves no stage, the writer never making it again
+  8.3 s engine engine/migrate.test.ts > ctx migrate: the extension data formats and upgrade hooks > restores a colliding old document when the landing refuses, keeps format 1 and the step unstamped, and reruns to land it
+  8.1 s engine engine/migrate.test.ts > ctx migrate: the extension data formats and upgrade hooks > stops on a failing upgrade hook, keeps the old record, and resumes after the hook is fixed
+  7.8 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0
+timing: slowest beforeAll hooks:
+  0.7 s engine engine/ideas.test.ts > the ideas workspace module (needs its tracked folder .contexture/modules/ideas)
+  0.1 s engine engine/discovery.test.ts > discovery validates every manifest
+  0.0 s engine engine/help.test.ts > the help hook: a verb declaring # help-from: code appends its help mode output below the header table
+  0.0 s engine engine/search-native.test.ts > the ctx search builtin
+  0.0 s engine engine/help-native.test.ts > the engine-owned help
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

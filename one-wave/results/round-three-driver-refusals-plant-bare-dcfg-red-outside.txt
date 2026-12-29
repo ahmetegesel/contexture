@@ -1,0 +1,84 @@
+$ bunx vitest run --project packages packages/package-verb.test.ts -t "driver-config with no extension"
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |packages| packages/package-verb.test.ts (31 tests | 1 failed | 30 skipped) 300ms
+   ↓ ctx extension: the group and its help (11)
+     ↓ [the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension in every form
+     ↓ [the-engine-r22] ctx extension bare, help, --help, and -h each list the ten sub-verbs, install, uninstall, and update with the go clause, list, search, catalog, info, guide, new, and check
+     ↓ [the-engine-r22] the detail helps state the verb scratch and the unqualified info fetch, and a held tree with no needs proves the scratch row
+     ↓ [the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the ten
+     ↓ [the-engine-r22] ctx help prints one usage line per sub-verb, install, uninstall, and update carrying the go clause, list, search, catalog, info, guide, new, and check as they read
+     ↓ [the-engine-r22] ctx extension install --help prints the usage, the naming forms, the go line, and the exit codes rc 0
+     ↓ [the-engine-r22] ctx extension install -h prints the usage, the naming forms, the go line, and the exit codes rc 0
+     ↓ [the-engine-r22] ctx extension uninstall --help prints the usage, the naming forms, the go line, and the exit codes rc 0
+     ↓ [the-engine-r22] ctx extension uninstall -h prints the usage, the naming forms, the go line, and the exit codes rc 0
+     ↓ [the-engine-r22] ctx extension update --help prints its usage, what it moves, what it refuses, the preview, and the go line rc 0
+     ↓ [the-engine-r22] ctx extension update -h prints its usage, what it moves, what it refuses, the preview, and the go line rc 0
+   ↓ ctx extension list: its help and its argument refusal (3)
+     ↓ [the-engine-r22] ctx extension list --help prints its usage, the drift classes, and the read only line rc 0 on stdout
+     ↓ [the-engine-r22] ctx extension list -h prints its usage, the drift classes, and the read only line rc 0 on stdout
+     ↓ [the-engine-r22] ctx extension list with an argument refuses rc 1 with one line, writing nothing
+   ↓ ctx extension: the refusals before the exec (8)
+     ↓ [the-engine-r22] ctx extension install ["--as=m=n"] refuses rc 1 with one line, writing nothing
+     ↓ [the-engine-r22] ctx extension install ["a","b"] refuses rc 1 with one line, writing nothing
+     ↓ [the-engine-r22] ctx extension uninstall [] refuses rc 1 with one line, writing nothing
+     ↓ [the-engine-r22] ctx extension install [".hidden"] refuses rc 1 with one line, writing nothing
+     ↓ [the-engine-r22] ctx extension uninstall ["bad name"] refuses rc 1 with one line, writing nothing
+     ↓ [the-engine-r22] ctx extension install ["nosuch"] refuses rc 1 with one line, writing nothing
+     ↓ [the-engine-r22] ctx extension install ["./catalog/absent"] refuses rc 1 with one line, writing nothing
+     ↓ [the-engine-r22] the group answers before discovery: a broken module adds no warning to its refusal or its help, while ctx help on the same sandbox warns
+   ❯ ctx extension: the live verb refusals the driver lifecycle left behind (3)
+     ↓ [the-engine-r22] --backup-old and --delete-old together refuses rc 1 naming both answers before the preview, writing nothing
+     × [the-engine-r22] --driver-config with no extension refuses rc 1 naming the extension to name, writing nothing 298ms
+     ↓ [the-engine-r22] --driver-config on a feature extension refuses rc 1 naming the extension a feature extension, writing nothing
+   ↓ ctx extension: the installer and uninstaller runs (6)
+     ↓ [the-engine-r22] install by path and uninstall by name answer the run's own lines and exit code, the record landed and then removed
+     ↓ [the-engine-r22] a catalog name installs extensions/<name> at the workspace root, and uninstalls by that name
+     ↓ [the-engine-r22] an extension folder path is read from the working folder, then the extension lands in the workspace root
+     ↓ [the-engine-r22] an inherited CTX_ROOT is overridden: the extension lands in the engine's own workspace
+     ↓ [the-engine-r22] an extension folder outside the workspace installs into the engine's workspace
+     ↓ [the-engine-r22] .contexture/plugins/<name> resolves ahead of ./extensions/<name> on install and uninstall
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |packages| packages/package-verb.test.ts > ctx extension: the live verb refusals the driver lifecycle left behind > [the-engine-r22] --driver-config with no extension refuses rc 1 naming the extension to name, writing nothing
+AssertionError: expected [ 1, '', …(1) ] to deeply equal [ 1, '', …(1) ]
+
+- Expected
++ Received
+
+  [
+    1,
+    "",
+-   "ctx: extension install: --driver-config sets one driver extension's setting; name that extension
++   "ctx: extension install: --driver-config needs an extension
+  ",
+  ]
+
+ ❯ packages/package-verb.test.ts:241:42
+    239|     const before = clean(sb);
+    240|     const r = await verb(sb, ['install', '--driver-config=limit=2']);
+    241|     expect([r.code, r.stdout, r.stderr]).toEqual([
+       |                                          ^
+    242|       1,
+    243|       '',
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 30 skipped (31)
+   Start at  14:31:27
+   Duration  7.88s (tests 95%, setup 2%, transform 1%, import 1%)
+
+
+timing: 1 tests in 1 projects, 0.3 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  packages 0.3 s (0.0 s to 0.3 s) 1 files 1 tests
+timing: slowest tests:
+  0.3 s packages packages/package-verb.test.ts > ctx extension: the live verb refusals the driver lifecycle left behind > [the-engine-r22] --driver-config with no extension refuses rc 1 naming the extension to name, writing nothing
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=1

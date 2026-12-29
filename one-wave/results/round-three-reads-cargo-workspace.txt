@@ -1,0 +1,863 @@
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 17 tests
+
+[passed tests collapsed: 17]
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+
+running 1 test
+
+[passed tests collapsed: 1]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+
+running 1 test
+
+[passed tests collapsed: 1]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+
+
+running 1 test
+
+[passed tests collapsed: 1]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 4 tests
+
+[passed tests collapsed: 4]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+
+running 6 tests
+
+[passed tests collapsed: 6]
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+
+
+running 4 tests
+
+[passed tests collapsed: 4]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 61 tests
+
+[passed tests collapsed: 61]
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 16 tests
+
+[passed tests collapsed: 16]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 12 tests
+
+[passed tests collapsed: 12]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 18 tests
+
+[passed tests collapsed: 18]
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 10 tests
+
+[passed tests collapsed: 10]
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 26 tests
+
+[passed tests collapsed: 26]
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 13 tests
+
+[passed tests collapsed: 13]
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 8 tests
+
+[passed tests collapsed: 8]
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 14 tests
+
+[passed tests collapsed: 14]
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 17 tests
+
+[passed tests collapsed: 17]
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 13 tests
+
+[passed tests collapsed: 13]
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 9 tests
+
+[passed tests collapsed: 9]
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 16 tests
+
+[passed tests collapsed: 16]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 8 tests
+
+[passed tests collapsed: 8]
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 50 tests
+
+[passed tests collapsed: 50]
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 36 tests
+
+[passed tests collapsed: 36]
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 30 tests
+
+[passed tests collapsed: 30]
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 25 tests
+
+[passed tests collapsed: 25]
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 8 tests
+
+[passed tests collapsed: 8]
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 45 tests
+
+[passed tests collapsed: 45]
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 9 tests
+
+[passed tests collapsed: 9]
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 9 tests
+
+[passed tests collapsed: 9]
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 12 tests
+
+[passed tests collapsed: 12]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 12 tests
+
+[passed tests collapsed: 12]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 15 tests
+
+[passed tests collapsed: 15]
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 24 tests
+
+[passed tests collapsed: 24]
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 18 tests
+
+[passed tests collapsed: 18]
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 18 tests
+
+[passed tests collapsed: 18]
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 12 tests
+
+[passed tests collapsed: 12]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 7 tests
+
+[passed tests collapsed: 7]
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 12 tests
+
+[passed tests collapsed: 12]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 10 tests
+
+[passed tests collapsed: 10]
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 6 tests
+
+[passed tests collapsed: 6]
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 9 tests
+
+[passed tests collapsed: 9]
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 17 tests
+
+[passed tests collapsed: 17]
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 14 tests
+
+[passed tests collapsed: 14]
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 17 tests
+
+[passed tests collapsed: 17]
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 33 tests
+
+[passed tests collapsed: 33]
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 27 tests
+
+[passed tests collapsed: 27]
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 25 tests
+
+[passed tests collapsed: 25]
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+running 12 tests
+
+[passed tests collapsed: 12]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 10 tests
+
+[passed tests collapsed: 10]
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 18 tests
+
+[passed tests collapsed: 18]
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 20 tests
+
+[passed tests collapsed: 20]
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 21 tests
+
+[passed tests collapsed: 21]
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 10 tests
+
+[passed tests collapsed: 10]
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 32 tests
+
+[passed tests collapsed: 32]
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 10 tests
+
+[passed tests collapsed: 10]
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 25 tests
+
+[passed tests collapsed: 25]
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 7 tests
+
+[passed tests collapsed: 7]
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 17 tests
+
+[passed tests collapsed: 17]
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 18 tests
+
+[passed tests collapsed: 18]
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 171 tests
+
+[passed tests collapsed: 171]
+test result: ok. 171 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.94s
+
+
+running 136 tests
+
+running 2 tests
+
+[passed tests collapsed: 41]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 0.27s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 0.26s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 0.41s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 0.47s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 0.33s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 0.33s
+
+
+[passed tests collapsed: 97]
+test result: ok. 136 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.38s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.35s
+
+
+running 10 tests
+
+[passed tests collapsed: 10]
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 6 tests
+
+[passed tests collapsed: 6]
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+
+running 6 tests
+
+[passed tests collapsed: 6]
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+
+[passed tests collapsed: 1]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 10 tests
+
+[passed tests collapsed: 10]
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.52s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+
+running 15 tests
+
+[passed tests collapsed: 15]
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+
+running 8 tests
+
+[passed tests collapsed: 8]
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+
+
+running 4 tests
+
+[passed tests collapsed: 4]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+
+running 4 tests
+
+[passed tests collapsed: 4]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+
+running 4 tests
+
+[passed tests collapsed: 4]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+
+
+running 19 tests
+
+[passed tests collapsed: 19]
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s
+
+
+running 4 tests
+
+[passed tests collapsed: 4]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+
+running 4 tests
+
+[passed tests collapsed: 4]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+
+running 75 tests
+
+[passed tests collapsed: 75]
+test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 15 tests
+
+[passed tests collapsed: 15]
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+
+running 1 test
+
+[passed tests collapsed: 1]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+
+running 1 test
+
+[passed tests collapsed: 1]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+
+[passed tests collapsed: 5]
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+
+[passed tests collapsed: 1]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+
+running 50 tests
+
+[passed tests collapsed: 50]
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.42s
+
+
+running 93 tests
+
+[passed tests collapsed: 93]
+test result: ok. 93 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+
+running 11 tests
+
+[passed tests collapsed: 11]
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 9 tests
+
+[passed tests collapsed: 9]
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+
+running 6 tests
+
+[passed tests collapsed: 6]
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+
+running 12 tests
+
+[passed tests collapsed: 12]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+
+running 7 tests
+
+[passed tests collapsed: 7]
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+
+running 16 tests
+
+[passed tests collapsed: 16]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+
+running 2 tests
+
+[passed tests collapsed: 2]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+
+running 3 tests
+
+[passed tests collapsed: 3]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+
+running 27 tests
+
+[passed tests collapsed: 27]
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+   Compiling ctx-storage v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/storage)
+   Compiling ctx-loop v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-loop)
+   Compiling ctx-record v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/record)
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+   Compiling ctx v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.35s
+     Running unittests src/main.rs (target/debug/deps/ctx-df2c4f5eee74aecb)
+     Running tests/batch_recovery.rs (target/debug/deps/batch_recovery-19b6cd8fb136b3af)
+     Running tests/data_script_sigpipe.rs (target/debug/deps/data_script_sigpipe-cf2bc366fc6cdb77)
+     Running tests/driver_environment.rs (target/debug/deps/driver_environment-8b921b8cc861c68d)
+     Running tests/entry_dispatch.rs (target/debug/deps/entry_dispatch-8b017a47cfc26c17)
+     Running tests/entry_state.rs (target/debug/deps/entry_state-6ad9cde9751709fd)
+     Running tests/ere_awk.rs (target/debug/deps/ere_awk-1ccefc5fba737583)
+     Running tests/manifest_declarations.rs (target/debug/deps/manifest_declarations-0906c9db47b18536)
+     Running tests/module_config.rs (target/debug/deps/module_config-08cd3821ebfa2511)
+     Running tests/store_data_output.rs (target/debug/deps/store_data_output-82380028fa2db919)
+     Running tests/windows_minimum.rs (target/debug/deps/windows_minimum-281e4b154e37e3d7)
+     Running unittests src/lib.rs (target/debug/deps/ctx_core-e99da247366f3491)
+     Running tests/board.rs (target/debug/deps/board-deff96cea3223cad)
+     Running tests/bootstrap.rs (target/debug/deps/bootstrap-e941d9fbde7e3257)
+     Running tests/canonical.rs (target/debug/deps/canonical-0ab6a9b135320956)
+     Running tests/config.rs (target/debug/deps/config-560c9934acf34c8f)
+     Running tests/config_write.rs (target/debug/deps/config_write-54e089255705a385)
+     Running tests/data.rs (target/debug/deps/data-135f03a50abf00a4)
+     Running tests/declaration_record.rs (target/debug/deps/declaration_record-361e28774486d1bc)
+     Running tests/declared_reserved_fields.rs (target/debug/deps/declared_reserved_fields-3452c621d39dbcc6)
+     Running tests/diagnose.rs (target/debug/deps/diagnose-e804318526de88f7)
+     Running tests/entries.rs (target/debug/deps/entries-49a4feeba1c75f7a)
+     Running tests/entry_reads.rs (target/debug/deps/entry_reads-e25d81d123728834)
+     Running tests/finding_reads.rs (target/debug/deps/finding_reads-7f4c15be11861f54)
+     Running tests/findings.rs (target/debug/deps/findings-e325362aebc52567)
+     Running tests/golden.rs (target/debug/deps/golden-e512ee03695efcd6)
+     Running tests/lane_get.rs (target/debug/deps/lane_get-c6b59ae6ac53d560)
+     Running tests/lanes.rs (target/debug/deps/lanes-008615af66b60169)
+     Running tests/load.rs (target/debug/deps/load-1c7969d6dbcb03f6)
+     Running tests/record_write.rs (target/debug/deps/record_write-f26744f9a390158b)
+     Running tests/record_write_door.rs (target/debug/deps/record_write_door-696f08af99ccce3b)
+     Running tests/record_write_migrate.rs (target/debug/deps/record_write_migrate-b98de7c16f4b5635)
+     Running tests/refs_check.rs (target/debug/deps/refs_check-1ebed40bf5a4f9c4)
+     Running tests/refs_to.rs (target/debug/deps/refs_to-b2738c316d4f1c1b)
+     Running tests/renaming.rs (target/debug/deps/renaming-5ba56cc9ecca977a)
+     Running tests/rhythm.rs (target/debug/deps/rhythm-c526a9817191263f)
+     Running tests/rhythm_records.rs (target/debug/deps/rhythm_records-f552df38da50c257)
+     Running tests/search.rs (target/debug/deps/search-28cfec83d6086a71)
+     Running tests/sessions.rs (target/debug/deps/sessions-a4a269c647f0766b)
+     Running tests/store.rs (target/debug/deps/store-3d0743f3b04746f8)
+     Running tests/store_check.rs (target/debug/deps/store_check-3aca5b0d7193ff26)
+     Running tests/store_decl.rs (target/debug/deps/store_decl-3e4a920192b958e0)
+     Running tests/store_declaration.rs (target/debug/deps/store_declaration-0467889b04a662c9)
+     Running tests/store_health.rs (target/debug/deps/store_health-b49d04c14d643972)
+     Running tests/store_key_pattern.rs (target/debug/deps/store_key_pattern-a1ec7c74115dfa9e)
+     Running tests/store_migrated.rs (target/debug/deps/store_migrated-0e2fdb151b43e24e)
+     Running tests/store_reader.rs (target/debug/deps/store_reader-22affbe6e8dd9bf9)
+     Running tests/store_rule_key.rs (target/debug/deps/store_rule_key-41fc8906e790ffbe)
+     Running tests/store_search.rs (target/debug/deps/store_search-80caeea953f5684d)
+     Running tests/store_text.rs (target/debug/deps/store_text-9a77d608dbf9608e)
+     Running tests/store_write.rs (target/debug/deps/store_write-55e1a07e236bb1de)
+     Running tests/sweep.rs (target/debug/deps/sweep-e0045a107cb38b56)
+     Running tests/tasks.rs (target/debug/deps/tasks-f84e402f1aeb828c)
+     Running tests/transfer.rs (target/debug/deps/transfer-ed92cf229d6642ab)
+     Running tests/unit_records_convert.rs (target/debug/deps/unit_records_convert-eb5cc6a73901f5f2)
+     Running tests/unit_records_foundation.rs (target/debug/deps/unit_records_foundation-f44fba1ec9cf3c84)
+     Running tests/unit_records_hooks.rs (target/debug/deps/unit_records_hooks-34dcf93cacabe8cb)
+     Running tests/unit_records_lane.rs (target/debug/deps/unit_records_lane-7a7cac24375dda97)
+     Running tests/unit_records_load.rs (target/debug/deps/unit_records_load-f8e4f6cc38d0bcdd)
+     Running tests/unit_records_note_wait_finding.rs (target/debug/deps/unit_records_note_wait_finding-715774a46559fdef)
+     Running tests/unit_records_plan.rs (target/debug/deps/unit_records_plan-1addcb2a35ba6f29)
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+     Running tests/unit_records_rhythm.rs (target/debug/deps/unit_records_rhythm-cf5e375a6e9b743c)
+     Running tests/unit_records_scope.rs (target/debug/deps/unit_records_scope-86a5573ab31abd7e)
+     Running tests/unit_records_stamp.rs (target/debug/deps/unit_records_stamp-fc74958f1ef4f840)
+     Running tests/unit_records_unit.rs (target/debug/deps/unit_records_unit-c09cdd1705520046)
+     Running tests/units.rs (target/debug/deps/units-cda2389321c6b729)
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+     Running tests/command_line.rs (target/debug/deps/command_line-e6b6395113b8e6f0)
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+     Running tests/config_writer_wait.rs (target/debug/deps/config_writer_wait-c5e4699dd1f8e42a)
+     Running tests/views.rs (target/debug/deps/views-16be0f998031f989)
+     Running unittests src/lib.rs (target/debug/deps/ctx_loop-31a66b5b120d7352)
+     Running tests/address.rs (target/debug/deps/address-999f9996218b2b8c)
+     Running tests/fetch.rs (target/debug/deps/fetch-781a5a38eaa28c3b)
+     Running tests/fetch_reserved.rs (target/debug/deps/fetch_reserved-65d6c9a6a9b1a579)
+     Running tests/file.rs (target/debug/deps/file-e0d864f68a841f1c)
+     Running tests/file_write.rs (target/debug/deps/file_write-5f4bed3365974e2f)
+     Running tests/hooks.rs (target/debug/deps/hooks-7ea2425ebe12de62)
+     Running tests/land.rs (target/debug/deps/land-9b2d0d2685681305)
+     Running tests/land_encode.rs (target/debug/deps/land_encode-07e376fd76fcc95b)
+     Running tests/record_migrate.rs (target/debug/deps/record_migrate-e10ab2c5ecc16679)
+     Running tests/reference_route.rs (target/debug/deps/reference_route-6e61ad602351e3f6)
+     Running tests/reference_walk.rs (target/debug/deps/reference_walk-996bca5c0fa22c4e)
+     Running tests/rhythm.rs (target/debug/deps/rhythm-9506279d1674095e)
+     Running tests/run.rs (target/debug/deps/run-9d8156303a71fca6)
+     Running tests/store_call_stdio.rs (target/debug/deps/store_call_stdio-fa3a2f27cf0e3809)
+     Running tests/store_data.rs (target/debug/deps/store_data-7c69aa4d391ce1b5)
+     Running tests/store_get_many.rs (target/debug/deps/store_get_many-062585019b811079)
+     Running tests/turn.rs (target/debug/deps/turn-b6586ba030b14bef)
+     Running tests/upkeep.rs (target/debug/deps/upkeep-b0aaf08790f33e88)
+     Running tests/vcs.rs (target/debug/deps/vcs-cc5a3899d65bdf5b)
+     Running unittests src/lib.rs (target/debug/deps/ctx_record-c0e9460a377f0eb8)
+     Running tests/audit.rs (target/debug/deps/audit-51fddc3b33d31c2d)
+     Running tests/carrier.rs (target/debug/deps/carrier-de1bf840c28898c5)
+     Running tests/door_policy.rs (target/debug/deps/door_policy-028489eff8da0fd6)
+     Running tests/golden.rs (target/debug/deps/golden-eb614d16385cfd08)
+     Running tests/migrate_refusal.rs (target/debug/deps/migrate_refusal-73fba9807870d1fe)
+     Running tests/renderer_store.rs (target/debug/deps/renderer_store-9b275ecccab01954)
+     Running tests/turn_waiting.rs (target/debug/deps/turn_waiting-45547671e51e3e49)
+     Running tests/wire.rs (target/debug/deps/wire-d79bf4ec6f7a2af8)
+     Running unittests src/lib.rs (target/debug/deps/ctx_storage-81db52368c0558d2)
+     Running tests/contract6.rs (target/debug/deps/contract6-836e054b95a2f310)
+     Running tests/document_set.rs (target/debug/deps/document_set-3fbf1231a020274e)
+     Running tests/gate_precedence.rs (target/debug/deps/gate_precedence-c0a2ee12c9f2e481)
+     Running tests/name_place.rs (target/debug/deps/name_place-71b43f56813f79d8)
+     Running tests/place.rs (target/debug/deps/place-618bf7e2b59d1c22)
+     Running tests/posix_conditions.rs (target/debug/deps/posix_conditions-0e54f00998a98c11)
+     Running tests/resolver_door.rs (target/debug/deps/resolver_door-89c14488659d7a88)
+     Running tests/stop_hold.rs (target/debug/deps/stop_hold-b0c82f76a9d4cc18)
+     Running tests/version_race.rs (target/debug/deps/version_race-49b59acfff9709b6)
+     Running tests/waits.rs (target/debug/deps/waits-a9c5806c49577f13)
+   Doc-tests ctx_core
+   Doc-tests ctx_engine
+   Doc-tests ctx_loop
+   Doc-tests ctx_record
+   Doc-tests ctx_storage

@@ -1,0 +1,34 @@
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.91s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+
+running 25 tests
+test history_refuses_names_nothing_with_the_pinned_line ... ok
+test get_refuses_an_address_that_names_nothing_with_the_pinned_line ... ok
+test events_refuses_missing_unit_with_the_pinned_line ... ok
+test get_pins_the_finding_shape_and_hides_mechanical_fields ... ok
+test get_accepts_the_old_path_form_translates_task_and_answers_json ... ok
+test events_of_one_minute_sort_by_full_time_then_key ... ok
+test get_renders_not_said_as_plain_words_in_text_and_json ... ok
+test get_answers_removed_and_why_and_unit_things_standing ... ok
+test history_prints_traces_in_time_order_with_part_change_and_before ... ok
+test history_names_part_status_on_a_status_move_for_every_kind ... ok
+test get_reads_a_lane_its_brief_report_section_and_journal_entry ... ok
+test colon_timestamp_lane_journal_asks_normalize_to_the_renamed_record ... ok
+test old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_stays_empty ... ok
+test opaque_lane_journal_old_dated_address_answers_as_its_current_name ... ok
+test search_refusals_are_pinned ... ok
+test search_labels_standing_and_old_entries_with_the_pinned_lines ... ok
+test old_lane_recipe_section_addresses_render_their_brief_key_or_refuse ... ok
+test old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical ... ok
+test refers_fetches_only_active_units_unless_all ... ok
+test events_lists_kinds_in_order_of_time ... ok
+test search_fetches_only_the_units_in_scope ... ok
+test search_lists_other_labels_and_never_finds_a_removed_thing ... ok
+test refers_lists_referring_addresses_refuses_nothing_and_answers_json ... ok
+test search_answers_json_and_honours_type_limit_and_all ... ok
+test check_answers_clean_and_refuses_unknown_container_and_breaks_pinned ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+rc=0

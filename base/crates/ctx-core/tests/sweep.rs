@@ -12,7 +12,9 @@ use ctx_core::contract::{
     ERR_STORAGE_WRITE,
 };
 use ctx_core::job::{Caller, Job, Mode, SweepCall, SweepGuard, SweepPlan};
-use ctx_core::sweep::{record_leftover_keys, record_segments, unit_record_key};
+use ctx_core::sweep::{
+    record_leftover_keys, record_segment_targets, record_segments, unit_record_key, RecordSegment,
+};
 
 fn plan_job(units: &[&[u8]], all: bool, declared: bool) -> Job {
     Job::SweepPlan(SweepPlan {
@@ -20,6 +22,17 @@ fn plan_job(units: &[&[u8]], all: bool, declared: bool) -> Job {
         units: units.iter().map(|u| u.to_vec()).collect(),
         all,
         declared,
+        record: false,
+    })
+}
+
+fn record_plan_job(units: &[&[u8]], all: bool) -> Job {
+    Job::SweepPlan(SweepPlan {
+        caller: Caller::default(),
+        units: units.iter().map(|u| u.to_vec()).collect(),
+        all,
+        declared: true,
+        record: true,
     })
 }
 
@@ -662,5 +675,186 @@ fn record_sweep_predicate_lists_leftovers_and_skips_records_and_reserved_areas()
             SweepSegment::Prefix(b"beta".to_vec()),
             SweepSegment::Top,
         ]
+    );
+}
+
+// --- record format 2: record-shaped plan and the records of no declared container ---
+
+fn record_listing(keys: &[&[u8]]) -> Ask {
+    listing(keys)
+}
+
+#[test]
+fn the_record_plan_derives_its_segments_from_one_record_listing_and_labels_a_bare_record_a_unit() {
+    let j = record_plan_job(&[], true);
+    match j.decide(&Data::default()) {
+        Decision::Lacked(lack) => assert_eq!(
+            lack,
+            ctx_core::contract::Lacked::Prefix {
+                prefix: Key::new(Vec::new())
+            }
+        ),
+        other => panic!("expected the one record listing, got {other:?}"),
+    }
+    let data = Data::with(vec![record_listing(&[
+        b"alpha",
+        b"alpha/scope/s1",
+        b"alpha/notes",
+        b"beta/other/x",
+        b"_decl/unit",
+    ])]);
+    let plan = match j.decide(&data) {
+        Decision::Planned(p) => p,
+        other => panic!("expected the record plan after one listing, got {other:?}"),
+    };
+    match j.answer(&data, &plan, &landing(None)) {
+        Some(Answer::SweepPlanned { segments }) => assert_eq!(
+            segments,
+            vec![
+                SweepSegment::Unit(b"alpha".to_vec()),
+                SweepSegment::Prefix(b"beta".to_vec()),
+                SweepSegment::Top,
+            ],
+            "a bare record key names a unit, a top segment with no bare record is a prefix"
+        ),
+        other => panic!("expected the record segments, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_record_plan_checks_a_named_unit_by_its_bare_record_key_and_refuses_a_missing_one() {
+    let j = record_plan_job(&[b"a"], false);
+    match j.decide(&Data::default()) {
+        Decision::Lacked(lack) => assert_eq!(
+            lack,
+            ctx_core::contract::Lacked::Group {
+                keys: vec![key(b"a")]
+            },
+            "the record world holds a unit by its bare record key, not an old state document"
+        ),
+        other => panic!("expected the bare unit record read, got {other:?}"),
+    }
+    let present = Data::with(vec![group(vec![key(b"a")], vec![Some(b"record".to_vec())])]);
+    let plan = match j.decide(&present) {
+        Decision::Planned(p) => p,
+        other => panic!("expected the unit's plan, got {other:?}"),
+    };
+    match j.answer(&present, &plan, &landing(None)) {
+        Some(Answer::SweepPlanned { segments }) => {
+            assert_eq!(segments, vec![SweepSegment::Unit(b"a".to_vec())])
+        }
+        other => panic!("expected the named unit segment, got {other:?}"),
+    }
+    let missing = Data::with(vec![group(vec![key(b"a")], vec![None])]);
+    match j.decide(&missing) {
+        Decision::Refused(r) => {
+            assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+            assert_eq!(
+                r.kind,
+                RefusalKind::UnitNotFound {
+                    unit: b"a".to_vec()
+                }
+            );
+        }
+        other => panic!("expected the missing record unit refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn record_segment_targets_name_only_records_of_no_declared_container_and_count_the_folders_they_empty(
+) {
+    // every declared record shape of the unit module is never a target
+    let keys: Vec<Vec<u8>> = vec![
+        b"_decl/unit".to_vec(),
+        b"_trace/alpha/scope/s1/1".to_vec(),
+        b"alpha".to_vec(),
+        b"alpha/scope/s1".to_vec(),
+        b"alpha/note/n1".to_vec(),
+        b"alpha/wait/w1".to_vec(),
+        b"alpha/finding/F".to_vec(),
+        b"alpha/entry/e1".to_vec(),
+        b"alpha/lane/l1".to_vec(),
+        b"alpha/lane/l1/journal/j1".to_vec(),
+        b"alpha/other/x".to_vec(),
+        b"alpha/notes".to_vec(),
+        b"alpha/other/y/z".to_vec(),
+        b"beta/other/x".to_vec(),
+    ];
+    let sizes: Vec<usize> = vec![10, 10, 11, 12, 13, 14, 15, 16, 17, 18, 3, 5, 7, 9];
+    let alpha = record_segment_targets(&keys, &sizes, &SweepSegment::Unit(b"alpha".to_vec()));
+    assert_eq!(
+        alpha,
+        RecordSegment {
+            keys: vec![
+                b"alpha/other/x".to_vec(),
+                b"alpha/notes".to_vec(),
+                b"alpha/other/y/z".to_vec()
+            ],
+            bytes: 15,
+            folders: 2,
+            // alpha/other and alpha/other/y hold only undeclared records and are emptied;
+            // alpha is kept by its declared scope, note, wait, finding, entry and lane beneath it
+        }
+    );
+    let beta = record_segment_targets(&keys, &sizes, &SweepSegment::Unit(b"beta".to_vec()));
+    assert_eq!(
+        beta,
+        RecordSegment {
+            keys: vec![b"beta/other/x".to_vec()],
+            bytes: 9,
+            folders: 2,
+        },
+        "a folder with no declared record beneath it is emptied, the unit folder among them"
+    );
+    let top = record_segment_targets(&keys, &sizes, &SweepSegment::Top);
+    assert_eq!(
+        top,
+        RecordSegment {
+            keys: Vec::new(),
+            bytes: 0,
+            folders: 0,
+        },
+        "a bare key is a declared unit record, never a top leftover"
+    );
+    let all = record_segment_targets(&keys, &sizes, &SweepSegment::Prefix(b"alpha".to_vec()));
+    assert_eq!(
+        all, alpha,
+        "a prefix segment scopes by its first key segment"
+    );
+    let summed: usize = keys
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| {
+            !k.starts_with(b"_decl") && !k.starts_with(b"_trace") && !unit_record_key(k)
+        })
+        .map(|(i, _)| sizes[i])
+        .sum();
+    assert_eq!(
+        alpha.bytes + beta.bytes + top.bytes,
+        summed,
+        "the parts sum to the whole"
+    );
+}
+
+#[test]
+fn record_segment_targets_reads_no_declaration_or_trace_and_defaults_a_missing_size_to_zero() {
+    let keys: Vec<Vec<u8>> = vec![
+        b"_decl/unit".to_vec(),
+        b"_trace/ghost/x/1".to_vec(),
+        b"ghost/x".to_vec(),
+        b"ghost/y".to_vec(),
+    ];
+    let got = record_segment_targets(
+        &keys,
+        &[99, 99, 4],
+        &SweepSegment::Prefix(b"ghost".to_vec()),
+    );
+    assert_eq!(
+        got,
+        RecordSegment {
+            keys: vec![b"ghost/x".to_vec(), b"ghost/y".to_vec()],
+            bytes: 4,
+            folders: 1,
+        }
     );
 }

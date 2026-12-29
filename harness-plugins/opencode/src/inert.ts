@@ -16,8 +16,13 @@ import type { Log } from "./log"
  * A workspace still at record format 1 under the new ctx has the format gate
  * refuse its unit commands, so the plugin asks ctx unit list for its exit code
  * only: a refusal means the gate stands, and the plugin goes inert with the
- * same line. A format 1 workspace under the old ctx answers the read, and the
- * plugin keeps its old-record behaviour unchanged.
+ * same line. A format 1 workspace under an older ctx answers that read, but it
+ * meets the held texts all the same: the held copies now carry the new laws,
+ * so the workspace's loader or composed law layer fails the held text check
+ * and the session is held with one line before any request changes; the
+ * old-record behaviour does not run. A shell-era engine entry reads format 0,
+ * which is not 1, so the switch goes inert there too and the session is told
+ * the same inert-on-the-new-record line.
  */
 
 export const CURRENT_RECORD_FORMAT = 2

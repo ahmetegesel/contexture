@@ -1,0 +1,48 @@
+$ vitest run --project laws
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |laws| laws/core-source.test.ts (4 tests) 3ms
+ ✓ |laws| laws/module-laws.test.ts (13 tests) 6ms
+ ✓ |laws| laws/boot-native.test.ts (6 tests) 138ms
+ ✓ |laws| laws/compose-merge.test.ts (10 tests) 143ms
+ ✓ |laws| laws/renamed-framing.test.ts (2 tests) 282ms
+ ✓ |laws| laws/installer-recompose.test.ts (3 tests) 327ms
+   ✓ the installer recompose (3)
+     ✓ [modules-r19] recomposes the layer when a law-bearing package installs, and restores it byte for byte when it uninstalls 326ms
+ ✓ |laws| laws/compose-fragment-swap.test.ts (4 tests) 360ms
+ ✓ |laws| laws/compose-base.test.ts (16 tests) 365ms
+ ✓ |laws| laws/compose-refusals.test.ts (5 tests) 380ms
+ ✓ |laws| laws/loader.test.ts (6 tests) 3ms
+ ✓ |laws| laws/boot.test.ts (1 test) 22ms
+ ✓ |laws| laws/crlf.test.ts (4 tests) 45ms
+ ✓ |laws| laws/compose-refusals-native.test.ts (10 tests) 450ms
+
+ Test Files  13 passed (13)
+      Tests  84 passed (84)
+   Start at  12:53:51
+   Duration  7.14s (tests 92%, setup 3%, transform 2%, import 2%, worker 1%)
+
+
+timing: 84 tests in 1 projects, 0.5 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  laws 0.5 s (0.0 s to 0.5 s) 13 files 84 tests
+timing: slowest tests:
+  0.3 s laws laws/installer-recompose.test.ts > the installer recompose > [modules-r19] recomposes the layer when a law-bearing package installs, and restores it byte for byte when it uninstalls
+  0.3 s laws laws/installer-recompose.test.ts > the installer recompose > [modules-r19] fails the install rc2 when the recompose refuses a duplicate law slug, leaving the layer untouched
+  0.3 s laws laws/renamed-framing.test.ts > the composed framing of a renamed module > [modules-r15, modules-r19] frames every clause of an automatically renamed module in each block and its @module header with both names
+  0.3 s laws laws/renamed-framing.test.ts > the composed framing of a renamed module > [modules-r15, modules-r19] frames an --as alias the same way, in every block its clauses reach
+  0.3 s laws laws/installer-recompose.test.ts > the installer recompose > [modules-r19] fails the install rc2 in a payload without the core law source, naming it, the overlay and its record in place and no layer
+  0.2 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc2 a missing laws folder naming the core law source, writing nothing
+  0.2 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc1 an old overlay's docs-first beside the composed docs module, writing no layer
+  0.2 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] reads the workspace overlay only for its slugs: a unique overlay law passes and stays out of the layer
+  0.2 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc1 a slug duplicated across the layer and the workspace overlay, naming both, writing nothing
+  0.2 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc1 a @replace fragment, writing nothing
+timing: slowest beforeAll hooks:
+  0.3 s laws laws/compose-base.test.ts > the base-only composition (unit, lane, and rhythm, no docs)
+  0.1 s laws laws/compose-base.test.ts > the sources hash and the determinism comparator (synthetic tree)
+  0.1 s laws laws/compose-refusals-native.test.ts > the compose refusals
+  0.1 s laws laws/compose-refusals.test.ts > the compose refusals
+  0.1 s laws laws/compose-fragment-swap.test.ts > the compose fragment swap
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

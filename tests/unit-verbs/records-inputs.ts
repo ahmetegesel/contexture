@@ -139,6 +139,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'status: required line one-of stands|replaced|withdrawn',
       'successor: optional line never',
       'withdrawn_why: optional line',
+      'details: optional block',
       'original: optional block never',
     ],
     moves: [
@@ -193,7 +194,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
     minting: 'given',
     fields: [
       'what: required line never',
-      'date: required line never',
+      'date: optional line never',
       'period: optional line never',
       'group: optional line never',
       'thread: optional line never',

@@ -1,0 +1,283 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |governance| governance/plugin-versions.test.ts (13 tests) 2615ms
+   ✓ the ship breath states in a sandbox repository (4)
+     ✓ [plugins-r11] each state reads its verdict from the index against the release that first shipped the version 2184ms
+     ✓ [plugins-r11] reads a version and a payload across the rename at an older tag, and reads red when the mapping is missing 402ms
+ ✓ |governance| governance/ceiling.test.ts (20 tests) 3018ms
+   ✓ the live ceiling table validates and covers both sets (3)
+     ✓ the tracked ceiling.tsv parses clean, has 46 rows, and covers (all) and every project of fast and heavy in both metrics 1646ms
+     ✓ the sum of the project rows equals the (all) row for each set and metric 1646ms
+     ✓ the fixture ceiling validates clean 1646ms
+   ✓ plant 1: a case that adds starts reads red naming project, metric and the new closed-list case (5)
+     ✓ control at ceiling reads green and prints the ceiling line and wall time 1646ms
+     ✓ an added start reads red with one ABOVE ceiling line naming project and metric and the NEW closed-list case 1646ms
+     ✓ a storage-only over-ceiling log reads red naming storage_calls and no product_calls 1646ms
+     ✓ when only (all) is over, every project of the set is diffed for new closed-list cases 1646ms
+     ✓ the command line reads the control green and the added and storage-over logs red 1646ms
+   ✓ plant 2: a raise above lowest needs a reason; a ceiling below lowest is refused; --lower lowers and never raises (7)
+     ✓ a raise above lowest is refused without a sentence, for empty, dash and every placeholder 1646ms
+     ✓ the same row with a sentence validates green 1646ms
+     ✓ a ceiling below lowest is refused, and a floor-locked row must carry the dash reason 1646ms
+     ✓ the static schema refuses unknown set, project and metric, non-integers, duplicates, unsorted and missing rows 1646ms
+     ✓ --lower downward rewrites the raised row to lowest=ceiling=measured and clears its reason 1646ms
+     ✓ --lower refuses an upward measured count naming every row and writes nothing 1646ms
+     ✓ the --lower command line rewrites a scratch copy atomically, no-ops on an equal count and refuses an upward count 1646ms
+   ✓ the command line exit codes and null checks (5)
+     ✓ refuses usage and unreadable files with exit 2 1646ms
+     ✓ a missing log folder and an empty log with no call lines exit 2 1371ms
+     ✓ a malformed JSONL log, an unknown project file, and a missing ceiling row for the log project exit 1 1371ms
+     ✓ without git or a history snapshot the checker lists every current row of the over-ceiling project with its notice 1371ms
+     ✓ wall.txt missing, zero or huge leaves exit unchanged and prints time when present 1371ms
+ ✓ |governance| governance/help-census.test.ts (8 tests) 1635ms
+   ✓ the verb help census: the engine owns a sole -h or --help after every verb and every declared subcommand, so no verb script carries a help arm (8)
+     ✓ [the-engine-r7] every listed verb's sole -h and --help print ctx <module> help <verb> byte for byte on stdout rc 0 with an empty stderr 469ms
+     ✓ [the-engine-r7] a scratch workspace's git status and store listing are unchanged after every hook verb's -h 1142ms
+ ✓ |governance| governance/surface-leaks.test.ts (1 test) 1448ms
+   ✓ the agent surface census: no shipped law, rhythm, or help names the record storage or a module implementation path (1)
+     ✓ a builtin the dispatch no longer answers while its usage line stays reads in the error list 793ms
+ ✓ |governance| governance/lock-wait.test.ts (14 tests) 5022ms
+   ✓ the lock wait census: one constant, every caller handed it, no second bound (14)
+     ✓ reads one LOCK_WAIT definition at the storage crate root and no second constant or 60 s literal 460ms
+     ✓ every product caller of a lock or turn wait passes the constant or a named wait parameter 430ms
+     ✓ refuses an environment variable, CLI flag or configuration key for a lock or turn wait 443ms
+     ✓ a second wait constant planted in a caller reads red, and its restore stays green 482ms
+     ✓ a second LOCK_WAIT definition in another file reads red as a definition-count 479ms
+     ✓ a caller passing a literal short wait reads red 490ms
+     ✓ a caller omitting the wait argument reads red 488ms
+     ✓ a planted env switch reads red 478ms
+     ✓ a planted flag switch reads red 628ms
+     ✓ a planted config switch reads red 625ms
+ ✓ |governance| governance/tool-plants.test.ts (71 tests) 5220ms
+   ✓ the compare tool's own plants (68)
+     ✓ rule: the store faults TERM window 1277ms
+ ✓ |governance| governance/payload-table.test.ts (45 tests) 5348ms
+   ✓ the adoption procedure's gitignore guidance (2)
+     ✓ a standalone repository ignores the scratch drawer 472ms
+     ✓ a deny-by-default workspace re-ignores the scratch drawer after the drawer whitelist 472ms
+   ✓ the LF line endings setting (5)
+     ✓ the repository keeps its text LF through the root .gitattributes line and the marked LF block 472ms
+     ✓ the deny-by-default ignore file whitelists .gitattributes by its rules alone, and the instrument reads a tracked planted file without the line as ignored 472ms
+     ✓ the adoption guide writes the marked LF block down once, every line text=auto, never a forced text 472ms
+     ✓ the guide's scoped renormalize, written alike in both paragraphs, stages the covered CRLF files alone under core.autocrlf, where an unscoped one restages the project's own 472ms
+     ✓ every parent workspace whitelist names .gitattributes: the adoption block, the onboarding list, and the git package law 472ms
+   ✓ the corpus root move's adoption steps against the docs install hook (2)
+     ✓ [plugins-r2] the docs-discipline update step quotes only what the guard prints: each quoted phrase is the hook's own text 472ms
+     ✓ [plugins-r2] the seed retirement paragraph says the hook it drops returns as the root move guard the plugin ships 472ms
+   ✓ the git package onboarding facts (3)
+     ✓ [plugins-r6, plugins-o2] the git extension is a stated choice, never a default: its README installs it on the human's go at the act and names its uninstall 472ms
+     ✓ [plugins-r6, plugins-o2] the docs dependency is a fact: the docs module's change-aware checks need git the tool, and the git package is independent of that module 472ms
+     ✓ [plugins-r6, plugins-o2] the onboarding guide asks the git choice with no default and states the docs dependency fact 472ms
+   ✓ the payload path tables (16)
+     ✓ against git ls-files base/ (needs git and the repository top at the root) (12)
+       ✓ git ignores the native build's output (cargo run inside base/ included) and each placed binary, and never a tracked Rust source 4762ms
+ ✓ |governance| governance/core-module-names.test.ts (25 tests) 740ms
+ ✓ |governance| governance/native-census.test.ts (57 tests) 5533ms
+   ✓ the native write census: every write of the native code is classed (29)
+     ✓ [the-record-r10] every write primitive and every helper call in the crates' sources stands on one table row, the flagged count the rows' count, no row dead 680ms
+     ✓ [the-record-r10] a helper row stands in a helper's own body, and every other row outside one 680ms
+     ✓ [the-record-r10] a row no line holds reads dead, and a second row for a line held once reads dead 680ms
+     ✓ [the-record-r10] an empty census flags nothing, so the floors of the census case read red 680ms
+     ✓ [the-record-r10] an fs write planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a file create planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] an open for writing planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a rename planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a tree removal planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a mode change planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a link planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a helper call planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a helper call without its path planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] a move helper's state write planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] an fs write called bare after a use import planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] an open file's mode change planted in a source reads one remainder 680ms
+     ✓ [the-record-r10] an open file's truncation planted in a source reads one remainder 483ms
+     ✓ [the-record-r10] an exclusive create planted in a source reads one remainder 483ms
+     ✓ [the-record-r10] a declared C entry that writes planted in a source reads one remainder 483ms
+     ✓ [the-record-r10] a read adds no remainder 483ms
+     ✓ [the-record-r10] a comment naming a write adds no remainder 483ms
+     ✓ [the-record-r10] a method of another name adds no remainder 483ms
+     ✓ [the-record-r10] a writer's write adds no remainder 483ms
+     ✓ [the-record-r10] a formatted write adds no remainder 483ms
+     ✓ [the-record-r10] a stream copy adds no remainder 483ms
+   ✓ the native drawer literal census: the lock layout and the record roots live on owner lines (7)
+     ✓ [the-record-r10] every literal naming a lock folder, a lock, the storage moving marker, or a record root stands on an owner row 4329ms
+     ✓ [the-record-r10] a record root planted in a source reads one remainder 4329ms
+     ✓ [the-record-r10] the deprecated record root planted in a source reads one remainder 4329ms
+     ✓ [the-record-r10] a lock folder planted in a source reads one remainder 4329ms
+     ✓ [the-record-r10] a lock name planted in a source reads one remainder 4329ms
+     ✓ [the-record-r10] the marker planted in a source reads one remainder 4329ms
+     ✓ [the-record-r10] prose naming a lock adds no remainder 4329ms
+   ✓ the native process launch census: every program the native code starts is named (20)
+     ✓ every launch stands on a row naming what it starts, and only the driver script fallback and an extension part start a shell 4329ms
+     ✓ an awk planted in a source reads one remainder 4329ms
+     ✓ a shell planted in a source reads one remainder 4329ms
+     ✓ a spawn planted in a source reads one remainder 4329ms
+     ✓ a system extern planted in a source reads one remainder 4329ms
+     ✓ a fork extern planted in a source reads one remainder 4329ms
+     ✓ a spawn through the Command path planted in a source reads one remainder 4329ms
+     ✓ [the-engine-r6] every launch reaches entry::child: its function applies the start's child state or calls one that does, or, when it only builds the command or only starts one it was handed, every caller does 4329ms
+     ✓ [the-engine-r6] a launch in a function that applies no child state reads red 4329ms
+     ✓ [the-engine-r6] a builder whose caller starts it without the child state reads red 483ms
+     ✓ [the-engine-r6] a command's own spawn in a function that applies no child state reads red 483ms
+     ✓ [the-engine-r6] a launch beside a thread of std, whose spawn is no start of ours reads red 483ms
+     ✓ [the-engine-r6] a launch that starts its own command, called by a function that reaches the child state elsewhere reads red 483ms
+     ✓ [the-engine-r6] null check: a planted launch in a function that applies the child state reaches it 483ms
+     ✓ [the-engine-r6] every literal naming a shell or awk, by name or by path, stands on a listed launch or a listed non-launch use, so no other line can start one by a computed path 483ms
+     ✓ [the-engine-r6] a shell path held in a constant planted in a source reads one remainder 483ms
+ ✓ |governance| governance/surface-leaks-native.test.ts (9 tests) 768ms
+ ✓ |governance| governance/command-line-writes.test.ts (41 tests) 590ms
+ ✓ |governance| governance/core-purity.test.ts (57 tests) 695ms
+ ✓ |governance| governance/base-docs-census.test.ts (2 tests) 806ms
+   ✓ the no-base-to-docs census (2)
+     ✓ [the-engine-r19] the shipped base carries no docs module or docs parser reference 804ms
+     ✓ [the-engine-r19] a planted base-to-docs reference reads red 804ms
+ ✓ |governance| governance/rhythm-grammar.test.ts (19 tests) 809ms
+   ✓ the rhythm grammar census over every shipped rhythm, by the one rule ctx rhythm write runs (19)
+     ✓ [modules-r-6l2ti] extensions/docs-discipline/.contexture/extensions/rhythms/docs-authoring.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 642ms
+     ✓ [modules-r-6l2ti] extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 641ms
+     ✓ [modules-r-6l2ti] extensions/starter-rhythms/.contexture/extensions/rhythms/debug.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 642ms
+     ✓ [modules-r-6l2ti] extensions/starter-rhythms/.contexture/extensions/rhythms/work.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 686ms
+     ✓ [modules-r-6l2ti] extensions/docs-discipline/docs/work.md writes as a workspace rhythm record, lists by its file name, and shows with the generated stamp hint line 700ms
+     ✓ [modules-r-6l2ti] a planted a missing use when line is refused by rhythm write and lands no record 600ms
+     ✓ [modules-r-6l2ti] a planted an activation outside propose and auto is refused by rhythm write and lands no record 601ms
+     ✓ [modules-r-6l2ti] a planted an @rhythm name that is not the file name is refused by rhythm write and lands no record 599ms
+     ✓ [modules-r-6l2ti] a planted a step numbering gap is refused by rhythm write and lands no record 600ms
+     ✓ [modules-r-6l2ti] a planted a gate outside the stamp grammar is refused by rhythm write and lands no record 599ms
+     ✓ [modules-r-6l2ti] an empty sandbox lists the compiled builtin authoring alone and shows it in show layout with the generated hint line 536ms
+     ✓ [modules-r-6l2ti] extension and workspace records shadow in order, workspace show includes the hint line, and remove marks the workspace copy out of use 741ms
+     ✓ [modules-r-6l2ti, the-record-r-ep8la] docs-authoring step 10 reads TRACE+ACCUMULATE and a stamp of it records rc 0 595ms
+ ✓ |governance| governance/machine-text-native.test.ts (10 tests) 642ms
+   ✓ the machine text census: no shipped agent-facing surface names the in-drawer runtime (10)
+     ✓ the three output probes read green: help --all, the lane help and a scratch lane create, and a failing install refusal 641ms
+ ✓ |governance| governance/durable-writes.test.ts (85 tests) 620ms
+   ✓ the durable write census: every write outside the store lands in scratch or stands on the allow list (85)
+     ✓ [the-record-r10] each allow list line allows one line: a second entry for a text one line holds reads dead, and a copied listed line reads one remainder 394ms
+ ✓ |governance| governance/workflows.test.ts (39 tests) 853ms
+   ✓ the release workflow (23)
+     ✓ the staged base/Cargo.toml, base/Cargo.lock, loader, and core law source name one version, the one a tag must carry 602ms
+     ✓ null check: a bump staged without the lock the build rewrites, or without the headers, reads red, and only the staged files count 602ms
+     ✓ builds the four unix triples, the six extension triples, and the two Windows triples on their own runners, each line gated to its tag 602ms
+     ✓ null check: a dropped unix triple, a Linux arm64 leg on an x86_64 runner, a Windows triple in the archive job, and a build running on a -windows tag read red 602ms
+     ✓ makes the Windows archives on a -windows tag or a dispatch alone, with the strip, the base tag guard, and the upload behind its tests and smoke 602ms
+     ✓ null check: no windows job, a row on another runner, an upload before the smoke, a main tag running it, and a dropped strip, guard or fetch read red 602ms
+     ✓ makes the Windows assets their own Release, only on both green rows, with --latest=false and its own SHA256SUMS 602ms
+     ✓ null check: a Windows Release waiting on the build, off its tag, without both rows, latest, without sums or a tagged install line reads red 602ms
+     ✓ makes the main Release the unix one, never waiting on Windows, latest, its notes naming the paired Windows Release 602ms
+     ✓ null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, or missing the paired line reads red 602ms
+     ✓ builds, packs and attaches the three extension archives with their six triples, and the catalog at the tag points at them 602ms
+     ✓ null check: a dropped extensions job or triple, a missing crate, tar, part or sums, and a publish without the sums or the catalog check read red 602ms
+     ✓ runs on a v* tag, and dispatched builds only by default: the archives as run artifacts, no Release 602ms
+     ✓ null check: a dispatch without the build_only input, a publish gate ignoring it, and a build with no artifact read red 602ms
+     ✓ holds a read only token, raised to contents: write in the two publish jobs alone 602ms
+     ✓ null check: a publish job left read only, the Windows publish read only, and a build job raising its token read red 602ms
+ ✓ |governance| governance/posix-name.test.ts (26 tests) 365ms
+ ✓ |governance| governance/store-bypass.test.ts (5 tests) 25ms
+ ✓ |governance| governance/driver-environment.test.ts (5 tests) 334ms
+ ✓ |governance| governance/extension-words.test.ts (5 tests) 281ms
+ ✓ |governance| governance/ledger-baseline.test.ts (11 tests) 250ms
+ ✓ |governance| governance/composed-text.test.ts (24 tests) 131ms
+ ✓ |governance| governance/edge-reads.test.ts (22 tests) 136ms
+ ✓ |governance| governance/check-ledger.test.ts (18 tests) 112ms
+ ✓ |governance| governance/loop-job.test.ts (110 tests) 142ms
+ ✓ |governance| governance/awk-census.test.ts (7 tests) 71ms
+ ✓ |governance| governance/drawer-literals.test.ts (10 tests) 69ms
+ ✓ |governance| governance/driver-nature.test.ts (20 tests) 77ms
+ ✓ |governance| governance/forbid.test.ts (47 tests) 93ms
+ ✓ |governance| governance/rule-ids.test.ts (5 tests) 37ms
+ ✓ |governance| governance/builtin-guards.test.ts (26 tests) 39ms
+ ✓ |governance| governance/module-shape.test.ts (3 tests) 31ms
+ ✓ |governance| governance/encoder-status.test.ts (19 tests) 34ms
+ ✓ |governance| governance/loop-parts.test.ts (14 tests) 24ms
+ ✓ |governance| governance/machine-text.test.ts (1 test) 25ms
+ ✓ |governance| governance/presence-native.test.ts (6 tests) 25ms
+ ✓ |governance| governance/fresh-worktree.test.ts (2 tests) 15ms
+ ✓ |governance| governance/no-shell-payload.test.ts (2 tests) 6ms
+ ✓ |governance| governance/overlay.test.ts (19 tests) 4ms
+ ✓ |governance| governance/areas.test.ts (11 tests) 19ms
+ ✓ |governance| governance/ship-gate.test.ts (13 tests) 12ms
+ ✓ |governance| governance/posix-only.test.ts (7 tests) 8ms
+ ✓ |governance| governance/lint-table.test.ts (3 tests) 3ms
+ ✓ |governance| governance/loader-sections.test.ts (2 tests) 3ms
+ ✓ |governance| governance/windows-workspace-refusal.test.ts (3 tests) 3ms
+ ✓ |governance| governance/projects.test.ts (4 tests) 4ms
+ ✓ |governance| governance/presence.test.ts (1 test) 3ms
+ ✓ |governance| governance/closed-list.test.ts (27 tests) 14940ms
+   ✓ the closed list parser: the exact schema, escapes, kinds, projects, reasons, duplicates and order (7)
+     ✓ reads the clean fixture green and prints the count line 418ms
+     ✓ refuses a header that is not the exact five columns 418ms
+     ✓ refuses an unknown project and accepts the extension project path 418ms
+     ✓ refuses a kind outside the six imported from check-ledger.ts 418ms
+     ✓ refuses an empty or placeholder reason 418ms
+     ✓ refuses a duplicate row and unsorted rows 418ms
+     ✓ round-trips escaped fields and refuses an unknown escape 418ms
+   ✓ the static scanner: direct calling, wrappers, callbacks, tables, hooks, cargo and host tools (4)
+     ✓ finds every starting declaration in the fixture tree and leaves the static and host-only cases out 418ms
+     ✓ finds the hook starts as file plus hook:<name>, and counts a file hook and a suite hook 418ms
+     ✓ finds the cargo #[test] functions that start a built or placed program and not the host-only one 418ms
+     ✓ reads the extension project path and titles as a vitest report spells them 418ms
+   ✓ the checker and its command line: red on every omission and illegal row, green on the clean fixture (14)
+     ✓ reads the clean fixture green through the command line, plain and with the report 418ms
+     ✓ reads an unnamed starting case or a planted row removal red and names it UNNAMED 418ms
+     ✓ reads a planted starting case added to the tree with the clean ledger red UNNAMED 418ms
+     ✓ reads the report red on an expanded table row the ledger does not cover, and green without the report 418ms
+     ✓ accepts the expanded table rows in place of the wildcard rows, plain and with the report 418ms
+     ✓ never lets a starting wildcard claim a non-starting sibling title that shares its prefix 14521ms
+     ✓ accepts the exact expanded rows of the wildcard plant with the report 14521ms
+     ✓ reads the wildcard plant red on a missing starting row when the report names an unnamed expansion 14521ms
+     ✓ reads a stale row red 14521ms
+     ✓ reads a hook start without a row red 14521ms
+     ✓ reads a cargo start without a row red and an absent rust fn red 14521ms
+     ✓ reads a planted unknown kind, empty reason, duplicate row, unsorted rows and unknown project red through the checker 14521ms
+     ✓ exits 2 on a usage or read failure 14521ms
+     ✓ matches a describe.each wildcard hook start against an expanded ledger row and a wildcard row alike 14521ms
+   ✓ the case census runner guard: any lane path under .contexture/tmp is accepted and anything outside refused (1)
+     ✓ accepts a named or environment folder under .contexture/tmp and refuses one outside it 14521ms
+   ✓ the live tree: the real ledger names every starting case of this checkout (1)
+     ✓ reads the worktree green through the checker and the command line, its counts derived from the ledger and the scanner 14521ms
+ ✓ |governance| governance/stop-hold.test.ts (18 tests) 18188ms
+   ✓ the stop-hold census: the stops hold by the wall clock at one constant (18)
+     ✓ reads one TEST_STOP_HOLD definition at the storage crate root as 120 s, every crate src above its floor 576ms
+     ✓ wires both stop sites to hold_by_clock with TEST_STOP_HOLD inside their matched env branches 463ms
+     ✓ holds no count loop over 12_000 and no 10 ms sleep site but the named bounded child wait 437ms
+     ✓ refuses an environment variable, CLI flag or configuration key naming the hold beside the two selectors 487ms
+     ✓ a count loop restored in package/mod.rs reads red and the byte-equal restore reads green 1281ms
+     ✓ a count loop restored in batch.rs reads red and the byte-equal restore reads green 1495ms
+     ✓ a second 121 s literal reads red and the byte-equal restore reads green 1437ms
+     ✓ a second hold constant reads red and the byte-equal restore reads green 1461ms
+     ✓ a second TEST_STOP_HOLD definition in another product source reads red as a definition count and shape 1099ms
+     ✓ a hold call with a literal duration instead of TEST_STOP_HOLD reads red 1065ms
+     ✓ a hold call moved outside the matched action condition reads red 1046ms
+     ✓ a planted env switch naming the hold reads red and the restore reads green 1045ms
+     ✓ a planted flag switch naming the hold reads red and the restore reads green 1049ms
+     ✓ a planted config switch naming the hold reads red and the restore reads green 1061ms
+     ✓ a 10 ms sleep loop planted outside the hold helper reads red and a dead sleep allow row reads red too 2109ms
+     ✓ a renamed stop selector reads red as a remainder and leaves its allow row dead 1036ms
+     ✓ a comment or a string naming the loop, the hold constant or a hold switch adds no site 1036ms
+
+ Test Files  50 passed (50)
+      Tests  1012 passed (1012)
+   Start at  15:49:22
+   Duration  18.64s (tests 98%, import 1%, setup 1%)
+
+
+timing: 1012 tests in 1 projects, 18.2 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  governance 18.2 s (0.0 s to 18.2 s) 50 files 1012 tests
+timing: slowest tests:
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > never lets a starting wildcard claim a non-starting sibling title that shares its prefix
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > accepts the exact expanded rows of the wildcard plant with the report
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads the wildcard plant red on a missing starting row when the report names an unnamed expansion
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a stale row red
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a hook start without a row red
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a cargo start without a row red and an absent rust fn red
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > reads a planted unknown kind, empty reason, duplicate row, unsorted rows and unknown project red through the checker
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > exits 2 on a usage or read failure
+  14.5 s governance governance/closed-list.test.ts > the checker and its command line: red on every omission and illegal row, green on the clean fixture > matches a describe.each wildcard hook start against an expanded ledger row and a wildcard row alike
+  14.5 s governance governance/closed-list.test.ts > the case census runner guard: any lane path under .contexture/tmp is accepted and anything outside refused > accepts a named or environment folder under .contexture/tmp and refuses one outside it
+timing: slowest beforeAll hooks:
+  0.6 s governance governance/surface-leaks.test.ts > the agent surface census: no shipped law, rhythm, or help names the record storage or a module implementation path
+  0.5 s governance governance/surface-leaks-native.test.ts > the agent surface census: no shipped law, rhythm, or help names the record storage or a module implementation path
+  0.4 s governance governance/help-census.test.ts > the verb help census: the engine owns a sole -h or --help after every verb and every declared subcommand, so no verb script carries a help arm
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

@@ -1,0 +1,21 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+
+[passed tests collapsed: 4]
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  14:10:09
+   Duration  2.13s (tests 98%, setup 1%, transform 1%)
+
+
+timing: 3 tests in 1 projects, 1.5 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 1.5 s (0.0 s to 1.5 s) 1 files 3 tests
+timing: slowest tests:
+  1.5 s unit-verbs unit-verbs/help-usage-and-refs.test.ts > round three help usage, subcommand help, and refs updates > scope update and finding update with --part=refs take --add and --replace with --with, each reference checked
+  0.3 s unit-verbs unit-verbs/help-usage-and-refs.test.ts > round three help usage, subcommand help, and refs updates > each subcommand of scope, plan, note, wait, and finding answers its help with body, usage, and exit codes
+  0.3 s unit-verbs unit-verbs/help-usage-and-refs.test.ts > round three help usage, subcommand help, and refs updates > ctx unit help --usage lists the 37 new commands usage lines and no old alias in table order and argv order
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

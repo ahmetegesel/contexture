@@ -1,0 +1,23 @@
+
+running 1 test
+test store_history_lines_answers_versions_and_a_removed_record_with_when_and_why ... FAILED
+
+failures:
+
+---- store_history_lines_answers_versions_and_a_removed_record_with_when_and_why stdout ----
+
+thread 'store_history_lines_answers_versions_and_a_removed_record_with_when_and_why' (1008149604) panicked at crates/ctx-core/tests/unit_records_reads.rs:2325:5:
+history of store#memo/m1
+  2026-12-15 10:02 part title, changed: the title moved; before: Old title
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    store_history_lines_answers_versions_and_a_removed_record_with_when_and_why
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.02s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`

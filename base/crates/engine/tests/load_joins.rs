@@ -250,7 +250,7 @@ fn load_page1_reads_the_unit_record_once_and_batches_the_rhythm_get() {
     );
     assert_eq!(
         String::from_utf8(ctx_storage::sha256::hex(&out)).expect("hex"),
-        "10c8880842f736e0cf906d8e4539b458baf462761ed60cce1cd9ac3752f95340",
+        "b4f2986ca71c97f42673c9982bbd8b2fef6b964d3d9a63d3ca678343b94f900a",
         "stdout: {}",
         String::from_utf8_lossy(&out)
     );
@@ -314,7 +314,7 @@ fn rhythm_in_force_without_manifest_reads_one_listing_and_one_batched_get() {
     assert_eq!(trace.trace, expected_page());
     assert_eq!(
         String::from_utf8(ctx_storage::sha256::hex(&out)).expect("hex"),
-        "10c8880842f736e0cf906d8e4539b458baf462761ed60cce1cd9ac3752f95340",
+        "b4f2986ca71c97f42673c9982bbd8b2fef6b964d3d9a63d3ca678343b94f900a",
         "stdout: {}",
         String::from_utf8_lossy(&out)
     );

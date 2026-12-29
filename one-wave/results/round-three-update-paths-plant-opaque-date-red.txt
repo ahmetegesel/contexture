@@ -1,0 +1,78 @@
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running tests/unit_records_convert.rs (target/debug/deps/unit_records_convert-eb5cc6a73901f5f2)
+
+running 25 tests
+test finding_title_is_gone_and_old_title_text_lands_in_original ... ok
+test absent_ideas_module_emits_no_idea_declaration_and_next_action_counts_dropped ... ok
+test ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics ... ok
+test journal_entries_carry_marks_closers_and_standing_and_anchors_drop ... ok
+test findings_map_status_successor_reason_and_settled_in ... ok
+test lanes_convert_brief_report_and_journal_entries ... ok
+test old_journal_preambles_duplicate_report_sections_and_odd_items_keep_original_text ... ok
+test legacy_recipe_shapes_map_goal_refs_writes_facts_tasks_and_report ... ok
+test conversion_warnings_carry_kind_names_keys_and_unknown_status_words ... ok
+test old_fields_land_as_original_text_and_only_period_markers_drop ... ok
+test old_reports_outside_sections_keep_whole_text ... ok
+test retired_id_lands_as_fixed_removal_record_and_refuses_create ... ok
+test recipe_headers_hash_lines_and_unit_lane_values_land_in_lane_original ... ok
+test rhythm_files_key_by_owner_and_malformed_fails_naming_file ... ok
+test renamed_names_are_listed_and_old_addresses_resolve ... ok
+test anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on_its_record ... FAILED
+test store_declarations_and_records_and_details_convert ... ok
+test store_undeclared_container_warns_and_keeps_fields ... ok
+test scope_warnings_name_the_owning_unit_and_scope_address_even_when_a_slug_repeats ... ok
+test unit_closed_status_and_outcome_extra_and_stamp_parse_failure ... ok
+test stored_pointers_stay_as_written_in_briefs_store_details_and_ideas ... ok
+test unit_container_declarations_all_say_remove_never ... ok
+test unknown_status_words_are_kept_as_original_text_and_warned ... ok
+test unit_state_and_tasks_map_to_unit_and_scope_records ... ok
+test workspace_conversion_counts_and_order_are_deterministic ... ok
+
+failures:
+
+---- anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on_its_record stdout ----
+
+thread 'anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on_its_record' (1005960382) panicked at crates/ctx-core/tests/unit_records_convert.rs:1400:5:
+an opaque block record carries no date nobody knew
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on_its_record
+
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p ctx-core --test unit_records_convert`
+rc=int:101
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running unittests src/lib.rs (target/debug/deps/ctx_core-e99da247366f3491)
+
+running 1 test
+test unit_records::convert::tests::opaque_lane_journal_item_gets_its_own_record_and_preamble_stays_on_lane ... FAILED
+
+failures:
+
+---- unit_records::convert::tests::opaque_lane_journal_item_gets_its_own_record_and_preamble_stays_on_lane stdout ----
+
+thread 'unit_records::convert::tests::opaque_lane_journal_item_gets_its_own_record_and_preamble_stays_on_lane' (1005960672) panicked at crates/ctx-core/src/unit_records/convert.rs:3478:9:
+an opaque block record carries no date: what: "@odd note"
+date: ""
+original ::
+  @odd note
+    detail line
+    second detail
+_change: "not_said"
+_version: "1"
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    unit_records::convert::tests::opaque_lane_journal_item_gets_its_own_record_and_preamble_stays_on_lane
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-core --lib`
+rc=lib:101

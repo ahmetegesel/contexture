@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -87,6 +88,53 @@ function plantNoRhythmAndMalformed(sb: string): void {
 
 const backupDir = (sb: string): string =>
   join(sb, '.contexture/backups', backups(sb)[0]!);
+const PAYLOAD_FILES = [
+  '.contexture/laws/core.md',
+  '.contexture/modules/unit/module',
+  '.contexture/modules/unit/laws',
+  '.contexture/modules/unit/data',
+  '.contexture/modules/unit/README.md',
+  '.contexture/modules/store/module',
+  '.contexture/modules/store/laws',
+  '.contexture/modules/store/data',
+  '.contexture/modules/lane/module',
+  '.contexture/modules/lane/laws',
+  '.contexture/modules/rhythm/module',
+  '.contexture/modules/rhythm/data',
+  '.contexture/modules/rhythm/README.md',
+  '.contexture/storage/config',
+  '.contexture/ONBOARDING.md',
+] as const;
+const OLD_LAW_SLUGS: Record<string, string> = {
+  '.contexture/modules/unit/laws': 'old-unit-payload',
+  '.contexture/modules/store/laws': 'old-store-payload',
+  '.contexture/modules/lane/laws': 'old-lane-payload',
+};
+// The old payload a format 1 workspace carries before this release: its law texts teach the old
+// commands, its unit data declaration uses the old key pattern, and its rhythm module ships no
+// data declaration yet. Every file the migration replaces differs from the release payload.
+function plantOldPayload(sb: string): void {
+  const base = (rel: string): string => readFileSync(join(ROOT, 'base', rel), 'utf8');
+  const core = base('.contexture/laws/core.md').replaceAll('ctx unit scope begin', 'ctx unit task add');
+  expect(core).not.toBe(base('.contexture/laws/core.md'));
+  put(join(sb, '.contexture/laws/core.md'), core);
+  for (const rel of PAYLOAD_FILES) {
+    if (rel === '.contexture/laws/core.md' || rel === '.contexture/modules/rhythm/data') continue;
+    const body = base(rel);
+    if (OLD_LAW_SLUGS[rel] !== undefined) {
+      put(join(sb, rel), `${body}\n@append @laws\n  ${OLD_LAW_SLUGS[rel]}: an old payload clause\n`);
+    } else if (rel.endsWith('/module')) {
+      put(join(sb, rel), body.replace(/^# summary: (.*)$/m, '# summary: $1 (old payload)'));
+    } else if (rel === '.contexture/modules/unit/data') {
+      const old = body.replace('key: <unit...>', 'key: <unit>/<path...>');
+      expect(old).not.toBe(body);
+      put(join(sb, rel), old);
+    } else if (rel.endsWith('/README.md') || rel === '.contexture/ONBOARDING.md') {
+      put(join(sb, rel), `${body}\nold payload marker\n`);
+    }
+  }
+  rmSync(join(sb, '.contexture/modules/rhythm/data'), { force: true });
+}
 const recordField = (sb: string, name: string, field: string): string | undefined =>
   new RegExp(`^${field} (.+)$`, 'm').exec(
     readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
@@ -94,7 +142,7 @@ const recordField = (sb: string, name: string, field: string): string | undefine
 
 const DEMO_DOC = '@doc capability demo\n  repo: workspace\n  description: "demo"\n  sources: [src/demo.sh]\n  keywords: [demo]\n';
 const GUARD_LINE =
-  "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n";
+  "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/docs-discipline or ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n";
 
 // The format 1 workspace an adopter holds at today's release: docs-discipline 1.15.1 installed
 // with its corpus as whole documents and no container declarations. The fixture starts from the
@@ -130,6 +178,75 @@ async function installHeldDocs(sb: string): Promise<void> {
   expect(install.code, install.stdout + install.stderr).toBe(0);
   downgradeDocsTo1151(sb);
 }
+
+const OLD_DOCS = (n: number): Array<[string, string]> =>
+  Array.from({ length: n }, (_, i) => {
+    const slug = `doc-${String(i + 1).padStart(2, '0')}`;
+    return [
+      slug,
+      `@doc capability ${slug}\n  repo: workspace\n  description: "doc ${slug}"\n  sources: [src/${slug}.sh]\n  keywords: [${slug}]\n`,
+    ];
+  });
+
+// The kept state today's ctx (0.96.0) leaves at format 1 when docs-discipline 1.15.1 is
+// uninstalled with its data kept: the declaration copied under retained beside an origin with
+// no data-format line, the module folder, install record, rhythms and configuration line gone,
+// and the whole-document corpus in place with 12 keys.
+async function stageKeptDocs(sb: string): Promise<Array<[string, string]>> {
+  const docs = OLD_DOCS(12);
+  for (const [slug, text] of docs) {
+    put(join(sb, '.contexture/docs/workspace', `${slug}.md`), text);
+  }
+  const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+  expect(install.code, install.stdout + install.stderr).toBe(0);
+  downgradeDocsTo1151(sb);
+  const mod = join(sb, '.contexture/extensions/modules/docs');
+  const retained = join(sb, '.contexture/extensions/.state/retained/docs');
+  mkdirSync(retained, { recursive: true });
+  cpSync(join(mod, 'data'), join(retained, 'data'));
+  writeFileSync(
+    join(retained, 'origin'),
+    'package docs-discipline\nversion 1.15.1\nmodule docs docs\n',
+  );
+  rmSync(mod, { recursive: true, force: true });
+  rmSync(join(sb, '.contexture/extensions/.state/docs-discipline.files'), { force: true });
+  rmSync(join(sb, '.contexture/extensions/rhythms/docs-authoring.md'), { force: true });
+  rmSync(join(sb, '.contexture/extensions/rhythms/docs-drift.md'), { force: true });
+  const cfgPath = join(sb, '.contexture/config');
+  writeFileSync(
+    cfgPath,
+    readFileSync(cfgPath, 'utf8')
+      .split('\n')
+      .filter((line) => !line.startsWith('extension.docs-discipline:'))
+      .join('\n'),
+  );
+  return docs;
+}
+
+const KEPT_DOCS_LINE =
+  '  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate';
+
+// The raw bytes of every old doc in a backup's extensions/docs namespace, or an empty list
+// when the backup holds no such namespace.
+function backupDocsBytes(sb: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string): void => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const at = join(dir, ent.name);
+      if (ent.isDirectory()) walk(at);
+      else out.push(createHash('sha256').update(readFileSync(at)).digest('hex'));
+    }
+  };
+  for (const made of backups(sb)) {
+    const docs = join(sb, '.contexture/backups', made, 'extensions/docs');
+    if (existsSync(docs)) walk(docs);
+  }
+  return out.sort();
+}
+
+const hashOf = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+const docHashes = (docs: Array<[string, string]>, sb: string): string[] =>
+  docs.map(([slug]) => hashOf(readFileSync(join(sb, '.contexture/docs/workspace', `${slug}.md`)))).sort();
 
 // The guide's first record step: merge long-lived git lines before the drawer's shape changes.
 async function mergeLongLivedLineFirst(sb: string): Promise<void> {
@@ -579,11 +696,14 @@ describe('ctx migrate: format 2 records step', () => {
       expect(got.stdout).toContain(needle);
     }
     const absent = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/report/ABSENT']);
-    expect([absent.code, absent.stderr]).toEqual([0, '']);
-    expect(absent.stdout).toBe('unit#u1/lane/lane-one/report/ABSENT: \n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([
+      1,
+      '',
+      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; check the address\n',
+    ]);
   });
 
-  it('resolves old @head report sections before and after strict sections and leaves an absent head empty', async () => {
+  it('resolves old @head report sections before and after strict sections and refuses an absent head naming the address', async () => {
     const sb = stageFormatOne('posix', 'records-head-sections');
     plantUnit(sb, 'u1');
     put(
@@ -602,8 +722,11 @@ describe('ctx migrate: format 2 records step', () => {
       expect(got.stdout).toContain(needle);
     }
     const absent = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/report/ABSENT']);
-    expect([absent.code, absent.stderr]).toEqual([0, '']);
-    expect(absent.stdout).toBe('unit#u1/lane/lane-one/report/ABSENT: \n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([
+      1,
+      '',
+      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; check the address\n',
+    ]);
   });
 
   it('migrates a real docs-discipline 1.16.1 format 1 corpus over colliding old markdown docs and lands null-time records', async () => {
@@ -685,24 +808,102 @@ describe('ctx migrate: format 2 records step', () => {
 
   it('walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0', async () => {
     const sb = stageFormatOne('posix', 'records-adoption-walk');
+    const workspaceOverlay = '@append @laws\n  workspace-stays: the workspace rule stays\n';
+    const localOverlay = '@append @laws\n  local-stays: the local rule stays\n';
+    const notesModule = '# summary: the workspace notes module\n# version: 0.1.0\n';
+    const notesLaws = '@append @laws\n  notes-stays: the workspace module law stays\n';
+    put(join(sb, 'AGENTS.workspace.md'), workspaceOverlay);
+    put(join(sb, 'AGENTS.local.md'), localOverlay);
+    put(join(sb, '.contexture/modules/notes/module'), notesModule);
+    put(join(sb, '.contexture/modules/notes/laws'), notesLaws);
+    plantOldPayload(sb);
+    const oldPayload = new Map<string, string>();
+    for (const rel of PAYLOAD_FILES) {
+      if (rel === '.contexture/modules/rhythm/data') continue;
+      oldPayload.set(rel, readFileSync(join(sb, rel), 'utf8'));
+    }
     plantUnit(sb, 'u1');
     await installHeldDocs(sb);
     await mergeLongLivedLineFirst(sb);
-    catalogCopy(sb, 'docs-discipline');
-    // the guide's record step: install the new extension source at the new tag from its tree
-    const install = await run(sb, ['extension', 'install', './extensions/docs-discipline']);
-    expect(install.code, install.stdout + install.stderr).toBe(0);
+    // The guide's record step: the release tree extracted under .contexture/tmp/<name> from the
+    // workspace root, carrying the two new extension versions the migration or the new laws need.
+    mkdirSync(join(sb, '.contexture/tmp/release/extensions'), { recursive: true });
+    for (const ext of ['docs-discipline', 'starter-rhythms']) {
+      catalogCopy(sb, ext);
+      cpSync(join(sb, 'extensions', ext), join(sb, '.contexture/tmp/release/extensions', ext), {
+        recursive: true,
+      });
+    }
+    const docsInstall = await run(sb, [
+      'extension',
+      'install',
+      '.contexture/tmp/release/extensions/docs-discipline',
+    ]);
+    expect(docsInstall.code, docsInstall.stdout + docsInstall.stderr).toBe(0);
+    expect(docsInstall.stdout).toContain('containers: none');
     expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
     expect(existsSync(join(sb, '.contexture/extensions/modules/docs/declarations/doc'))).toBe(true);
+    const rhythmsInstall = await run(sb, [
+      'extension',
+      'install',
+      '.contexture/tmp/release/extensions/starter-rhythms',
+    ]);
+    expect(rhythmsInstall.code, rhythmsInstall.stdout + rhythmsInstall.stderr).toBe(0);
+    expect(rhythmsInstall.stdout).toContain('containers: none');
+    expect(recordField(sb, 'starter-rhythms', 'version')).toBe('1.1.4');
+    const mergedOverlay = readFileSync(join(sb, 'AGENTS.workspace.md'), 'utf8');
+    // the old composition still teaches the old command before the migration
+    expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('ctx unit task add');
     // the guide's plan step
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect(dry.code, dry.stderr).toBe(0);
     expect(dry.stdout).toContain('docs: data format 1 -> 2');
-    // the guide's migrate step
+    expect(dry.stdout).toContain("seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx");
+    // the guide's migrate step: ctx migrate itself brings the new payload texts and composes
     const r = await run(sb, ['migrate']);
     expect(r.code, r.stderr).toBe(0);
     expect(cfg(sb)).toContain('record.format: 2');
     expect(r.stdout).toContain('extension-data-format: docs upgraded to 2');
+    expect(r.stdout).toContain('record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed');
+    // every release payload text equals the binary's payload, and the rhythm data created stands too
+    for (const rel of PAYLOAD_FILES) {
+      expect(readFileSync(join(sb, rel)).equals(readFileSync(join(ROOT, 'base', rel))), rel).toBe(true);
+    }
+    // the workspace's own overlays and module are untouched
+    expect(readFileSync(join(sb, 'AGENTS.workspace.md'), 'utf8')).toBe(mergedOverlay);
+    expect(readFileSync(join(sb, 'AGENTS.local.md'), 'utf8')).toBe(localOverlay);
+    expect(readFileSync(join(sb, '.contexture/modules/notes/module'), 'utf8')).toBe(notesModule);
+    expect(readFileSync(join(sb, '.contexture/modules/notes/laws'), 'utf8')).toBe(notesLaws);
+    // the backup holds every payload file the migration replaced, byte for byte
+    const kept = backupDir(sb);
+    for (const [rel, old] of oldPayload) {
+      expect(readFileSync(join(kept, 'payload', rel), 'utf8'), rel).toBe(old);
+    }
+    expect(existsSync(join(kept, 'payload/.contexture/modules/rhythm/data'))).toBe(false);
+    // the guide's Verify compose check reads current without any separate apply or compose
+    const composed = await run(sb, ['compose', '--check']);
+    expect([composed.code, composed.stdout, composed.stderr]).toEqual([0, '', '']);
+    const layer = readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8');
+    expect(layer).toContain('ctx unit scope begin');
+    expect(layer).not.toContain('ctx unit task add');
+    expect(layer).toContain('notes-stays: the workspace module law stays');
+    const census = spawnSync(
+      'bun',
+      ['one-wave/text-census.ts', `--extra=${join(sb, 'AGENTS.generated.md')}`],
+      { cwd: ROOT, encoding: 'utf8' },
+    );
+    const censusOut = census.stdout + census.stderr;
+    const violations = censusOut
+      .split('\n')
+      .filter((line) =>
+        /^(unknown-command|removed-name|removed-flag|lane-flag|forbidden-word|storage-token|old-alias|prompt-brief): /.test(line),
+      );
+    // The composed laws hold the stored value not_said, which the census's extra-file mode
+    // counts as a printed-help token; every command and alias claim is clean.
+    expect(violations.every((line) => line.startsWith('storage-token:'))).toBe(true);
+    expect(violations.every((line) => line.includes('AGENTS.generated.md'))).toBe(true);
+    expect(censusOut).not.toMatch(/^(unknown-command|old-alias):/m);
+    expect(censusOut).toContain('canonical: 37 ctx unit, 5 ctx rhythm');
     // the corpus is declared records and the guide's post reads answer
     const doc = readFileSync(join(sb, '.contexture/docs/workspace/demo.md'), 'utf8');
     expect(doc).toContain('_change: "not_said"');
@@ -717,6 +918,142 @@ describe('ctx migrate: format 2 records step', () => {
     expect([load.code, load.stderr]).toEqual([0, '']);
     const check = await run(sb, ['unit', 'check', 'u1']);
     expect([check.code, check.stderr]).toEqual([0, '']);
+    const rhythm = await run(sb, ['rhythm', 'show', 'work']);
+    expect([rhythm.code, rhythm.stderr]).toEqual([0, '']);
+    expect(rhythm.stdout).toContain('SETTLE');
+    expect(rhythm.stdout).not.toContain('REFRESH');
+  });
+
+  it('the guide record step 3 leads from the workspace root and names the preview, sources, and both new extension versions', () => {
+    const guide = readFileSync(join(ROOT, 'docs/adoption.md'), 'utf8');
+    const start = guide.indexOf('3. **Bring the extensions');
+    const end = guide.indexOf('\n4. **Plan**', start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const step = guide.slice(start, end);
+    expect(step).toContain('.contexture/tmp/<name>/extensions/docs-discipline');
+    expect(step).toContain('.contexture/tmp/<name>/extensions/starter-rhythms');
+    expect(step).not.toContain('ctx extension install ./extensions/docs-discipline');
+    expect(step).toContain('`docs-discipline` 1.16.1');
+    expect(step).toContain('`starter-rhythms` 1.1.4');
+    expect(step).toContain('`containers: none`');
+    expect(step).toContain('declaration records as `_decl` records');
+    expect(step).toContain("new release's sources");
+    expect(step).toContain('Or move the official catalog pin first');
+    const plan = guide.slice(guide.indexOf('   A workspace module outside the four builtins'), guide.indexOf('### The machine migration'));
+    expect(plan).toContain('both routes that bring its new version');
+    expect(plan).toContain("after the official catalog pin moves to the new release's tag");
+    const extensions = readFileSync(join(ROOT, 'docs/extensions.md'), 'utf8');
+    expect(extensions).toContain(
+      "The preview's `containers:` line lists only the store containers a manifest declares with a `# container:` line",
+    );
+    expect(extensions).toContain("prints `containers: none` while its install still writes them");
+  });
+
+  it('names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch', async () => {
+    const sb = stageFormatOne('posix', 'kept-data-naming');
+    plantUnit(sb, 'u1');
+    const docs = await stageKeptDocs(sb);
+    const beforeHashes = docHashes(docs, sb);
+    const beforeTree = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain(KEPT_DOCS_LINE);
+    expect(treeState(join(sb, '.contexture'))).toBe(beforeTree);
+    const docsTree = treeState(join(sb, '.contexture/docs'));
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain(KEPT_DOCS_LINE);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(treeState(join(sb, '.contexture/docs'))).toBe(docsTree);
+    expect(docHashes(docs, sb)).toEqual(beforeHashes);
+    expect(backups(sb).length).toBe(1);
+    expect(backupDocsBytes(sb)).toEqual([]);
+    const again = await run(sb, ['migrate', '--dry-run']);
+    expect([again.code, again.stderr]).toEqual([0, '']);
+    expect(again.stdout).toContain(KEPT_DOCS_LINE);
+    expect(again.stdout).toContain('nothing to migrate, nothing written');
+  });
+
+  it('restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records', async () => {
+    const sb = stageFormatOne('posix', 'kept-data-before-switch');
+    plantUnit(sb, 'u1');
+    const docs = await stageKeptDocs(sb);
+    const oldHashes = docHashes(docs, sb);
+    const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+    expect(install.code, install.stdout + install.stderr).toBe(0);
+    expect(install.stdout).toContain('took back the kept data of docs');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+    expect(existsSync(join(sb, '.contexture/extensions/.state/retained/docs'))).toBe(false);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(dry.stderr).toContain('docs upgrade: conversion counts:');
+    expect(dry.stdout).not.toContain('kept data of an uninstalled extension');
+    expect(dry.stdout).toContain('docs: data format 1 -> 2');
+    expect(dry.stdout).toContain('dry run: 4 steps, nothing written');
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(r.stdout).toContain('extension-data-format: docs upgraded to 2');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('2');
+    const audit = await run(sb, ['docs', 'audit']);
+    expect([audit.code, audit.stdout, audit.stderr]).toEqual([0, '', '']);
+    const index = await run(sb, ['docs', 'query', '--index']);
+    expect([index.code, index.stderr]).toEqual([0, '']);
+    expect(index.stdout).toContain('index complete: 12 entries');
+    for (const [slug] of docs) expect(index.stdout).toContain(slug);
+    expect(backupDocsBytes(sb)).toEqual(oldHashes);
+  });
+
+  it('names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate', async () => {
+    const sb = stageFormatOne('posix', 'kept-data-after-switch');
+    plantUnit(sb, 'u1');
+    const docs = await stageKeptDocs(sb);
+    const oldHashes = docHashes(docs, sb);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain(KEPT_DOCS_LINE);
+    const docsTree = treeState(join(sb, '.contexture/docs'));
+    const first = await run(sb, ['migrate']);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(first.stdout).toContain(KEPT_DOCS_LINE);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(treeState(join(sb, '.contexture/docs'))).toBe(docsTree);
+    expect(docHashes(docs, sb)).toEqual(oldHashes);
+    expect(backups(sb).length).toBe(1);
+    expect(backupDocsBytes(sb)).toEqual([]);
+    const idle = await run(sb, ['migrate', '--dry-run']);
+    expect([idle.code, idle.stderr]).toEqual([0, '']);
+    expect(idle.stdout).toContain(KEPT_DOCS_LINE);
+    expect(idle.stdout).toContain('nothing to migrate, nothing written');
+    const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+    expect(install.code, install.stdout + install.stderr).toBe(0);
+    expect(install.stdout).toContain('took back the kept data of docs');
+    expect(install.stdout + install.stderr).toContain('the docs corpus is at its old data format; ctx migrate is owed to convert it');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+    const dry2 = await run(sb, ['migrate', '--dry-run']);
+    expect(dry2.code, dry2.stderr).toBe(0);
+    expect(dry2.stderr).toContain('docs upgrade: conversion counts:');
+    expect(dry2.stdout).toContain('step extension-data-format');
+    expect(dry2.stdout).not.toContain('step records-2');
+    expect(dry2.stdout).not.toContain('step records-cleanup');
+    expect(dry2.stdout).toContain('docs: data format 1 -> 2');
+    expect(dry2.stdout).toContain('dry run: 1 step, nothing written');
+    const second = await run(sb, ['migrate']);
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toContain('extension-data-format: docs upgraded to 2');
+    expect(second.stdout).not.toContain('records-2:');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('2');
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/docs-authoring.md'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/docs-drift.md'))).toBe(true);
+    const audit = await run(sb, ['docs', 'audit']);
+    expect([audit.code, audit.stdout, audit.stderr]).toEqual([0, '', '']);
+    const index = await run(sb, ['docs', 'query', '--index']);
+    expect([index.code, index.stderr]).toEqual([0, '']);
+    expect(index.stdout).toContain('index complete: 12 entries');
+    for (const [slug] of docs) expect(index.stdout).toContain(slug);
+    expect(backups(sb).length).toBe(2);
+    expect(backupDocsBytes(sb)).toEqual(oldHashes);
   });
 
   it('dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent', async () => {
@@ -755,6 +1092,8 @@ describe('ctx migrate: format 2 records step', () => {
       '@anchor A1 2026-12-25\n\n@entry 2026-12-25-lane-event-1\n  WHAT: "the lane took one step"\n  THREAD: none\n\n@anchor A2 2026-12-26\norphan block line one\norphan block line two\n',
     );
     put(join(sb, RECORD_ROOT, 'u1/lanes/lane-two/recipe.md'), '');
+    const block = 'orphan block line one\norphan block line two';
+    const slug = `opaque-${createHash('sha256').update(block).digest('hex').slice(0, 12)}`;
     const before = treeState(join(sb, '.contexture'));
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
@@ -765,21 +1104,29 @@ describe('ctx migrate: format 2 records step', () => {
     expect(dry.stdout).toContain('original kept: 11 lines in 4 records (unit 2, scope 1, finding 0, entry 0, lane 6, lane journal 2; store declaration lines 0, retired ids 0)');
     expect(dry.stdout).toContain('warnings: 4');
     expect(dry.stdout).toContain('      unknown status unit u1: PAUSED');
-    expect(dry.stdout).toContain('      unknown status unit blocked-task: BLOCKED');
-    expect(dry.stdout).toContain('      missing receipt unit done-task');
+    expect(dry.stdout).toContain('      unknown status u1/scope/blocked-task: BLOCKED');
+    expect(dry.stdout).toContain('      missing receipt u1/scope/done-task');
     expect(dry.stdout).toContain('      missing recipe unit u1/lane/lane-two');
+    expect(dry.stdout).toContain(`      unit u1 lane/lane-one/journal: orphan block line one -> ${slug}`);
     expect(dry.stdout).toContain('dropped: current anchors 1, period markers unit 1, period markers lane 2, rhythm files unowned 0, duplicate rhythms 0 (total 4)');
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     expect(backups(sb)).toEqual([]);
 
     const r = await run(sb, ['migrate']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    const block = 'orphan block line one\norphan block line two';
-    const slug = `1970-01-01-opaque-${createHash('sha256').update(block).digest('hex').slice(0, 12)}`;
     const blockGet = await run(sb, ['unit', 'get', `unit#u1/lane/lane-one/journal/${slug}`]);
     expect([blockGet.code, blockGet.stderr]).toEqual([0, '']);
     expect(blockGet.stdout).toContain('orphan block line one');
     expect(blockGet.stdout).toContain('orphan block line two');
+    const oldBlockGet = await run(sb, ['unit', 'get', `unit#u1/lane/lane-one/journal/1970-01-01-${slug}`]);
+    expect([oldBlockGet.code, oldBlockGet.stderr]).toEqual([0, '']);
+    expect(oldBlockGet.stdout).toBe(blockGet.stdout);
+    const blockRec = readFileSync(join(sb, RECORD_ROOT, 'u1/lane/lane-one/journal', `${slug}.md`), 'utf8');
+    expect(blockRec).not.toContain('date:');
+    expect(slug.startsWith('opaque-')).toBe(true);
+    expect(slug).not.toContain('1970');
+    const unitCheck = await run(sb, ['unit', 'check', 'u1']);
+    expect([unitCheck.code, unitCheck.stderr]).toEqual([0, '']);
     const unitGet = await run(sb, ['unit', 'get', 'unit#u1']);
     expect([unitGet.code, unitGet.stderr]).toEqual([0, '']);
     expect(unitGet.stdout).toContain('@anchor A1 ("continues A0", attention: boot receipt; objective: keep it)');

@@ -1,0 +1,56 @@
+== build: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+== old ctx installs docs-discipline 1.15.1 from the v0.96.0 tree (dist carried from the worktree build so the old installer can place it)
+$ /Users/ahmetegesel/.local/bin/ctx extension install /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/ext-old/extensions/docs-discipline
+extension install: preview of docs-discipline (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/ext-old/extensions/docs-discipline)
+  commands: docs: audit, docs: check, docs: entry, docs: gate, docs: get, docs: header, docs: ids, docs: new, docs: nudge, docs: pitfall, docs: query, docs: read, docs: remove, docs: replace, docs: rule, docs: search, docs: section, docs: write
+  hooked events: docs: task-landing, docs: load-end, docs: install, docs: uninstall
+  filtered commands: none
+  needs: none
+  binaries: modules/docs/bin/docs aarch64-apple-darwin rust/dist/aarch64-apple-darwin/docs, modules/docs/bin/docs x86_64-apple-darwin rust/dist/x86_64-apple-darwin/docs, modules/docs/bin/docs x86_64-unknown-linux-musl rust/dist/x86_64-unknown-linux-musl/docs, modules/docs/bin/docs aarch64-unknown-linux-musl rust/dist/aarch64-unknown-linux-musl/docs, modules/docs/bin/docs x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/docs.exe, modules/docs/bin/docs aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/docs.exe
+  containers: none
+  the command is the go; this preview prints before any write
+compose: composed AGENTS.generated.md
+extension-install: installed docs-discipline (the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms) into .contexture/extensions (26 files: 26 added, 0 updated; 0 stale removed, 0 preserved)
+rc=0
+== new ctx migrate --dry-run refuses an old docs version holding a corpus, naming both routes
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx migrate --dry-run
+ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/docs-discipline or ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)
+rc=1
+== old ctx uninstalls with data kept
+$ /Users/ahmetegesel/.local/bin/ctx extension uninstall docs-discipline --keep-data
+compose: composed AGENTS.generated.md
+extension-uninstall: removed docs-discipline from .contexture/extensions (26 removed, 0 preserved, 0 already absent)
+extension-uninstall: kept the data of docs (1 key); install docs-discipline again to use it
+rc=0
+== kept file sha before
+58ca99f83c60db5b82f25c072f7a6dcb6fa4e4c596f47144a5759934f86b2602  .contexture/docs/workspace/probe.md
+== new ctx migrate --dry-run names the kept data and writes nothing of it
+rc=0
+  kept data of an uninstalled extension: docs holds 1 key, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate
+dry run: 2 steps, nothing written
+== new ctx migrate names the kept data and leaves it byte for byte
+rc=0
+  kept data of an uninstalled extension: docs holds 1 key, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate
+migrated: 2 steps; record.format 2, written by ctx 0.96.0
+1:record.format: 2
+58ca99f83c60db5b82f25c072f7a6dcb6fa4e4c596f47144a5759934f86b2602  .contexture/docs/workspace/probe.md
+== reinstall docs-discipline 1.16.1 after the switch takes back the kept data and names ctx migrate
+rc=0
+docs install: the docs corpus is at its old data format; ctx migrate is owed to convert it
+extension-install: took back the kept data of docs
+extension-install: installed docs-discipline (the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms) into .contexture/extensions (51 files: 51 added, 0 updated; 0 stale removed, 0 preserved)
+== a second ctx migrate converts the kept data to records
+rc=0
+  step extension-data-format: 1 module (1 upgrade)
+    docs: data format 1 -> 2, its '# hook: upgrade' runs under the held freeze and its returned record lists land
+  extension-data-format: docs data format 1 -> 2; its upgrade hook runs after the backup under /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/pkeep/.contexture/backups/migrate-20261228-140020-92207/extensions/docs
+  extension-data-format: docs upgraded to 2; the record reads 2; 1 record list landed
+step extension-data-format: done; stamped
+migrated: 1 step; record.format 2, written by ctx 0.96.0
+== the converted doc answers from its record
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs get workspace/probe/header
+@doc workspace probe
+  repo: workspace
+rc=0
+== the backup holds the kept old corpus
+       1

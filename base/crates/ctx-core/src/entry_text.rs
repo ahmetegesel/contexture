@@ -48,6 +48,18 @@ pub fn add_part_label(part: &[u8]) -> Vec<u8> {
     q_join(&[part, b" (text added at the end)"])
 }
 
+/// The part a granular label names: a replace or add label stripped of its suffix, any other
+/// label whole.
+pub fn base_part_label(part: &[u8]) -> &[u8] {
+    if let Some(base) = part.strip_suffix(b" (exact stretch)") {
+        base
+    } else if let Some(base) = part.strip_suffix(b" (text added at the end)") {
+        base
+    } else {
+        part
+    }
+}
+
 /// A transfer pointer's WHAT: `moved to unit <target>: <the selector parts, joined by '; '>`.
 pub fn transfer_what(target: &[u8], parts: &[Vec<u8>]) -> Vec<u8> {
     q_join(&[

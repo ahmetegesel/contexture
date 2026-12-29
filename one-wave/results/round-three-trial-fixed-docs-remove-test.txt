@@ -1,0 +1,14 @@
+copy-guide-remove size 263M
+remove rc 0
+stdout:
+docs entry: workspace/testing see_also/docs/testing.md removed
+stderr:
+== after: docs-testing record present: no
+== after: removal trace files under docs root:
+.contexture/docs/_trace/workspace/testing/see_also/docs-testing/1.md
+.contexture/docs/_trace/workspace/testing/see_also/docs-testing/removed.md
+.contexture/docs/workspace/testing/see_also/tests-README.md
+== after: see_also dir files:
+.contexture/docs/workspace/testing/see_also/conventions.md
+.contexture/docs/workspace/testing/see_also/tests-README.md
+copy-guide-remove docs audit after removal rc=0 stdout_bytes=0 stderr_bytes=0

@@ -1,0 +1,84 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |engine| engine/migrate-records.test.ts (19 tests | 1 failed | 18 skipped) 1054ms
+   ❯ ctx migrate: format 2 records step (19)
+     ↓ dry-runs the conversion counts with drops named and writes nothing, then migrates a copied fixture workspace
+     ↓ stops after extension-data-format before the switch, lands the hook lists, leaves format 1 and old documents, then resumes through the switch and cleanup
+     ↓ fails a malformed rhythm file naming the file and writes nothing
+     ↓ counts an unparseable unit stamp and leaves it off the migrated unit
+     ↓ names a module holding data and declaring nothing in the dry run and refuses the run
+     ↓ resumes after a kill between units at the next unit, reuses the backup, and leaves no traces
+     ↓ resumes after the format switch and before cleanup, removing the old documents then
+     ↓ runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value
+     ↓ lists every renamed record name in the dry run
+     ↓ keeps legacy lane recipes and non-section reports, keeps next_action as original text, and leaves old pointers as written
+     ↓ resolves old @head report sections before and after strict sections and leaves an absent head empty
+     ↓ migrates a real docs-discipline 1.16.1 format 1 corpus over colliding old markdown docs and lands null-time records
+     ↓ refuses the dry run and the run while an installed module holds whole documents and declares no containers
+     ↓ walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0
+     × names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch 1053ms
+     ↓ restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records
+     ↓ names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate
+     ↓ dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent
+     ↓ lands anchor blocks, anchor text, recipe header and hash lines, and header values as original text, and prints warnings by kind and key
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |engine| engine/migrate-records.test.ts > ctx migrate: format 2 records step > names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch
+AssertionError: expected 'ctx migrate: plan (record.format 1, w…' to contain '  kept data of an uninstalled extensi…'
+
+- Expected
++ Received
+
+-   kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate
++ ctx migrate: plan (record.format 1, written by no ctx yet)
++   step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
++     units: 1 (active 1, closed 0); unit declarations 8 (workspace-wide)
++     per unit record counts (sorted by unit; declarations stand workspace-wide):
++       u1: unit 1, scope 2, finding 1, entry 2, lane 1, lane journal 1, original 7 lines in 3 records
++     tasks: 2 (todo 1, in progress 0, done 1); scopes concluded 1, dropped 0
++     findings: 1 (supersedes links 0)
++     entries: 2 (live 2, closed 0); period markers dropped: 0 unit journal, 0 lane journal (0 total)
++     anchor lines with text kept: unit 1, lane 0; anchor-following blocks kept as lane journal records: 0
++     lanes: 1 (recipes 1, journals 1, reports 1); lane entries: 1 (live 1, closed 0); lane anchors dropped 0
++     store: declarations 0 (none); records 0, details 0 (none)
++     ideas: 0 (none); idea declarations 0
++     rhythms: files 0, converted 0; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
++     rhythm files left in place (no @rhythm header): 0 (none)
++     stamps: carried 1, failed 0
++     renames: 0
++     dropped: current anchors 1, period markers unit 0, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 1)
++     original kept: 7 lines in 3 records (unit 1, scope 1, finding 0, entry 0, lane 5, lane journal 0; store declaration lines 0, retired ids 0)
++     warnings: 0
++     modules declaring nothing: none
++   step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by no ctx yet)
++   step records-cleanup: remove 7 old documents and 0 old rhythm files after the format switch; the backup holds them
++ dry run: 3 steps, nothing written
++
+
+ ❯ engine/migrate-records.test.ts:799:24
+    797|     const dry = await run(sb, ['migrate', '--dry-run']);
+    798|     expect([dry.code, dry.stderr]).toEqual([0, '']);
+    799|     expect(dry.stdout).toContain(KEPT_DOCS_LINE);
+       |                        ^
+    800|     expect(treeState(join(sb, '.contexture'))).toBe(beforeTree);
+    801|     const docsTree = treeState(join(sb, '.contexture/docs'));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 18 skipped (19)
+   Start at  09:42:55
+   Duration  1.42s (tests 98%, transform 1%, setup 1%)
+
+
+timing: 1 tests in 1 projects, 1.1 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 1.1 s (0.0 s to 1.1 s) 1 files 1 tests
+timing: slowest tests:
+  1.1 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

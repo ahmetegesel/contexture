@@ -1,0 +1,23 @@
+
+running 1 test
+test history_refuses_another_owners_address_saying_whose_history_it_serves ... FAILED
+
+failures:
+
+---- history_refuses_another_owners_address_saying_whose_history_it_serves stdout ----
+
+thread 'history_refuses_another_owners_address_saying_whose_history_it_serves' (1008150168) panicked at crates/ctx-core/tests/unit_records_reads.rs:2255:5:
+assertion `left == right` failed
+  left: "refused: history: ideas#idea-1 names nothing; check the address"
+ right: "refused: history: ideas#idea-1 belongs to ideas; history reads unit records and store records only; check the address"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    history_refuses_another_owners_address_saying_whose_history_it_serves
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.93s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`

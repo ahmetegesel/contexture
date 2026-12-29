@@ -1,0 +1,24 @@
+
+running 1 test
+scope_update_refs_take_add_and_replace_and_check_each_address --- FAILED
+
+failures:
+
+---- scope_update_refs_take_add_and_replace_and_check_each_address stdout ----
+
+thread 'scope_update_refs_take_add_and_replace_and_check_each_address' (1008781625) panicked at crates/ctx-core/tests/unit_records_scope.rs:1284:5:
+assertion `left == right` failed
+  left: "RefTargetMissing { reference: [102, 105, 108, 101, 35, 119, 101, 98, 47, 103, 111, 110, 101, 46, 116, 115] }"
+ right: "refused: scope update: file#web/gone.ts names nothing; check the address or drop it (--set)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    scope_update_refs_take_add_and_replace_and_check_each_address
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.01s
+
+
+error: test failed, to rerun pass `-p ctx-core --test unit_records_scope`
+
+rc=101

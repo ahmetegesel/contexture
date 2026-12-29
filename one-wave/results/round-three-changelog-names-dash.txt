@@ -1,0 +1,22 @@
+== section: CHANGELOG.md Unreleased (42 lines)
+== planted control file
+planted control: ahmetegesel unified-ecosystem one-wave master
+planted dash: a — b
+planted en dash: a – b
+planted spaced hyphen: a - b
+== name search over control (must find)
+1:planted control: ahmetegesel unified-ecosystem one-wave master
+rc=0
+== name search over Unreleased (must find nothing)
+rc=1
+== dash punctuation search over control (must find)
+2:planted dash: a — b
+3:planted en dash: a – b
+4:planted spaced hyphen: a - b
+rc=0
+== dash punctuation search over Unreleased (must find nothing)
+rc=1
+== five numbered record migration steps
+5
+== new adoption lines with dash punctuation (must find nothing)
+rc=1

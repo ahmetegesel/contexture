@@ -8,7 +8,8 @@ use crate::views::{Flat, Inputs};
 use ctx_core::contract::{Answer, Ask, GroupAnswer, Key, Notice, Refusal, RefusalKind};
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
 use ctx_core::load::{paginate, PagePlan};
-use ctx_core::unit_records::load::section_key;
+use ctx_core::unit_records::load::{refs_tagged, section_key};
+use ctx_core::wire::load_text as lt;
 use ctx_loop::store::Store;
 use ctx_record::refusal::{self, Form};
 
@@ -149,7 +150,17 @@ fn record_main(
                 return 1;
             }
             let repos = unit_repos(inputs, &unit, unit_bytes.as_deref());
-            let rc = pages_record(&plan, &unit, lane.as_deref(), page, &repos, inputs, sink);
+            let ref_units = unit_ref_units(inputs, &unit, unit_bytes.as_deref());
+            let rc = pages_record(
+                &plan,
+                &unit,
+                lane.as_deref(),
+                page,
+                &repos,
+                &ref_units,
+                inputs,
+                sink,
+            );
             if !err.is_empty() {
                 sink.err(&err);
             }
@@ -186,6 +197,37 @@ fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8], unit_bytes: Option<&[
         joined.extend_from_slice(&v);
     }
     joined
+}
+
+/// The unit's referenced units from its ref_units field, normalized to bare unit names in the
+/// field's order, each once, the unit itself left out, as the core load reads them.
+fn unit_ref_units(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+    unit_bytes: Option<&[u8]>,
+) -> Vec<Vec<u8>> {
+    let raw = match unit_bytes {
+        Some(raw) => raw.to_vec(),
+        None => {
+            let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+            let Ok(Some(raw)) = store.record_get(unit) else {
+                return Vec::new();
+            };
+            raw
+        }
+    };
+    let Ok(rec) = ctx_core::store_text::parse(&raw) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for value in rec.values(b"ref_units") {
+        let name = value.strip_prefix(b"unit#").unwrap_or(&value).to_vec();
+        if name.is_empty() || name.contains(&b'/') || name == unit || out.contains(&name) {
+            continue;
+        }
+        out.push(name);
+    }
+    out
 }
 
 /// The top-level sections of the page plan grouped by the tag's section key, in line order: the
@@ -239,12 +281,17 @@ fn record_header(out: &mut Vec<u8>, plan: &PagePlan, unit: &[u8], page: usize) {
 /// One record load page: the pre point, the banner, the post point, the map, the write scope, the
 /// page body, and the trailer, with the end point after the last page. A blocked point prints its
 /// error line and ends the run, as today.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the page printer takes the plan, unit, lane, page, repos, referenced units, inputs, and sink it prints"
+)]
 fn pages_record(
     plan: &PagePlan,
     unit: &[u8],
     lane: Option<&[u8]>,
     page: usize,
     repos: &[u8],
+    ref_units: &[Vec<u8>],
     inputs: &crate::inputs::Inputs,
     sink: &mut Output,
 ) -> i32 {
@@ -280,16 +327,10 @@ fn pages_record(
         .as_bytes(),
     );
     record_map(&mut o, plan);
-    o.extend_from_slice(
-        format!(
-            "WRITE SCOPE: unit {} + repos: [{}]; ref units READ-ONLY\n",
-            text(unit),
-            text(repos)
-        )
-        .as_bytes(),
-    );
+    o.extend_from_slice(&lt::write_scope_record(unit, repos, ref_units));
+    o.extend_from_slice(&lt::legend_line(unit));
     record_header(&mut o, plan, unit, page);
-    body(&mut o, plan, page);
+    body_record(&mut o, plan, page, unit);
     if page < npages {
         if let Some(l) = lane {
             o.extend_from_slice(
@@ -366,7 +407,85 @@ fn number(v: &[u8]) -> usize {
     String::from_utf8_lossy(v).parse().unwrap_or(0)
 }
 
+/// The kept refs form at record format 2: each named unit's read-only section, built from the
+/// core's record load and tagged under its `ref <unit>` section; no load hook fires, and the
+/// record path is read only.
+fn record_refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let mut items = args.to_vec();
+    let mut page = 1;
+    if let Some(last) = items.last() {
+        if numeric(last) {
+            let p = number(last);
+            if p < 1 {
+                return usage(sink);
+            }
+            page = p;
+            items.pop();
+        }
+    }
+    if items.is_empty() {
+        return usage(sink);
+    }
+    for a in &items {
+        if !wire::slug_ok(a) || numeric(a) {
+            return usage(sink);
+        }
+    }
+    let mut units: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    let mut notices: Vec<Option<Notice>> = Vec::new();
+    for unit in &items {
+        if !records_wire::unit_record_exists(inputs, unit) {
+            line(&lt::refs_no_such_unit(unit), sink);
+            return 1;
+        }
+        let job = Job::RecordLoad(records_wire::job(
+            inputs,
+            records_wire::Parsed {
+                operands: vec![unit.clone()],
+                flags: Vec::new(),
+            },
+            None,
+            false,
+        ));
+        match records_wire::run(inputs, &job) {
+            records_wire::Run::Answered {
+                out, err, notice, ..
+            } => {
+                if !err.is_empty() {
+                    sink.err(&err);
+                }
+                notices.push(notice);
+                units.push((unit.clone(), out));
+            }
+            records_wire::Run::Refused(r) => return refused(&r, true, sink),
+            records_wire::Run::Failed { rc, err } => {
+                sink.err(&err);
+                return rc;
+            }
+        }
+    }
+    let tagged = refs_tagged(&units);
+    let plan = paginate(&tagged);
+    let mut refstr = Vec::new();
+    for (i, u) in items.iter().enumerate() {
+        if i > 0 {
+            refstr.push(b' ');
+        }
+        refstr.extend_from_slice(u);
+    }
+    let rc = pages_refs(&plan, &refstr, page, sink);
+    if rc == 0 {
+        for notice in notices {
+            notice_line(notice, sink);
+        }
+    }
+    rc
+}
+
 fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if records_wire::record_world(inputs) {
+        return record_refs_form(inputs, args, sink);
+    }
     let mut items = args.to_vec();
     let mut page = 1;
     if let Some(last) = items.last() {
@@ -512,7 +631,7 @@ fn legacy_main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut
 fn refused(r: &Refusal, refs_form: bool, sink: &mut Output) -> i32 {
     if let RefusalKind::UnitNotFound { unit } = &r.kind {
         if refs_form {
-            line(&wire::cat(&[b"ERROR: no such unit: ", unit]), sink);
+            line(&lt::refs_no_such_unit(unit), sink);
         } else {
             line(&wire::cat(&[b"ERROR: missing state: unit ", unit]), sink);
         }
@@ -722,6 +841,20 @@ fn body(out: &mut Vec<u8>, plan: &PagePlan, page: usize) {
     for i in p.first..=p.last {
         if let Some(l) = plan.lines.get(i.saturating_sub(1)) {
             out.extend_from_slice(l);
+            out.push(b'\n');
+        }
+    }
+}
+
+/// One record page's body lines, with the viewed unit's own addresses printed as `~/` under the
+/// load's legend; the refs form keeps full addresses through `body`.
+fn body_record(out: &mut Vec<u8>, plan: &PagePlan, page: usize, unit: &[u8]) {
+    let Some(p) = plan.pages.get(page.saturating_sub(1)) else {
+        return;
+    };
+    for i in p.first..=p.last {
+        if let Some(l) = plan.lines.get(i.saturating_sub(1)) {
+            out.extend_from_slice(&lt::shorten_own_addresses(unit, l));
             out.push(b'\n');
         }
     }

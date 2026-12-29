@@ -1,0 +1,250 @@
+round three drafts migrated-corpus proof transcript
+task: unit#one-wave-records-and-commands/task/draft-the-corpus-docs-the-wave-makes-untrue
+head: a843318b on branch unit/one-wave-round-three (product head 2d2d1014)
+
+== pre-apply readings on migrated format 2 corpus ==
+date: 2026-12-28T14:20:33Z
+source: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide copied read only to /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-drafts-migrated-proof-fixed/copy-guide
+copy runtime link: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-drafts-migrated-proof-fixed/bin/ctx
+ctx sha256: 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+docs binary sha256: c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2
+version: ctx 0.96.0
+
+-- record.format --
+2
+rc=0
+
+-- whole docs audit --
+rc=0
+
+-- docs query --index --
+workspace                 ast-doc-graph                structural     extension-module The ast-doc-graph module: the index verb compiles a reposito
+workspace                 conventions                  conventions                     Workspace conventions: git, line endings, releases, security
+workspace                 docs-module                  structural     extension-module The docs module, shipped by docs-discipline 1.15.1: one std-
+workspace                 extensions                   structural                      The packaged extension frame: the extension-root overlay bun
+workspace                 harness-plugins              structural                      The OpenCode plugin, ours and experimental, nothing promised
+workspace                 modules                      structural                      The workspace modules: the standard module folder (manifest,
+workspace                 operations                   operational                     The workspace operations: the runtime, the native build, the
+workspace                 store                        structural                      The store module 1.2.0: the builtin free container module, c
+workspace                 system-map                   architecture                    The contexture workspace map: the tracked base/ payload, the
+workspace                 testing                      structural                      The testing standard: what deserves a test and what never, t
+workspace                 the-engine                   structural                      The ctx engine, one native binary: discovery, help assembly,
+workspace                 the-record                   structural                      The unit record: state, backlog, journal, knowledge, lanes, 
+index complete: 12 entries
+rc=0
+
+-- docs read --hash workspace --
+docs/workspace/ast-doc-graph.md	33d7c69f31e70a4f511289186219e9f0237dcba82dd4146ab12631003d900dd8
+docs/workspace/conventions.md	1c73bf9f2ea9cf71ea406f8892b6eda293ea291b53090a970247ce00bb1599da
+docs/workspace/docs-module.md	010353403581f7783a652aceb0157d60db4e08aa35f467ecff5cc47e7fe1ca4d
+docs/workspace/extensions.md	480a124ac3ab21aedbba864017afa169f5d890ac81be4d23da4864d50a45d48e
+docs/workspace/harness-plugins.md	94d8b95fc0ad6d146d193d10c7f5931ececc600ff95e66ba45a99929e09d4df3
+docs/workspace/modules.md	f42075422ab94cb90c18caadf0b648a464f945d765c4539eb1ff6d31551003d0
+docs/workspace/operations.md	4eb5eeaf0a57040510378b8ccbd9451b7c75ed3c3e3450aad5c8a8e0f2aa27ff
+docs/workspace/store.md	5b944a9df8bf43d0b7e30ee1f04cad3c9019d35d59ae21bad86b06d67ed6b6f9
+docs/workspace/system-map.md	317904c1d6fb2894e8411ab725f1b91b9ec5b98205c5a8816f780baf391fd1ac
+docs/workspace/testing.md	2adc2f11030aa90bf991ed10db61825e495030144999ef99ea11e864ec44d2cf
+docs/workspace/the-engine.md	c19453189661890778d41c13a9d1f021466e6d4afab36ff33b54d2ffc62bb502
+docs/workspace/the-record.md	7a2499b083a7a4bf9d8fbcef0e38671bf6bceddf542c20406334944868fc8efe
+rc=0
+
+-- extension list --
+ast-doc-graph: installed 1.8.0, declared; modules: ast-doc-graph
+docs-discipline: installed 1.16.1, declared; modules: docs
+git: installed 1.1.2, declared; modules: git
+starter-rhythms: installed 1.1.4, declared
+toolchain-filters: installed 1.2.0, declared; modules: toolchain-filters
+extension list: 5 declared, 5 installed, 0 drift
+rc=0
+
+-- docs files and .md.md count --
+docs .md files: 453
+.md.md files: 0
+
+-- testing see_also records --
+conventions.md
+docs-testing.md
+tests-README.md
+stored docs-testing.md:
+ref: "docs/testing.md"
+why: "The tracked guide for maintainers: the standard's reasons, budgets, flake policy, platform rule, evidence rule and review checklist."
+_change: "not_said"
+_version: "1"
+stored tests-README.md:
+ref: "tests/README.md"
+why: "The harness mechanics, the commands, the helpers, the projects and the timing reporter the standard's rules point to."
+_change: "not_said"
+_version: "1"
+
+== apply ast-doc-graph: ctx docs write workspace ast-doc-graph --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/ast-doc-graph written (83 lines)
+stderr:
+
+== apply conventions: ctx docs write workspace conventions --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/conventions written (425 lines)
+stderr:
+
+== apply docs-module: ctx docs write workspace docs-module --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/docs-module written (141 lines)
+stderr:
+
+== apply extensions: ctx docs write workspace extensions --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/extensions written (79 lines)
+stderr:
+
+== apply harness-plugins: ctx docs write workspace harness-plugins --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/harness-plugins written (139 lines)
+stderr:
+
+== apply modules: ctx docs write workspace modules --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/modules written (152 lines)
+stderr:
+
+== apply operations: ctx docs write workspace operations --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/operations written (89 lines)
+stderr:
+
+== apply store: ctx docs write workspace store --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/store written (92 lines)
+stderr:
+
+== apply system-map: ctx docs write workspace system-map --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/system-map written (112 lines)
+stderr:
+
+== apply testing: ctx docs write workspace testing --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/testing written (89 lines)
+stderr:
+
+== apply the-engine: ctx docs write workspace the-engine --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/the-engine written (280 lines)
+stderr:
+
+== apply the-record: ctx docs write workspace the-record --replace --reason=round three draft applied to the migrated corpus (whole doc on stdin) ==
+rc=0
+stdout:
+docs write: workspace/the-record written (138 lines)
+stderr:
+
+
+== post-apply readings on migrated format 2 corpus ==
+date: 2026-12-28T14:20:58Z
+ctx sha256: 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+docs binary sha256: c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2
+
+-- record.format --
+2
+rc=0
+
+-- whole docs audit --
+rc=0
+
+-- per-doc docs audit --
+docs/workspace/ast-doc-graph.md rc=0 out=
+docs/workspace/conventions.md rc=0 out=
+docs/workspace/docs-module.md rc=0 out=
+docs/workspace/extensions.md rc=0 out=
+docs/workspace/harness-plugins.md rc=0 out=
+docs/workspace/modules.md rc=0 out=
+docs/workspace/operations.md rc=0 out=
+docs/workspace/store.md rc=0 out=
+docs/workspace/system-map.md rc=0 out=
+docs/workspace/testing.md rc=0 out=
+docs/workspace/the-engine.md rc=0 out=
+docs/workspace/the-record.md rc=0 out=
+
+-- docs query --index --
+workspace                 ast-doc-graph                structural     extension-module The ast-doc-graph module: the index verb compiles a reposito
+workspace                 conventions                  conventions                     Workspace conventions: git, line endings, releases, security
+workspace                 docs-module                  structural     extension-module The docs module, shipped by docs-discipline 1.16.1 declaring
+workspace                 extensions                   structural                      The packaged extension frame: the extension-root overlay bun
+workspace                 harness-plugins              structural                      The OpenCode plugin, ours and experimental, nothing promised
+workspace                 modules                      structural                      The workspace modules: the standard module folder (manifest,
+workspace                 operations                   operational                     The workspace operations: the runtime and drawer lookup at r
+workspace                 store                        structural                      The store module 1.2.0: the builtin free container module, c
+workspace                 system-map                   architecture                    The contexture workspace map: the tracked base/ payload, the
+workspace                 testing                      structural                      The testing standard: what deserves a test and what never, t
+workspace                 the-engine                   structural                      The ctx engine, one native binary: discovery, help assembly,
+workspace                 the-record                   structural                      The unit record at record format 2: the unit module's eight 
+index complete: 12 entries
+stderr:
+rc=0
+index lines: 13
+
+-- docs read --hash workspace --
+docs/workspace/ast-doc-graph.md	ff96ef520bcf72a506c7a7c6e56e331ffcf98b48c3bddf38978fee7cd027d1c7
+docs/workspace/conventions.md	9ae5b080e48095db3bd1c3f37ffab5b84ac59789ec762a688e7785d15546d5bf
+docs/workspace/docs-module.md	24479cc78e6dac4f7e5986774cfcdc57bf7e342804a389d51136798ca502e41c
+docs/workspace/extensions.md	88090156270811cbeb87ae1aab084d9248b6d4b5f7c2972e2f3368f39db847de
+docs/workspace/harness-plugins.md	0609ccf5f539e80c12926f8afbfef927bce649a4662cfc4aaa4a205e455714ba
+docs/workspace/modules.md	1f6d6a886ca2bd5be3477b45649ca89f1378eae5af4f28e68e61b3f9422811de
+docs/workspace/operations.md	e56f903afcf00185f5846a98f0ee03b62785c8e55553185db3391aeb5dbea416
+docs/workspace/store.md	3606fcc43dfe26f73ab45b94aa3b4847c5c44a5880fbbad3d5b3e445c4d1d8e3
+docs/workspace/system-map.md	4c11d4389fab11491f599a675575b8cb3ff6e8ab8d070c85c032178dfddb6a0e
+docs/workspace/testing.md	6307eb08e4f640e34565e7bbc964a7ecf740d6aa58261db7a82200d43f0ad828
+docs/workspace/the-engine.md	c8f95c73cd99deefde37bf064a65f47775669f44614cc31e211cfd5b93df55e5
+docs/workspace/the-record.md	cc41667eb639aaa273624cc8947818be6959b564eccdff6383e5a10e976a701b
+stderr:
+rc=0
+hash lines: 12
+
+-- extension list --
+ast-doc-graph: installed 1.8.0, declared; modules: ast-doc-graph
+docs-discipline: installed 1.16.1, declared; modules: docs
+git: installed 1.1.2, declared; modules: git
+starter-rhythms: installed 1.1.4, declared
+toolchain-filters: installed 1.2.0, declared; modules: toolchain-filters
+extension list: 5 declared, 5 installed, 0 drift
+rc=0
+
+-- docs files and .md.md count --
+docs .md files: 749
+.md.md files: 0
+
+-- testing see_also block --
+ctx docs query workspace testing rc=0
+SEE_ALSO:
+  - ref: conventions
+    why: The folded rules the standard cites: rule/rust/tests (logic is proven once, where it lives, and the outside cases prove the doors) and rule/rust/fix-with-test (red before and green after); the maintainer guide docs/testing.md and the harness mechanics in tests/README.md carry the reasons and commands the standard points to.
+  - ref: operations
+    why: The upstream test pipeline, fast inner loop, extension tests, and close gate steps the standard points to.
+
+-- testing see_also stored record files --
+conventions.md
+operations.md
+
+-- old removed ref address ctx docs get workspace/testing/see_also/docs/testing.md --
+stdout:
+stderr:
+ctx docs get: no entity 'see_also/docs/testing.md' in workspace/testing (removed: round three draft applied to the migrated corpus) (ERR_ENTITY_NOT_FOUND)
+rc=1
+
+-- new see_also entries ctx docs get --
+  - ref: conventions
+    why: "The folded rules the standard cites: rule/rust/tests (logic is proven once, where it lives, and the outside cases prove the doors) and rule/rust/fix-with-test (red before and green after); the maintainer guide docs/testing.md and the harness mechanics in tests/README.md carry the reasons and commands the standard points to."
+rc=0
+  - ref: operations
+    why: "The upstream test pipeline, fast inner loop, extension tests, and close gate steps the standard points to."
+rc=0

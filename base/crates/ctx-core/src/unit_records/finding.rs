@@ -10,7 +10,9 @@ use crate::record_write::mechanical::Change;
 use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Record};
 use crate::unit_records::stamp::resolve_stamp;
-use crate::unit_records::update::{apply_text_form, granular_of, parse_update, UpdateForm};
+use crate::unit_records::update::{
+    apply_text_form, granular_of, parse_update, refs_value, UpdateForm,
+};
 use crate::unit_records::{
     builtin_refs, check_address_ref, display_list, display_scopes, entry_address, finding_address,
     hook_scope_in_hand, in_hand, load_prefix, need_decl, need_unit_ctx, need_value, note_address,
@@ -310,6 +312,7 @@ pub(crate) struct SettleDraft {
     pub digests_raw: Vec<Vec<u8>>,
     pub refs: Vec<Vec<u8>>,
     pub settled_addr: Option<Vec<u8>>,
+    pub details: Option<Vec<u8>>,
     pub replaced: Vec<Vec<u8>>,
 }
 
@@ -362,6 +365,9 @@ pub(crate) fn plan_settle(
     }
     if let Some(addr) = &draft.settled_addr {
         actions.push(Action::Set(b"settled_in".to_vec(), addr.clone()));
+    }
+    if let Some(details) = &draft.details {
+        actions.push(Action::Block(b"details".to_vec(), details.clone()));
     }
     for t in &digest_targets {
         actions.push(Action::Add(b"digests".to_vec(), t.address.clone()));
@@ -639,6 +645,10 @@ fn settle_decide_impl(
         digests_raw,
         refs,
         settled_addr,
+        details: job
+            .flag(b"details")
+            .filter(|v| !v.is_empty())
+            .map(<[u8]>::to_vec),
         replaced,
     };
     let now = job.now.as_slice();
@@ -1122,10 +1132,11 @@ pub fn answer_finding_withdraw(
 
 // ---------------------------------------------------------------- update
 
-const FINDING_PARTS: [&[u8]; 7] = [
+const FINDING_PARTS: [&[u8]; 8] = [
     b"statement",
     b"reason",
     b"ruled_out",
+    b"details",
     b"settled_in",
     b"digests",
     b"refs",
@@ -1343,7 +1354,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
     }
     let mut plans = Vec::new();
     match spec.part {
-        b"statement" | b"reason" | b"ruled_out" | b"withdrawn_why" => {
+        b"statement" | b"reason" | b"ruled_out" | b"details" | b"withdrawn_why" => {
             let old = rec.value(spec.part);
             if let Err(d) = apply_text_form(&old, &spec, function, act, &address, &address) {
                 return d;
@@ -1575,30 +1586,19 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
             }
         }
         b"refs" => {
-            let UpdateForm::Set(v) = spec.form else {
-                return refuse_text(
-                    function,
-                    ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
-                );
+            let old_refs = builtin_refs(&rec, &finding_decl);
+            let new_refs = match refs_value(
+                &old_refs,
+                &spec,
+                data,
+                function,
+                act,
+                unit_text::NEXT_SET_DROP_IT,
+                &address,
+            ) {
+                Ok(r) => r,
+                Err(d) => return d,
             };
-            let new_refs: Vec<Vec<u8>> = if v == b"none" {
-                Vec::new()
-            } else {
-                split_csv(v)
-            };
-            for r in &new_refs {
-                if let Err(d) = check_address_ref(
-                    data,
-                    r,
-                    function,
-                    act,
-                    b"--set",
-                    unit_text::NEXT_SET_DROP_IT,
-                ) {
-                    return d;
-                }
-            }
             let b = PlanBase {
                 function,
                 module: b"unit",
@@ -1742,7 +1742,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
             );
         }
         match spec.part {
-            b"statement" | b"reason" | b"ruled_out" | b"withdrawn_why" => {
+            b"statement" | b"reason" | b"ruled_out" | b"details" | b"withdrawn_why" => {
                 let old = rec.value(spec.part);
                 let new_val = match apply_text_form(&old, &spec, function, act, &address, &address)
                 {
@@ -1809,30 +1809,21 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
                 digest_targets = Some(targets);
             }
             b"refs" => {
-                let UpdateForm::Set(v) = spec.form else {
-                    return refuse_text(
-                        function,
-                        ERR_INVALID_ARGUMENT,
-                        unit_text::update_one_form(act),
-                    );
+                let current = final_refs
+                    .clone()
+                    .unwrap_or_else(|| builtin_refs(&rec, &finding_decl));
+                let new_refs = match refs_value(
+                    &current,
+                    &spec,
+                    data,
+                    function,
+                    act,
+                    unit_text::NEXT_SET_DROP_IT,
+                    &address,
+                ) {
+                    Ok(r) => r,
+                    Err(d) => return d,
                 };
-                let new_refs: Vec<Vec<u8>> = if v == b"none" {
-                    Vec::new()
-                } else {
-                    split_csv(v)
-                };
-                for r in &new_refs {
-                    if let Err(d) = check_address_ref(
-                        data,
-                        r,
-                        function,
-                        act,
-                        b"--set",
-                        unit_text::NEXT_SET_DROP_IT,
-                    ) {
-                        return d;
-                    }
-                }
                 final_refs = Some(new_refs);
             }
             _ => {
