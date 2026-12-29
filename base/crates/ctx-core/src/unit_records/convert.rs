@@ -1071,6 +1071,13 @@ fn build_assignments(
             continue;
         };
         let art = Art::value(true, bytes, Some(BlockKind::LaneJournal));
+        let lane_new = lanes
+            .get(&lane.name)
+            .cloned()
+            .unwrap_or_else(|| lane.name.clone());
+        let mut kind = b"lane/".to_vec();
+        kind.extend_from_slice(&lane_new);
+        kind.extend_from_slice(b"/journal");
         let mut t_journal: Vec<Vec<u8>> = Vec::new();
         let mut order = Vec::new();
         for it in &art.items {
@@ -1084,7 +1091,7 @@ fn build_assignments(
                 renames.push(Rename {
                     namespace: UNIT_NS.to_vec(),
                     unit: unit.to_vec(),
-                    kind: b"journal".to_vec(),
+                    kind: kind.clone(),
                     old: old_slug,
                     new: new_slug.clone(),
                 });
@@ -1373,6 +1380,7 @@ fn convert_task(
         _ => counts.tasks_todo = counts.tasks_todo.saturating_add(1),
     }
     let mut fields: Vec<Field> = Vec::new();
+    let scope_addr = crate::unit_records::record_name(&[new_unit, b"scope", new_name]);
     let mut title = item
         .head_text
         .as_deref()
@@ -1383,7 +1391,7 @@ fn convert_task(
         push_original_field(&mut original, b"STATUS", status);
         warnings.push(Warning {
             namespace: UNIT_NS.to_vec(),
-            key: item.slug().to_vec(),
+            key: scope_addr.clone(),
             kind: WarningKind::UnknownStatus {
                 word: status.to_vec(),
             },
@@ -1427,7 +1435,7 @@ fn convert_task(
                 scope_status = b"concluded";
                 warnings.push(Warning {
                     namespace: UNIT_NS.to_vec(),
-                    key: item.slug().to_vec(),
+                    key: scope_addr,
                     kind: WarningKind::MissingReceipt,
                 });
             }
@@ -2378,13 +2386,11 @@ fn parse_old_report(report: &[u8]) -> (Vec<ReportSection>, Vec<Vec<u8>>) {
     (out, lost)
 }
 
-/// The deterministic date a generated opaque lane-journal record's name and date field carry.
-const OPAQUE_JOURNAL_DATE: &[u8] = b"1970-01-01";
-
-/// One opaque item of a lane's journal as its own journal record: the generated deterministic
-/// name under `unit/lane/<lane>/journal/`, `what` from the item's head, its date from the
-/// generated slug, its full old text in `original`, and the migrated mechanical fields. The
-/// generated name is listed as a rename and taken for later items of the same lane.
+/// One opaque item of a lane's journal as its own journal record: the generated name
+/// `opaque-<sha12>` under `unit/lane/<lane>/journal/`, `what` from the item's head, its full old
+/// text in `original`, and the migrated mechanical fields. No date is known, so its date field
+/// is left out. The generated name is listed as a rename and taken for later items of the same
+/// lane.
 fn opaque_lane_journal_record(
     new_unit: &[u8],
     new_lane: &[u8],
@@ -2397,21 +2403,22 @@ fn opaque_lane_journal_record(
     let full = opaque_item_text(it);
     let hex = crate::sha256::hex(&full);
     let short = hex.get(..12).unwrap_or(&hex);
-    let mut base = OPAQUE_JOURNAL_DATE.to_vec();
-    base.extend_from_slice(b"-opaque-");
+    let mut base = b"opaque-".to_vec();
     base.extend_from_slice(short);
     let new_slug = rename_name(&base, taken_journal);
     taken_journal.push(new_slug.clone());
+    let mut kind = b"lane/".to_vec();
+    kind.extend_from_slice(new_lane);
+    kind.extend_from_slice(b"/journal");
     renames.push(Rename {
         namespace: UNIT_NS.to_vec(),
         unit: new_unit.to_vec(),
-        kind: b"journal".to_vec(),
+        kind,
         old: it.head.clone(),
         new: new_slug.clone(),
     });
     let mut jf: Vec<Field> = Vec::new();
     jf.push(Field::line(b"what", vec![it.head.clone()]));
-    jf.push(Field::line(b"date", vec![date_from_slug(&new_slug)]));
     if let Some(f) = original_field(opaque_item_lines(it), counts, new_unit, b"journal") {
         jf.push(f);
     }
@@ -3460,14 +3467,17 @@ mod tests {
             );
         }
         let hex = crate::sha256::hex(b"@odd note\n  detail line\n  second detail");
-        let mut expected_slug = b"1970-01-01-opaque-".to_vec();
+        let mut expected_slug = b"opaque-".to_vec();
         expected_slug.extend_from_slice(&hex[..12]);
         let mut expected_key = b"u1/lane/l1/journal/".to_vec();
         expected_key.extend_from_slice(&expected_slug);
         assert_eq!(records[1].0, expected_key);
         let s = String::from_utf8_lossy(&records[1].1).into_owned();
         assert!(s.contains("what: \"@odd note\""), "{s}");
-        assert!(s.contains("date: \"1970-01-01\""), "{s}");
+        assert!(
+            !s.contains("date"),
+            "an opaque block record carries no date: {s}"
+        );
         let orig = s
             .find("original ::")
             .map(|at| &s[at..])
@@ -3487,6 +3497,7 @@ mod tests {
         assert_eq!(renames.len(), 2);
         assert_eq!(renames[0].old, b"@odd note");
         assert_eq!(renames[0].new, expected_slug);
+        assert_eq!(renames[0].kind, b"lane/l1/journal");
         assert!(renames[1].new.ends_with(b"-2"));
     }
 }

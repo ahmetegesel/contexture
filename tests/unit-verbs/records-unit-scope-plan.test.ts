@@ -370,12 +370,17 @@ describe.concurrent('round two reads and load fixes on a record drawer', () => {
     await ok(sb, 'finding', 'settle', 'team-handbook', 'STYLE', '--statement=The style guide is settled', '--reason=the human said so', '--in=style-guide');
     await ok(sb, 'update', 'main-unit', '--part=ref_units', '--set=unit#team-handbook', '--changed=linked the handbook');
     const out = await ok(sb, 'load', 'main-unit');
+    expect(out).toContain('WRITE SCOPE: unit main-unit + repos: []; referenced units: team-handbook (READ-ONLY)\n');
     expect(out).toContain(
-      'PART OF team-handbook\n  unit#team-handbook/scope/style-guide: Follow the house style\n  unit#team-handbook/finding/STYLE: The style guide is settled\n',
+      'REFERENCED team-handbook (read only)\n  unit#team-handbook/scope/style-guide: Follow the house style\n  unit#team-handbook/finding/STYLE: The style guide is settled\n',
     );
     const json = JSON.parse(await ok(sb, 'load', 'main-unit', '--json'));
     expect(json.ref_units).toHaveLength(1);
     expect(json.ref_units[0].unit).toBe('team-handbook');
+    const plain = await ok(sb, 'begin', 'solo-unit', '--objective=Solo unit');
+    expect(plain).toContain('begun unit solo-unit');
+    const solo = await ok(sb, 'load', 'solo-unit');
+    expect(solo).toContain('WRITE SCOPE: unit solo-unit + repos: []; referenced units: none\n');
   });
 
   it('a handback wait from another unit shows in NEW FROM OUTSIDE until the owner acts', async () => {
@@ -409,7 +414,7 @@ describe.concurrent('round two reads and load fixes on a record drawer', () => {
       'text: "A note"\nstatus: "in_front"\n_born: "2026-12-15T10:00:01.000002Z"\n_changed: "2026-12-15T10:00:01.000002Z"\n_change: "not_said"\n_version: "1"\n',
     );
     expect(await ok(sb, 'events', 'u')).toBe(
-      'events of u in order of time:\n  2026-12-15 10:00 unit begun: Unit\n  2026-12-15 10:00 scope s begun: Scope\n  2026-12-15 10:00 note n: A note\n',
+      'events of u in order of time:\n  2026-12-15 10:00 UTC unit begun: Unit\n  2026-12-15 10:00 UTC scope s begun: Scope\n  2026-12-15 10:00 UTC note n: A note\n',
     );
   });
 
@@ -428,7 +433,11 @@ describe.concurrent('round two reads and load fixes on a record drawer', () => {
     expect(got).toContain('status: withdrawn: settled too early');
     const listed = await ok(sb, 'finding', 'list', 'u');
     expect(listed).toContain('KEEP: Kept rule');
-    expect(listed).not.toContain('GONE');
+    expect(listed).toContain('GONE: Gone rule');
+    expect(listed).toContain('status: withdrawn: settled too early');
+    const activeList = await ok(sb, 'finding', 'list', 'u', '--active-only');
+    expect(activeList).toContain('KEEP: Kept rule');
+    expect(activeList).not.toContain('GONE');
   });
 
   it('scope update refuses outcome and dropped_why unless the scope status matches', async () => {

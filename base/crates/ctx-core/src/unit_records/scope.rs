@@ -11,7 +11,7 @@ use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Decl, Record};
 use crate::unit_records::stamp::{resolve_stamp, stamp_unit_plan, ResolvedStamp};
 use crate::unit_records::update::{
-    apply_text_form, granular_of, parse_update, UpdateForm, UpdateSpec,
+    apply_text_form, granular_of, parse_update, refs_value, UpdateForm, UpdateSpec,
 };
 use crate::unit_records::{
     builtin_refs, chain_display, check_address_ref, hook_scope_concluded, hook_scope_dropped,
@@ -1852,33 +1852,19 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
             }
         }
         b"refs" => {
-            let UpdateForm::Set(v) = spec.form else {
-                return refuse_text(
-                    function,
-                    ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
-                );
+            let old_refs = builtin_refs(&rec.rec, &ctx.scope_decl);
+            let new_refs = match refs_value(
+                &old_refs,
+                &spec,
+                data,
+                function,
+                act,
+                unit_text::NEXT_SET_ADDRESS,
+                &address,
+            ) {
+                Ok(r) => r,
+                Err(d) => return d,
             };
-            let new_refs: Vec<Vec<u8>> = if v == b"none" {
-                Vec::new()
-            } else {
-                v.split(|&c| c == b',')
-                    .map(|s| s.trim_ascii().to_vec())
-                    .filter(|s| !s.is_empty())
-                    .collect()
-            };
-            for r in &new_refs {
-                if let Err(d) = check_address_ref(
-                    data,
-                    r,
-                    function,
-                    act,
-                    b"--set",
-                    unit_text::NEXT_SET_ADDRESS,
-                ) {
-                    return d;
-                }
-            }
             let sb = PlanBase {
                 function,
                 module: b"unit",
@@ -2039,16 +2025,6 @@ fn display_one(v: &[u8]) -> Vec<u8> {
     } else {
         v.to_vec()
     }
-}
-
-fn parse_csv_refs(v: &[u8]) -> Vec<Vec<u8>> {
-    if v == b"none" {
-        return Vec::new();
-    }
-    v.split(|&c| c == b',')
-        .map(|s| s.trim_ascii().to_vec())
-        .filter(|s| !s.is_empty())
-        .collect()
 }
 
 /// Decide a joined scope command: `task add` joining scope begin with description/details
@@ -2283,27 +2259,18 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
                 };
                 actions.push(Action::Set(spec.part.to_vec(), new_val));
             } else if spec.part == b"refs" {
-                let UpdateForm::Set(v) = spec.form else {
-                    return refuse_text(
-                        Function::RecordScopeUpdate,
-                        ERR_INVALID_ARGUMENT,
-                        unit_text::update_one_form(unit_text::ACT_SCOPE_UPDATE),
-                    );
+                refs = match refs_value(
+                    &refs,
+                    &spec,
+                    data,
+                    Function::RecordScopeUpdate,
+                    unit_text::ACT_SCOPE_UPDATE,
+                    unit_text::NEXT_SET_ADDRESS,
+                    &address,
+                ) {
+                    Ok(r) => r,
+                    Err(d) => return d,
                 };
-                let new_refs = parse_csv_refs(v);
-                for r in &new_refs {
-                    if let Err(d) = check_address_ref(
-                        data,
-                        r,
-                        Function::RecordScopeUpdate,
-                        unit_text::ACT_SCOPE_UPDATE,
-                        b"--set",
-                        unit_text::NEXT_SET_ADDRESS,
-                    ) {
-                        return d;
-                    }
-                }
-                refs = new_refs;
             } else {
                 return refuse_text(
                     Function::RecordScopeUpdate,
@@ -2425,26 +2392,21 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
             actions.push(Action::Set(spec.part.to_vec(), new_val.clone()));
             set_logical(&mut current, spec.part, new_val);
         } else if spec.part == b"refs" {
-            let UpdateForm::Set(v) = spec.form else {
-                return refuse_text(
-                    Function::RecordScopeUpdate,
-                    ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(unit_text::ACT_SCOPE_UPDATE),
-                );
+            let current = final_refs
+                .clone()
+                .unwrap_or_else(|| builtin_refs(&rec.rec, &ctx.scope_decl));
+            let new_refs = match refs_value(
+                &current,
+                &spec,
+                data,
+                Function::RecordScopeUpdate,
+                unit_text::ACT_SCOPE_UPDATE,
+                unit_text::NEXT_SET_ADDRESS,
+                &address,
+            ) {
+                Ok(r) => r,
+                Err(d) => return d,
             };
-            let new_refs = parse_csv_refs(v);
-            for r in &new_refs {
-                if let Err(d) = check_address_ref(
-                    data,
-                    r,
-                    Function::RecordScopeUpdate,
-                    unit_text::ACT_SCOPE_UPDATE,
-                    b"--set",
-                    unit_text::NEXT_SET_ADDRESS,
-                ) {
-                    return d;
-                }
-            }
             final_refs = Some(new_refs);
         } else {
             return refuse_text(
@@ -2545,11 +2507,17 @@ pub fn answer_scope_join(
         )
         .ok()?;
         let (before, now) = if spec.part == b"refs" {
-            let UpdateForm::Set(v) = spec.form else {
-                return None;
-            };
             let old_refs = logical_refs(old_rec.as_ref(), &current);
-            let new_refs = parse_csv_refs(v);
+            let new_refs = refs_value(
+                &old_refs,
+                &spec,
+                data,
+                Function::RecordScopeUpdate,
+                unit_text::ACT_SCOPE_UPDATE,
+                unit_text::NEXT_SET_ADDRESS,
+                &address,
+            )
+            .ok()?;
             set_logical_refs(&mut current, &new_refs);
             (display_refs(&old_refs), display_refs(&new_refs))
         } else {

@@ -1,0 +1,49 @@
+== build: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+== ctx unit help alias and gone lines
+ctx unit: the unit module: a unit's records (scopes, plans, notes, waits, findings, entries, lanes) and the commands over them
+  audit      gone: the old unit audit; prints one line naming ctx unit check
+  begin      create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp
+  board      quiet old alias of ctx unit load: the live view; answers as ctx unit load page 1
+  bootstrap  quiet old alias of ctx unit begin: create the unit from its objective and optional repos
+  check      check a unit's records against their declarations
+  close      close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp
+  entry      quiet old alias of ctx unit get and ctx unit load: old entry operations (show, list, closure)
+  finding    finding operations with quiet old alias subcommands (settle, replace, withdraw, update, add, show, supersede, drop, list)
+  get        print one record entity or several, whole, by their addresses
+  lane       lane operations (delegate, record, report)
+  migrate    the record's sweep: move what the record's storage holds beyond its records into a backup, or delete it; the whole workspace migration is ctx migrate's steps
+  objective  quiet old alias of ctx unit update on part objective
+  record     quiet old alias of ctx unit note add: record a note about no scope
+  refresh    gone: the old refresh sweep; prints one line naming the load and the plan
+  refs       quiet old alias of ctx unit update on part ref_units
+  refs-to    quiet old alias of ctx unit refers: the referrers of a unit or a full address
+  search     search the record entities of the active units, one unit, or every unit, in the shared search syntax
+  stamp      gone: the stamp is the --rhythm flag on an act that writes into the unit
+  task       quiet old alias of the scope and plan commands: task operations (add, update, start, complete, reopen, drop, list, show)
+  transfer   gone: transfer is retired; the call refuses naming the acts that replace it
+== ctx lane help
+ctx lane: subagent lane management: ctx unit lane delegate, record, report; quiet old aliases ctx lane create, record, report, show
+
+usage:
+  ctx lane <verb> [args...]
+  ctx lane help [<verb> [<sub>]]
+
+verbs:
+  create     quiet old alias of ctx unit lane delegate: create a subagent lane from its brief parameters
+  record     quiet old alias of ctx unit lane record: write one journal entry inside the lane
+  report     view or write the lane's report: quiet old alias of ctx unit get and ctx unit lane report
+  show       quiet old alias of ctx unit get: show a lane's brief, journal, or report
+
+detail: ctx lane help <verb>
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit audit unit-x
+ctx unit audit is gone: checks live at the command that can put a thing right, and the unit audit is no more; carry on (ctx unit check unit-x)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit refresh unit-x
+ctx unit refresh is gone: no refresh sweep; a conclusion's answer is the last look and the plan is tidied before a context ends; carry on (ctx unit load unit-x)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit stamp unit-x
+ctx unit stamp is gone: the stamp is the --rhythm flag on an act that writes into the unit, and ctx rhythm current unit-x names where it stands; carry on (ctx rhythm current unit-x)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit transfer demo other --note=n1
+refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command
+rc=1

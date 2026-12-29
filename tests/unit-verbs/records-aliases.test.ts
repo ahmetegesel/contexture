@@ -166,14 +166,14 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     expect(showOne).toContain('why: not said\n');
     expect(showOne).not.toContain('not_said');
     const showJson = await ok(sb, 'finding', 'show', 'welcome-city', 'NEW_ONE', '--json');
-    expect(showJson).not.toContain('not_said');
+    expect(showJson).not.toContain('"reason":"not_said"');
     expect(JSON.parse(showJson).reason).toBe('not said');
     const listText = await ok(sb, 'finding', 'list', 'welcome-city');
     expect(listText).toContain('FINDINGS\n');
     expect(listText).toContain('why: not said\n');
     expect(listText).not.toContain('not_said');
     const listJsonText = await ok(sb, 'finding', 'list', 'welcome-city', '--json');
-    expect(listJsonText).not.toContain('not_said');
+    expect(listJsonText).not.toContain('"reason":"not_said"');
     const flist = JSON.parse(listJsonText);
     expect(flist.findings.length).toBeGreaterThan(0);
 
@@ -296,7 +296,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     await refused(
       sb,
       ['transfer', 'welcome-city', 'other-unit', '--task=find-the-drop'],
-      'refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act\n',
+      'refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n',
     );
     await ok(sb, 'begin', 'other-unit', '--objective=Other unit');
     await ok(sb, 'note', 'add', 'welcome-city', '--what=a thing in the wrong unit');
@@ -312,6 +312,31 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     const old = await ok(sb, 'get', 'welcome-city/task/find-the-drop');
     const address = await ok(sb, 'get', 'unit#welcome-city/scope/find-the-drop');
     expect(old).toBe(address);
+  });
+
+  it('transfer refusal teaches the write first and both commands land in that order without losing the thing', async () => {
+    const sb = await base('xfer-order');
+    await ok(sb, 'scope', 'begin', 'welcome-city', 'about-scope', '--objective=About scope');
+    await ok(sb, 'begin', 'other-unit', '--objective=Other unit');
+    await ok(sb, 'note', 'add', 'welcome-city', '--what=a thing to move', '--about=about-scope');
+    const refusal = await unit(sb, 'transfer', 'welcome-city', 'other-unit', '--task=find-the-drop');
+    expect(refusal.code).toBe(1);
+    const text = refusal.stderr;
+    expect(text).toBe(
+      'refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n',
+    );
+    expect(text.indexOf('ctx unit note add')).toBeLessThan(text.indexOf('ctx unit note let-go'));
+    expect(text).toContain('two writes, each its own command');
+    // the write runs first: when it refuses, the note stays in front in its own unit, never lost
+    const failedWrite = await unit(sb, 'note', 'add', 'other-unit', '--what=a thing to move', '--about=about-scope');
+    expect(failedWrite.code).toBe(1);
+    expect(failedWrite.stderr).toContain('about-scope names nothing in unit other-unit');
+    expect(await ok(sb, 'load', 'welcome-city')).toContain('n1: a thing to move');
+    // both commands the refusal teaches parse and land, in that order
+    expect(await ok(sb, 'note', 'add', 'other-unit', '--what=a thing to move')).toContain('noted n1');
+    expect(await ok(sb, 'note', 'let-go', 'welcome-city', 'n1', '--why=it belongs in other-unit')).toContain('let go n1');
+    expect(await ok(sb, 'load', 'welcome-city')).not.toContain('a thing to move');
+    expect(await ok(sb, 'load', 'other-unit')).toContain('n1: a thing to move');
   });
 
   it('ctx lane create, record, report, and show answer the new lane acts', async () => {

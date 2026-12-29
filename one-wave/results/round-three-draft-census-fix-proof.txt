@@ -1,0 +1,198 @@
+== Round three draft census fix: re-proof of the reworded drafts on a fresh scratch format 2 corpus ==
+scratch workspace: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-draft-census-fix/ws-audit
+ctx binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-draft-census-fix/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+docs extension binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-draft-census-fix/ext-src/docs-discipline/rust/dist/aarch64-apple-darwin/docs sha256 0a0fc731e1750a7e208cdad8c94ab7a87385f53bc54556d82307e06a02e8a1d2
+drafts source: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/one-wave/drafts
+== ctx init --non-interactive rc=0 ==
+
+Contexture 0.96.0 installed in /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-draft-census-fix/ws-audit
+  catalog: ahmetegesel/contexture/extensions@v0.96.0 (the default; ctx extension search lists it)
+  law layer: AGENTS.generated.md (composed)
+  extensions installed: none (core only; ctx extension search lists the catalogs)
+
+Next steps:
+  1. Prompt your AI agent to finish workspace setup:
+     Guided (new to contexture; plain-English walkthrough, one confirmation, closing orientation):
+       "Read .contexture/ONBOARDING.md and onboard this workspace in guided mode."
+     Fast (already familiar; crisp plan, single confirmation, brief receipt):
+       "Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode."
+  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.
+  3. Inspect or add optional extensions anytime with: ctx extension search
+stderr: compose: composed AGENTS.generated.md
+== ctx extension install docs-discipline rc=0 ==
+extension install: preview of docs-discipline (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-draft-census-fix/ext-src/docs-discipline)
+  commands: docs: audit, docs: check, docs: entry, docs: gate, docs: get, docs: header, docs: ids, docs: new, docs: nudge, docs: pitfall, docs: query, docs: read, docs: remove, docs: replace, docs: rule, docs: search, docs: section, docs: write
+  hooked events: docs: scope-in-hand, docs: load-end, docs: install, docs: uninstall, docs: upgrade
+  filtered commands: none
+  needs: none
+  binaries: modules/docs/bin/docs aarch64-apple-darwin rust/dist/aarch64-apple-darwin/docs, modules/docs/bin/docs x86_64-apple-darwin rust/dist/x86_64-apple-darwin/docs, modules/docs/bin/docs x86_64-unknown-linux-musl rust/dist/x86_64-unknown-linux-musl/docs, modules/docs/bin/docs aarch64-unknown-linux-musl rust/dist/aarch64-unknown-linux-musl/docs, modules/docs/bin/docs x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/docs.exe, modules/docs/bin/docs aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/docs.exe
+  containers: none
+  the command is the go; this preview prints before any write
+extension-install: installed docs-discipline (the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms) into .contexture/extensions (51 files: 51 added, 0 updated; 0 stale removed, 0 preserved)
+stderr: compose: composed AGENTS.generated.md
+
+== 12 reworded drafts applied block by block through the new docs verbs: ctx docs new then ctx docs section per block ==
+
+-- ast-doc-graph.md (structural): ctx docs new --kind=structural, then 4 ctx docs section calls --
+  rc=0 docs new workspace ast-doc-graph --kind=structural ... | docs new: workspace/ast-doc-graph created (structural)
+  rc=0 docs section workspace ast-doc-graph responsibilities | docs section: workspace/ast-doc-graph responsibilities added
+  rc=0 docs section workspace ast-doc-graph contract | docs section: workspace/ast-doc-graph contract added
+  rc=0 docs section workspace ast-doc-graph dependencies | docs section: workspace/ast-doc-graph dependencies added
+  rc=0 docs section workspace ast-doc-graph see_also | docs section: workspace/ast-doc-graph see_also added
+
+-- conventions.md (conventions): ctx docs new --kind=conventions, then 40 ctx docs section calls --
+  rc=0 docs new workspace conventions --kind=conventions ... | docs new: workspace/conventions created (conventions)
+  rc=0 docs section workspace conventions rule/git/conventional-commits | docs section: workspace/conventions rule git/conventional-commits added
+  rc=0 docs section workspace conventions rule/git/commit-per-repo | docs section: workspace/conventions rule git/commit-per-repo added
+  rc=0 docs section workspace conventions rule/git/line-endings | docs section: workspace/conventions rule git/line-endings added
+  rc=0 docs section workspace conventions rule/security/never-commit-secrets | docs section: workspace/conventions rule security/never-commit-secrets added
+  rc=0 docs section workspace conventions rule/typography/plain-hyphens | docs section: workspace/conventions rule typography/plain-hyphens added
+  rc=0 docs section workspace conventions rule/git/versioning | docs section: workspace/conventions rule git/versioning added
+  rc=0 docs section workspace conventions rule/git/ship-breath | docs section: workspace/conventions rule git/ship-breath added
+  rc=0 docs section workspace conventions rule/docs/docs-sync | docs section: workspace/conventions rule docs/docs-sync added
+  rc=0 docs section workspace conventions rule/rust/format | docs section: workspace/conventions rule rust/format added
+  rc=0 docs section workspace conventions rule/rust/lints | docs section: workspace/conventions rule rust/lints added
+  rc=0 docs section workspace conventions rule/rust/deps | docs section: workspace/conventions rule rust/deps added
+  rc=0 docs section workspace conventions rule/rust/seams | docs section: workspace/conventions rule rust/seams added
+  rc=0 docs section workspace conventions rule/rust/panics | docs section: workspace/conventions rule rust/panics added
+  rc=0 docs section workspace conventions rule/rust/errors | docs section: workspace/conventions rule rust/errors added
+  rc=0 docs section workspace conventions rule/rust/refusals | docs section: workspace/conventions rule rust/refusals added
+  rc=0 docs section workspace conventions rule/rust/unsafe | docs section: workspace/conventions rule rust/unsafe added
+  rc=0 docs section workspace conventions rule/rust/type-surface | docs section: workspace/conventions rule rust/type-surface added
+  rc=0 docs section workspace conventions rule/rust/module-graph | docs section: workspace/conventions rule rust/module-graph added
+  rc=0 docs section workspace conventions rule/rust/responsibility | docs section: workspace/conventions rule rust/responsibility added
+  rc=0 docs section workspace conventions rule/rust/size | docs section: workspace/conventions rule rust/size added
+  rc=0 docs section workspace conventions rule/rust/docs | docs section: workspace/conventions rule rust/docs added
+  rc=0 docs section workspace conventions rule/rust/tests | docs section: workspace/conventions rule rust/tests added
+  rc=0 docs section workspace conventions rule/rust/fix-with-test | docs section: workspace/conventions rule rust/fix-with-test added
+  rc=0 docs section workspace conventions rule/rust/children | docs section: workspace/conventions rule rust/children added
+  rc=0 docs section workspace conventions rule/cli/grammar | docs section: workspace/conventions rule cli/grammar added
+  rc=0 docs section workspace conventions rule/cli/streams | docs section: workspace/conventions rule cli/streams added
+  rc=0 docs section workspace conventions rule/cli/refusal | docs section: workspace/conventions rule cli/refusal added
+  rc=0 docs section workspace conventions rule/cli/exit | docs section: workspace/conventions rule cli/exit added
+  rc=0 docs section workspace conventions rule/cli/disclosure | docs section: workspace/conventions rule cli/disclosure added
+  rc=0 docs section workspace conventions rule/cli/json | docs section: workspace/conventions rule cli/json added
+  rc=0 docs section workspace conventions rule/security/paths | docs section: workspace/conventions rule security/paths added
+  rc=0 docs section workspace conventions rule/security/archive | docs section: workspace/conventions rule security/archive added
+  rc=0 docs section workspace conventions rule/install/recovery | docs section: workspace/conventions rule install/recovery added
+  rc=0 docs section workspace conventions rule/install/probe | docs section: workspace/conventions rule install/probe added
+  rc=0 docs section workspace conventions rule/windows/exe-names | docs section: workspace/conventions rule windows/exe-names added
+  rc=0 docs section workspace conventions rule/windows/crlf | docs section: workspace/conventions rule windows/crlf added
+  rc=0 docs section workspace conventions rule/docs/voice | docs section: workspace/conventions rule docs/voice added
+  rc=0 docs section workspace conventions rule/review/cites-rule | docs section: workspace/conventions rule review/cites-rule added
+  rc=0 docs section workspace conventions rule/review/load-slice | docs section: workspace/conventions rule review/load-slice added
+  rc=0 docs section workspace conventions rule/install/runtime-shape | docs section: workspace/conventions rule install/runtime-shape added
+
+-- docs-module.md (structural): ctx docs new --kind=structural, then 5 ctx docs section calls --
+  rc=0 docs new workspace docs-module --kind=structural ... | docs new: workspace/docs-module created (structural)
+  rc=0 docs section workspace docs-module responsibilities | docs section: workspace/docs-module responsibilities added
+  rc=0 docs section workspace docs-module contract | docs section: workspace/docs-module contract added
+  rc=0 docs section workspace docs-module dependencies | docs section: workspace/docs-module dependencies added
+  rc=0 docs section workspace docs-module edges | docs section: workspace/docs-module edges added
+  rc=0 docs section workspace docs-module see_also | docs section: workspace/docs-module see_also added
+
+-- extensions.md (structural): ctx docs new --kind=structural, then 5 ctx docs section calls --
+  rc=0 docs new workspace extensions --kind=structural ... | docs new: workspace/extensions created (structural)
+  rc=0 docs section workspace extensions responsibilities | docs section: workspace/extensions responsibilities added
+  rc=0 docs section workspace extensions contract | docs section: workspace/extensions contract added
+  rc=0 docs section workspace extensions dependencies | docs section: workspace/extensions dependencies added
+  rc=0 docs section workspace extensions pitfalls | docs section: workspace/extensions pitfalls added
+  rc=0 docs section workspace extensions see_also | docs section: workspace/extensions see_also added
+
+-- harness-plugins.md (structural): ctx docs new --kind=structural, then 5 ctx docs section calls --
+  rc=0 docs new workspace harness-plugins --kind=structural ... | docs new: workspace/harness-plugins created (structural)
+  rc=0 docs section workspace harness-plugins responsibilities | docs section: workspace/harness-plugins responsibilities added
+  rc=0 docs section workspace harness-plugins contract | docs section: workspace/harness-plugins contract added
+  rc=0 docs section workspace harness-plugins dependencies | docs section: workspace/harness-plugins dependencies added
+  rc=0 docs section workspace harness-plugins pitfalls | docs section: workspace/harness-plugins pitfalls added
+  rc=0 docs section workspace harness-plugins see_also | docs section: workspace/harness-plugins see_also added
+
+-- modules.md (structural): ctx docs new --kind=structural, then 5 ctx docs section calls --
+  rc=0 docs new workspace modules --kind=structural ... | docs new: workspace/modules created (structural)
+  rc=0 docs section workspace modules responsibilities | docs section: workspace/modules responsibilities added
+  rc=0 docs section workspace modules contract | docs section: workspace/modules contract added
+  rc=0 docs section workspace modules dependencies | docs section: workspace/modules dependencies added
+  rc=0 docs section workspace modules pitfalls | docs section: workspace/modules pitfalls added
+  rc=0 docs section workspace modules see_also | docs section: workspace/modules see_also added
+
+-- operations.md (operational): ctx docs new --kind=operational, then 3 ctx docs section calls --
+  rc=0 docs new workspace operations --kind=operational ... | docs new: workspace/operations created (operational)
+  rc=0 docs section workspace operations run | docs section: workspace/operations run added
+  rc=0 docs section workspace operations build | docs section: workspace/operations build added
+  rc=0 docs section workspace operations test | docs section: workspace/operations test added
+
+-- store.md (structural): ctx docs new --kind=structural, then 5 ctx docs section calls --
+  rc=0 docs new workspace store --kind=structural ... | docs new: workspace/store created (structural)
+  rc=0 docs section workspace store responsibilities | docs section: workspace/store responsibilities added
+  rc=0 docs section workspace store contract | docs section: workspace/store contract added
+  rc=0 docs section workspace store dependencies | docs section: workspace/store dependencies added
+  rc=0 docs section workspace store pitfalls | docs section: workspace/store pitfalls added
+  rc=0 docs section workspace store see_also | docs section: workspace/store see_also added
+
+-- system-map.md (architecture): ctx docs new --kind=architecture, then 2 ctx docs section calls --
+  rc=0 docs new workspace system-map --kind=architecture ... | docs new: workspace/system-map created (architecture)
+  rc=0 docs section workspace system-map components | docs section: workspace/system-map components added
+  rc=0 docs section workspace system-map dependency_rules | docs section: workspace/system-map dependency_rules added
+
+-- testing.md (structural): ctx docs new --kind=structural, then 4 ctx docs section calls --
+  rc=0 docs new workspace testing --kind=structural ... | docs new: workspace/testing created (structural)
+  rc=0 docs section workspace testing responsibilities | docs section: workspace/testing responsibilities added
+  rc=0 docs section workspace testing contract | docs section: workspace/testing contract added
+  rc=0 docs section workspace testing pitfalls | docs section: workspace/testing pitfalls added
+  rc=0 docs section workspace testing see_also | docs section: workspace/testing see_also added
+
+-- the-engine.md (structural): ctx docs new --kind=structural, then 5 ctx docs section calls --
+  rc=0 docs new workspace the-engine --kind=structural ... | docs new: workspace/the-engine created (structural)
+  rc=0 docs section workspace the-engine responsibilities | docs section: workspace/the-engine responsibilities added
+  rc=0 docs section workspace the-engine contract | docs section: workspace/the-engine contract added
+  rc=0 docs section workspace the-engine dependencies | docs section: workspace/the-engine dependencies added
+  rc=0 docs section workspace the-engine pitfalls | docs section: workspace/the-engine pitfalls added
+  rc=0 docs section workspace the-engine see_also | docs section: workspace/the-engine see_also added
+
+-- the-record.md (structural): ctx docs new --kind=structural, then 5 ctx docs section calls --
+  rc=0 docs new workspace the-record --kind=structural ... | docs new: workspace/the-record created (structural)
+  rc=0 docs section workspace the-record responsibilities | docs section: workspace/the-record responsibilities added
+  rc=0 docs section workspace the-record contract | docs section: workspace/the-record contract added
+  rc=0 docs section workspace the-record dependencies | docs section: workspace/the-record dependencies added
+  rc=0 docs section workspace the-record pitfalls | docs section: workspace/the-record pitfalls added
+  rc=0 docs section workspace the-record see_also | docs section: workspace/the-record see_also added
+== ctx docs audit (whole scratch corpus, all 12 reworded drafts applied) rc=0 ==
+== ctx docs audit docs/workspace/ast-doc-graph.md rc=0 ==
+== ctx docs audit docs/workspace/conventions.md rc=0 ==
+== ctx docs audit docs/workspace/docs-module.md rc=0 ==
+== ctx docs audit docs/workspace/extensions.md rc=0 ==
+== ctx docs audit docs/workspace/harness-plugins.md rc=0 ==
+== ctx docs audit docs/workspace/modules.md rc=0 ==
+== ctx docs audit docs/workspace/operations.md rc=0 ==
+== ctx docs audit docs/workspace/store.md rc=0 ==
+== ctx docs audit docs/workspace/system-map.md rc=0 ==
+== ctx docs audit docs/workspace/testing.md rc=0 ==
+== ctx docs audit docs/workspace/the-engine.md rc=0 ==
+== ctx docs audit docs/workspace/the-record.md rc=0 ==
+== ctx docs query --index rc=0 ==
+workspace                 ast-doc-graph                structural     extension-module The ast-doc-graph module: the index verb compiles a reposito
+workspace                 conventions                  conventions                     Workspace conventions: git, line endings, releases, security
+workspace                 docs-module                  structural     extension-module The docs module, shipped by docs-discipline 1.16.1 declaring
+workspace                 extensions                   structural                      The packaged extension frame: the extension-root overlay bun
+workspace                 harness-plugins              structural                      The OpenCode plugin, ours and experimental, nothing promised
+workspace                 modules                      structural                      The workspace modules: the standard module folder (manifest,
+workspace                 operations                   operational                     The workspace operations: the runtime and drawer lookup at r
+workspace                 store                        structural                      The store module 1.2.0: the builtin free container module, c
+workspace                 system-map                   architecture                    The contexture workspace map: the tracked base/ payload, the
+workspace                 testing                      structural                      The testing standard: what deserves a test and what never, t
+workspace                 the-engine                   structural                      The ctx engine, one native binary: discovery, help assembly,
+workspace                 the-record                   structural                      The unit record at record format 2: the unit module's eight 
+index complete: 12 entries
+== ctx docs read --hash rc=0 ==
+docs/workspace/ast-doc-graph.md	ff96ef520bcf72a506c7a7c6e56e331ffcf98b48c3bddf38978fee7cd027d1c7
+docs/workspace/conventions.md	9ae5b080e48095db3bd1c3f37ffab5b84ac59789ec762a688e7785d15546d5bf
+docs/workspace/docs-module.md	65abd1331b06d28d7645e79e7ee0ae1d64d29ab698ee26618f0805f8a48e2686
+docs/workspace/extensions.md	88090156270811cbeb87ae1aab084d9248b6d4b5f7c2972e2f3368f39db847de
+docs/workspace/harness-plugins.md	0609ccf5f539e80c12926f8afbfef927bce649a4662cfc4aaa4a205e455714ba
+docs/workspace/modules.md	1f6d6a886ca2bd5be3477b45649ca89f1378eae5af4f28e68e61b3f9422811de
+docs/workspace/operations.md	e56f903afcf00185f5846a98f0ee03b62785c8e55553185db3391aeb5dbea416
+docs/workspace/store.md	3606fcc43dfe26f73ab45b94aa3b4847c5c44a5880fbbad3d5b3e445c4d1d8e3
+docs/workspace/system-map.md	4c11d4389fab11491f599a675575b8cb3ff6e8ab8d070c85c032178dfddb6a0e
+docs/workspace/testing.md	6307eb08e4f640e34565e7bbc964a7ecf740d6aa58261db7a82200d43f0ad828
+docs/workspace/the-engine.md	c8f95c73cd99deefde37bf064a65f47775669f44614cc31e211cfd5b93df55e5
+docs/workspace/the-record.md	cc41667eb639aaa273624cc8947818be6959b564eccdff6383e5a10e976a701b

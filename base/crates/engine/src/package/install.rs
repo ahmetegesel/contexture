@@ -46,6 +46,59 @@ pub(crate) fn driver_off_install_msg(kind: &[u8]) -> Option<&'static [u8]> {
     }
 }
 
+/// The refusal when --driver-config names a setting on an extension that is not a driver kind.
+fn driver_config_kind_refusal(kind: &[u8], pkg: &[u8], driver_config: &[u8]) -> Option<Vec<u8>> {
+    if kind != b"driver" && !driver_config.is_empty() {
+        Some(q(&[
+            b"--driver-config sets a driver extension's setting, and '",
+            pkg,
+            b"' is a feature extension",
+        ]))
+    } else {
+        None
+    }
+}
+
+/// The kept origin's data-format line for a module, when the kept record carries one.
+fn kept_origin_format(origin: &[Rec], ns: &[u8]) -> Option<Vec<u8>> {
+    origin
+        .iter()
+        .find(|r| r.f.len() == 3 && r.f[0] == b"data-format" && r.f[1] == ns)
+        .map(|r| r.f[2].clone())
+}
+
+/// The data format number a module's install record carries. A prior record line wins on an
+/// update. A returning module's kept record restores the number it was kept at; a kept record
+/// written before formats were carried (no line) belongs to data format 1, so an incoming
+/// version that raises above 1 with an upgrade hook restores 1 and ctx migrate sees the rise and
+/// runs the hook; without a rise or hook the manifest's number stands.
+fn restored_data_format(
+    record_line: Option<&[u8]>,
+    kept_line: Option<&[u8]>,
+    kept_here: bool,
+    declared: &[u8],
+    has_upgrade: bool,
+) -> Vec<u8> {
+    if let Some(n) = record_line {
+        return n.to_vec();
+    }
+    if kept_here {
+        if let Some(n) = kept_line {
+            return n.to_vec();
+        }
+        let higher = !declared.is_empty()
+            && declared.iter().all(u8::is_ascii_digit)
+            && std::str::from_utf8(declared)
+                .ok()
+                .and_then(|s| s.parse::<u64>().ok())
+                .is_some_and(|n| n > 1);
+        if has_upgrade && higher {
+            return b"1".to_vec();
+        }
+    }
+    declared.to_vec()
+}
+
 fn pkg_name_ok(n: &[u8]) -> bool {
     !n.is_empty()
         && n[0] != b'.'
@@ -526,17 +579,12 @@ impl In {
                 sink,
             ));
         }
-        if self.m.kind != b"driver" && !env_bytes("CTX_PACKAGE_DRIVER_CONFIG").is_empty() {
-            return Err(die(
-                L,
-                1,
-                &q(&[
-                    b"--driver-config sets a driver extension's setting, and '",
-                    &self.pkg,
-                    b"' is a feature extension",
-                ]),
-                sink,
-            ));
+        if let Some(line) = driver_config_kind_refusal(
+            &self.m.kind,
+            &self.pkg,
+            &env_bytes("CTX_PACKAGE_DRIVER_CONFIG"),
+        ) {
+            return Err(die(L, 1, &line, sink));
         }
         if !self.m.probe.is_empty() {
             if self.m.probe.contains(&b'/') {
@@ -3631,7 +3679,9 @@ impl In {
 
     /// Each installed module's data format, read from its manifest: the number the install record
     /// already holds for that installed name wins, so a code update that raises the declaration
-    /// waits for ctx migrate's upgrade hook to move the data and stamp the new number.
+    /// waits for ctx migrate's upgrade hook to move the data and stamp the new number. A module
+    /// whose kept data this install takes back restores the number its kept record carries, so
+    /// ctx migrate finds the rise and runs the upgrade hook before or after the format switch.
     fn data_formats(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         let mut old: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         if self.have_record {
@@ -3650,11 +3700,25 @@ impl In {
             if m.data_format.is_empty() {
                 continue;
             }
-            let n = old
+            let record_line = old
                 .iter()
                 .find(|(name, _)| name == installed)
-                .map(|(_, n)| n.clone())
-                .unwrap_or_else(|| m.data_format.clone());
+                .map(|(_, n)| n.clone());
+            let kept_here = self.kept_return.iter().any(|(_, kn)| kn == installed);
+            let kept_line = if kept_here {
+                let origin = rec_file(&q(&[&self.kept_root, b"/", installed, b"/origin"]));
+                kept_origin_format(&origin, installed)
+            } else {
+                None
+            };
+            let has_upgrade = m.hooks.iter().any(|h| h.point == b"upgrade");
+            let n = restored_data_format(
+                record_line.as_deref(),
+                kept_line.as_deref(),
+                kept_here,
+                &m.data_format,
+                has_upgrade,
+            );
             out.push((installed.clone(), n));
         }
         out
@@ -4165,17 +4229,8 @@ impl In {
 
     fn driver_pre(&mut self, sink: &mut Output) -> S<()> {
         let v = self.dl().env_vars();
-        if !v.is_empty() {
-            return Err(die(
-                L,
-                1,
-                &q(&[
-                    b"the environment sets ",
-                    &v,
-                    b"; a storage variable can point a driver elsewhere, so unset it and run again",
-                ]),
-                sink,
-            ));
+        if let Some(line) = super::storage_env_refusal(&v) {
+            return Err(die(L, 1, &line, sink));
         }
         if let Some((o, _, _)) = self
             .dl()
@@ -4671,7 +4726,11 @@ impl FilterSeg for Vec<&[u8]> {
 
 #[cfg(test)]
 mod tests {
-    use super::driver_off_install_msg;
+    use super::{
+        driver_config_kind_refusal, driver_off_install_msg, kept_origin_format,
+        restored_data_format,
+    };
+    use crate::install_state::rec_lines;
 
     #[test]
     fn a_driver_extension_install_is_refused_off_before_any_write() {
@@ -4680,5 +4739,56 @@ mod tests {
             Some(&b"driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)"[..])
         );
         assert_eq!(driver_off_install_msg(b"feature"), None);
+    }
+
+    #[test]
+    fn a_feature_extension_refuses_driver_config_naming_itself() {
+        assert_eq!(
+            driver_config_kind_refusal(b"feature", b"pkg-feature", b"limit=2\n"),
+            Some(
+                b"--driver-config sets a driver extension's setting, and 'pkg-feature' is a feature extension"
+                    .to_vec()
+            )
+        );
+        assert_eq!(
+            driver_config_kind_refusal(b"feature", b"pkg-feature", b""),
+            None
+        );
+        assert_eq!(
+            driver_config_kind_refusal(b"driver", b"twin-pkg", b"limit=2\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_returning_module_restores_the_data_format_its_kept_record_carried() {
+        assert_eq!(
+            restored_data_format(Some(b"1"), Some(b"2"), true, b"2", true),
+            b"1".to_vec()
+        );
+        assert_eq!(
+            restored_data_format(None, Some(b"1"), true, b"2", true),
+            b"1".to_vec()
+        );
+        // A legacy kept record without a line, raised by an upgrade hook, restores 1 so migrate
+        // sees the rise; without a raise or hook the manifest's number stands.
+        assert_eq!(
+            restored_data_format(None, None, true, b"2", true),
+            b"1".to_vec()
+        );
+        assert_eq!(
+            restored_data_format(None, None, true, b"2", false),
+            b"2".to_vec()
+        );
+        assert_eq!(
+            restored_data_format(None, None, false, b"2", true),
+            b"2".to_vec()
+        );
+        let origin = rec_lines(
+            b"package docs-discipline\nversion 1.15.1\nmodule docs docs\ndata-format docs 1\n",
+        );
+        assert_eq!(kept_origin_format(&origin, b"docs"), Some(b"1".to_vec()));
+        let legacy = rec_lines(b"package docs-discipline\nversion 1.15.1\nmodule docs docs\n");
+        assert_eq!(kept_origin_format(&legacy, b"docs"), None);
     }
 }

@@ -1908,6 +1908,7 @@ const KINDS: &[(&[u8], &[u8])] = &[
     (b"outside_keys", b"keys outside the document rules"),
     (b"refused_keys", b"keys the key rule refuses"),
     (b"newline_names", b"names holding a newline"),
+    (b"record_leftovers", b"records of no declared container"),
 ];
 
 fn count(v: &[u8]) -> i64 {
@@ -2193,6 +2194,16 @@ fn sweep_totals(
 /// store_sweep_text summary: one sweep answer's kinds, its emptied folders, the unreadable ones
 /// it left, and a root it could not walk.
 pub fn sweep_summary(flat: &[u8]) -> Vec<u8> {
+    sweep_summary_word(flat, b"documents")
+}
+
+/// The same summary over the record namespace, saying records where an older drawer says
+/// documents.
+pub fn sweep_summary_records(flat: &[u8]) -> Vec<u8> {
+    sweep_summary_word(flat, b"records")
+}
+
+fn sweep_summary_word(flat: &[u8], beyond_word: &[u8]) -> Vec<u8> {
     let mut totals = (0, 0, 0, 0);
     let (mut mode0, mut dry, mut stamp) = (Vec::new(), false, Vec::new());
     let t = sweep_totals(flat, &mut totals, &mut mode0, &mut dry, &mut stamp);
@@ -2217,7 +2228,7 @@ pub fn sweep_summary(flat: &[u8]) -> Vec<u8> {
     }
     let mut out = Vec::new();
     if n == 0 && t.left == 0 {
-        out.extend_from_slice(&cat!(b"nothing beyond the documents", &t.skip, b"\n"));
+        out.extend_from_slice(&cat!(b"nothing beyond the ", beyond_word, &t.skip, b"\n"));
     } else if n == 0 {
         out.extend_from_slice(&cat!(
             b"nothing swept, ",
@@ -2240,6 +2251,61 @@ pub fn sweep_summary(flat: &[u8]) -> Vec<u8> {
     out
 }
 
+/// One record-shaped sweep segment's flat answer with the records of no declared container added
+/// to its kinds and the folders their removal empties added to its emptied count. A writing run
+/// that moved record leftovers names its stamp even when the storage sweep moved nothing itself.
+pub fn with_record_leftovers(
+    flat: &[u8],
+    count: i64,
+    bytes: i64,
+    folders: i64,
+    stamp: Option<&[u8]>,
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut emptied = false;
+    let mut stamped = false;
+    for line in ctx_storage::json::lines(flat) {
+        if line.starts_with(b"root.kinds.record_leftovers.") {
+            continue;
+        }
+        if line.starts_with(b"stamp:") || line.starts_with(b"stamp=") {
+            if let Some(s) = stamp.filter(|_| count > 0) {
+                out.extend_from_slice(b"stamp=");
+                out.extend_from_slice(s);
+                out.push(b'\n');
+                stamped = true;
+                continue;
+            }
+        }
+        if let Some(value) = line.strip_prefix(b"root.emptied:") {
+            let old = String::from_utf8_lossy(value)
+                .trim()
+                .parse::<i64>()
+                .unwrap_or(0);
+            out.extend_from_slice(format!("root.emptied:{}\n", old + folders).as_bytes());
+            emptied = true;
+            continue;
+        }
+        out.extend_from_slice(line);
+        out.push(b'\n');
+    }
+    if !emptied && folders > 0 {
+        out.extend_from_slice(format!("root.emptied:{folders}\n").as_bytes());
+    }
+    if !stamped {
+        if let Some(s) = stamp.filter(|_| count > 0) {
+            out.extend_from_slice(b"stamp=");
+            out.extend_from_slice(s);
+            out.push(b'\n');
+        }
+    }
+    out.extend_from_slice(
+        format!("root.kinds.record_leftovers.count:{count}\nroot.kinds.record_leftovers.bytes:{bytes}\n")
+            .as_bytes(),
+    );
+    out
+}
+
 /// store_sweep_text items: the items one sweep answer swept over its walked roots.
 pub fn sweep_items(flat: &[u8]) -> i64 {
     let f = Flat::new(flat);
@@ -2257,6 +2323,16 @@ pub fn sweep_items(flat: &[u8]) -> i64 {
 
 /// store_sweep_text close: the one closing line over every sweep answer given.
 pub fn sweep_close(flats: &[&[u8]]) -> Vec<u8> {
+    sweep_close_word(flats, b"documents")
+}
+
+/// The same closing line over the record namespace, saying records where an older drawer says
+/// documents.
+pub fn sweep_close_records(flats: &[&[u8]]) -> Vec<u8> {
+    sweep_close_word(flats, b"records")
+}
+
+fn sweep_close_word(flats: &[&[u8]], beyond_word: &[u8]) -> Vec<u8> {
     let mut totals = (0, 0, 0, 0);
     let (mut mode0, mut dry, mut stamp) = (Vec::new(), false, Vec::new());
     for flat in flats {
@@ -2272,9 +2348,21 @@ pub fn sweep_close(flats: &[&[u8]]) -> Vec<u8> {
     let mut out = Vec::new();
     if ti == 0 && tl == 0 {
         if dry {
-            out.extend_from_slice(b"dry run: nothing beyond the documents; nothing to sweep\n");
+            out.extend_from_slice(
+                format!(
+                    "dry run: nothing beyond the {}; nothing to sweep\n",
+                    String::from_utf8_lossy(beyond_word)
+                )
+                .as_bytes(),
+            );
         } else {
-            out.extend_from_slice(b"swept: nothing beyond the documents; nothing moved\n");
+            out.extend_from_slice(
+                format!(
+                    "swept: nothing beyond the {}; nothing moved\n",
+                    String::from_utf8_lossy(beyond_word)
+                )
+                .as_bytes(),
+            );
         }
     } else if ti == 0 {
         if dry {

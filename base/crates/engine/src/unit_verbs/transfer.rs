@@ -17,8 +17,9 @@ use super::write_wire;
 
 const USAGE: &[u8] = b"ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]";
 
-/// The record-world refusal: two commands that parse, never a joined form.
-pub(crate) const RETIRED_REFUSAL: &[u8] = b"refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act";
+/// The record-world refusal: write in the right unit first, then let go, withdraw, or drop the
+/// thing in the wrong unit; two commands that parse, never a joined form.
+pub(crate) const RETIRED_REFUSAL: &[u8] = b"refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command";
 
 fn bad(msg: &[u8], sink: &mut Output) -> i32 {
     line(
@@ -220,27 +221,52 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
 mod tests {
     use super::RETIRED_REFUSAL;
 
+    fn position(haystack: &[u8], needle: &[u8]) -> usize {
+        haystack
+            .windows(needle.len())
+            .position(|w| w == needle)
+            .unwrap_or_else(|| panic!("missing {:?}", String::from_utf8_lossy(needle)))
+    }
+
     #[test]
-    fn retired_refusal_names_two_commands_that_parse_and_teaches_no_join() {
+    fn retired_refusal_names_the_write_first_then_the_let_go_as_two_writes_and_teaches_no_join() {
         assert_eq!(
             String::from_utf8_lossy(RETIRED_REFUSAL),
-            "refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act"
+            "refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command"
         );
         assert!(!RETIRED_REFUSAL.contains(&b'+'));
+        let text: &[u8] = RETIRED_REFUSAL;
+        position(text, b"two writes");
+        let write_first = position(text, b"write it in the right unit first");
+        let let_go_after = position(
+            text,
+            b"then let go, withdraw, or drop the thing in the wrong unit",
+        );
+        assert!(
+            write_first < let_go_after,
+            "the write stands before the let go"
+        );
         for needle in [
+            &b"ctx unit note add"[..],
+            &b"ctx unit scope begin"[..],
+            &b"ctx unit finding settle"[..],
             &b"ctx unit note let-go"[..],
             &b"ctx unit wait let-go"[..],
             &b"ctx unit finding withdraw"[..],
             &b"ctx unit scope drop"[..],
-            &b"ctx unit note add"[..],
-            &b"ctx unit scope begin"[..],
-            &b"ctx unit finding settle"[..],
         ] {
-            assert!(
-                RETIRED_REFUSAL.windows(needle.len()).any(|w| w == needle),
-                "missing {:?}",
-                String::from_utf8_lossy(needle)
-            );
+            let at = position(text, needle);
+            if needle.starts_with(b"ctx unit note let-go")
+                || needle.starts_with(b"ctx unit wait let-go")
+                || needle.starts_with(b"ctx unit finding withdraw")
+                || needle.starts_with(b"ctx unit scope drop")
+            {
+                assert!(
+                    at > write_first,
+                    "{:?} follows the write",
+                    String::from_utf8_lossy(needle)
+                );
+            }
         }
     }
 }

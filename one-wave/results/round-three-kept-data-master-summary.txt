@@ -1,0 +1,28 @@
+Round three kept data: master copy walks from the root live drawer
+Scratch copies: .contexture/tmp/r3-kept-data-and-records/copy3 (ways 1 and 3) and copy4 (way 2)
+
+Copy3, way 1 (uninstalled kept data named by dry run and run, untouched, not in the migration backup):
+- old ctx 0.96.0, ctx extension uninstall docs-discipline --keep-data: rc 0, kept the data of docs (12 keys)
+- kept origin: package docs-discipline / version 1.15.1 / module docs docs (no data-format line)
+- built ctx migrate --dry-run rc 0: kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate
+- docs sha256 of all 12 files before == after dry run
+- built ctx migrate rc 0 in 187 s: same kept data line in the run; record.format 2; docs sha256 before == after run
+- the one backup has no extensions/docs namespace (the kept data stays in place byte for byte)
+
+Copy3, way 3 (reinstalled only after the switch, then ctx migrate once more):
+- extension install from the worktree docs-discipline source rc 0: took back the kept data of docs; install record data-format docs 1; install hook stderr: docs install: the docs corpus is at its old data format; ctx migrate is owed to convert it
+- migrate --dry-run rc 0: 1 step extension-data-format; docs: data format 1 -> 2; dry run: 1 step, nothing written
+- migrate rc 0: extension-data-format: docs upgraded to 2; the record reads 2; 12 record lists landed; migrated: 1 step; record.format 2
+- docs audit rc 0 (stdout 0 bytes, stderr 0 bytes); docs query --index rc 0, index complete: 12 entries
+- .contexture/extensions/rhythms still holds docs-authoring.md and docs-drift.md
+- backup extensions/docs files 12, old docs 12, byte-equal hashes True
+
+Copy4, way 2 (reinstalled at format 1 before ctx migrate):
+- same kept state; extension install from the worktree docs-discipline source rc 0: took back the kept data of docs; install record data-format docs 1; install hook stderr: docs install: the docs corpus is at its old data format; ctx migrate is owed to convert it
+- migrate --dry-run rc 0: 4 steps (records-2, extension-data-format, record-format, records-cleanup); docs: data format 1 -> 2; dry run: 4 steps, nothing written
+- migrate rc 0 in 187 s: 4 steps; extension-data-format: docs upgraded to 2; 12 record lists landed; migrated: 4 steps; record.format 2; record data-format docs 2
+- records-cleanup removed 9245 old documents and 4 old rhythm files after the switch (the format 1 reinstall added the 2 docs extension rhythm files)
+- docs audit rc 0 (stdout 0 bytes, stderr 0 bytes); docs query --index rc 0, index complete: 12 entries
+- backup extensions/docs files 12, old docs 12, byte-equal hashes True
+
+Raw files beside this summary: round-three-kept-data-master-{dry,run,old-uninstall,after-*,before-*}.{out,err,txt}

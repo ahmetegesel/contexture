@@ -1,0 +1,3 @@
+   Compiling ideas v0.1.0 (/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-fixed/copy-guide/.contexture/modules/ideas/rust)
+    Finished `release` profile [optimized] target(s) in 3.26s
+ideas build rc 0 elapsed 3s

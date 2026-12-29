@@ -162,6 +162,23 @@ describe('the free-name declaration rule through the docs verbs', { concurrent: 
     expect(existsSync(join(traceRoot(sb), 'wtest/map/components/alpha/removed.md'))).toBe(false);
   });
 
+  it('an entry whose ref ends with the namespace suffix strips it from the record name and its removal trace lands', async () => {
+    const sb = fresh(wtest);
+    const added = await docs(sb, ['entry', 'wtest', 'unit', 'see_also', '--ref=docs/testing.md', '--why=A doc ref']);
+    expect([added.code, added.stderr]).toEqual([0, '']);
+    const record = join(sb, '.contexture/docs/wtest/unit/see_also/docs-testing.md');
+    const old = readFileSync(record);
+    expect(old.toString('utf8')).toContain('ref: "docs/testing.md"\n');
+    expect(existsSync(join(sb, '.contexture/docs/wtest/unit/see_also/docs-testing.md.md'))).toBe(false);
+    const got = await docs(sb, ['get', 'wtest/unit/see_also/docs/testing.md']);
+    expect(got.code, got.stderr).toBe(0);
+    expect(got.stdout).toContain('ref: docs/testing.md');
+    const removed = await docs(sb, ['entry', 'wtest', 'unit', 'see_also', 'docs/testing.md', '--remove', '--reason=fixture removal']);
+    expect([removed.code, removed.stderr]).toEqual([0, '']);
+    expect(existsSync(record)).toBe(false);
+    removalTrace(sb, old, 'wtest/unit/see_also/docs-testing', 'fixture removal');
+  });
+
   it('a removed pitfall id stays retired: adding it again refuses naming the removal', async () => {
     const sb = fresh(wtest);
     const removed = await docs(sb, ['pitfall', 'wtest', 'unit', 'unit-p1', '--remove', '--reason=fixture removal']);

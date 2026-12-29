@@ -1,0 +1,92 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |docs-discipline| tests/integration/write-verbs.test.ts (39 tests | 1 failed | 38 skipped) 1034ms
+   ↓ the write verbs through ctx on posix: one success per verb, the stored bytes (11)
+     ↓ [modules-r9, docs-module-r23] new
+     ↓ [modules-r9, docs-module-r23] write
+     ↓ [modules-r9, docs-module-r23] header
+     ↓ [modules-r9, docs-module-r21] rule
+     ↓ [modules-r9, docs-module-r21] pitfall
+     ↓ [modules-r9, docs-module-r21] entry
+     ↓ [modules-r9, docs-module-r24] section
+     ↓ [modules-r9, docs-module-r24] replace
+     ↓ W25 [docs-module-r24] remove
+     ↓ [docs-module-r24] remove --dry-run prints the doc it would delete and writes nothing
+     ↓ W27 [docs-module-r22] ids keys the legacy entries and names the count
+   ❯ the free-name declaration rule through the docs verbs (5)
+     ↓ a removed doc name is free again: ctx docs new re-creates it at the version after its last one with the first life traces kept
+     ↓ a removed entry keyed by its own text is free again: re-adding it continues its version and keeps the first trace
+     ↓ correcting an entry keyed by its own text does not hold the old text: the old name may be written again
+     × an entry whose ref ends with the namespace suffix strips it from the record name and its removal trace lands 331ms
+     ↓ a removed pitfall id stays retired: adding it again refuses naming the removal
+   ↓ a dispatched docs verb stages its scratch inside the per-verb root the engine sweeps (1)
+     ↓ [docs-module-r25, the-engine-r20] a verb killed while it holds its scratch leaves nothing the next dispatch does not remove
+   ↓ a components entry takes its kind through --kind on posix (2)
+     ↓ [docs-module-r19] adds a component with its kind
+     ↓ [docs-module-r19] changes the kind of an existing component
+   ↓ the write pipeline through ctx on posix (14)
+     ↓ W4 [docs-module-r18] write --replace of the stored bytes writes nothing
+     ↓ W3 [docs-module-r18] write --replace dropping a piece without --reason prints the pinned replacement-drop refusal
+     ↓ W21 [docs-module-r19] a --stdin body past the argument and environment limit lands whole
+     ↓ W26 [docs-module-r22] ids --dry-run counts and writes nothing
+     ↓ W28 [docs-module-r22] an ids rerun keys 0 and writes nothing
+     ↓ W30 [docs-module-r18] entry --dry-run prints and writes nothing
+     ↓ W40 [docs-module-r18] a missing doc
+     ↓ W41 [docs-module-r24] a stale replace count names the real count
+     ↓ W42 [modules-r9, docs-module-r18] the result fails the repo audit: an id another doc holds
+     ↓ W43 [modules-r9, docs-module-r18] the result fails the repo audit: an unknown block
+     ↓ W51 [docs-module-r23] new over an existing doc
+     ↓ W52 [docs-module-r23] write over an existing doc without --replace
+     ↓ W53 [docs-module-r23] --replace of an absent doc
+     ↓ RS2 [docs-module-r3] a missing module grammar refuses rc 2 naming the asset and the reinstall fix
+   ↓ opaque ids through ctx on posix (6)
+     ↓ [docs-module-r22] a fixed seed yields its id, and a second add under it draws again past the id it meets
+     ↓ [docs-module-r22] removing the highest id and adding again never hands the removed id out
+     ↓ [docs-module-r22] with no fixed seed each call draws its own: two adds at once take different ids
+     ↓ [docs-module-r22] with /dev/urandom unread the seed is the process id beside the clock: two adds at once still draw apart
+     ↓ [docs-module-r22] either id form named by --id addresses its entry and refuses a second entry under it
+     ↓ [docs-module-r22] an id of neither form refuses naming both
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |docs-discipline| tests/integration/write-verbs.test.ts > the free-name declaration rule through the docs verbs > an entry whose ref ends with the namespace suffix strips it from the record name and its removal trace lands
+AssertionError: expected [ 1, …(1) ] to deeply equal [ +0, '' ]
+
+- Expected
++ Received
+
+  [
+-   0,
+-   "",
++   1,
++   "ctx docs entry: malformed key '_trace/wtest/unit/see_also/docs-testing.md/removed' (ERR_INVALID_ARGUMENT)
++ ",
+  ]
+
+ ❯ tests/integration/write-verbs.test.ts:168:40
+    166|     const sb = fresh(wtest);
+    167|     const added = await docs(sb, ['entry', 'wtest', 'unit', 'see_also'…
+    168|     expect([added.code, added.stderr]).toEqual([0, '']);
+       |                                        ^
+    169|     const record = join(sb, '.contexture/docs/wtest/unit/see_also/docs…
+    170|     const old = readFileSync(record);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 38 skipped (39)
+   Start at  15:43:51
+   Duration  15.45s (tests 98%, setup 1%)
+
+
+timing: 1 tests in 1 projects, 1.0 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  docs-discipline 1.0 s (0.0 s to 1.0 s) 1 files 1 tests
+timing: slowest tests:
+  0.3 s docs-discipline tests/integration/write-verbs.test.ts > the free-name declaration rule through the docs verbs > an entry whose ref ends with the namespace suffix strips it from the record name and its removal trace lands
+timing: slowest beforeAll hooks:
+  0.0 s docs-discipline tests/integration/write-verbs.test.ts
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

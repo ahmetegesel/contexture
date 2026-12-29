@@ -1,0 +1,47 @@
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.89s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+
+running 25 tests
+test colon_timestamp_lane_journal_asks_normalize_to_the_renamed_record ... ok
+test events_lists_kinds_in_order_of_time ... ok
+test events_refuses_missing_unit_with_the_pinned_line ... ok
+test old_lane_recipe_section_addresses_render_their_brief_key_or_refuse ... ok
+test get_answers_removed_and_why_and_unit_things_standing ... ok
+test get_refuses_an_address_that_names_nothing_with_the_pinned_line ... ok
+test get_accepts_the_old_path_form_translates_task_and_answers_json ... ok
+test history_refuses_names_nothing_with_the_pinned_line ... ok
+test get_pins_the_finding_shape_and_hides_mechanical_fields ... ok
+test history_prints_traces_in_time_order_with_part_change_and_before ... ok
+test get_reads_a_lane_its_brief_report_section_and_journal_entry ... ok
+test get_renders_not_said_as_plain_words_in_text_and_json ... ok
+test history_names_part_status_on_a_status_move_for_every_kind ... ok
+test events_of_one_minute_sort_by_full_time_then_key ... ok
+test old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_stays_empty ... ok
+test old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical ... ok
+test opaque_lane_journal_old_dated_address_answers_as_its_current_name ... FAILED
+test refers_fetches_only_active_units_unless_all ... ok
+test refers_lists_referring_addresses_refuses_nothing_and_answers_json ... ok
+test search_fetches_only_the_units_in_scope ... ok
+test search_labels_standing_and_old_entries_with_the_pinned_lines ... ok
+test search_answers_json_and_honours_type_limit_and_all ... ok
+test search_refusals_are_pinned ... ok
+test search_lists_other_labels_and_never_finds_a_removed_thing ... ok
+test check_answers_clean_and_refuses_unknown_container_and_breaks_pinned ... ok
+
+failures:
+
+---- opaque_lane_journal_old_dated_address_answers_as_its_current_name stdout ----
+
+thread 'opaque_lane_journal_old_dated_address_answers_as_its_current_name' (1005962147) panicked at crates/ctx-core/tests/unit_records_reads.rs:172:18:
+expected planned, got Refused(Refusal { function: RecordGet, code: Code([69, 82, 82, 95, 69, 78, 84, 73, 84, 89, 95, 78, 79, 84, 95, 70, 79, 85, 78, 68]), kind: RecordCommand { act: [103, 101, 116], why: [117, 110, 105, 116, 35, 117, 47, 108, 97, 110, 101, 47, 108, 49, 47, 106, 111, 117, 114, 110, 97, 108, 47, 49, 57, 55, 48, 45, 48, 49, 45, 48, 49, 45, 111, 112, 97, 113, 117, 101, 45, 52, 51, 49, 50, 49, 55, 98, 50, 102, 101, 51, 56, 32, 110, 97, 109, 101, 115, 32, 110, 111, 116, 104, 105, 110, 103], next: [99, 104, 101, 99, 107, 32, 116, 104, 101, 32, 97, 100, 100, 114, 101, 115, 115] } })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    opaque_lane_journal_old_dated_address_answers_as_its_current_name
+
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`
+rc=101

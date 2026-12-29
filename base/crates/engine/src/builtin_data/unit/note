@@ -4,7 +4,13 @@
 # help: notes are what was said or seen; a note is about no scope unless --about names one; its text never changes and a wrong text is put right by a new note naming --puts-right; letting a note go takes any note whatever it is about; --rhythm stamps the unit checked against the rhythm copy in effect
 # subcommand: add add a note
 # usage: ctx unit note add <unit> --what="..." [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<unit#<unit>/note/<note>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# help: adds a note with its required --what; --said-by names who said it, --about names one or more scopes or none, --puts-right names an earlier note it puts right, each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; the text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit refuses
+# help: exit codes: 0 note added; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: let-go let go a note or an old entry with its why
 # usage: ctx unit note let-go <unit> <note|address> --why="..." [--rhythm="<name> <N> <GATE>"]
+# help: lets go a note or an old entry with its required --why; the note leaves the front and its address still answers; a closed unit refuses; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 note let go; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: update update what a note is about
 # usage: ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+# help: updates what a note is about with --part=about, --set to one or more scopes or none, and one of --changed or --wrong with its why; a note's text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit accepts only wrong; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 note updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure

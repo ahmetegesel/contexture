@@ -1,0 +1,21 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |engine| engine/migrate-records.test.ts (19 tests | 18 skipped) 5995ms
+   ✓ ctx migrate: format 2 records step (19)
+     ✓ names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch 5994ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 18 skipped (19)
+   Start at  09:43:06
+   Duration  6.36s (tests 100%)
+
+
+timing: 1 tests in 1 projects, 6.0 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 6.0 s (0.0 s to 6.0 s) 1 files 1 tests
+timing: slowest tests:
+  6.0 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

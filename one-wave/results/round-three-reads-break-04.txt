@@ -1,0 +1,38 @@
+
+running 1 test
+test open_wait_shows_once_under_open_waits_naming_the_scope_it_is_about_by_id ... FAILED
+
+failures:
+
+---- open_wait_shows_once_under_open_waits_naming_the_scope_it_is_about_by_id stdout ----
+
+thread 'open_wait_shows_once_under_open_waits_naming_the_scope_it_is_about_by_id' (1008151743) panicked at crates/ctx-core/tests/unit_records_load.rs:1661:5:
+assertion `left == right` failed: state	unit signup-city: The welcome mail greets a reader with the city typed on the signup form
+state	  status: active; part of: nothing
+state	next: the unit > find-the-drop
+in_hand	IN HAND
+in_hand	  find-the-drop (part of the unit): Find where the city is lost between the form and the welcome mail
+in_hand	    plan:
+in_hand	      1. [ ] find where the city is dropped
+in_hand	      2. [ ] copy city into the contact
+in_hand	      3. [ ] test the welcome mail with a city and with none
+in_hand	    note n1: The form posts city, but the subscribe handler copies only name and email into the contact record
+waiting	WAITING (one line each)
+waiting	  unsubscribe-name (part of nothing): The unsubscribe page greets the reader by name
+findings	FINDINGS
+findings	  none
+rhythm	rhythm: rhythm none in force in signup-city: the design loop runs until the human confirms a rhythm (ctx rhythm list)
+
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    open_wait_shows_once_under_open_waits_naming_the_scope_it_is_about_by_id
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.01s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.28s
+     Running tests/unit_records_load.rs (target/debug/deps/unit_records_load-f8e4f6cc38d0bcdd)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_load`

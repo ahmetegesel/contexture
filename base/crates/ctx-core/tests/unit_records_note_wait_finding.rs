@@ -1742,6 +1742,121 @@ fn finding_update_old_flags_alias_and_rhythm_pass_through_and_said_by_never() {
     );
 }
 
+#[test]
+fn finding_update_refs_take_add_and_replace_and_check_each_address() {
+    let mut f = Fake::new();
+    f.put("team-handbook", &unit_record("team-handbook", "active", ""));
+    f.put(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &finding_record(
+            "Each person has 25 days of paid leave a year",
+            "stands",
+            "reason: \"contract\"\nref: \"file#web/a.ts\"\nref: \"file#web/b.ts\"",
+        ),
+    );
+    for seen in [
+        "file#web/a.ts",
+        "file#web/b.ts",
+        "file#web/c.ts",
+        "file#web/d.ts",
+    ] {
+        f.seen.insert(seen.as_bytes().to_vec());
+    }
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[
+            ("part", Some("refs")),
+            ("add", Some("file#web/c.ts")),
+            ("changed", Some("grounding")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "team-handbook/finding/HOLIDAY_DAYS").unwrap();
+    assert!(
+        stored.contains("ref: \"file#web/a.ts\"\nref: \"file#web/b.ts\"\nref: \"file#web/c.ts\"\n"),
+        "{stored}"
+    );
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            let out = String::from_utf8(out).unwrap();
+            assert!(
+                out.contains(
+                    "  before: file#web/a.ts, file#web/b.ts\n  now: file#web/a.ts, file#web/b.ts, file#web/c.ts\n"
+                ),
+                "{out}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[
+            ("part", Some("refs")),
+            ("replace", Some("file#web/b.ts")),
+            ("with", Some("file#web/d.ts")),
+            ("wrong", Some("the wrong address")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "team-handbook/finding/HOLIDAY_DAYS").unwrap();
+    assert!(
+        stored.contains("ref: \"file#web/a.ts\"\nref: \"file#web/d.ts\"\n"),
+        "{stored}"
+    );
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            let out = String::from_utf8(out).unwrap();
+            assert!(
+                out.contains(
+                    "  before: file#web/a.ts, file#web/b.ts\n  now: file#web/a.ts, file#web/d.ts\n"
+                ),
+                "{out}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some("refs")),
+                ("add", Some("file#web/gone.ts")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: finding update: file#web/gone.ts names nothing; check the address or drop it (--set)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some("refs")),
+                ("replace", Some("file#web/c.ts")),
+                ("with", Some("file#web/d.ts")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: finding update: the text to replace is not in refs of unit#team-handbook/finding/HOLIDAY_DAYS; read it whole (ctx unit get unit#team-handbook/finding/HOLIDAY_DAYS)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
 // ---------------------------------------------------------------- stamps on family three
 
 #[test]

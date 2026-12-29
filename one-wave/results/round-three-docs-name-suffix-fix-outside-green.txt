@@ -1,0 +1,22 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |docs-discipline| tests/integration/write-verbs.test.ts (39 tests | 38 skipped) 1231ms
+   ✓ the free-name declaration rule through the docs verbs (5)
+     ✓ an entry whose ref ends with the namespace suffix strips it from the record name and its removal trace lands 495ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 38 skipped (39)
+   Start at  15:48:39
+   Duration  14.92s (tests 99%)
+
+
+timing: 1 tests in 1 projects, 1.2 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  docs-discipline 1.2 s (0.0 s to 1.2 s) 1 files 1 tests
+timing: slowest tests:
+  0.5 s docs-discipline tests/integration/write-verbs.test.ts > the free-name declaration rule through the docs verbs > an entry whose ref ends with the namespace suffix strips it from the record name and its removal trace lands
+timing: slowest beforeAll hooks:
+  0.0 s docs-discipline tests/integration/write-verbs.test.ts
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

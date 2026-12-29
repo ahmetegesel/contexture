@@ -288,6 +288,14 @@ fn sweep_once(
             }
         }
     }
+    for doc in &changed {
+        if let Some(snapshot) = snapshots.get(doc.repo) {
+            if let Some(old) = snapshot.docs.get(doc.doc) {
+                let diff = split::diff(Some(&old.record), &old.pieces, &doc.split);
+                write::check_planned_names(&old.key, &diff)?;
+            }
+        }
+    }
     let docs = changed.len();
     if sweep.dry {
         let mut answer = Vec::new();
@@ -456,6 +464,10 @@ fn remove_once(
         ));
     };
     if removal.dry {
+        write::check_planned_name(&key)?;
+        for piece in &doc.pieces {
+            write::check_planned_name(&piece.key)?;
+        }
         let mut answer =
             format!("docs remove: {}/{} removed\n", removal.repo, removal.slug).into_bytes();
         answer.extend_from_slice(&doc.markdown);

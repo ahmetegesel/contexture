@@ -1,0 +1,47 @@
+   Compiling docs-core v0.1.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/extensions/docs-discipline/rust/crates/docs-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/address_cases.rs (extensions/docs-discipline/rust/target/debug/deps/address_cases-5a9fa153a3c461de)
+
+running 8 tests
+test name_ok_accepts_only_admitted_names ... ok
+test widened_clauses_cover_leading_dashes_underscores_trailing_dots_and_windows_names ... ok
+test collisions_take_the_lowest_free_counter_and_case_twins_count_as_taken ... ok
+test the_table_5_section_4_mapping_examples_hold ... ok
+test the_namespace_suffix_is_stripped_before_trailing_dot_windows_and_caps ... FAILED
+test counters_after_the_suffix_strip_end_with_the_counter_and_never_the_suffix ... FAILED
+test old_addresses_resolve_through_the_same_normalizer ... FAILED
+test the_caps_shorten_with_the_twelve_hex_digits_of_the_original_hash ... ok
+
+failures:
+
+---- the_namespace_suffix_is_stripped_before_trailing_dot_windows_and_caps stdout ----
+
+thread 'the_namespace_suffix_is_stripped_before_trailing_dot_windows_and_caps' (1010452137) panicked at crates/docs-core/tests/address_cases.rs:118:5:
+assertion `left == right` failed
+  left: "docs-testing.md"
+ right: "docs-testing"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- counters_after_the_suffix_strip_end_with_the_counter_and_never_the_suffix stdout ----
+
+thread 'counters_after_the_suffix_strip_end_with_the_counter_and_never_the_suffix' (1010452133) panicked at crates/docs-core/tests/address_cases.rs:156:5:
+assertion `left == right` failed
+  left: "workspace/testing/see_also/docs-testing.md"
+ right: "workspace/testing/see_also/docs-testing"
+
+---- old_addresses_resolve_through_the_same_normalizer stdout ----
+
+thread 'old_addresses_resolve_through_the_same_normalizer' (1010452135) panicked at crates/docs-core/tests/address_cases.rs:348:9:
+assertion `left == right` failed: docs#workspace/testing/see_also/docs/testing.md
+  left: "workspace/testing/see_also/docs-testing.md"
+ right: "workspace/testing/see_also/docs-testing"
+
+
+failures:
+    counters_after_the_suffix_strip_end_with_the_counter_and_never_the_suffix
+    old_addresses_resolve_through_the_same_normalizer
+    the_namespace_suffix_is_stripped_before_trailing_dot_windows_and_caps
+
+test result: FAILED. 5 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p docs-core --test address_cases`

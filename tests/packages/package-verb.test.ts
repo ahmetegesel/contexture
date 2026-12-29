@@ -20,6 +20,8 @@ const fixture = (sb: string, name: string, root = join(sb, 'catalog')): string =
   return p;
 };
 const lines = (r: Run) => ({ code: r.code, stdout: r.stdout, stderr: r.stderr });
+// the workspace fingerprint, the drawer's scratch and the fixture catalog aside
+const clean = (sb: string): string => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp') && !l.startsWith('catalog/')).join('\n');
 const GO = /on the human's explicit go at the act$/;
 const EXIT_TIERS = [0x81, 0x82, 0x8f].join(', ');
 
@@ -215,6 +217,44 @@ describe.concurrent('ctx extension: the refusals before the exec', () => {
     const top = await exec(CTX, ['help'], { cwd: sb });
     expect(top.code).toBe(0);
     expect(top.stderr).toContain('skipping module orphan: scripts/ without a module file');
+  });
+});
+
+describe.concurrent('ctx extension: the live verb refusals the driver lifecycle left behind', () => {
+  it('[the-engine-r22] --backup-old and --delete-old together refuses rc 1 naming both answers before the preview, writing nothing', async () => {
+    const sb = sandbox('both-old');
+    const p = fixture(sb, 'pkg-both');
+    const before = clean(sb);
+    const r = await verb(sb, ['install', p, '--backup-old', '--delete-old']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([
+      1,
+      '',
+      'ctx: extension install: --backup-old and --delete-old together; give the one answer the human chose\n',
+    ]);
+    expect(clean(sb)).toBe(before);
+  });
+
+  it('[the-engine-r22] --driver-config with no extension refuses rc 1 naming the extension to name, writing nothing', async () => {
+    const sb = sandbox('dcfg-bare');
+    const before = clean(sb);
+    const r = await verb(sb, ['install', '--driver-config=limit=2']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([
+      1,
+      '',
+      "ctx: extension install: --driver-config sets one driver extension's setting; name that extension\n",
+    ]);
+    expect(clean(sb)).toBe(before);
+  });
+
+  it('[the-engine-r22] --driver-config on a feature extension refuses rc 1 naming the extension a feature extension, writing nothing', async () => {
+    const sb = sandbox('dcfg-feature');
+    const p = fixture(sb, 'pkg-feature');
+    const before = clean(sb);
+    const r = await verb(sb, ['install', p, '--driver-config=limit=2']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('extension install: preview of pkg-feature');
+    expect(r.stderr).toBe("extension-install: --driver-config sets a driver extension's setting, and 'pkg-feature' is a feature extension\n");
+    expect(clean(sb)).toBe(before);
   });
 });
 

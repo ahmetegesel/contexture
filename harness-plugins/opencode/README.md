@@ -42,8 +42,12 @@ malformed, or unreadable value reads as the current format 2, and a shell-era
 engine entry reads format 0) the plugin registers nothing that takes over. On a
 workspace still at record format 1 under this ctx, the format gate refuses the
 unit commands, so the plugin asks `ctx unit list` once for its exit code and,
-when refused, goes inert with the same line; a format 1 workspace under the old
-ctx keeps the old-record behaviour unchanged.
+when refused, goes inert with the same line. A format 1 workspace under an older
+ctx answers that read, but the held copies now carry the new laws, so its loader
+or composed law layer fails the held text check and the session is held with one
+line before any request changes; the old-record behaviour does not run. A
+shell-era engine entry reads format 0, which is not 1, so it goes inert with the
+same inert-on-the-new-record line.
 
 While inert the plugin registers no command, no tool, no law block, no replay,
 no stamp, no handoff order, no idle carry-on, and no compaction hook, so

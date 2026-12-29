@@ -680,20 +680,40 @@ pub(crate) fn machine_loader() -> &'static [u8] {
     payload::LOADER
 }
 
-/// Seeds the machine payload into an existing drawer: the core law source, the builtin modules'
-/// files, the storage schema and the onboarding text, and the runtime anchor with the seven
-/// storage and data entries that follow it. ctx migrate's format 0 step removes the shell era
-/// copies first, then reseeds through this one function, so a migrated drawer reads exactly as ctx
-/// init writes one.
-pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
-    for &(rel, body) in payload::DRAWER {
+/// The payload texts a drawer carries, relative to the drawer: the core law source, the builtin
+/// modules' files, the storage schema, and the onboarding text, with the bytes this binary embeds.
+pub(crate) fn payload_texts() -> Vec<(&'static [u8], &'static [u8])> {
+    let mut out: Vec<(&'static [u8], &'static [u8])> = payload::DRAWER.to_vec();
+    out.push((payload::ONBOARDING_REL, payload::ONBOARDING));
+    out
+}
+
+/// One payload text by its drawer-relative path, or none when no payload carries that path.
+pub(crate) fn payload_text(rel: &[u8]) -> Option<&'static [u8]> {
+    payload_texts()
+        .into_iter()
+        .find(|(path, _)| *path == rel)
+        .map(|(_, body)| body)
+}
+
+/// Writes the machine payload's texts into a drawer: the core law source, the builtin modules'
+/// files, the storage schema, and the onboarding text. A fresh init, the format 0 reseed, and the
+/// record migration seed through this one function, so every drawer reads the same release texts.
+pub(crate) fn seed_payload(drawer: &[u8]) -> Result<(), i32> {
+    for (rel, body) in payload_texts() {
         if !write_at(drawer, rel, body) {
             return Err(2);
         }
     }
-    if !write_at(drawer, b"ONBOARDING.md", payload::ONBOARDING) {
-        return Err(2);
-    }
+    Ok(())
+}
+
+/// Seeds the machine payload into an existing drawer through [`seed_payload`], then writes the
+/// runtime anchor with the seven storage and data entries that follow it. ctx migrate's format 0
+/// step removes the shell era copies first, then reseeds through this one function, so a migrated
+/// drawer reads exactly as ctx init writes one.
+pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
+    seed_payload(drawer)?;
     anchor::write_running(drawer)
 }
 
@@ -718,14 +738,7 @@ fn seed_declarations(drawer: &[u8]) -> Result<(), i32> {
 }
 
 fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32> {
-    for &(rel, body) in payload::DRAWER {
-        if !write_at(&stage.drawer, rel, body) {
-            return Err(2);
-        }
-    }
-    if !write_at(&stage.drawer, b"ONBOARDING.md", payload::ONBOARDING) {
-        return Err(2);
-    }
+    seed_payload(&stage.drawer)?;
     seed_declarations(&stage.drawer)?;
     let conf = q(&[
         b"record.format: ",

@@ -1,0 +1,23 @@
+
+running 1 test
+test refs_tagged_builds_the_read_only_reference_view_under_each_units_section ... FAILED
+
+failures:
+
+---- refs_tagged_builds_the_read_only_reference_view_under_each_units_section stdout ----
+
+thread 'refs_tagged_builds_the_read_only_reference_view_under_each_units_section' (1008150757) panicked at crates/ctx-core/tests/unit_records_load.rs:1698:5:
+assertion `left == right` failed
+  left: "unit ref-one\t# === REF UNIT: ref-one (READ-ONLY) ==="
+ right: "ref ref-one\t# === REF UNIT: ref-one (READ-ONLY) ==="
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    refs_tagged_builds_the_read_only_reference_view_under_each_units_section
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.93s
+     Running tests/unit_records_load.rs (target/debug/deps/unit_records_load-f8e4f6cc38d0bcdd)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_load`

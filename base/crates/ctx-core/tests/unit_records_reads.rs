@@ -14,9 +14,10 @@ use ctx_core::contract::{
 };
 use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
 use ctx_core::record_write::mechanical::Change;
-use ctx_core::record_write::trace::{build_trace, TraceSpec};
+use ctx_core::record_write::trace::{build_removal_record, build_trace, TraceSpec};
 use ctx_core::store_text::{Field, Record};
 use ctx_core::unit_records::declarations::unit_declarations;
+use ctx_core::unit_records::reads::{finding_list_json, finding_list_text, store_history_lines};
 
 const NOW: &str = "2026-12-25T10:00:00.000001Z";
 
@@ -383,7 +384,9 @@ fn get_accepts_the_old_path_form_translates_task_and_answers_json() {
     assert!(out.contains(
         "\"plan\":[{\"text\":\"first\",\"ticked\":false},{\"text\":\"second\",\"ticked\":true}]"
     ));
-    assert!(!out.contains("_born"));
+    assert!(out.contains(
+        "\"_born\":\"2026-12-25T09:01:00.000002Z\",\"_changed\":\"2026-12-25T09:01:00.000002Z\",\"_change\":\"not_said\",\"_version\":\"1\""
+    ));
 }
 
 #[test]
@@ -448,7 +451,7 @@ fn get_reads_a_lane_its_brief_report_section_and_journal_entry() {
 }
 
 #[test]
-fn old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_stays_empty() {
+fn old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_refuses() {
     let mut f = Fake::new();
     f.record(
         "u",
@@ -518,14 +521,18 @@ fn old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_
         strict,
         "unit#u/lane/l2/report/VERDICT: done\n  VERDICT:\n    done\n    verdict body\n    @after\n    after body\n"
     );
-    assert_eq!(
-        body("unit#u/lane/l1/report/ABSENT"),
-        "unit#u/lane/l1/report/ABSENT: \n"
-    );
-    assert_eq!(
-        body("unit#u/lane/l2/report/ABSENT"),
-        "unit#u/lane/l2/report/ABSENT: \n"
-    );
+    for path in [
+        "unit#u/lane/l1/report/ABSENT",
+        "unit#u/lane/l2/report/ABSENT",
+    ] {
+        let (job, _) = job_of(Job::RecordGet, &[path], &[]);
+        let (line, code) = refused(&f, &job);
+        assert_eq!(
+            line,
+            format!("refused: get: {path} names nothing; check the address")
+        );
+        assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    }
 }
 
 #[test]
@@ -815,6 +822,33 @@ fn colon_timestamp_lane_journal_asks_normalize_to_the_renamed_record() {
 }
 
 #[test]
+fn opaque_lane_journal_old_dated_address_answers_as_its_current_name() {
+    let mut f = Fake::new();
+    f.record(
+        "u/lane/l1/journal/opaque-431217b2fe38",
+        &record(
+            vec![
+                line_field("what", &["orphan block line one"]),
+                block_field("original", "orphan block line one\norphan block line two"),
+            ],
+            None,
+            1,
+        ),
+    );
+    let old = "unit#u/lane/l1/journal/1970-01-01-opaque-431217b2fe38";
+    let current = "unit#u/lane/l1/journal/opaque-431217b2fe38";
+    let (job, _) = job_of(Job::RecordGet, &[old], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.starts_with(&format!("{current}: orphan block line one\n")),
+        "{out}"
+    );
+    assert!(out.contains("orphan block line two"), "{out}");
+    let (job, _) = job_of(Job::RecordHistory, &[old], &[]);
+    assert_eq!(text_answer(&f, &job), format!("history of {current}\n"));
+}
+
+#[test]
 fn get_answers_removed_and_why_and_unit_things_standing() {
     let mut f = Fake::new();
     f.record(
@@ -955,7 +989,8 @@ fn get_renders_not_said_as_plain_words_in_text_and_json() {
     };
     assert!(json.contains("\"reason\":\"not said\""), "{json}");
     assert!(json.contains("\"withdrawn_why\":\"not said\""), "{json}");
-    assert!(!json.contains("not_said"), "{json}");
+    assert!(!json.contains("\"reason\":\"not_said\""), "{json}");
+    assert!(!json.contains("\"withdrawn_why\":\"not_said\""), "{json}");
 }
 
 // ---------------------------------------------------------------- history
@@ -1010,7 +1045,7 @@ fn history_names_part_status_on_a_status_move_for_every_kind() {
     let (job, _) = job_of(Job::RecordHistory, &["unit#u/scope/s"], &[]);
     let out = text_answer(&f, &job);
     assert!(
-        out.contains("part status, not said; before: Do the thing"),
+        out.contains("part status, not said; before: waiting"),
         "{out}"
     );
 
@@ -1049,7 +1084,7 @@ fn history_names_part_status_on_a_status_move_for_every_kind() {
     let (job, _) = job_of(Job::RecordHistory, &["unit#u/finding/F"], &[]);
     let out = text_answer(&f, &job);
     assert!(
-        out.contains("part status, not said; before: A finding"),
+        out.contains("part status, not said; before: stands"),
         "{out}"
     );
 }
@@ -1686,7 +1721,7 @@ fn events_lists_kinds_in_order_of_time() {
     let out = text_answer(&f, &job);
     assert_eq!(
         out,
-        "events of u in order of time:\n  2026-12-15 10:02 unit begun: Old objective\n  2026-12-15 10:04 scope s begun: A scope\n  2026-12-15 10:05 scope p begun: Plan scope\n  2026-12-15 10:06 scope q begun: Tick scope\n  2026-12-15 10:07 note n1: A note\n  2026-12-15 10:08 wait w1 on Selin: whether numbers change\n  2026-12-15 10:09 finding F settled: A fact\n  2026-12-15 10:14 scope s concluded: Done it\n  2026-12-15 10:26 plan of p: added do it\n  2026-12-15 10:30 finding F withdrawn: settled too early\n  2026-12-15 10:32 wait w1 arrived: issued numbers never change\n  2026-12-15 10:34 wait w2 on human: the ruling\n  2026-12-15 10:34 wait w2 arrived: the ruling, read at the finding F\n  2026-12-15 10:44 updated unit#u, part objective, changed: human\n  2026-12-15 10:46 plan of q: ticked step\n"
+        "events of u in order of time:\n  2026-12-15 10:02 UTC unit begun: Old objective\n  2026-12-15 10:04 UTC scope s begun: A scope\n  2026-12-15 10:05 UTC scope p begun: Plan scope\n  2026-12-15 10:06 UTC scope q begun: Tick scope\n  2026-12-15 10:07 UTC note n1: A note\n  2026-12-15 10:08 UTC wait w1 on Selin: whether numbers change\n  2026-12-15 10:09 UTC finding F settled: A fact\n  2026-12-15 10:14 UTC scope s concluded: Done it\n  2026-12-15 10:26 UTC plan of p: added do it\n  2026-12-15 10:30 UTC finding F withdrawn: settled too early\n  2026-12-15 10:32 UTC wait w1 arrived: issued numbers never change\n  2026-12-15 10:34 UTC wait w2 on human: the ruling\n  2026-12-15 10:34 UTC wait w2 arrived: the ruling, read at the finding F\n  2026-12-15 10:44 UTC updated unit#u, part objective, changed: human\n  2026-12-15 10:46 UTC plan of q: ticked step\n"
     );
 }
 
@@ -1731,7 +1766,7 @@ fn events_of_one_minute_sort_by_full_time_then_key() {
     let out = text_answer(&f, &job);
     assert_eq!(
         out,
-        "events of u in order of time:\n  2026-12-15 10:00 unit begun: A unit\n  2026-12-15 10:00 scope s begun: A scope\n  2026-12-15 10:00 note n: A note\n"
+        "events of u in order of time:\n  2026-12-15 10:00 UTC unit begun: A unit\n  2026-12-15 10:00 UTC scope s begun: A scope\n  2026-12-15 10:00 UTC note n: A note\n"
     );
 }
 
@@ -2209,5 +2244,282 @@ fn check_answers_clean_and_refuses_unknown_container_and_breaks_pinned() {
     assert_eq!(
         answer_err(&f, &mjob),
         "unit garden-sensors: 2 records break their declarations\nrefused: check: unit#garden-sensors/scope/calibrate: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\nrefused: check: unit#garden-sensors/scope/calibrate-two: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n"
+    );
+}
+
+#[test]
+fn history_refuses_another_owners_address_saying_whose_history_it_serves() {
+    let f = Fake::new();
+    let (job, _) = job_of(Job::RecordHistory, &["ideas#idea-1"], &[]);
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: history: ideas#idea-1 belongs to ideas; history reads unit records and store records only; check the address"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    let (job, _) = job_of(Job::RecordHistory, &["docs#workspace/docs-module"], &[]);
+    let (line, _) = refused(&f, &job);
+    assert!(
+        line.contains("history reads unit records and store records only"),
+        "{line}"
+    );
+}
+
+#[test]
+fn store_history_lines_answers_versions_and_a_removed_record_with_when_and_why() {
+    let current = record(
+        vec![
+            line_field("title", &["New title"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-15T09:00:00.000001Z"),
+        2,
+    );
+    let old = record(
+        vec![
+            line_field("title", &["Old title"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-15T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let trace = trace_bytes(
+        "store",
+        "memo/m2",
+        1,
+        "2026-12-15T10:02:00.000000Z",
+        Change::Changed,
+        Some("the title moved"),
+        Some("title"),
+        &old,
+    );
+    let rows = vec![(b"_trace/memo/m2/1".to_vec(), trace.clone())];
+    let current_bytes = current.emit(&[]);
+    let out = store_history_lines(
+        b"store#memo/m2",
+        b"memo/m2",
+        Some(&current_bytes),
+        &rows,
+        None,
+    )
+    .expect("store history answers");
+    let text = String::from_utf8(out).expect("utf8");
+    assert!(text.starts_with("history of store#memo/m2\n"), "{text}");
+    assert!(
+        text.contains(
+            "  2026-12-15 10:02 part title, changed: the title moved; before: Old title\n"
+        ),
+        "{text}"
+    );
+    let removal_at = "2026-12-16T08:00:00.000000Z";
+    let removed = build_removal_record(b"no longer needed", removal_at.as_bytes());
+    let out = store_history_lines(b"store#memo/m1", b"memo/m1", None, &rows, Some(&removed))
+        .expect("removed store history answers");
+    let text = String::from_utf8(out).expect("utf8");
+    assert!(text.starts_with("history of store#memo/m1\n"), "{text}");
+    assert!(
+        text.contains("part title, changed: the title moved"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(&format!("  removed at {removal_at}: no longer needed\n")),
+        "{text}"
+    );
+    let err = store_history_lines(b"store#memo/gone", b"memo/gone", None, &[], None)
+        .expect_err("missing names nothing");
+    assert_eq!(
+        refusal_line(&err),
+        "refused: history: store#memo/gone names nothing; check the address"
+    );
+}
+
+#[test]
+fn get_json_shows_the_four_mechanical_fields_null_where_unknown() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    let mut note = vec![
+        block_field("text", "A migrated note"),
+        line_field("status", &["in_front"]),
+    ];
+    note.push(line_field("_change", &["not_said"]));
+    note.push(line_field("_version", &["1"]));
+    f.record("u/note/n1", &Record { fields: note });
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/note/n1"], &[("json", None)]);
+    let (d, data) = run(&f, &job);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    let mut j = job.clone();
+    if let Job::RecordGet(jr) = &mut j {
+        jr.json = true;
+    }
+    let out = match j.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8_lossy(&out).to_string(),
+        other => panic!("expected record answer, got {other:?}"),
+    };
+    assert!(
+        out.contains(
+            "\"_born\":null,\"_changed\":null,\"_change\":\"not_said\",\"_version\":\"1\""
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn get_prints_an_old_lane_journal_entry_multiline_what_as_lines() {
+    let mut f = Fake::new();
+    f.record(
+        "u/lane/l1/journal/e1",
+        &record(
+            vec![
+                line_field("what", &["first line\nsecond line"]),
+                line_field("date", &["2026-09-18"]),
+            ],
+            Some("2026-09-18T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/lane/l1/journal/e1"], &[]);
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "unit#u/lane/l1/journal/e1: first line\n  second line\n  date: 2026-09-18\n"
+    );
+    assert!(!out.contains("\\n"), "{out}");
+}
+
+#[test]
+fn get_refuses_a_lane_report_section_the_report_does_not_hold_in_text_and_json() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/lane/l1",
+        &record(
+            vec![
+                block_field("brief", "goal: Check\nreport: VERDICT :: what it carries"),
+                block_field("report", "VERDICT ::\n  done: matched"),
+                line_field("handed_from", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:40:00.000020Z"),
+            2,
+        ),
+    );
+    for json in [false, true] {
+        let flags: Flags = if json { &[("json", None)] } else { &[] };
+        let (mut job, _) = job_of(Job::RecordGet, &["unit#u/lane/l1/report/NO_SUCH"], flags);
+        if let Job::RecordGet(jr) = &mut job {
+            jr.json = json;
+        }
+        let (line, code) = refused(&f, &job);
+        assert_eq!(
+            line,
+            "refused: get: unit#u/lane/l1/report/NO_SUCH names nothing; check the address"
+        );
+        assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    }
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/lane/l1/report/VERDICT"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(out.contains("done: matched"), "{out}");
+}
+
+#[test]
+fn finding_list_shows_every_finding_with_status_and_active_only_leaves_withdrawn_and_replaced_out()
+{
+    let rows: Vec<(Vec<u8>, Vec<u8>, Record)> = ["A", "B", "C"]
+        .iter()
+        .map(|name| {
+            let fields = match *name {
+                "A" => vec![
+                    line_field("statement", &["A stands"]),
+                    line_field("status", &["stands"]),
+                ],
+                "B" => vec![
+                    line_field("statement", &["B withdrawn"]),
+                    line_field("status", &["withdrawn"]),
+                    line_field("withdrawn_why", &["settled too early"]),
+                ],
+                _ => vec![
+                    line_field("statement", &["C replaced"]),
+                    line_field("status", &["replaced"]),
+                    line_field("successor", &["unit#u/finding/A"]),
+                ],
+            };
+            let rec = record(fields, Some("2026-12-25T09:00:00.000001Z"), 1);
+            let key = format!("u/finding/{name}").into_bytes();
+            let bytes = rec.emit(&[]);
+            (key, bytes, rec)
+        })
+        .collect();
+    let all = String::from_utf8(finding_list_text(&rows, false)).expect("utf8");
+    assert!(all.starts_with("FINDINGS\n"), "{all}");
+    assert!(all.contains("  A: A stands\n    status: stands\n"), "{all}");
+    assert!(
+        all.contains("  B: B withdrawn\n    status: withdrawn: settled too early\n"),
+        "{all}"
+    );
+    assert!(
+        all.contains("  C: C replaced\n    status: replaced: unit#u/finding/A\n"),
+        "{all}"
+    );
+    let active = String::from_utf8(finding_list_text(&rows, true)).expect("utf8");
+    assert!(active.contains("A: A stands"), "{active}");
+    assert!(!active.contains("B withdrawn"), "{active}");
+    assert!(!active.contains("C replaced"), "{active}");
+    let all_json = String::from_utf8(finding_list_json(b"u", &rows, false)).expect("utf8");
+    assert!(all_json.contains("\"name\":\"B\""), "{all_json}");
+    assert!(all_json.contains("\"status\":\"withdrawn\""), "{all_json}");
+    assert!(all_json.contains("\"name\":\"C\""), "{all_json}");
+    assert!(all_json.contains("\"status\":\"replaced\""), "{all_json}");
+    assert!(
+        all_json.contains("\"_born\":\"2026-12-25T09:00:00.000001Z\""),
+        "{all_json}"
+    );
+    let active_json = String::from_utf8(finding_list_json(b"u", &rows, true)).expect("utf8");
+    assert!(active_json.contains("\"name\":\"A\""), "{active_json}");
+    assert!(!active_json.contains("\"name\":\"B\""), "{active_json}");
+    assert!(!active_json.contains("\"name\":\"C\""), "{active_json}");
+}
+
+#[test]
+fn events_times_say_they_are_universal_time() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-15T10:00:00.000000Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordEvents, &["u"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.contains("  2026-12-15 10:00 UTC unit begun: A unit\n"),
+        "{out}"
     );
 }

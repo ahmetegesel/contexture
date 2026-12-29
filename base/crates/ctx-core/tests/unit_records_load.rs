@@ -13,7 +13,7 @@ use ctx_core::contract::{
 use ctx_core::job::{Caller, Job, ListForm, RecordJob, Units};
 use ctx_core::load::paginate;
 use ctx_core::store_text::{parse as parse_record, Field, Record};
-use ctx_core::unit_records::load::arrivals;
+use ctx_core::unit_records::load::{arrivals, refs_tagged};
 use ctx_core::unit_records::ScopeRec;
 
 const NOW: &str = "2026-12-26T10:00:00.000001Z";
@@ -743,7 +743,7 @@ fn load_json_answers_the_sections_as_data() {
     let out = out_of(&fake, load_job(&["signup-city"], None, true));
     assert!(out.ends_with('\n'));
     let body = out.trim_end_matches('\n');
-    let expected = r#"{"unit":"signup-city","objective":"The welcome mail greets a reader with the city typed on the signup form","status":"active","part_of":null,"next":"the unit > find-the-drop","new_from_outside":[],"part_of_units":null,"ref_units":[],"in_hand":[{"slug":"find-the-drop","title":"find-the-drop","objective":"Find where the city is lost between the form and the welcome mail","criteria":"","description":"","details":"","status":"in_hand","part_of":"unit#signup-city","outcome":null,"dropped_why":null,"refs":[],"plan":[{"text":"find where the city is dropped","ticked":false},{"text":"copy city into the contact","ticked":false},{"text":"test the welcome mail with a city and with none","ticked":false}],"notes":[{"id":"n1","text":"The form posts city, but the subscribe handler copies only name and email into the contact record","said_by":"","about":["unit#signup-city/scope/find-the-drop"],"puts_right":null,"status":"in_front","left_why":null,"refs":[]}],"waits":[]}],"waiting":[{"slug":"unsubscribe-name","title":"unsubscribe-name","objective":"The unsubscribe page greets the reader by name","criteria":"","description":"","details":"","status":"waiting","part_of":"none","outcome":null,"dropped_why":null,"refs":[],"plan":[],"notes":[],"waits":[]}],"open_waits":[],"about_no_scope":[],"findings":[],"concluded_or_dropped":[],"old_entries":[],"rhythm":"rhythm none in force in signup-city: the design loop runs until the human confirms a rhythm (ctx rhythm list)"}"#;
+    let expected = r#"{"unit":"signup-city","objective":"The welcome mail greets a reader with the city typed on the signup form","status":"active","part_of":null,"next":"the unit > find-the-drop","new_from_outside":[],"part_of_units":null,"ref_units":[],"in_hand":[{"slug":"find-the-drop","title":"find-the-drop","objective":"Find where the city is lost between the form and the welcome mail","criteria":"","description":"","details":"","status":"in_hand","part_of":"unit#signup-city","outcome":null,"dropped_why":null,"refs":[],"plan":[{"text":"find where the city is dropped","ticked":false},{"text":"copy city into the contact","ticked":false},{"text":"test the welcome mail with a city and with none","ticked":false}],"notes":[{"id":"n1","text":"The form posts city, but the subscribe handler copies only name and email into the contact record","said_by":"","about":["unit#signup-city/scope/find-the-drop"],"puts_right":null,"status":"in_front","left_why":null,"refs":[],"_born":"2026-12-25T09:02:00.000000Z","_changed":null,"_change":null,"_version":null}],"_born":"2026-12-25T09:01:00.000000Z","_changed":"2026-12-25T09:10:00.000000Z","_change":"not_said","_version":"1"}],"waiting":[{"slug":"unsubscribe-name","title":"unsubscribe-name","objective":"The unsubscribe page greets the reader by name","criteria":"","description":"","details":"","status":"waiting","part_of":"none","outcome":null,"dropped_why":null,"refs":[],"plan":[],"notes":[],"_born":"2026-12-25T09:03:00.000000Z","_changed":"2026-12-25T09:03:00.000000Z","_change":"not_said","_version":"1"}],"open_waits":[],"about_no_scope":[],"findings":[],"concluded_or_dropped":[],"old_entries":[],"rhythm":"rhythm none in force in signup-city: the design loop runs until the human confirms a rhythm (ctx rhythm list)","_born":"2026-12-25T09:00:00.000001Z","_changed":"2026-12-25T10:00:00.000000Z","_change":"not_said","_version":"1"}"#;
     assert_eq!(body, expected);
 
     let lane_fake = {
@@ -1437,7 +1437,7 @@ fn load_findings_show_not_said_as_plain_words_and_json_maps_it() {
     assert!(!out.contains("GONE"), "{out}");
     let json = out_of(&f, load_job(&["signup-city"], None, true));
     assert!(json.contains("\"reason\":\"not said\""), "{json}");
-    assert!(!json.contains("not_said"), "{json}");
+    assert!(!json.contains("\"reason\":\"not_said\""), "{json}");
 }
 
 #[test]
@@ -1504,13 +1504,14 @@ fn load_ref_units_ride_in_as_scope_lines_and_finding_first_lines() {
     let lines = visible_lines(&out);
     let at = lines
         .iter()
-        .position(|l| l == "PART OF team-handbook")
+        .position(|l| l == "REFERENCED team-handbook (read only)")
         .expect("ref unit section");
     let expected = "\
-PART OF team-handbook
+REFERENCED team-handbook (read only)
   unit#team-handbook/scope/style-guide: Follow the house style
   unit#team-handbook/finding/STYLE: The style guide is settled";
     assert_eq!(lines[at..at + 3].join("\n"), expected);
+    assert!(!out.contains("PART OF team-handbook"));
     assert!(!out.contains("PART OF main-unit"));
     assert!(!out.contains("gone-unit"));
     assert!(!out.contains("A replaced finding rides not"));
@@ -1639,4 +1640,138 @@ PART OF corner-shop orders-export
   unit#corner-shop/scope/orders-export: Take orders out as a CSV
   unit#corner-shop/finding/PARENT_FACT: The parent fact stands";
     assert_eq!(lines[at..at + 3].join("\n"), expected);
+}
+
+#[test]
+fn open_wait_shows_once_under_open_waits_naming_the_scope_it_is_about_by_id() {
+    let mut f = main_fake();
+    f.put(
+        "signup-city/wait/w1",
+        rec(vec![
+            line("on", &["human"]),
+            line("for", &["the copy"]),
+            line("about", &["unit#signup-city/scope/find-the-drop"]),
+            line("status", &["open"]),
+            line("_born", &["2026-12-25T09:05:00.000000Z"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["signup-city"], None, false));
+    let lines = visible_lines(&out);
+    let wait_lines: Vec<&String> = lines.iter().filter(|l| l.contains("w1")).collect();
+    assert_eq!(wait_lines.len(), 1, "{out}");
+    assert!(
+        wait_lines[0].starts_with("  w1 on human, for the copy (about find-the-drop)"),
+        "{:?}",
+        wait_lines[0]
+    );
+    let open = lines
+        .iter()
+        .position(|l| l == "OPEN WAITS")
+        .expect("open waits section");
+    let in_hand = lines
+        .iter()
+        .position(|l| l == "IN HAND")
+        .expect("in hand section");
+    let wait_at = lines
+        .iter()
+        .position(|l| l.contains("w1"))
+        .expect("wait line");
+    assert!(wait_at > open && wait_at > in_hand);
+    assert!(!lines.iter().any(|l| l.contains("    wait w1")));
+    let json = out_of(&f, load_job(&["signup-city"], None, true));
+    assert!(json.contains("\"open_waits\":[{\"id\":\"w1\""), "{json}");
+    assert!(!json.contains("\"waits\":["), "{json}");
+}
+
+#[test]
+fn refs_tagged_builds_the_read_only_reference_view_under_each_units_section() {
+    let units = vec![
+        (
+            b"ref-one".to_vec(),
+            b"state\tunit ref-one: One\nstate\t  status: active\n".to_vec(),
+        ),
+        (b"ref-two".to_vec(), b"state\tunit ref-two: Two\n".to_vec()),
+    ];
+    let tagged = refs_tagged(&units);
+    let text = String::from_utf8(tagged).expect("utf8");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[0],
+        "ref ref-one\t# === REF UNIT: ref-one (READ-ONLY) ==="
+    );
+    assert_eq!(
+        lines[1],
+        "ref ref-one\t# NOTICE: Read-only reference context. Do not edit, resolve, or append entries here."
+    );
+    assert!(lines.contains(&"ref ref-one\tunit ref-one: One"));
+    assert!(lines.contains(&"ref ref-one\t  status: active"));
+    assert!(lines.contains(&"ref ref-two\t# === REF UNIT: ref-two (READ-ONLY) ==="));
+    assert!(lines.contains(&"ref ref-two\tunit ref-two: Two"));
+    assert!(!text.contains("PART OF"));
+}
+
+#[test]
+fn load_json_shows_the_four_mechanical_fields_for_every_record_null_where_unknown() {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        rec(vec![
+            line("title", &["U"]),
+            line("objective", &["A unit"]),
+            line("status", &["active"]),
+            line("_change", &["not_said"]),
+            line("_version", &["1"]),
+        ]),
+    );
+    f.put(
+        "u/note/n1",
+        rec(vec![
+            block("text", "A note"),
+            line("status", &["in_front"]),
+            line("_born", &["2026-12-25T09:00:00.000001Z"]),
+            line("_change", &["not_said"]),
+            line("_version", &["1"]),
+        ]),
+    );
+    let json = out_of(&f, load_job(&["u"], None, true));
+    assert!(
+        json.contains(
+            "\"_born\":null,\"_changed\":null,\"_change\":\"not_said\",\"_version\":\"1\""
+        ),
+        "{json}"
+    );
+    assert!(json.contains("\"_born\":\"2026-12-25T09:00:00.000001Z\",\"_changed\":null,\"_change\":\"not_said\",\"_version\":\"1\""), "{json}");
+    assert!(
+        json.contains("\"about_no_scope\":[{\"id\":\"n1\""),
+        "{json}"
+    );
+    let note_at = json.find("\"id\":\"n1\"").expect("note");
+    let note_obj = &json[note_at..];
+    let end = note_obj.find('}').expect("end");
+    assert!(note_obj[..end].contains("\"_born\":\"2026-12-25T09:00:00.000001Z\""));
+    assert!(note_obj[..end].contains("\"_version\":\"1\""));
+}
+
+#[test]
+fn write_scope_record_names_the_referenced_units_or_none() {
+    let none = String::from_utf8(ctx_core::wire::load_text::write_scope_record(
+        b"u",
+        b"repoA,repoB",
+        &[],
+    ))
+    .expect("utf8");
+    assert_eq!(
+        none,
+        "WRITE SCOPE: unit u + repos: [repoA,repoB]; referenced units: none\n"
+    );
+    let named = String::from_utf8(ctx_core::wire::load_text::write_scope_record(
+        b"u",
+        b"",
+        &[b"alpha".to_vec(), b"beta".to_vec()],
+    ))
+    .expect("utf8");
+    assert_eq!(
+        named,
+        "WRITE SCOPE: unit u + repos: []; referenced units: alpha, beta (READ-ONLY)\n"
+    );
 }

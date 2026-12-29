@@ -87,6 +87,19 @@ const TOP_TAIL: &[u8] = b"  ctx <module> [args...]           dispatch to a modul
 /// A kept line group: the section and its 'u' or 'h' marker, with the lines it keeps.
 type LineGroup = ((Vec<u8>, u8), Vec<Vec<u8>>);
 
+/// Whether a summary or section description carries the help table's old-alias mark: a quiet
+/// old alias (or quiet alias) of a new verb, or a gone verb. The usage form teaches the new
+/// commands alone, so it skips a verb or section whose header carries the mark.
+fn carries_alias_mark(text: &[u8]) -> bool {
+    text.starts_with(b"gone:")
+        || text
+            .windows(b"quiet old alias of".len())
+            .any(|w| w == b"quiet old alias of")
+        || text
+            .windows(b"quiet alias of".len())
+            .any(|w| w == b"quiet alias of")
+}
+
 /// A verb's header block or a help file read once: its summary, its lines before the first
 /// subcommand section the verb's, the usage and help lines after one that section's until the
 /// next, its computed help marker, and the section defects.
@@ -260,12 +273,20 @@ impl Head {
     }
 
     /// The verb's usage lines and its declared sections' usage lines, in order, each indented
-    /// two spaces under one line.
+    /// two spaces under one line. The usage form is a teaching card for the new commands, so it
+    /// lists no old alias: a verb whose summary carries the alias mark contributes nothing, and
+    /// an alias section of a mixed verb (its description marked) is skipped.
     fn usage(&self, o: &mut Vec<u8>) {
+        if carries_alias_mark(&self.summary) {
+            return;
+        }
         for line in self.kept(b"", b'u') {
             o.extend_from_slice(&q(&[b"  ", line, b"\n"]));
         }
-        for (s, _) in &self.subs {
+        for (s, t) in &self.subs {
+            if carries_alias_mark(t) {
+                continue;
+            }
             for line in self.kept(s, b'u') {
                 o.extend_from_slice(&q(&[b"  ", line, b"\n"]));
             }
@@ -666,6 +687,28 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&o),
             "usage:\n  ctx m v <arg>\n  ctx m v one <x>\n  ctx m v two [--y]\n"
+        );
+    }
+
+    #[test]
+    fn usage_skips_marked_old_aliases_and_gone_verbs_but_keeps_new_sections() {
+        let h = head("# summary: finding operations with quiet old alias subcommands (settle, add)\n# usage: ctx unit finding <subcommand> <unit>\n# subcommand: settle settle a finding\n# usage: ctx unit finding settle <unit> <NAME>\n# subcommand: add add a finding (quiet old alias of settle)\n# usage: ctx unit finding add <unit> <NAME> --summary=x\n");
+        let mut o = b"usage:\n".to_vec();
+        h.usage(&mut o);
+        assert_eq!(
+            String::from_utf8_lossy(&o),
+            "usage:\n  ctx unit finding <subcommand> <unit>\n  ctx unit finding settle <unit> <NAME>\n"
+        );
+        let gone = head("# summary: gone: the old unit audit; prints one line naming ctx unit check\n# usage: ctx unit audit <slug>\n");
+        let mut go = b"usage:\n".to_vec();
+        gone.usage(&mut go);
+        assert_eq!(String::from_utf8_lossy(&go), "usage:\n");
+        let unmarked = head("# summary: add a finding (an alias without a mark)\n# usage: ctx unit finding add <unit> <NAME>\n");
+        let mut un = b"usage:\n".to_vec();
+        unmarked.usage(&mut un);
+        assert_eq!(
+            String::from_utf8_lossy(&un),
+            "usage:\n  ctx unit finding add <unit> <NAME>\n"
         );
     }
 

@@ -1,0 +1,18 @@
+== planted in the store namespace: stray.txt 5 bytes, loose/deep/a 2 bytes (folder outside the key shape), ghost/x 2 bytes (record of no declared container)
+== ctx store check --leftovers
+root: stray files: 1 (5 bytes)
+root: folders outside the key shape: 1 (2 bytes)
+rc=1
+== ctx store check --leftovers --sweep --dry-run
+root: stray files: 1 (5 bytes)
+root: folders outside the key shape: 1 (2 bytes)
+dry run: would move 2 items (7 bytes) and empty 0 folders; nothing written
+== ctx store check --leftovers --sweep
+root: stray files: 1 (5 bytes)
+root: folders outside the key shape: 1 (2 bytes)
+swept: moved 2 items (7 bytes) into the backup stamped 20261228-122846-4239 and emptied 0 folders
+== store root after sweep
+.contexture/store/ghost
+.contexture/store/ghost/x
+== ctx store check --leftovers after
+rc=0

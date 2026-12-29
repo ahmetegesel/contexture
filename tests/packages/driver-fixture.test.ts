@@ -21,14 +21,6 @@ const scan = async (sb: string, driver: string, ns: string): Promise<string> =>
   (await exec('./.contexture/storage/scripts/driver-resolver', [`--driver=${driver}`, 'store.scan', ns], { cwd: sb, env: { CTX_ROOT: sb } })).stdout;
 const conf = (sb: string): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8').replace(/^record\.format: 1\n/, '') : '');
 const tree = (sb: string): string => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp') && !l.startsWith('extensions/')).join('\n');
-const OFF = 'extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n';
-async function offInstall(sb: string, pkg: string, ...flags: string[]): Promise<Run> {
-  const before = tree(sb);
-  const r = await run(sb, ['extension', 'install', pkg, ...flags]);
-  expect([r.code, r.stderr]).toEqual([1, OFF]);
-  expect(tree(sb)).toBe(before);
-  return r;
-}
 const PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
 const pkgv = async (field: string): Promise<string> => out(await ctx(stage('posix', 'fixture-manifest'), '_package', join(FIXTURE_PACKAGE, 'manifest'), field));
 
@@ -45,8 +37,9 @@ async function seeded(label: string): Promise<string> {
 // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off
 // until the storage move is reworked; the 3 cases below stay skipped and wait with that rework.
 // Their installs refuse up front at either record format and a format 2 uninstall refuses before
-// the freeze; restore it( once the storage move's rework lands. The non-skipped driver install
-// cases below now assert that up-front refusal as well.
+// the freeze; restore it( once the storage move's rework lands. The driver prepare case below
+// waits with them; the install refusal itself is proven by its direct test and the outside case
+// at each record format.
 describe('the fixture driver extension moves the record through the driver extension lifecycle', { concurrent: true }, () => {
   // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
   it.skip('[the-engine-r17, plugins-r9] an install over a seeded record moves it below the fixture\'s place byte equal and its uninstall moves it back, the finish hook backing the place up under the run\'s stamp', SLOW, async () => {
@@ -84,11 +77,26 @@ describe('the fixture driver extension moves the record through the driver exten
     expect(conf(sb)).toMatch(/^storage\.driver: fixture$/m);
   });
 
-  it('[the-engine-r17] the prepare hook refuses a store already at the place, an absent folder above it, and a place outside the workspace, writing nothing', SLOW, async () => {
+  // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
+  it.skip('[the-engine-r17] the prepare hook refuses a store already at the place, an absent folder above it, and a place outside the workspace, writing nothing', SLOW, async () => {
     const sb = await seeded('fixture-prepare');
     put(join(sb, FIXTURE_PLACE, 'old'), 'an old store\n');
-    const r = await offInstall(sb, 'storage-fixture', '--backup-old');
+    const before = tree(sb);
+    const r = await run(sb, ['extension', 'install', 'storage-fixture', '--backup-old']);
+    expect(r.code).toBe(2);
     expect(r.stdout).toContain('extension install: preview of storage-fixture');
+    expect(r.stderr).toBe("extension-install: the install failed at the driver's prepare (it refused: a store already sits at the configured place and a move fills an empty store only: move it away, or name another place with --driver-config=root=<folder>); the install is undone\n");
+    expect(tree(sb)).toBe(before);
+    const away = await run(sb, ['extension', 'install', 'storage-fixture', '--backup-old', '--driver-config=root=nowhere/store']);
+    expect(away.code).toBe(2);
+    expect(away.stdout).toContain('extension install: preview of storage-fixture');
+    expect(away.stderr).toContain('(it refused: the folder above the configured place does not exist: make it, or name another place with --driver-config=root=<folder>)');
+    expect(tree(sb)).toBe(before);
+    const outside = await run(sb, ['extension', 'install', 'storage-fixture', '--backup-old', '--driver-config=root=../outside']);
+    expect(outside.code).toBe(2);
+    expect(outside.stdout).toContain('extension install: preview of storage-fixture');
+    expect(outside.stderr).toContain('(it refused: the configured place leaves the workspace: name a folder inside it with --driver-config=root=<folder>)');
+    expect(tree(sb)).toBe(before);
     expect(conf(sb)).toBe('');
   });
 

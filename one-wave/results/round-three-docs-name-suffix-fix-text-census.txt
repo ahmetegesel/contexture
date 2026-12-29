@@ -1,0 +1,15 @@
+area                   files  commands  unit  rhythm  removed-names  removed-flags  lane-flags  words  tokens  old-aliases  prompt-brief  violations
+---------------------  -----  --------  ----  ------  -------------  -------------  ----------  -----  ------  -----------  ------------  ----------
+laws-loader            11     150       130   20      0              0              0           0      0       0            0             0         
+help-modules           163    293       234   59      0              0              0           0      0       0            0             0         
+guides                 10     286       229   57      0              0              0           0      0       0            0             0         
+onboarding-installers  3      36        31    5       0              0              0           0      0       0            0             0         
+rhythms-draft          20     211       180   31      0              0              0           0      0       0            0             0         
+workspace-modules      10     3         3     0       0              0              0           0      0       0            0             0         
+plugin                 42     34        32    2       0              0              0           0      0       0            0             0         
+rust-shipped-text      324    509       439   70      0              0              0           0      0       0            0             0         
+prompt-brief           3      0         0     0       0              0              0           0      0       0            6             0         
+
+canonical: 37 ctx unit, 5 ctx rhythm; allowed ctx unit top-level verbs 32 plus help, allowed ctx rhythm verbs 5 plus help
+totals: commands 1522 (ctx unit 1278, ctx rhythm 244), violations 0
+text-census: clean (zero unknown commands, zero removed names or flags, zero misplaced --lane, zero workspace-own words, zero storage tokens in printed help or prompts, zero unlabelled old aliases, prompts and briefs teach ctx unit load --lane)

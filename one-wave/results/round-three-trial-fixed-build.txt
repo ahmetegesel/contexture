@@ -1,0 +1,10 @@
+HEAD 2d2d1014f00662d5801c3ee37d386f21ba152362 fix(docs): strip the namespace suffix from docs record names
+WORKTREE_STATUS ## unit/one-wave-round-three
+CTX_SHA256 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388 worktree_target 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+DOCS_BIN_SHA256 c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2 worktree_dist c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2
+CTX_VERSION_NEW ctx 0.96.0
+CTX_VERSION_OLD ctx 0.96.0
+DOCS_MANIFEST_VERSION # version: 1.16.1
+RHYTHMS_MANIFEST_VERSION # version: 1.1.4
+MASTER_CONFIG_RECORD_FORMAT record.format: 1
+MASTER_CONFIG_DOCS_LINE extension.docs-discipline: https://github.com/ahmetegesel/contexture/releases/download/v0.96.0/docs-discipline.tar.gz pin=8a560445fa1e9e08304566ece60c3f33573e0a2b2192e0339ba82774df236e5f

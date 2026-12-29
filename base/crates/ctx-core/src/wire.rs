@@ -1045,7 +1045,7 @@ pub mod unit_decl {
     pub fn journal_fields() -> Vec<Vec<u8>> {
         [
             "what: required line never",
-            "date: required line never",
+            "date: optional line never",
             "period: optional line never",
             "group: optional line never",
             "thread: optional line never",
@@ -3711,9 +3711,49 @@ pub mod load_text {
         cat(&[b"PART OF ", master, b" ", scope])
     }
 
-    /// The heading of one reference unit's compact part.
+    /// The heading of one referenced unit's compact part: it is referenced and read only.
     pub fn sec_ref_unit(unit: &[u8]) -> Vec<u8> {
-        cat(&[b"PART OF ", unit])
+        cat(&[b"REFERENCED ", unit, b" (read only)"])
+    }
+
+    /// The record load's WRITE SCOPE line naming the referenced units or none.
+    pub fn write_scope_record(unit: &[u8], repos: &[u8], refs: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = cat(&[
+            b"WRITE SCOPE: unit ",
+            unit,
+            b" + repos: [",
+            repos,
+            b"]; referenced units: ",
+        ]);
+        if refs.is_empty() {
+            out.extend_from_slice(b"none");
+        } else {
+            let names = join(refs);
+            out.extend_from_slice(&names);
+            out.extend_from_slice(b" (READ-ONLY)");
+        }
+        out.push(b'\n');
+        out
+    }
+
+    /// The opening heading of one named unit in the kept refs form.
+    pub fn ref_unit_head(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"# === REF UNIT: ", unit, b" (READ-ONLY) ==="])
+    }
+
+    /// `ERROR: no such unit: <unit>`: the kept refs form's line for an absent named unit.
+    pub fn refs_no_such_unit(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"ERROR: no such unit: ", unit])
+    }
+
+    /// The notice lines under one named unit in the kept refs form.
+    pub fn ref_unit_notice() -> Vec<Vec<u8>> {
+        vec![
+            b"# NOTICE: Read-only reference context. Do not edit, resolve, or append entries here."
+                .to_vec(),
+            b"# All new tasks, active events, and state changes belong exclusively to the active unit."
+                .to_vec(),
+        ]
     }
 
     /// The section header of the scopes in hand.
@@ -3923,6 +3963,11 @@ pub mod load_text {
         cat(&[b"    status: withdrawn: ", said_plain(why)])
     }
 
+    /// The replaced finding status line with its successor.
+    pub fn finding_status_replaced(successor: &[u8]) -> Vec<u8> {
+        cat(&[b"    status: replaced: ", successor])
+    }
+
     /// The finding reason line.
     pub fn finding_why_line(reason: &[u8]) -> Vec<u8> {
         cat(&[b"    why: ", said_plain(reason)])
@@ -4071,6 +4116,20 @@ pub mod reads_text {
         rt(
             ACT_HISTORY,
             cat(&[address, b" names nothing"]),
+            b"check the address".to_vec(),
+        )
+    }
+
+    /// `refused: history: <address> belongs to <owner>; history reads unit records and store records only; check the address`.
+    pub fn history_other_owner(address: &[u8], owner: &[u8]) -> RefusalText {
+        rt(
+            ACT_HISTORY,
+            cat(&[
+                address,
+                b" belongs to ",
+                owner,
+                b"; history reads unit records and store records only",
+            ]),
             b"check the address".to_vec(),
         )
     }
@@ -4471,6 +4530,18 @@ pub mod reads_text {
         out
     }
 
+    /// The history closing line of a removed record: when it was removed and why.
+    pub fn history_removed_line(at: &[u8], why: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"  removed at ", at, b": ", said_plain(why)]);
+        out.push(b'\n');
+        out
+    }
+
+    /// A minute in universal time with its zone word.
+    pub fn event_time_utc(minute: &[u8]) -> Vec<u8> {
+        cat(&[minute, b" UTC"])
+    }
+
     /// The refers header `what refers to <address>:`.
     pub fn refers_head(address: &[u8]) -> Vec<u8> {
         let mut out = cat(&[b"what refers to ", address, b":"]);
@@ -4734,13 +4805,22 @@ pub mod convert_text {
     }
 
     /// One warning line's text after the indent: kind, namespace, key, and for an unknown status
-    /// word the word itself after a colon.
+    /// word the word itself after a colon. A scope warning carries its gettable address
+    /// `<unit>/scope/<slug>` as its key and names that address: `missing receipt <address>`, and
+    /// `unknown status <address>: <word>` for an unknown scope status.
     pub fn warning_text(kind: &WarningKind, namespace: &[u8], key: &[u8]) -> Vec<u8> {
         let mut out = warning_kind_name(kind).to_vec();
         out.push(b' ');
-        out.extend_from_slice(namespace);
-        out.push(b' ');
-        out.extend_from_slice(key);
+        let scope_address = key.windows(b"/scope/".len()).any(|w| w == b"/scope/");
+        if matches!(kind, WarningKind::MissingReceipt)
+            || (matches!(kind, WarningKind::UnknownStatus { .. }) && scope_address)
+        {
+            out.extend_from_slice(key);
+        } else {
+            out.extend_from_slice(namespace);
+            out.push(b' ');
+            out.extend_from_slice(key);
+        }
         if let WarningKind::UnknownStatus { word } = kind {
             out.extend_from_slice(b": ");
             out.extend_from_slice(word);

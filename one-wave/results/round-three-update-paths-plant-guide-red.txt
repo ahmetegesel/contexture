@@ -1,0 +1,60 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |engine| engine/migrate-records.test.ts (20 tests | 1 failed | 19 skipped) 8ms
+   ❯ ctx migrate: format 2 records step (20)
+     ↓ dry-runs the conversion counts with drops named and writes nothing, then migrates a copied fixture workspace
+     ↓ stops after extension-data-format before the switch, lands the hook lists, leaves format 1 and old documents, then resumes through the switch and cleanup
+     ↓ fails a malformed rhythm file naming the file and writes nothing
+     ↓ counts an unparseable unit stamp and leaves it off the migrated unit
+     ↓ names a module holding data and declaring nothing in the dry run and refuses the run
+     ↓ resumes after a kill between units at the next unit, reuses the backup, and leaves no traces
+     ↓ resumes after the format switch and before cleanup, removing the old documents then
+     ↓ runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value
+     ↓ lists every renamed record name in the dry run
+     ↓ keeps legacy lane recipes and non-section reports, keeps next_action as original text, and leaves old pointers as written
+     ↓ resolves old @head report sections before and after strict sections and leaves an absent head empty
+     ↓ migrates a real docs-discipline 1.16.1 format 1 corpus over colliding old markdown docs and lands null-time records
+     ↓ refuses the dry run and the run while an installed module holds whole documents and declares no containers
+     ↓ walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0
+     × the guide record step 3 leads from the workspace root and names the preview, sources, and both new extension versions 7ms
+     ↓ names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch
+     ↓ restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records
+     ↓ names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate
+     ↓ dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent
+     ↓ lands anchor blocks, anchor text, recipe header and hash lines, and header values as original text, and prints warnings by kind and key
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |engine| engine/migrate-records.test.ts > ctx migrate: format 2 records step > the guide record step 3 leads from the workspace root and names the preview, sources, and both new extension versions
+AssertionError: expected '3. **Bring the extensions whose new v…' to contain '.contexture/tmp/<name>/extensions/doc…'
+
+Expected: ".contexture/tmp/<name>/extensions/docs-discipline"
+Received: "3. **Bring the extensions whose new version the record migration or the new laws need to their new versions at format 1, before the record migration.** Two shipped extensions have a new version this release needs. `docs-discipline` 1.16.1 must be at its new version before `ctx migrate`: its upgrade hook converts the corpus from whole documents to declared records, and an older installed version declares data format 1 and ships no container declarations, so the migration refuses while it holds a corpus. `starter-rhythms` 1.1.4 must be at its new version before the new law layer runs: its rhythms end at the SETTLE gate and teach the new commands, where 1.1.2 names the retired `@refresh` gate. The other shipped extensions keep their 0.96.0 versions (`ast-doc-graph` 1.8.0, `git` 1.1.2, `toolchain-filters` 1.2.0) and need no reinstall for the migration. Install each at its new version from the new release's source at the new tag, running every command from the workspace root: with the release archive extracted under `.contexture/tmp/<name>` as The manual path's step 6 extracts it, run `ctx extension install ./extensions/docs-discipline` and `ctx extension install .contexture/tmp/<name>/extensions/starter-rhythms` (or pass the release tree's path from the workspace root), or install from its GitHub source with `ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>` and `ctx extension install ahmetegesel/contexture/extensions/starter-rhythms@v<new>`; the format 1 gate admits `ctx extension install`. Or move the official catalog pin first and install each by name: `ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>`, `ctx extension catalog update official`, `ctx extension install docs-discipline`, `ctx extension install starter-rhythms`. The declaration preview prints first and its `containers:` line lists only the store containers a manifest declares with `# container:`, so both extensions print `containers: none` even though the install writes `docs-discipline`'s 25 declaration records as `_decl` records from its docs module's `declarations/` files and `starter-rhythms`' two rhythms as rhythm records; `containers: none` is not a sign that the install declares nothing. At format 1 the gate admits `ctx migrate`, the extension commands `install`, `update`, `list`, and `catalog add`, `catalog update`, `catalog list`, `--version`, every help form, and the private hook reads; every other command refuses with one line naming `ctx migrate`. The install writes the extension's declaration records and keeps the install record's old data format, so the migration's upgrade hook runs and lands the corpus as records. An extension's data that an uninstall kept is named by the dry run and by the run: one `kept data of an uninstalled extension:` line names the module, how many keys it holds, the extension and version that kept them, that they stay unconverted, and the commands that convert them (`ctx extension install <extension>`, then `ctx migrate`). The migration writes nothing of that data. Install the extension at its new version before `ctx migrate`: the install takes the kept data back and restores on its install record the data format the kept record carries (a kept record written by an older ctx without a format line is data format 1, so a version raising above 1 with an upgrade hook still sees the rise), so the migration's upgrade hook runs and lands the corpus as records. A kept corpus that reaches the switch unconverted is brought to records after it the same way: install the extension at its new version at format 2, then run `ctx migrate` once more; the reinstall restores the kept data format on the install record, which its install hook already names as owing `ctx migrate`, and the second migration finds the rise and runs its upgrade hook. On both routes the backup of the migration that converts the kept data holds the old documents byte for byte. Other extensions pinned to a source update in place with `ctx extension update <name>`. **Rebuild a workspace module from the new release's sources** when the workspace keeps one, once the installed extensions are at their new versions at format 1 and before `ctx migrate`: a workspace module's binary is an ignored build output outside the shipped payload, so one built before this release still calls the old data form and refuses the migrated records, and the sources standing in the drawer are the old release's until the new line is merged or the module is replaced. Rebuild it from the new release's sources, never from the old sources in the drawer: take the module's tree from the new release at the new tag (for a workspace module the release carries, as the ideas module is in this repository's workspace, `.contexture/modules/ideas` from the new tag's tree, written by `git archive <tag> .contexture/modules/ideas`, or from the extracted release tree), replace the workspace module's source files with it (or with your own adapted copy of the new release's sources), and place the binary at the binary name the module's `# command:` lines name: for the ideas module, `cd .contexture/modules/ideas/rust && cargo build --release`, then copy `target/release/ideas` to `.contexture/modules/ideas/bin/ideas`. The workspace's own detail module is the workspace's to adapt and rebuild the same way from its adapted sources."
+
+ ❯ engine/migrate-records.test.ts:928:18
+    926|     expect(end).toBeGreaterThan(start);
+    927|     const step = guide.slice(start, end);
+    928|     expect(step).toContain('.contexture/tmp/<name>/extensions/docs-dis…
+       |                  ^
+    929|     expect(step).toContain('.contexture/tmp/<name>/extensions/starter-…
+    930|     expect(step).not.toContain('ctx extension install ./extensions/doc…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 19 skipped (20)
+   Start at  11:22:04
+   Duration  30.12s (transform 57%, tests 15%, import 14%, setup 12%, worker 3%)
+
+
+timing: 1 tests in 1 projects, 0.0 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.0 s (0.0 s to 0.0 s) 1 files 1 tests
+timing: slowest tests:
+  0.0 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > the guide record step 3 leads from the workspace root and names the preview, sources, and both new extension versions
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=1

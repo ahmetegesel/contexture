@@ -1,0 +1,22 @@
+
+running 1 test
+test get_json_shows_the_four_mechanical_fields_null_where_unknown ... FAILED
+
+failures:
+
+---- get_json_shows_the_four_mechanical_fields_null_where_unknown stdout ----
+
+thread 'get_json_shows_the_four_mechanical_fields_null_where_unknown' (1008161612) panicked at crates/ctx-core/tests/unit_records_reads.rs:2372:5:
+{"address":"unit#u/note/n1","container":"note","name":"n1","text":"A migrated note","status":"in_front"}
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    get_json_shows_the_four_mechanical_fields_null_where_unknown
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
+     Running tests/unit_records_reads.rs (target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+error: test failed, to rerun pass `-p ctx-core --test unit_records_reads`

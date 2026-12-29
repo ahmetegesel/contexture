@@ -193,7 +193,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
     minting: 'given',
     fields: [
       'what: required line never',
-      'date: required line never',
+      'date: optional line never',
       'period: optional line never',
       'group: optional line never',
       'thread: optional line never',

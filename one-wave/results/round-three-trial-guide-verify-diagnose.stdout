@@ -1,0 +1,12 @@
+ctx unit: storage and configuration diagnostics
+  workspace root:  /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r3-trial-kept-copy/copy-guide
+  configuration:   present
+  storage driver:  posix (source: default (posix))
+  driver status:   ok
+  contract:        6 (posix 6.0.0)
+  functions:       0 declared
+  store:           6 declared (list, get, put, delete, batch, scan)
+  search modes:    exact
+  optional:        store, store.promote, store.cond
+  storage health:  ok (the storage layer is writable and unlocked for the namespace)
+  active units:    14

@@ -1,9 +1,13 @@
 //! The docs extension's logical addresses mapped to record names, and the one widened renaming
 //! rule of table 5 section 4: a refused byte becomes a dash, a leading dash or underscore
-//! becomes `x`, a trailing dot becomes a dash, a Windows reserved base gets a trailing dash, a
-//! segment is capped at 200 bytes and a record name at 484 bytes shortened as prefix, dash, and
-//! the first 12 hex digits of sha256(original), a taken name takes the lowest free counter with
-//! case-fold twins counted as taken, and old addresses normalize through the same rule.
+//! becomes `x`, a trailing namespace suffix `.md` is stripped repeatedly so no record-name
+//! segment ever ends with it (a record's trace key makes every segment interior and ctx-core's
+//! reserved key rule refuses an interior segment ending with the suffix), a trailing dot
+//! becomes a dash after that strip, a Windows reserved base gets a trailing dash, a segment is
+//! capped at 200 bytes and a record name at 484 bytes shortened as prefix, dash, and the first
+//! 12 hex digits of sha256(original), a taken name takes the lowest free counter with case-fold
+//! twins counted as taken, and old addresses normalize through the same rule. Stored key and
+//! ref fields keep the shown text; only the record name changes.
 //!
 //! docs-core is a std-only workspace with no ctx-core dependency, so the rule carries its own
 //! copy here; the docs extension owns it.
@@ -17,6 +21,10 @@ pub const RECORD_NAME_CAP: usize = 484;
 pub const SEGMENT_CAP: usize = 200;
 /// The short hash's length in hex characters.
 const SHORT_HASH: usize = 12;
+/// The namespace suffix the docs data file declares (`suffix: .md`). A record-name segment
+/// never ends with it, because `_trace/<record-name>/<version>` makes every segment interior
+/// and ctx-core's reserved key rule refuses an interior segment ending with the suffix.
+const NAMESPACE_SUFFIX: &[u8] = b".md";
 
 fn allowed(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-')
@@ -78,6 +86,12 @@ fn normalize_segment_bytes(seg: &[u8]) -> Vec<u8> {
     match out.first_mut() {
         Some(first) if !first.is_ascii_alphanumeric() => *first = b'x',
         _ => {}
+    }
+    while out.ends_with(NAMESPACE_SUFFIX) {
+        out.truncate(out.len() - NAMESPACE_SUFFIX.len());
+    }
+    if out.is_empty() {
+        out.push(b'x');
     }
     if out.last() == Some(&b'.') {
         if let Some(last) = out.last_mut() {
@@ -144,10 +158,13 @@ fn base_ok(seg: &[u8]) -> bool {
             .iter()
             .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
         && seg.last() != Some(&b'.')
+        && !seg.ends_with(NAMESPACE_SUFFIX)
         && !windows_reserved_base(base_before_dot(seg))
 }
 
-/// Whether a name storage admits as written under the renaming rule's own clauses.
+/// Whether a name storage admits as written under the renaming rule's own clauses. No segment
+/// ends with the namespace suffix `.md`, so the trace key `_trace/<name>/<version>` built from
+/// an admitted name is admissible on ctx-core's reserved key path too.
 #[must_use]
 pub fn name_ok(name: &str) -> bool {
     !name.is_empty()

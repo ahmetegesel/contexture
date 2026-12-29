@@ -1,0 +1,89 @@
+$ vitest run --project laws
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |laws| laws/boot-native.test.ts (6 tests) 329ms
+   ✓ the loader's step 1 at boot (ctx compose from the workspace root) (2)
+     ✓ [modules-r19] reads an absent layer as stale for --check writing nothing, then composes it, and verifies it current silently 306ms
+     ✓ [modules-r19] reads a stale layer red for --check writing nothing, recomposes it with the late clause, and then verifies it current 322ms
+   ✓ the legacy layer cleanup (the composer default mode, until the idea legacy-sunset retires it) (4)
+     ✓ [modules-r19] removes a legacy layer after writing the root layer, the composed line first, rc 0 305ms
+     ✓ [modules-r19] removes a legacy layer when the root layer is already current, printing only the removal and leaving the root bytes 314ms
+     ✓ [modules-r19] replaces a root layer that is a symlink into the legacy path before the cleanup, so the root layer survives it 324ms
+ ✓ |laws| laws/compose-merge.test.ts (10 tests) 371ms
+   ✓ the discovery filters and the docs composition (4)
+     ✓ [modules-r19, the-engine-r-n791r] ctx compose prints no discovery warning on a current layer while ctx help warns on the same plants 351ms
+     ✓ [modules-r19] composes the extension module once no workspace folder shadows its name (the shadow assertion discriminates) 303ms
+     ✓ [modules-r12] composes the docs module once with its preamble and its layout, boot, and close clauses 302ms
+ ✓ |laws| laws/renamed-framing.test.ts (2 tests) 371ms
+   ✓ the composed framing of a renamed module (2)
+     ✓ [modules-r15, modules-r19] frames every clause of an automatically renamed module in each block and its @module header with both names 369ms
+     ✓ [modules-r15, modules-r19] frames an --as alias the same way, in every block its clauses reach 344ms
+ ✓ |laws| laws/installer-recompose.test.ts (3 tests) 467ms
+   ✓ the installer recompose (3)
+     ✓ [modules-r19] recomposes the layer when a law-bearing package installs, and restores it byte for byte when it uninstalls 454ms
+     ✓ [modules-r19] fails the install rc2 when the recompose refuses a duplicate law slug, leaving the layer untouched 362ms
+     ✓ [modules-r19] fails the install rc2 in a payload without the core law source, naming it, the overlay and its record in place and no layer 314ms
+ ✓ |laws| laws/compose-fragment-swap.test.ts (4 tests) 615ms
+   ✓ the compose fragment swap (4)
+     ✓ [practice/compose-fragment] refuses rc2 a module laws fragment that vanishes between its check and its read, naming the module, writing nothing 307ms
+     ✓ [practice/compose-fragment] refuses rc2 a module laws fragment that changes between its check and its read, naming the module, writing nothing 306ms
+     ✓ [practice/compose-fragment] refuses rc2 a module laws fragment rewritten to the same length between its check and its read when its modified time changed, naming the module, writing nothing 307ms
+     ✓ [practice/compose-fragment] refuses rc2 a standalone law fragment that vanishes between its check and its read, naming it, writing nothing 356ms
+ ✓ |laws| laws/compose-base.test.ts (16 tests) 630ms
+   ✓ the sources hash and the determinism comparator (synthetic tree) (2)
+     ✓ [modules-r19] moves the sources hash with a package version change: --check refuses rc1, the compose rewrites the header 335ms
+     ✓ reads DIFF for a changing input, so the byte comparator discriminates 333ms
+ ✓ |laws| laws/compose-refusals.test.ts (5 tests) 726ms
+   ✓ the compose refusals (5)
+     ✓ [modules-r19] refuses rc2 an unreadable workspace overlay, writing nothing 424ms
+     ✓ [modules-r19] refuses rc2 an unreadable install record, writing nothing 423ms
+     ✓ [modules-r19] refuses rc2 an unreadable module laws fragment, writing nothing 422ms
+     ✓ [modules-r19] refuses rc2 a laws folder it cannot enter naming the core law source, writing nothing 422ms
+     ✓ [modules-r19] ends by SIGPIPE when its stderr is a broken pipe, the layer written and its scratch already removed, as the shell composer's exit trap removed it 433ms
+ ✓ |laws| laws/boot.test.ts (1 test) 52ms
+ ✓ |laws| laws/module-laws.test.ts (14 tests) 10ms
+ ✓ |laws| laws/loader.test.ts (6 tests) 6ms
+ ✓ |laws| laws/crlf.test.ts (4 tests) 162ms
+ ✓ |laws| laws/compose-refusals-native.test.ts (10 tests) 940ms
+   ✓ the compose refusals (10)
+     ✓ [modules-r19] reads the workspace overlay only for its slugs: a unique overlay law passes and stays out of the layer 648ms
+     ✓ [modules-r19] refuses rc1 a slug duplicated across the layer and the workspace overlay, naming both, writing nothing 648ms
+     ✓ [modules-r19] refuses rc1 a @replace fragment, writing nothing 648ms
+     ✓ [modules-r11, modules-r19] refuses rc1 a module manifest carrying a requires line, naming the module and the rule, writing nothing 647ms
+     ✓ [modules-r19] refuses rc2 a recorded standalone law fragment that is missing, writing nothing 647ms
+     ✓ [modules-r19] refuses rc1 an edited core whose block skeleton changed, writing nothing 645ms
+     ✓ [modules-r19] refuses rc2 a missing core source, writing nothing 645ms
+     ✓ [modules-r19] refuses rc2 a missing laws folder naming the core law source, writing nothing 649ms
+     ✓ refuses rc1 an unknown argument 644ms
+     ✓ [modules-r19] refuses rc1 an old overlay's docs-first beside the composed docs module, writing no layer 648ms
+ ✓ |laws| laws/core-source.test.ts (4 tests) 7ms
+
+ Test Files  13 passed (13)
+      Tests  85 passed (85)
+   Start at  13:49:00
+   Duration  14.21s (tests 88%, setup 5%, transform 3%, import 3%, worker 1%)
+
+
+timing: 85 tests in 1 projects, 1.0 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  laws 1.0 s (0.0 s to 1.0 s) 13 files 85 tests
+timing: slowest tests:
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc2 a missing laws folder naming the core law source, writing nothing
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc1 an old overlay's docs-first beside the composed docs module, writing no layer
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] reads the workspace overlay only for its slugs: a unique overlay law passes and stays out of the layer
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc1 a slug duplicated across the layer and the workspace overlay, naming both, writing nothing
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc1 a @replace fragment, writing nothing
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r11, modules-r19] refuses rc1 a module manifest carrying a requires line, naming the module and the rule, writing nothing
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc2 a recorded standalone law fragment that is missing, writing nothing
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc1 an edited core whose block skeleton changed, writing nothing
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > [modules-r19] refuses rc2 a missing core source, writing nothing
+  0.6 s laws laws/compose-refusals-native.test.ts > the compose refusals > refuses rc1 an unknown argument
+timing: slowest beforeAll hooks:
+  0.5 s laws laws/compose-base.test.ts > the base-only composition (unit, lane, and rhythm, no docs)
+  0.3 s laws laws/compose-merge.test.ts > the synthetic merge
+  0.2 s laws laws/compose-base.test.ts > the sources hash and the determinism comparator (synthetic tree)
+  0.2 s laws laws/compose-refusals-native.test.ts > the compose refusals
+  0.2 s laws laws/compose-refusals.test.ts > the compose refusals
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

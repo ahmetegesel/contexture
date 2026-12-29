@@ -4,9 +4,12 @@
 //! the format stamp, and the old-document cleanup, in that order), prints every step's changes,
 //! and on a run holds the storage layer's moving freeze with its token, backs the changed data
 //! up, runs the steps, and stamps each one so an interrupted run resumes from the last
-//! stamped step. An upgrade hook runs under the held freeze and hands its record writes back on
-//! standard output; the migration lands each list through the shared record door before it
-//! stamps the module's number. A drawer newer than this ctx is refused by the drawer lookup,
+//! stamped step. The record format step seeds this binary's own payload texts (the core law
+//! source, the builtin modules' files, the storage schema, and the onboarding text) through ctx
+//! init's one seed function and composes the law layer before it writes the format stamp. An
+//! upgrade hook runs under the held freeze and hands its record writes back on standard output;
+//! the migration lands each list through the shared record door before it stamps the module's
+//! number. A drawer newer than this ctx is refused by the drawer lookup,
 //! naming the ctx that wrote it; a shell-era drawer on the last in-drawer release (the v0.89
 //! line) is accepted by the format 0 step, and an older one is refused naming its release's
 //! Updating guide.
@@ -115,9 +118,10 @@ refuses. The record's steps run in this order: records-2 (convert the unit modul
 the old rhythm files), extension-data-format (run each module's upgrade hook under the held
 freeze, land the record lists the hook returns on standard output in the private door's wire
 form through the shared record door with the freeze token as a value, then stamp the module's
-number), record-format (write record.format 2 and the writing ctx version), and records-cleanup
-(remove the old documents, old rhythm files, and old extension data after the switch; the backup
-holds them). A refused landing leaves the step unstamped and record.format 1, so a rerun
+number), record-format (seed the binary's own payload texts, the core law source, the builtin
+modules' files, the storage schema, and the onboarding text, compose the law layer, and write
+record.format 2 and the writing ctx version), and records-cleanup (remove the old documents, old
+rhythm files, and old extension data after the switch; the backup holds them). A refused landing leaves the step unstamped and record.format 1, so a rerun
 resumes. A workspace module outside the four builtins is kept untouched; one whose config script
 sources config-lib for config_owner_verb refuses the plan, naming the '# config: owner' port,
 until it is ported or disabled by name. On a run it holds the storage layer's moving freeze (an
@@ -534,7 +538,9 @@ fn installed_module_undeclared_documents(d: &Drawer, module: &[u8]) -> bool {
 }
 
 /// The refusal of an installed extension module holding whole documents with no container
-/// declarations: one line naming the extension and the command that brings its new version.
+/// declarations: one line naming the extension and the two ways that bring its new version, the
+/// source install from the new release's tree or the install by name after the official catalog
+/// pin moves to the new release's tag.
 fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
     refuse_now(
         1,
@@ -542,7 +548,11 @@ fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
         &q(&[
             b"extension '",
             ext,
-            b"' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install ",
+            b"' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/",
+            ext,
+            b" or ctx extension install ahmetegesel/contexture/extensions/",
+            ext,
+            b"@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install ",
             ext,
             b", then retry",
         ]),
@@ -889,7 +899,14 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
         None
     };
     let records_plan = if shell.is_none() {
-        Some(records::plan_records(d, store, &keys, format, sink)?)
+        Some(records::plan_records(
+            d,
+            store,
+            &keys,
+            format,
+            state.exists(),
+            sink,
+        )?)
     } else {
         None
     };
@@ -1201,7 +1218,7 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                         VERSION.as_bytes(),
                         b" (now ",
                         &written_phrase(p.written.as_deref()),
-                        b")\n",
+                        b"); seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx; recompose the law layer\n",
                     ]),
                 );
             }
@@ -1259,6 +1276,9 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                 }
             }
         }
+    }
+    if let Some(rec) = &p.records {
+        records::print_kept_data(&rec.kept_data, sink);
     }
 }
 
@@ -2761,7 +2781,21 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
                     None => 0,
                 }
             }
-            Step::RecordFormat => record_format(d, &p, sink),
+            Step::RecordFormat => {
+                let seeded = record_payload(d, sink);
+                if seeded != 0 {
+                    seeded
+                } else {
+                    let wrote = record_format(d, &p, sink);
+                    if wrote == 0 {
+                        sink.put(
+                            To::Out,
+                            b"  record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed\n",
+                        );
+                    }
+                    wrote
+                }
+            }
             Step::Cleanup => {
                 let token = freeze.as_ref().map(|f| f.token().to_vec());
                 records::cleanup_old(d, token.as_deref(), sink)
@@ -2941,6 +2975,35 @@ fn unset_key(d: &Drawer, key: &[u8], sink: &mut Output) -> Result<(), i32> {
             sink,
         )),
     }
+}
+
+/// The record migration's payload arrival: seed this binary's own payload texts through ctx
+/// init's one seed function, then compose the law layer. The format stamp is written only after
+/// both succeed, so a failed seed or composition leaves record.format 1 and the step unstamped
+/// for a rerun.
+fn record_payload(d: &Drawer, sink: &mut Output) -> i32 {
+    if let Err(rc) = crate::init::seed_payload(&d.dir) {
+        return refuse_now(
+            rc,
+            WRITE,
+            b"cannot seed the payload's core law source, builtin modules, storage schema, and onboarding text",
+            sink,
+        );
+    }
+    let mut composed = Output::capture();
+    if crate::compose::embedded_in(&q(&[&d.dir, b"/laws"]), &mut composed) != 0 {
+        let err = composed.err_text().to_vec();
+        if !err.is_empty() {
+            sink.put(To::Err, &err);
+        }
+        return refuse_now(
+            2,
+            WRITE,
+            b"the law layer did not recompose after the payload seed; the backup and the step marker stand, so a rerun resumes",
+            sink,
+        );
+    }
+    0
 }
 
 fn record_format(d: &Drawer, p: &Plan, sink: &mut Output) -> i32 {
@@ -3694,9 +3757,123 @@ mod tests {
     use super::{
         configured_driver_extension, configured_driver_extension_refusal, driver_extension_refusal,
         extensions_promise, installed_module_undeclared_documents, line_value, official_source,
-        parse_header, path_source, record_token, rewrite_text, source_at, source_token,
-        split_source, Official, Step, USAGE,
+        parse_header, path_source, record_payload, record_token, rewrite_text, source_at,
+        source_token, split_source, undeclared_container_refusal, Official, Step, USAGE,
     };
+
+    #[test]
+    fn the_undeclared_container_refusal_names_the_source_install_and_the_moved_pin() {
+        let mut sink = crate::stream::Output::capture();
+        assert_eq!(
+            undeclared_container_refusal(b"docs-discipline", &mut sink),
+            1
+        );
+        let err = String::from_utf8_lossy(sink.err_text()).into_owned();
+        assert_eq!(
+            err,
+            "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/docs-discipline or ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n"
+        );
+        assert!(err.contains("ctx extension install <new-release-tree>/extensions/docs-discipline"));
+        assert!(err.contains("after moving the official catalog pin to the new release's tag"));
+    }
+
+    #[test]
+    fn the_record_payload_seeds_the_release_texts_and_composes_leaving_overlays_and_own_modules() {
+        use crate::listing::Drawer;
+        use crate::stream::Output;
+        use ctx_storage::sys::{os_bytes, q};
+        use std::ffi::OsString;
+        use std::path::{Path, PathBuf};
+
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-record-payload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |rel: &str, body: &[u8]| {
+            let at = root.join(rel);
+            if let Some(parent) = at.parent() {
+                std::fs::create_dir_all(parent).expect("parent");
+            }
+            std::fs::write(at, body).expect("write");
+        };
+        let old_core = String::from_utf8(
+            crate::init::payload_text(b"laws/core.md")
+                .expect("core payload")
+                .to_vec(),
+        )
+        .expect("utf8")
+        .replace("ctx unit scope begin", "ctx unit task add");
+        assert!(old_core.contains("ctx unit task add"));
+        put(".contexture/laws/core.md", old_core.as_bytes());
+        put(".contexture/ONBOARDING.md", b"old onboarding bytes\n");
+        let overlay = b"@append @laws\n  workspace-stays: a workspace rule\n";
+        let local = b"@append @laws\n  local-stays: a local rule\n";
+        let own_module = b"# summary: the notes module\n# version: 0.1.0\n";
+        let own_laws = b"@append @laws\n  notes-stays: the notes module law\n";
+        put("AGENTS.workspace.md", overlay);
+        put("AGENTS.local.md", local);
+        put(".contexture/modules/notes/module", own_module);
+        put(".contexture/modules/notes/laws", own_laws);
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        let mut sink = Output::capture();
+        assert_eq!(
+            record_payload(&drawer, &mut sink),
+            0,
+            "{}",
+            String::from_utf8_lossy(sink.err_text())
+        );
+        for (rel, body) in crate::init::payload_texts() {
+            let at = PathBuf::from(String::from_utf8(q(&[&drawer.dir, b"/", rel])).expect("utf8"));
+            assert_eq!(std::fs::read(&at).expect("payload text"), body, "{:?}", rel);
+        }
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.workspace.md")).expect("overlay"),
+            overlay
+        );
+        assert_eq!(
+            std::fs::read(root.join("AGENTS.local.md")).expect("local"),
+            local
+        );
+        assert_eq!(
+            std::fs::read(root.join(".contexture/modules/notes/module")).expect("own module"),
+            own_module
+        );
+        assert_eq!(
+            std::fs::read(root.join(".contexture/modules/notes/laws")).expect("own laws"),
+            own_laws
+        );
+        let layer =
+            String::from_utf8(std::fs::read(root.join("AGENTS.generated.md")).expect("layer"))
+                .expect("utf8");
+        assert!(layer.contains("ctx unit scope begin"));
+        assert!(!layer.contains("ctx unit task add"));
+        assert!(layer.contains("notes-stays: the notes module law"));
+        let laws = q(&[&drawer.dir, b"/laws"]);
+        let mut check = Output::capture();
+        assert_eq!(
+            crate::compose::main(&laws, &[OsString::from("--check")], &mut check),
+            0,
+            "{}",
+            String::from_utf8_lossy(check.err_text())
+        );
+        // A law layer that cannot compose refuses the payload arrival and leaves no fresh layer.
+        std::fs::remove_file(root.join("AGENTS.generated.md")).expect("remove layer");
+        put(
+            "AGENTS.workspace.md",
+            b"@append @laws\n  source-of-truth: duplicate slug\n",
+        );
+        let mut refused = Output::capture();
+        assert_eq!(record_payload(&drawer, &mut refused), 2);
+        assert!(String::from_utf8_lossy(refused.err_text()).contains("duplicate law slug"));
+        assert!(!root.join("AGENTS.generated.md").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_configured_driver_extension_refuses_migrate_naming_the_way_out() {

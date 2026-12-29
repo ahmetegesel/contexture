@@ -1,0 +1,203 @@
+ROUND THREE TASK 11 TRIAL AT FIXED HEAD 2d2d1014: SUMS RECOMPUTED FROM RAW FILES
+==============================================================================
+
+== BUILD AND COPIES (raw: round-three-trial-fixed-build.txt, -copies-counts.txt, -copies-sha.txt)
+  HEAD 2d2d1014f00662d5801c3ee37d386f21ba152362 fix(docs): strip the namespace suffix from docs record names
+  WORKTREE_STATUS ## unit/one-wave-round-three
+  CTX_SHA256 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388 worktree_target 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+  DOCS_BIN_SHA256 c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2 worktree_dist c5edcd6730869f5749f4f67b5af330334c994f622c91ba3a6b8fa6622484e4f2
+  CTX_VERSION_NEW ctx 0.96.0
+  CTX_VERSION_OLD ctx 0.96.0
+  DOCS_MANIFEST_VERSION # version: 1.16.1
+  RHYTHMS_MANIFEST_VERSION # version: 1.1.4
+  MASTER_CONFIG_RECORD_FORMAT record.format: 1
+  MASTER_CONFIG_DOCS_LINE extension.docs-discipline: https://github.com/ahmetegesel/contexture/releases/download/v0.96.0/docs-discipline.tar.gz pin=8a560445fa1e9e08304566ece60c3f33573e0a2b2192e0339ba82774df236e5f
+  == master
+  du  72G
+  docs_files 12
+  units_files 9369
+  store_files 933
+  ideas_files 81
+  workspace_rhythms_files 2
+  extension_rhythms_files 4
+  == copy-guide
+  du 180M
+  docs_files 12
+  units_files 9369
+  store_files 933
+  ideas_files 81
+  workspace_rhythms_files 2
+  extension_rhythms_files 4
+  == copy-kept
+  du 180M
+  docs_files 12
+  units_files 9369
+  store_files 933
+  ideas_files 81
+  workspace_rhythms_files 2
+  extension_rhythms_files 4
+  master_docs_sha_lines 12
+  master_docs_set_sha256 fc420cbac75e976abf2dfae347e51d8edda21ae56ebd6904ca2dffd6aa03e933
+  copy_guide_docs_set_sha256 fc420cbac75e976abf2dfae347e51d8edda21ae56ebd6904ca2dffd6aa03e933
+  copy_kept_docs_set_sha256 fc420cbac75e976abf2dfae347e51d8edda21ae56ebd6904ca2dffd6aa03e933
+  diff_master_copyguide 0
+  diff_master_copykept 0
+
+== GUIDE COPY: DRY RUN PLAN (raw: round-three-trial-fixed-guide-step4-dryrun.stdout)
+== guide dry run summary (raw: round-three-trial-fixed-guide-step4-dryrun.stdout)
+  units: 112 = active 14 + closed 98 = 112; unit declarations 8
+  tasks: 1269 = todo 76 + in progress 6 + done 1187 = 1269; scopes concluded 1187, dropped 0
+  findings: 1180 (supersedes links 44)
+  entries: 10383 = live 4142 + closed 6241 = 10383; period markers dropped 290 = unit 288 + lane 2 = 290
+  anchor lines with text kept: unit 225, lane 83; anchor-following blocks kept as lane journal records: 3
+  lanes: 2984 (recipes 2984, journals 2982, reports 2959); lane entries: 19100 = live 19066 + closed 34 = 19100; lane anchors dropped 2
+  store: declarations 3 = detail 1 + ideas 1 + ideas-rehearsal 1 = 3; records 930, details 930 (detail 930)
+  ideas: 81 = DROPPED 15 + OPEN 30 + PICKED 36 = 81; idea declarations 1
+  rhythms: files 6, converted 6; rhythm declarations 1; dropped rhythm files unowned 0, duplicate 0; left in place 0
+  stamps: carried 51, failed 0
+  renames: 20; counted rename lines = 20; match = True
+  dropped: 112 current anchors + 288 unit period markers + 2 lane period markers + 0 unowned rhythm files + 0 duplicate rhythms = 402; stated total 402; match = True
+  original kept: 57265 lines in 3598 records = unit 267 + scope 26 + finding 114 + entry 234 + lane 56061 + lane journal 563 = 57265; match = True; store declaration lines 2, retired ids 102
+  warnings: 198; counted warning lines between warnings and modules declaring nothing = 198; match = True
+  modules declaring nothing: none
+  cleanup plan: 9372 old documents, 4 old rhythm files
+  per-unit rows counted: 112; column sums unit 112, scope 1269, finding 1180, entry 10383, lane 2984, lane journal 19103
+
+== GUIDE COPY: MIGRATE AND TREE COUNTS (raw: round-three-trial-fixed-guide-step5-migrate.stdout and copy-guide tree)
+  migrate stdout: records-2 landed = 36163; docs upgraded to 2, record reads 2, record lists landed = 12; migrated 4 steps; record.format 2
+  copy-guide units files = 35039 = unit 112 + scope 1269 + finding 1180 + entry 10383 + lane 2984 + lane journal 19103 + unit declarations 8 = 35039
+  lane journal files 19103 = dry run lane entries 19100 + anchor-following blocks kept as lane journal records 3 = 19103; match = True
+  copy-guide store files = 1035 = data records 930 + declarations 3 + removal records (under _trace) 102 = 1035
+  copy-guide ideas files = 82 = data records 81 + declarations 1 + removal records 0
+  copy-guide rhythms files = 7 = data records 6 + declarations 1 + removal records 0
+  recomputed records-2 landed = units 35039 + store 1035 + ideas 82 + rhythms 7 = 36163; migrate stdout says 36163; match = True
+  copy-guide docs files = 453 = declarations 25 + data records 428 (= doc records 12 + piece records 415 + repo_version 1 = 428)
+  guide migrate stdout JSON result lines = 428; docs data records in tree = 428; match = True; docs lists landed line = 12
+  total records landed by ctx migrate = 36163 + 428 = 36591; final namespace files = 36616 = 36591 + 25 docs declarations = 36616; match = True
+  old documents removed (stdout) = 9372; recompute A: old units files 9369 + old store container declarations 3 = 9372; recompute B: backup records 10383 - detail data 930 - ideas 81 = 9372; matches stdout = True
+  old rhythm files removed (stdout) = 4; guide backup old-rhythms files = 6 = extension files removed 4 + workspace files converted in place 2 = 6; removed = 6 - 2 = 4
+  guide backup files total = 10417 = MANIFEST 1 + config.before 1 + extensions 12 + old-rhythms 6 + payload 14 + records 10383 = 10417; match = True
+  guide backup records 10383 = old units files 9369 + old store files 933 + old ideas files 81 = 10383
+
+== KEPT DATA COPY (raw: round-three-trial-fixed-kept-*.stdout/.stderr/.rc, kept backups)
+  old uninstall stdout lines:
+    extension-uninstall: removed docs-discipline from .contexture/extensions (26 removed, 0 preserved, 0 already absent)
+    extension-uninstall: kept the data of docs (12 keys); install docs-discipline again to use it
+  kept keys = 12; docs files after uninstall = 12; matches kept dry run line = True
+== kept dry run summary (raw: round-three-trial-fixed-kept-step3-dryrun.stdout)
+  units: 112 = active 14 + closed 98 = 112; unit declarations 8
+  tasks: 1269 = todo 76 + in progress 6 + done 1187 = 1269; scopes concluded 1187, dropped 0
+  findings: 1180 (supersedes links 44)
+  entries: 10383 = live 4142 + closed 6241 = 10383; period markers dropped 290 = unit 288 + lane 2 = 290
+  anchor lines with text kept: unit 225, lane 83; anchor-following blocks kept as lane journal records: 3
+  lanes: 2984 (recipes 2984, journals 2982, reports 2959); lane entries: 19100 = live 19066 + closed 34 = 19100; lane anchors dropped 2
+  store: declarations 3 = detail 1 + ideas 1 + ideas-rehearsal 1 = 3; records 930, details 930 (detail 930)
+  ideas: 81 = DROPPED 15 + OPEN 30 + PICKED 36 = 81; idea declarations 1
+  rhythms: files 4, converted 4; rhythm declarations 1; dropped rhythm files unowned 0, duplicate 0; left in place 0
+  stamps: carried 51, failed 0
+  renames: 20; counted rename lines = 20; match = True
+  dropped: 112 current anchors + 288 unit period markers + 2 lane period markers + 0 unowned rhythm files + 0 duplicate rhythms = 402; stated total 402; match = True
+  original kept: 57265 lines in 3598 records = unit 267 + scope 26 + finding 114 + entry 234 + lane 56061 + lane journal 563 = 57265; match = True; store declaration lines 2, retired ids 102
+  warnings: 198; counted warning lines between warnings and modules declaring nothing = 198; match = True
+  modules declaring nothing: none
+  cleanup plan: 9372 old documents, 2 old rhythm files
+  per-unit rows counted: 112; column sums unit 112, scope 1269, finding 1180, entry 10383, lane 2984, lane journal 19103
+  kept data naming lines: dry run count 1, first migrate count 1; line: kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate
+  kept line keys 12, extension docs-discipline version 1.15.1
+  kept first migrate records-2 landed = 36161; recompute = guide records-2 36163 - 2 absent docs rhythm records = 36161; match = True
+  copy-kept final units files = 35039; store 1035; ideas 82; rhythms 7 (data 6 + decl 1); docs 453
+  kept first migrate records-2 recompute = units 35039 + store 1035 + ideas 82 + rhythms 5 (4 files + 1 decl) = 36161; match = True
+  kept backup1 files total = 10403 = MANIFEST 1 + config.before 1 + extensions 0 + old-rhythms 4 + payload 14 + records 10383 = 10403; match = True; extensions/docs present = False
+  kept backup1 old-rhythms 4 = extension files removed 2 + workspace files converted in place 2 = 4; stdout removed old rhythm files = 2 = 4 - 2 = 2
+  kept second migrate stdout: docs upgraded to 2, record reads 2, record lists landed = 12, JSON result lines = 428, migrated 1 step, record.format 2
+  copy-kept docs files = 453 = declarations 25 + data records 428 (= doc records 12 + piece records 415 + repo_version 1 = 428); JSON lines match data = True
+  kept total landed by migrations = 36161 + 428 = 36589; kept final namespace files = 35039 + 1035 + 82 + 7 + 453 = 36616; kept landed + 25 docs decl + 2 docs rhythm records = 36589+27 = 36616; match = True; equals guide final 36616 = True
+  kept backup2 files total = 29 = MANIFEST 1 + config.before 1 + extensions 12 + payload 15 = 29; match = True; extensions/docs files = 12
+
+== BACKUP DOCS HASHES (raw: round-three-trial-fixed-master-docs-sha.txt, -guide-backup-docs-sha.txt, -kept-backup2-docs-sha.txt, hash-only files)
+  master docs files = 12; guide backup extensions/docs files = 12; kept backup2 extensions/docs files = 12
+  hash-only sha256: master 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04; guide backup 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04; kept backup2 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04
+  guide backup hashes equal master = True; kept backup2 hashes equal master = True
+  full listing digests (names included): master fc420cbac75e976abf2dfae347e51d8edda21ae56ebd6904ca2dffd6aa03e933; guide backup ea73ec61118537966aaa0a5dc405971794f10a70dd3923269b864ed0aa679342; kept backup2 ea73ec61118537966aaa0a5dc405971794f10a70dd3923269b864ed0aa679342 (names differ: old names .md, backup names stripped)
+  before/after kept first migrate docs hash-only set = 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04; equals master = True
+
+== DOCS SUFFIX CHECK (raw: round-three-trial-fixed-docs-*.txt/.stdout/.stderr/.rc)
+  == master old doc .contexture/docs/workspace/testing.md see_also entries (read only)
+      summary: "A red on a load-sensitive case is a class, not a one-off, so a green rerun alone absolves nothing."
+      class: gotcha
+      severity: high
+      trigger: "A lock wait, installer take back, data doorway case, or batch crash case runs beside other projects and reads red on an unchanged tree."
+      consequence: "A rerun turns green while the class returns under load, and the release gate meets it again with less time to name the cause."
+      evidence: "tests/support/timing.ts, tests/support/locks.ts, finding SEARCH_FANOUT_COST"
+  
+  @see_also
+    - ref: tests/README.md
+      why: "The harness mechanics, the commands, the helpers, the projects and the timing reporter the standard's rules point to."
+    - ref: docs/testing.md
+      why: "The tracked guide for maintainers: the standard's reasons, budgets, flake policy, platform rule, evidence rule and review checklist."
+    - ref: conventions
+      why: "The folded rules the standard cites: rule/rust/tests (logic is proven once, where it lives, and the outside cases prove the doors) and rule/rust/fix-with-test (red before and green after)."
+  == copy-guide migrated testing see_also stored record files and ref lines
+  --- conventions.md
+  ref: "conventions"
+  _change: "not_said"
+  _version: "1"
+  --- docs-testing.md
+  ref: "docs/testing.md"
+  _change: "not_said"
+  _version: "1"
+  --- tests-README.md
+  ref: "tests/README.md"
+  _change: "not_said"
+  _version: "1"
+  == copy-guide docs root .md.md count: 0
+  == copy-guide see_also files:
+  conventions.md
+  docs-testing.md
+  tests-README.md
+  == old address get raw:
+  rc=0
+    - ref: docs/testing.md
+      why: "The tracked guide for maintainers: the standard's reasons, budgets, flake policy, platform rule, evidence rule and review checklist."
+  copy-guide docs root .md.md files = 0; list = []
+  old address ctx docs get workspace/testing/see_also/docs/testing.md: rc = 0, stderr bytes = 0, stdout contains ref: docs/testing.md = True
+  copy-guide-remove size 263M
+  remove rc 0
+  stdout:
+  docs entry: workspace/testing see_also/docs/testing.md removed
+  stderr:
+  == after: docs-testing record present: no
+  == after: removal trace files under docs root:
+  .contexture/docs/_trace/workspace/testing/see_also/docs-testing/1.md
+  .contexture/docs/_trace/workspace/testing/see_also/docs-testing/removed.md
+  .contexture/docs/workspace/testing/see_also/tests-README.md
+  == after: see_also dir files:
+  .contexture/docs/workspace/testing/see_also/conventions.md
+  .contexture/docs/workspace/testing/see_also/tests-README.md
+  copy-guide-remove docs audit after removal rc=0 stdout_bytes=0 stderr_bytes=0
+  copy-guide-remove docs audit after removal rc = 0
+
+== AUDIT, INDEX AND VERIFY READINGS (raw: round-three-trial-fixed-guide-verify-*, -kept-verify-*)
+  guide: docs audit rc = 0, stdout bytes = 0, stderr bytes = 0; docs query --index rc = 0, lines = 13, footer = 'index complete: 12 entries', entry lines = 12; compose --check rc = 0
+  kept: docs audit rc = 0, stdout bytes = 0, stderr bytes = 0; docs query --index rc = 0, lines = 13, footer = 'index complete: 12 entries', entry lines = 12; compose --check rc = 0
+  index entries recomputed: guide 12 lines before footer; kept 12; both footer index complete: 12 entries = True
+  extension list guide: extension list: 5 declared, 5 installed, 0 drift
+  extension list kept: extension list: 5 declared, 5 installed, 0 drift
+  guide ideas get lines = 8; guide docs read lines = 175; guide unit check = checked unit bilingo-workspace-integration against the declarations: 222 records, every one as declared
+  kept ideas get lines = 8; kept docs read lines = 175; kept unit check = checked unit bilingo-workspace-integration against the declarations: 222 records, every one as declared
+
+== TIMINGS (raw: .start/.end/.time files)
+  guide dry run: start 1798466269.187197 end 1798466419.586763 end - start = 150.399566 -> 150.400; saved time = 150.400; match = True
+  guide migrate: start 1798466423.662697 end 1798466697.952069 end - start = 274.289372 -> 274.289; saved time = 274.289; match = True
+  kept dry run: start 1798466793.468689 end 1798466898.112235 end - start = 104.643546 -> 104.644; saved time = 104.644; match = True
+  kept first migrate: start 1798466901.928682 end 1798467118.3940349 end - start = 216.465353 -> 216.465; saved time = 216.465; match = True
+  kept second dry run: start 1798467131.7950358 end 1798467137.973021 end - start = 6.177985 -> 6.178; saved time = 6.178; match = True
+  kept second migrate: start 1798467141.2412212 end 1798467145.2516391 end - start = 4.010418 -> 4.010; saved time = 4.010; match = True
+
+== RAW RC AND LINES FOR DRY RUN AND MIGRATE
+  guide dry run: rc 0, stdout lines 354, stderr lines 104
+  guide migrate: rc 0, stdout lines 795, stderr lines 104
+  kept dry run: rc 0, stdout lines 353, stderr lines 0
+  kept first migrate: rc 0, stdout lines 363, stderr lines 0
+  kept second dry run: rc 0, stdout lines 4, stderr lines 104
+  kept second migrate: rc 0, stdout lines 438, stderr lines 104

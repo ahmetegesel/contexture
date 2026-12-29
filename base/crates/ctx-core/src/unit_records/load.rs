@@ -57,6 +57,37 @@ pub fn section_key(tag: &[u8]) -> &[u8] {
     }
 }
 
+/// The kept refs form's tagged view: for each named unit in order its read-only heading, notice
+/// lines, and the unit's own record load lines re-tagged under its `ref <unit>` section. Pure
+/// and read-only, with no hook of its own.
+pub fn refs_tagged(units: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut push = |unit: &[u8], line: &[u8]| {
+        out.extend_from_slice(b"ref ");
+        out.extend_from_slice(unit);
+        out.push(b'\t');
+        out.extend_from_slice(line);
+        out.push(b'\n');
+    };
+    for (unit, tagged) in units {
+        push(unit, &lt::ref_unit_head(unit));
+        for line in lt::ref_unit_notice() {
+            push(unit, &line);
+        }
+        for raw in tagged.split(|&c| c == b'\n') {
+            if raw.is_empty() {
+                continue;
+            }
+            let text = match raw.iter().position(|&c| c == b'\t') {
+                Some(at) => &raw[at + 1..],
+                None => raw,
+            };
+            push(unit, text);
+        }
+    }
+    out
+}
+
 /// Join the blocks into the tagged view `paginate` reads: each line as `<tag>\t<text>`, ended by
 /// a newline.
 fn tagged_view(blocks: &[Block]) -> Vec<u8> {
@@ -412,7 +443,6 @@ fn scope_block_lines(
     scope: &ScopeRec,
     scopes: &[ScopeRec],
     notes: &[KeyedRecord],
-    waits: &[KeyedRecord],
 ) -> Vec<Vec<u8>> {
     let mut lines = Vec::new();
     let part = part_label(&scope.rec.value(b"part_of"), unit, scopes);
@@ -446,24 +476,15 @@ fn scope_block_lines(
             lines.push(lt::note_line(&last_segment(nkey), &nrec.value(b"text")));
         }
     }
-    for (wkey, _wbytes, wrec) in waits {
-        if wrec.value(b"status") == b"open" && about_has_scope(wrec, &address, &scope.name) {
-            lines.push(lt::wait_about_line(
-                &last_segment(wkey),
-                &wrec.value(b"on"),
-                &wrec.value(b"for"),
-            ));
-        }
-    }
     lines
 }
 
-fn finding_lines(name: &[u8], rec: &Record) -> Vec<Vec<u8>> {
+pub(crate) fn finding_lines(name: &[u8], rec: &Record) -> Vec<Vec<u8>> {
     let mut lines = vec![lt::finding_head(name, &rec.value(b"statement"))];
-    if rec.value(b"status") == b"withdrawn" {
-        lines.push(lt::finding_status_withdrawn(&rec.value(b"withdrawn_why")));
-    } else {
-        lines.push(lt::finding_status_stands());
+    match rec.value(b"status").as_slice() {
+        b"withdrawn" => lines.push(lt::finding_status_withdrawn(&rec.value(b"withdrawn_why"))),
+        b"replaced" => lines.push(lt::finding_status_replaced(&rec.value(b"successor"))),
+        _ => lines.push(lt::finding_status_stands()),
     }
     let reason = rec.value(b"reason");
     if !reason.is_empty() {
@@ -654,7 +675,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         .filter(|s| s.rec.value(b"status") == b"in_hand")
         .collect();
     for (i, scope) in in_hand_scopes.iter().enumerate() {
-        let mut lines = scope_block_lines(unit, scope, scopes, notes, waits);
+        let mut lines = scope_block_lines(unit, scope, scopes, notes);
         let tag = if i == 0 {
             lines.insert(0, lt::sec_in_hand());
             block_tag(b"in_hand", None)
@@ -853,6 +874,22 @@ fn build_lane_blocks(
     blocks
 }
 
+/// Append the four mechanical fields to one JSON record object, each a string or null where the
+/// record does not carry it (an unknown migrated time is null, never invented).
+pub(crate) fn push_mechanical_json(out: &mut Vec<u8>, rec: &Record) {
+    for name in [b"_born".as_slice(), b"_changed", b"_change", b"_version"] {
+        out.push(b',');
+        out.extend_from_slice(&jstr(name));
+        out.push(b':');
+        let value = rec.value(name);
+        if value.is_empty() {
+            out.extend_from_slice(b"null");
+        } else {
+            out.extend_from_slice(&jstr(&value));
+        }
+    }
+}
+
 fn json_bytes_value(rec: &Record, name: &[u8]) -> Vec<u8> {
     jstr(&rec.value(name))
 }
@@ -883,6 +920,7 @@ fn json_note(id: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&json_opt_value(rec, b"left_why"));
     out.extend_from_slice(b",\"refs\":");
     out.extend_from_slice(&lt::json_string_list(&rec_refs(rec)));
+    push_mechanical_json(&mut out, rec);
     out.push(b'}');
     out
 }
@@ -908,6 +946,7 @@ fn json_wait(id: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&json_opt_value(rec, b"child"));
     out.extend_from_slice(b",\"why\":");
     out.extend_from_slice(&json_opt_value(rec, b"why"));
+    push_mechanical_json(&mut out, rec);
     out.push(b'}');
     out
 }
@@ -929,12 +968,7 @@ fn json_plan(rec: &Record) -> Vec<u8> {
     out
 }
 
-fn json_scope(
-    unit: &[u8],
-    scope: &ScopeRec,
-    notes: &[KeyedRecord],
-    waits: &[KeyedRecord],
-) -> Vec<u8> {
+fn json_scope(unit: &[u8], scope: &ScopeRec, notes: &[KeyedRecord]) -> Vec<u8> {
     let rec = &scope.rec;
     let mut out = b"{\"slug\":".to_vec();
     out.extend_from_slice(&jstr(&scope.name));
@@ -972,22 +1006,13 @@ fn json_scope(
             out.extend_from_slice(&json_note(&last_segment(nkey), nrec));
         }
     }
-    out.extend_from_slice(b"],\"waits\":[");
-    first = true;
-    for (wkey, _, wrec) in waits {
-        if wrec.value(b"status") == b"open" && about_has_scope(wrec, &address, &scope.name) {
-            if !first {
-                out.push(b',');
-            }
-            first = false;
-            out.extend_from_slice(&json_wait(&last_segment(wkey), wrec));
-        }
-    }
-    out.extend_from_slice(b"]}");
+    out.extend_from_slice(b"]");
+    push_mechanical_json(&mut out, rec);
+    out.push(b'}');
     out
 }
 
-fn json_finding(name: &[u8], rec: &Record) -> Vec<u8> {
+pub(crate) fn json_finding(name: &[u8], rec: &Record) -> Vec<u8> {
     let mut out = b"{\"name\":".to_vec();
     out.extend_from_slice(&jstr(name));
     out.extend_from_slice(b",\"statement\":");
@@ -1010,6 +1035,7 @@ fn json_finding(name: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&json_opt_value(rec, b"withdrawn_why"));
     out.extend_from_slice(b",\"refs\":");
     out.extend_from_slice(&lt::json_string_list(&rec_refs(rec)));
+    push_mechanical_json(&mut out, rec);
     out.push(b'}');
     out
 }
@@ -1041,6 +1067,7 @@ fn json_entry(slug: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&json_opt_value(rec, b"left_why"));
     out.extend_from_slice(b",\"refs\":");
     out.extend_from_slice(&lt::json_string_list(&rec_refs(rec)));
+    push_mechanical_json(&mut out, rec);
     out.push(b'}');
     out
 }
@@ -1130,6 +1157,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
                 out.extend_from_slice(&json_bytes_value(&s.rec, b"status"));
                 out.extend_from_slice(b",\"objective\":");
                 out.extend_from_slice(&json_bytes_value(&s.rec, b"objective"));
+                push_mechanical_json(&mut out, &s.rec);
                 out.push(b'}');
             }
             out.extend_from_slice(b"],\"findings\":[");
@@ -1148,6 +1176,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
                 out.extend_from_slice(&json_bytes_value(rec, b"status"));
                 out.extend_from_slice(b",\"statement\":");
                 out.extend_from_slice(&json_bytes_value(rec, b"statement"));
+                push_mechanical_json(&mut out, rec);
                 out.push(b'}');
             }
             out.extend_from_slice(b"]}");
@@ -1171,6 +1200,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
             out.extend_from_slice(&json_bytes_value(&s.rec, b"status"));
             out.extend_from_slice(b",\"objective\":");
             out.extend_from_slice(&json_bytes_value(&s.rec, b"objective"));
+            push_mechanical_json(&mut out, &s.rec);
             out.push(b'}');
         }
         out.extend_from_slice(b"],\"findings\":[");
@@ -1189,6 +1219,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
             out.extend_from_slice(&json_bytes_value(rec, b"status"));
             out.extend_from_slice(b",\"statement\":");
             out.extend_from_slice(&json_bytes_value(rec, b"statement"));
+            push_mechanical_json(&mut out, rec);
             out.push(b'}');
         }
         out.extend_from_slice(b"]}");
@@ -1197,14 +1228,14 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
     let in_hand_scopes: Vec<Vec<u8>> = scopes
         .iter()
         .filter(|s| s.rec.value(b"status") == b"in_hand")
-        .map(|s| json_scope(unit, s, notes, waits))
+        .map(|s| json_scope(unit, s, notes))
         .collect();
     out.extend_from_slice(b",\"in_hand\":");
     out.extend_from_slice(&json_array(in_hand_scopes));
     let waiting: Vec<Vec<u8>> = scopes
         .iter()
         .filter(|s| s.rec.value(b"status") == b"waiting")
-        .map(|s| json_scope(unit, s, notes, waits))
+        .map(|s| json_scope(unit, s, notes))
         .collect();
     out.extend_from_slice(b",\"waiting\":");
     out.extend_from_slice(&json_array(waiting));
@@ -1237,7 +1268,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
     let concluded: Vec<Vec<u8>> = scopes
         .iter()
         .filter(|s| matches!(s.rec.value(b"status").as_slice(), b"concluded" | b"dropped"))
-        .map(|s| json_scope(unit, s, notes, waits))
+        .map(|s| json_scope(unit, s, notes))
         .collect();
     out.extend_from_slice(b",\"concluded_or_dropped\":");
     out.extend_from_slice(&json_array(concluded));
@@ -1250,6 +1281,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
     out.extend_from_slice(&json_array(old));
     out.extend_from_slice(b",\"rhythm\":");
     out.extend_from_slice(&jstr(rhythm));
+    push_mechanical_json(&mut out, unit_rec);
     out.push(b'}');
     out
 }
@@ -1303,6 +1335,7 @@ fn json_lane(
         .collect();
     out.extend_from_slice(b",\"findings\":");
     out.extend_from_slice(&json_array(live));
+    push_mechanical_json(&mut out, lane_rec);
     out.push(b'}');
     out
 }

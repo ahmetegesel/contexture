@@ -4,6 +4,9 @@
 # help: a plan line is a step of a scope; the scope is the optional operand and fills the innermost scope in hand when omitted, saying so; an act that edits the plan of a waiting scope turns it in hand
 # subcommand: add append plan lines to a scope
 # usage: ctx unit plan add <unit> [<scope>] --line="..."... [--rhythm="<name> <N> <GATE>"]
+# help: appends one or more --line values to the scope's plan; the scope is the optional operand and fills the innermost scope in hand when omitted, saying so; an act that edits the plan of a waiting scope turns it in hand; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 plan lines added; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: tick tick plan lines done
 # usage: ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm="<name> <N> <GATE>"]
-# help: a line ticked twice answers rc 0 saying it is ticked already; a mistaken tick is taken back by ctx unit scope update --part=plan --line=<N> --set=unticked
+# help: ticks plan lines done by --line=<N>[,<N>...]; a line ticked twice answers rc 0 saying it is ticked already; a mistaken tick is taken back by ctx unit scope update --part=plan --line=<N> --set=unticked; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 lines ticked or already ticked; 1 a refusal or bad argument; 2 a storage failure

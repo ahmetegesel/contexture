@@ -4,10 +4,18 @@
 # help: a wait says whom it waits on, what for, and what it is about (one scope, several, or none); an arrival says what came or rides a finding settled in the same command (+ finding settle); a wait does not turn a scope in hand; --rhythm stamps the unit checked against the rhythm copy in effect
 # subcommand: on open a wait on a person or a lane
 # usage: ctx unit wait on <unit> --on=human|<name> --for="..." --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm="<name> <N> <GATE>"]
+# help: opens a wait with its required --on (human or a name), --for (what it waits for), and --about (one or more scopes or none); --child names the lane a parent's wait waits on; a closed unit refuses; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 wait opened; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: arrived say what came on an open wait
 # usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+# usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# help: the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what; --read-at names the address that came, checked through its owner's get when it is a reference; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 arrival recorded (and the finding settled in the joined form); 1 a refusal or bad argument; 2 a storage failure
 # subcommand: let-go let go an open wait with its why
 # usage: ctx unit wait let-go <unit> <wait> --why="..." [--rhythm="<name> <N> <GATE>"]
+# help: lets go an open wait with its required --why; the wait closes and its address still answers; a wait that is not open refuses; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 wait let go; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: update update one labelled part of a wait
 # usage: ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
-# help: parts are on, for, about, what, read_at, finding, and why; status and child are never parts; a closed wait stays closed while its fields remain correctable with a trace
+# help: parts are on, for, about, what, read_at, finding, and why; status and child are never parts; a closed wait stays closed while its fields remain correctable with a trace; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 part updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure

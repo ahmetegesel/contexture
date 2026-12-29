@@ -1,0 +1,14 @@
+# round-three trial build record
+date_utc: 2026-12-28T12:53:23Z
+worktree_head: 7f489167190fcc37f42d41e60326a704cf99fe81
+worktree_branch: unit/one-wave-round-three
+worktree_status:
+## unit/one-wave-round-three
+?? one-wave/results/round-three-trial-build.txt
+build_command: CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml
+build_output:
+    Finished `release` profile [optimized] target(s) in 0.01s
+worktree_binary_sha256: 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+scratch_binary_sha256: 5ea33c695874c52418a07fb8859b41cb5272e586d030128af210487a46763388
+new_binary_version: ctx 0.96.0
+old_path_ctx_version: ctx 0.96.0

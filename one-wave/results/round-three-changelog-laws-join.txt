@@ -1,0 +1,78 @@
+== build: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit begin joindemo --objective=join demo
+begun unit joindemo: join demo
+next: begin a scope (ctx unit scope begin joindemo <name> --objective=...)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit scope begin joindemo s1 --objective=join scope --plan=first step
+begun scope s1, in hand: join scope
+  part of: the unit (filled in: no scope is in hand)
+  plan: 1 line
+  chain: the unit > s1
+next: work in it; add plan lines as steps become known (ctx unit plan add), tick them when done (ctx unit plan tick)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit wait on joindemo --on=human --for=an answer --about=s1
+waiting w1 on human, for an answer
+  about s1
+  it blocks concluding s1 until it arrives or is let go
+next: when it comes, ctx unit wait arrived joindemo w1 --what=... (or with the finding it rules, in the same command)
+rc=0
+== the one joined form: wait arrived + finding settle
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit wait arrived joindemo w1 --what=came + finding settle joindemo FJ1 --statement=joined finding --reason=why
+arrived on w1 (on human): came
+  closed for every scope it was about: s1
+  read at unit#joindemo/finding/FJ1
+next: if what came rules something, settle it; if it changes what is left, edit the plan
+settled FJ1: joined finding
+  settled in s1 (filled in: the scope in hand)
+  why: why
+next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)
+2 acts landed as one write
+rc=0
+== plan tick + scope conclude is not a joined form
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit plan tick joindemo s1 --line=1 + unit scope conclude joindemo s1 --outcome=done
+refused: plan tick: unknown option '--outcome=done'; check the flags (ctx unit help plan)
+rc=1
+== the two commands, separately
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit plan tick joindemo s1 --line=1
+plan of s1: ticked 1
+  1. [x] first step
+next: every line is ticked; conclude when the criteria are met (ctx unit scope conclude)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit scope conclude joindemo s1 --outcome=done
+concluded s1: done
+  findings settled in it: FJ1
+next: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit lane delegate joindemo l1 --goal=goal text --branch=branch --writes=files --scope=steps --report=FINDINGS :: what it carries
+delegated lane l1, part of the unit (filled in: no scope is in hand)
+  brief: goal text
+  its report has the sections: FINDINGS
+  a wait now stands: w2 on lane l1, about the unit
+next: the child loads its lane (ctx unit load joindemo --lane=l1)
+
+You are a dispatched subagent working lane l1 of unit joindemo. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load joindemo --lane=l1 (brief: unit#joindemo/lane/l1/brief)
+Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/l1/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.
+Return a short summary only; the report carries the substance.
+rc=0
+== old recipe section address the brief does not carry
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit get joindemo/lane/l1/recipe/JOURNAL
+refused: get: joindemo/lane/l1/recipe/JOURNAL names nothing; check the address
+rc=1
+== old recipe section address the brief carries
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit get joindemo/lane/l1/recipe/GOAL
+unit#joindemo/lane/l1/brief: goal text
+  goal: goal text
+rc=0
+== the brief address
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx unit get joindemo/lane/l1/brief
+unit#joindemo/lane/l1/brief: goal text
+  goal: goal text
+  branch: branch
+  writes: files
+  scope: steps
+  boundary: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/l1/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record joindemo l1) and your report (ctx unit lane report joindemo l1), plus only what the write scope adds; a decision within this brief is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it
+  boot: read only, before any work: the loader's law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); your lane's load (ctx unit load joindemo --lane=l1); your brief (unit#joindemo/lane/l1/brief); every REF the brief names, and each scope step whole (ctx unit get <path>, the path everything after unit# in the address); your first lane journal entry is the load receipt: the refs loaded ride as --ref lines on that entry, never one per line inside --what; an unresolved REF is a brief defect: stop and report it
+  journal: ctx unit lane record joindemo l1 --what="..." [--slug=<slug>] [--thread="<what it awaits>"] [--ref=<address>]... at action granularity as things happen: every command whose result is not obvious, every claim, decision point, and drift notice; each --what carries the action, its result, and why the next step follows; an entry awaiting an act outside the lane carries --thread
+  report: ctx unit lane report joindemo l1 on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; a section answers at unit#joindemo/lane/l1/report/<NAME> (ctx unit get unit#joindemo/lane/l1/report/<NAME>); the report and the journal land whatever the outcome; return a short summary only
+  report: FINDINGS :: what it carries
+rc=0

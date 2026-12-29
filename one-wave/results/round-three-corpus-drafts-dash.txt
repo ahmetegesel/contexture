@@ -1,0 +1,22 @@
+== dash rule scan over every draft and every round-three-corpus-drafts result ==
+rule: no em dash (U+2014), no en dash (U+2013), no spaced hyphen as punctuation (hyphens inside compound words and markdown list markers allowed)
+
+one-wave/drafts/ast-doc-graph.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/conventions.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/docs-module.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/extensions.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/harness-plugins.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/modules.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/operations.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/store.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/system-map.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/testing.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/the-engine.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/drafts/the-record.md: em=0 en=0 spaced_hyphen=0 ok
+one-wave/results/round-three-corpus-drafts-census.tsv: em=0 en=0 spaced_hyphen=0 ok
+one-wave/results/round-three-corpus-drafts-dash.txt: em=0 en=0 spaced_hyphen=0 ok
+one-wave/results/round-three-corpus-drafts-dryrun.txt: em=0 en=0 spaced_hyphen=0 ok
+one-wave/results/round-three-corpus-drafts-live-untouched.txt: em=0 en=0 spaced_hyphen=0 ok
+one-wave/results/round-three-corpus-drafts-proof.txt: em=0 en=0 spaced_hyphen=0 ok
+
+files=17 bad=0

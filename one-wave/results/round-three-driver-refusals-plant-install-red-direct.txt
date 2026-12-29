@@ -1,0 +1,26 @@
+$ CARGO_TARGET_DIR=target cargo test --manifest-path base/Cargo.toml -p ctx-engine --lib -- a_driver_extension_install_is_refused_off_before_any_write
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.79s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 1 test
+test package::install::tests::a_driver_extension_install_is_refused_off_before_any_write ... FAILED
+
+failures:
+
+---- package::install::tests::a_driver_extension_install_is_refused_off_before_any_write stdout ----
+
+thread 'package::install::tests::a_driver_extension_install_is_refused_off_before_any_write' (1009019649) panicked at crates/engine/src/package/install.rs:4737:9:
+assertion `left == right` failed
+  left: None
+ right: Some([100, 114, 105, 118, 101, 114, 32, 101, 120, 116, 101, 110, 115, 105, 111, 110, 115, 32, 97, 114, 101, 32, 111, 102, 102, 32, 117, 110, 116, 105, 108, 32, 116, 104, 101, 32, 115, 116, 111, 114, 97, 103, 101, 32, 109, 111, 118, 101, 32, 105, 115, 32, 114, 101, 119, 111, 114, 107, 101, 100, 59, 32, 110, 111, 116, 104, 105, 110, 103, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 40, 69, 82, 82, 95, 73, 78, 86, 65, 76, 73, 68, 95, 84, 82, 65, 78, 83, 73, 84, 73, 79, 78, 41])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    package::install::tests::a_driver_extension_install_is_refused_off_before_any_write
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 175 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
+rc=101

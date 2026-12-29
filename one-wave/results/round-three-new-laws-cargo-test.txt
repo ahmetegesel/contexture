@@ -1,0 +1,2519 @@
+   Compiling ctx-core v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-core)
+   Compiling ctx-storage v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/storage)
+   Compiling ctx-loop v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx-loop)
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+   Compiling ctx-record v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/record)
+   Compiling ctx v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/ctx)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.05s
+     Running unittests src/main.rs (base/target/debug/deps/ctx-df2c4f5eee74aecb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/batch_recovery.rs (base/target/debug/deps/batch_recovery-19b6cd8fb136b3af)
+
+running 17 tests
+test a_data_read_makes_no_scratch_folder_to_look_for_a_stage ... ok
+test a_committed_batch_keeps_its_values_and_finishes_its_prune ... ok
+test a_torn_last_record_rolls_back_only_what_the_records_name ... ok
+test a_delete_of_a_key_the_fallback_root_alone_held_drops_the_emptied_fallback_root ... ok
+test a_live_writers_stage_another_namespaces_and_a_foreign_folder_stay ... ok
+test a_stage_holding_records_under_a_live_pid_refuses_the_write_until_that_process_ends ... ok
+test a_done_or_gone_stage_under_a_live_pid_refuses_too_and_a_refused_batch_leaves_no_stage_of_its_own ... ok
+test a_stage_written_under_another_spelling_of_the_workspace_is_this_workspaces ... ok
+test a_read_leaves_the_batch_to_a_live_lock_holder_and_the_probes_write_nothing ... ok
+test a_stage_that_cannot_be_rolled_back_stays_and_refuses_the_write ... ok
+test the_next_put_rolls_a_dead_writers_batch_back_then_lands ... ok
+test a_failed_batch_after_its_delete_restores_the_key_into_its_folder ... ok
+test a_delete_prunes_the_folders_it_empties_and_never_the_root ... ok
+test a_deep_delete_stops_at_the_first_folder_that_still_holds_a_key_a_leftover_or_a_folder ... ok
+test a_data_read_settles_a_dead_writers_batch_first ... ok
+test a_data_read_in_help_mode_settles_nothing ... ok
+test every_writer_rolls_it_back_first ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running tests/data_script_sigpipe.rs (base/target/debug/deps/data_script_sigpipe-cf2bc366fc6cdb77)
+
+running 1 test
+test the_data_script_returns_141_on_broken_stdout_after_a_store_call ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+
+     Running tests/driver_environment.rs (base/target/debug/deps/driver_environment-8b921b8cc861c68d)
+
+running 1 test
+test the_driver_entry_reads_no_environment_value_for_its_name_or_place ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.90s
+
+     Running tests/entry_dispatch.rs (base/target/debug/deps/entry_dispatch-8b017a47cfc26c17)
+
+running 1 test
+test an_unnamed_entry_refuses_naming_the_entries_rc_2 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/entry_state.rs (base/target/debug/deps/entry_state-6ad9cde9751709fd)
+
+running 4 tests
+test a_closed_stdin_refuses_a_payload_rc_2_writing_nothing ... ok
+test an_ignored_sigpipe_stays_ignored_through_the_exec_of_the_driver ... ok
+test a_closed_stdout_refuses_the_answer_rc_2 ... ok
+test a_signal_blocked_on_entry_stays_blocked_and_untrapped ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+
+     Running tests/ere_awk.rs (base/target/debug/deps/ere_awk-1ccefc5fba737583)
+
+running 3 tests
+test edge_patterns_match_as_the_system_awk ... ok
+test every_shipped_pattern_matches_as_the_system_awk ... ok
+test generated_patterns_match_as_the_system_awk ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/manifest_declarations.rs (base/target/debug/deps/manifest_declarations-0906c9db47b18536)
+
+running 6 tests
+test the_reader_answers_each_field_and_each_file_refusal ... ok
+test dispatch_runs_a_declared_program_with_args_and_module ... ok
+test discovery_lists_a_command_manifest_and_ignores_a_script_header ... ok
+test help_renders_the_help_file_and_the_computed_help ... ok
+test hooks_run_in_manifest_line_order_with_block_mode ... ok
+test filters_select_by_command_and_signature_with_rules ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s
+
+     Running tests/module_config.rs (base/target/debug/deps/module_config-08cd3821ebfa2511)
+
+running 4 tests
+test the_refusals_are_line_numbered_and_write_nothing ... ok
+test a_commandless_module_answers_every_config_verb_and_the_help_forms ... ok
+test a_module_without_the_line_answers_no_config_verb_and_a_declared_config_command_still_runs ... ok
+test a_listed_module_lists_the_config_verb_and_keeps_its_own_commands ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/store_data_output.rs (base/target/debug/deps/store_data_output-82380028fa2db919)
+
+running 3 tests
+test a_writable_output_takes_the_whole_answer ... ok
+test an_output_refusing_the_write_answers_rc_2 ... ok
+test a_broken_pipe_ends_it_by_sigpipe ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/windows_minimum.rs (base/target/debug/deps/windows_minimum-281e4b154e37e3d7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (base/target/debug/deps/ctx_core-e99da247366f3491)
+
+running 61 tests
+test config::text::tests::reads_records_and_lines_as_the_shared_reader ... ok
+test config::schema::tests::carries_the_builtin_texts_as_data ... ok
+test config::schema::tests::validates_as_the_shared_grammar ... ok
+test config::schema::tests::parses_as_the_shared_grammar ... ok
+test config::text::tests::unquotes_values_as_the_shared_reader ... ok
+test lanes::tests::a_body_head_is_read_as_the_sections_address_reads_it ... ok
+test lanes::tests::a_body_section_head_takes_every_name_lane_create_admits ... ok
+test lanes::tests::a_body_section_holds_content_on_its_line_or_indented_below_it ... ok
+test lanes::tests::a_body_section_with_nothing_before_the_next_head_is_empty ... ok
+test lanes::tests::a_crlf_recipe_reads_alike ... ok
+test lanes::tests::a_family_is_met_by_one_or_more_stem_digit_sections_with_content ... ok
+test lanes::tests::a_family_member_given_twice_is_judged_by_its_last_head ... ok
+test lanes::tests::a_glued_or_tabbed_recipe_line_names_no_section ... ok
+test lanes::tests::a_head_takes_its_two_colons_at_the_line_end_or_before_a_blank ... ok
+test lanes::tests::a_name_given_twice_is_judged_by_its_last_head ... ok
+test lanes::tests::a_name_outside_the_create_shape_is_no_section_line ... ok
+test lanes::tests::a_recipe_without_a_report_block_names_no_section ... ok
+test lanes::tests::a_report_block_naming_no_section_line_names_no_section ... ok
+test lanes::tests::a_report_block_reads_every_name_lane_create_admits ... ok
+test lanes::tests::a_report_value_names_its_section_before_its_separator_or_none ... ok
+test lanes::tests::a_section_line_takes_exactly_two_spaces_a_name_a_blank_and_two_colons ... ok
+test lanes::tests::every_report_value_create_admits_composes_a_line_the_check_reads_as_its_section ... ok
+test lanes::tests::lowercase_and_dashed_names_are_held_missing_and_empty_as_capitals_are ... ok
+test lanes::tests::report_sections_keep_first_order_and_drop_a_repeat ... ok
+test lanes::tests::the_family_form_stays_a_name_ending_in_capital_n ... ok
+test lanes::tests::the_fixed_lines_of_a_composed_report_block_are_never_read_as_sections ... ok
+test lanes::tests::the_gaps_keep_the_recipes_order_and_tell_missing_from_empty ... ok
+test lanes::tests::unnamed_sections_are_read_and_ignored_by_the_gaps ... ok
+test lanes::tests::the_one_shape_is_a_letter_or_digit_then_letters_digits_underscores_and_dashes ... ok
+test refs::tests::a_full_address_and_a_free_word_stay_as_they_stand ... ok
+test refs::tests::the_check_decides_each_order_it_reads ... ok
+test refs::tests::the_check_refuses_the_compressed_view_form_before_the_question ... ok
+test refs::tests::the_check_suggests_the_owner_answer_and_refuses_the_shape ... ok
+test refs::tests::the_general_form_names_the_unit ... ok
+test refs::tests::the_lane_artifacts_and_the_shape_rule_hold ... ok
+test refs::tests::the_owner_answer_takes_the_spelling_slot ... ok
+test refs::tests::the_retired_forms_name_their_full_address ... ok
+test refs::tests::the_walk_lacks_each_address_then_refuses_in_value_order ... ok
+test sha256::tests::the_slices_sum_to_the_whole ... ok
+test store::tests::a_declarations_lines_read_their_values_back ... ok
+test store_rule::condition::tests::a_well_shaped_conditioned_batch_passes_unchanged ... ok
+test store_rule::condition::tests::an_empty_duplicate_or_outside_condition_refuses_the_drivers_exact_line ... ok
+test store_text::declaration::tests::a_composed_declaration_keeps_the_retired_ids_after_its_fields ... ok
+test store_text::declaration::tests::a_retired_id_lands_after_the_old_ones_and_the_dropped_state_last ... ok
+test store_text::fields::tests::a_record_failure_keeps_its_record_kind ... ok
+test store_text::fields::tests::a_write_refuses_with_its_kind_and_values ... ok
+test store_text::fields::tests::defaults_fill_at_create_and_conforms_names_its_violations ... ok
+test store_text::fields::tests::every_clause_refuses_with_its_kind_and_values ... ok
+test store_text::record::tests::a_block_body_keeps_a_leading_blank_line_and_an_empty_one_writes_none ... ok
+test store_text::record::tests::a_malformed_record_names_its_line ... ok
+test store_text::record::tests::a_record_reads_and_writes_back_its_escape ... ok
+test store_text::record::tests::json_and_text_follow_the_store_views ... ok
+test store_write::tests::the_id_is_the_day_then_five_lowercase_characters_and_one_answer_twice ... ok
+test text::tests::a_lone_trailing_backslash_reads_two_ways ... ok
+test text::tests::a_stage_note_escapes_its_newline_alone ... ok
+test text::tests::the_driver_json_body_drops_one_trailing_newline_and_keeps_controls_raw ... ok
+test text::tests::the_json_modes_differ_only_on_the_named_bytes ... ok
+test text::tests::the_three_space_classes_keep_their_own_bytes ... ok
+test transfer::tests::the_forward_rewrites_a_lane_recipes_tasks_and_refs ... ok
+test unit_records::convert::tests::opaque_lane_journal_item_gets_its_own_record_and_preamble_stays_on_lane ... ok
+test sha256::tests::the_known_vectors ... ok
+
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/board.rs (base/target/debug/deps/board-deff96cea3223cad)
+
+running 16 tests
+test a_read_job_names_its_unit_and_takes_no_turn ... ok
+test a_unit_the_store_lacks_is_a_refusal_after_the_smaller_asks ... ok
+test a_failed_state_read_is_a_storage_refusal_never_an_absent_unit ... ok
+test a_missing_unit_refuses_the_audit_with_session_audit_and_unit_not_found ... ok
+test an_empty_unit_and_a_malformed_one_refuse_before_any_read ... ok
+test a_unit_without_a_journal_is_refused_with_todays_kind ... ok
+test the_audit_answers_clean_over_a_clean_journal ... ok
+test the_audit_answers_unclean_over_a_dangling_closer ... ok
+test the_board_answers_the_live_entries_the_open_tasks_the_threads_and_the_rhythm ... ok
+test a_failed_group_falls_back_to_the_state_and_then_each_part_alone ... ok
+test the_board_answers_completed_none_and_absent_rhythms ... ok
+test the_unfetched_decision_asks_the_group ... ok
+test a_folded_record_boards_and_loads_its_live_entries_only ... ok
+test the_board_decides_a_read_with_no_write_and_no_hook ... ok
+test a_legacy_repeated_slug_warns_in_the_audit_and_keeps_the_record_clean ... ok
+test a_folded_record_audits_clean_with_the_carried_thread_in_its_tail ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bootstrap.rs (base/target/debug/deps/bootstrap-e941d9fbde7e3257)
+
+running 12 tests
+test a_leftover_of_any_kind_refuses_exists_as_today ... ok
+test the_objective_is_needed_and_one_line ... ok
+test a_branch_carrying_a_carriage_return_refuses_the_attention ... ok
+test the_plan_writes_the_four_fresh_artifacts_in_todays_order ... ok
+test a_malformed_unit_and_a_missing_unit_refuse_before_anything ... ok
+test a_data_door_hands_todays_attention_and_asks_no_branch ... ok
+test a_payload_repos_list_is_read_after_the_attention_check ... ok
+test the_decision_asks_the_branch_line_then_the_units_keys ... ok
+test a_failed_listing_is_a_refusal_carrying_its_exit_code_and_line ... ok
+test the_answer_reads_a_none_branch_as_todays_attention_line ... ok
+test a_not_whole_landing_answers_nothing ... ok
+test the_answer_reads_the_landed_state_and_reads_the_same_twice ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/canonical.rs (base/target/debug/deps/canonical-0ab6a9b135320956)
+
+running 5 tests
+test canonical_answers_carry_no_verbatim_key_and_entries_answer_their_empty_extras ... ok
+test legacy_items_read_canonical_with_every_value_kept ... ok
+test task_objective_double_quotes_round_trip_through_add_and_update ... ok
+test block_values_drop_trailing_whitespace_only_lines ... ok
+test legacy_write_rewrites_the_touched_item_canonical_and_state_erases_next_action ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/config.rs (base/target/debug/deps/config-560c9934acf34c8f)
+
+running 18 tests
+test the_reserved_table_handed_in_decides_a_unit_verbs_folders_namespace ... ok
+test a_driver_schema_key_colliding_with_core_storage_driver_refuses ... ok
+test a_malformed_quoted_value_on_get_is_the_config_fault ... ok
+test a_module_named_storage_never_becomes_a_configuration_namespace ... ok
+test a_package_line_refuses_after_the_text_warnings ... ok
+test a_unit_that_is_not_a_module_namespace_is_unknown ... ok
+test a_load_asks_for_the_configuration_it_lacks_and_answers_one_namespace ... ok
+test a_schema_reads_the_alias_from_the_install_record ... ok
+test the_builtin_table_handed_in_decides_an_extension_modules_collision ... ok
+test the_catalog_schema_carries_the_official_address_it_was_handed ... ok
+test an_extension_driver_folder_named_posix_is_never_read ... ok
+test the_installed_drivers_sort_by_their_leaf_config_key ... ok
+test the_reader_grammar_takes_first_non_empty_exact_keys_and_crlf ... ok
+test schema_discovery_reads_manifestless_workspace_and_extension_modules_and_shadows ... ok
+test a_load_and_get_read_an_aliased_module_and_storage_legacy_warnings ... ok
+test one_key_reads_its_set_value_its_default_and_refuses_the_rest ... ok
+test the_schema_and_the_configuration_faults_are_kinds_with_their_scope ... ok
+test the_warnings_keep_the_readers_order_and_the_legacy_lines ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/config_write.rs (base/target/debug/deps/config_write-54e089255705a385)
+
+running 10 tests
+test the_config_write_is_one_job_of_its_own_kind ... ok
+test the_writer_check_kinds_carry_their_code_and_fixed_config_label ... ok
+test a_driver_set_over_a_legacy_storage_driver_line_refuses ... ok
+test a_driver_unset_resolves_or_goes_dangling_as_todays_hook_read_it ... ok
+test a_posix_setting_lands_while_posix_holds_data_and_an_extension_posix_folder_is_never_read ... ok
+test an_unset_removes_the_line_or_plans_no_write ... ok
+test a_set_asks_for_the_configuration_and_plans_its_whole_text ... ok
+test the_driver_schema_required_unset_refuses_and_a_driver_holding_nothing_lands ... ok
+test the_schema_and_the_writers_checks_are_kinds_with_their_values ... ok
+test the_storage_hook_asks_its_resolver_answers_in_todays_order ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/data.rs (base/target/debug/deps/data-135f03a50abf00a4)
+
+running 26 tests
+test record_get_asks_one_read_and_answers_the_stored_record ... ok
+test a_failed_storage_place_read_is_a_storage_refusal_with_its_code_and_line ... ok
+test batch_plans_the_wire_whole_and_answers_its_action_count ... ok
+test get_bytes_asks_one_call_for_every_key_and_answers_the_driver_bytes ... ok
+test get_raw_reads_its_one_key_and_the_doorway_makes_the_header ... ok
+test a_failed_read_is_a_refusal_carrying_the_storage_line_and_code ... ok
+test fields_answers_the_declaration_lines_as_data ... ok
+test mode_function_and_turn_set_follow_the_operation ... ok
+test list_scan_and_search_ask_the_store_contracts_own_calls ... ok
+test get_fingerprints_reads_one_key_at_a_time_and_records_absence ... ok
+test a_fingerprint_read_failing_of_another_cause_is_a_refusal_not_an_absence ... ok
+test put_and_delete_plan_the_one_write_or_the_one_conditional_call ... ok
+test an_added_ref_with_a_unicode_blank_refuses_as_the_store_verbs_do ... ok
+test record_check_answers_create_and_update_without_a_write ... ok
+test record_get_reads_absence_as_the_storages_own_line_and_code ... ok
+test a_remove_ref_holding_a_newline_refuses_and_escapes_its_item ... ok
+test record_put_plans_the_absent_condition_and_the_declared_record ... ok
+test record_get_reads_the_removed_answer_from_the_fixed_removal_record ... ok
+test record_get_refuses_a_malformed_removal_record_under_its_read_function ... ok
+test record_set_refuses_a_malformed_stored_record_as_the_doorway_always_did ... ok
+test record_set_refuses_an_absent_key_with_the_storages_line ... ok
+test record_set_reads_the_old_record_and_conditions_on_its_fingerprint ... ok
+test record_set_takes_the_fingerprint_the_caller_gave ... ok
+test root_asks_the_storage_place_read_and_answers_the_driver_bytes_unread ... ok
+test the_caller_rides_unread_and_changes_no_decision_or_answer ... ok
+test the_record_operations_carry_their_functions_and_write_modes ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/declaration_record.rs (base/target/debug/deps/declaration_record-361e28774486d1bc)
+
+running 13 tests
+test declaration_decl_sets_the_full_parent_and_name_container_path ... ok
+test declaration_keys_layout_top_level_and_child ... ok
+test declaration_keys_refuse_invalid_segments ... ok
+test a_declaration_remove_line_says_never_or_free_and_absence_is_retired ... ok
+test declaration_mechanical_times_must_hold_the_pinned_shape ... ok
+test declaration_record_refuses_missing_mechanical_fields_and_bad_shapes ... ok
+test declaration_record_round_trips_its_pinned_bytes_and_grammar ... ok
+test declaration_refuses_block_shaped_fields_and_moves ... ok
+test store_alias_reads_its_declaration_key_and_trace_path_fits ... ok
+test declaration_identity_must_match_its_namespace_and_key ... ok
+test declaration_record_validates_identity_minting_remove_and_unknown_fields ... ok
+test declaration_names_are_unique_per_parent_in_a_module ... ok
+test declaration_change_refuses_the_never_fields_and_traces_the_other_four ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/declared_reserved_fields.rs (base/target/debug/deps/declared_reserved_fields-3452c621d39dbcc6)
+
+running 8 tests
+test declaring_reserved_words_parse_and_round_trip_through_a_declaration_record ... ok
+test declaring_ref_as_a_list_is_refused_while_a_single_declared_ref_stands ... ok
+test validation_conforms_and_effective_treat_the_first_ref_as_declared ... ok
+test reference_fields_returns_declared_q8_names_only_in_declaration_order ... ok
+test declaration_grammar_allows_the_relaxed_names_and_refuses_mechanical_names_and_prefixes ... ok
+test door_splits_declared_ref_first_and_built_in_refs_after_and_walks_only_built_in_refs ... ok
+test declared_ref_never_rule_ignores_built_in_refs_and_refuses_a_changed_declared_ref ... ok
+test all_25_docs_declarations_parse_at_their_declaration_keys ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/diagnose.rs (base/target/debug/deps/diagnose-e804318526de88f7)
+
+running 14 tests
+test a_failed_group_inside_the_journal_set_reads_as_an_unknown_count_and_no_later_key_is ... ok
+test only_the_unit_namespaces_health_answer_is_read ... ok
+test a_healthy_answer_with_active_units_carries_the_health_and_the_count_unchanged ... ok
+test record_diagnose_counts_the_active_unit_records_and_no_old_state ... ok
+test the_diagnose_asks_the_handshake_the_health_the_listing_the_probes_and_the_modes ... ok
+test the_listing_decision_runs_once_for_each_set_and_never_once_for_each_key ... ok
+test zero_active_units_are_counted_when_every_unit_is_closed ... ok
+test without_leftovers_the_answer_carries_no_leftovers ... ok
+test a_failed_listing_reads_as_an_unknown_count_carrying_the_call_s_line ... ok
+test a_failed_group_inside_the_state_set_reads_as_an_unknown_count_and_no_later_key_is ... ok
+test a_failed_leftovers_probe_is_carried_as_its_answer_and_never_refused ... ok
+test an_empty_environment_driver_falls_through_to_config_then_the_posix_default ... ok
+test the_driver_name_falls_from_the_environment_to_the_configuration_to_the_default ... ok
+test the_json_form_never_asks_the_mode_registry ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/entries.rs (base/target/debug/deps/entries-49a4feeba1c75f7a)
+
+running 17 tests
+test record_refuses_the_rhythm_values_todays_stamp_check_refused ... ok
+test record_decides_one_put_of_the_whole_journal_and_answers_the_entry ... ok
+test a_plain_record_answers_no_rhythm_gate_and_stores_no_stamp ... ok
+test a_payload_closer_reads_todays_refusals ... ok
+test a_stored_rhythm_is_not_checked_and_answers_no_gate ... ok
+test record_generates_the_slug_from_the_handed_date_and_epoch ... ok
+test record_refuses_todays_entry_and_unit_rules ... ok
+test record_lands_every_full_address_shape_as_its_own_ref_line_as_written ... ok
+test record_refuses_a_door_slug_and_ref_element_that_is_not_one_line ... ok
+test legacy_repeated_slug_reads_last_and_audit_warns_only ... ok
+test record_asks_each_refs_address_before_its_checks ... ok
+test record_reads_a_doors_refs_list_after_the_unit_and_field_checks ... ok
+test record_asks_the_rhythm_then_plans_and_answers_the_next_gate ... ok
+test a_landing_that_did_not_happen_answers_nothing ... ok
+test record_appends_the_fields_in_todays_order ... ok
+test supersedes_closers_hold_the_flagged_and_unflagged_rules ... ok
+test record_applies_todays_closer_rules ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/entry_reads.rs (base/target/debug/deps/entry_reads-e25d81d123728834)
+
+running 13 tests
+test the_three_reads_are_read_mode_jobs_over_the_unit_they_name ... ok
+test a_failed_group_read_is_a_refusal_and_the_smaller_asks_are_read ... ok
+test a_landing_that_did_not_happen_answers_nothing ... ok
+test show_answers_an_open_entry_with_the_null_closure_fields ... ok
+test list_answers_every_occurrence_in_journal_order ... ok
+test list_filters_by_anchor_and_group_and_the_last_filter_wins ... ok
+test closure_answers_an_open_entry_and_refuses_a_missing_one ... ok
+test show_refuses_todays_missing_unit_slug_and_entry ... ok
+test list_refuses_todays_filter_tokens_after_the_read ... ok
+test show_reads_the_last_occurrence_of_a_legacy_repeated_slug ... ok
+test closure_reads_a_closer_without_an_anchor_as_an_empty_one ... ok
+test show_answers_the_entry_with_its_positional_closure ... ok
+test closure_answers_the_last_occurrence_and_every_later_closer ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/finding_reads.rs (base/target/debug/deps/finding_reads-7f4c15be11861f54)
+
+running 9 tests
+test the_two_reads_are_read_mode_jobs_over_the_unit_they_name ... ok
+test a_failed_group_read_is_a_refusal_and_the_smaller_asks_are_read ... ok
+test list_refuses_todays_word_unit_and_name_rules_in_order ... ok
+test a_landing_that_did_not_happen_answers_nothing ... ok
+test show_refuses_todays_missing_unit_name_and_finding ... ok
+test show_answers_the_finding_with_its_chain_fields ... ok
+test show_answers_an_active_finding_with_the_null_successor ... ok
+test list_active_leaves_the_superseded_finding_out ... ok
+test list_answers_every_finding_in_knowledge_order ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/findings.rs (base/target/debug/deps/findings-e325362aebc52567)
+
+running 16 tests
+test a_unit_with_no_state_is_not_found_even_when_its_knowledge_is_present ... ok
+test finding_drop_refuses_a_missing_name_and_a_closed_unit ... ok
+test finding_add_never_asks_an_address_even_for_a_door_list ... ok
+test finding_add_checks_todays_rules_in_todays_order ... ok
+test finding_drop_removes_the_block_and_answers_the_name ... ok
+test finding_add_plans_one_put_of_the_whole_knowledge_and_answers_the_finding ... ok
+test finding_add_update_and_supersede_land_the_full_addresses_as_ref_lines ... ok
+test finding_supersede_appends_the_successor_and_answers_both_names ... ok
+test finding_supersede_checks_todays_rules ... ok
+test finding_update_keeps_the_refs_when_its_list_is_absent_and_replaces_them_with_an_empty_one ... ok
+test the_four_jobs_write_their_one_unit_and_name_their_functions ... ok
+test finding_update_refuses_a_missing_name_a_carriage_return_and_a_malformed_list ... ok
+test finding_update_rewrites_the_summary_and_the_refs ... ok
+test a_landing_that_did_not_happen_answers_nothing ... ok
+test the_finding_wire_equals_the_models_bytes_for_every_item ... ok
+test finding_add_appends_a_supersedes_line_and_its_reason ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/golden.rs (base/target/debug/deps/golden-e512ee03695efcd6)
+
+running 2 tests
+test the_answer_wire_equals_the_models_legacy_bytes ... ok
+test the_legacy_fixture_answers_every_item_the_board_and_the_lanes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/lane_get.rs (base/target/debug/deps/lane_get-c6b59ae6ac53d560)
+
+running 8 tests
+test a_failed_read_is_a_storage_refusal_with_the_calls_line_and_never_an_absent_part ... ok
+test a_lane_no_artifact_of_which_the_unit_holds_refuses_not_found ... ok
+test a_unit_the_storage_lacks_refuses_not_found_before_a_lane_is_named ... ok
+test the_bare_lane_s_absent_journal_and_report_answer_their_goldens ... ok
+test stray_non_artifact_keys_are_ignored_and_a_lane_with_none_refuses_not_found ... ok
+test the_lane_and_artifact_refusals_are_kinds_with_their_values_and_read_nothing ... ok
+test the_lane_read_asks_the_listing_then_the_state_then_each_named_artifact_in_listing_order ... ok
+test the_lane_read_answers_the_six_legacy_goldens_byte_for_byte ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lanes.rs (base/target/debug/deps/lanes-008615af66b60169)
+
+running 50 tests
+test create_checks_the_rhythm_before_any_storage_read ... ok
+test a_closed_unit_refuses_every_lane_write ... ok
+test a_doors_listed_refs_are_read_where_todays_record_read_them ... ok
+test create_asks_each_reference_before_any_storage_read ... ok
+test create_composes_the_minimal_recipe_with_the_optional_blocks_absent ... ok
+test a_handed_recipe_is_stored_byte_for_byte_and_its_refs_block_is_shape_checked ... ok
+test a_handed_recipe_ending_in_a_carriage_return_is_stored_byte_for_byte ... ok
+test create_composes_the_exact_recipe_whole_from_the_brief ... ok
+test a_lane_with_no_recipe_gets_the_empty_check_alone ... ok
+test a_recipe_with_no_report_block_gets_the_empty_check_alone ... ok
+test a_report_block_naming_no_section_gets_the_empty_check_alone ... ok
+test a_stored_recipes_refs_block_refuses_a_retired_lanes_path_as_the_broken_shape ... ok
+test a_stored_recipes_refs_block_takes_the_first_token_before_an_annotation_and_refuses_the_short_form ... ok
+test a_stored_recipes_refs_block_refuses_freetext_as_the_broken_shape_on_create_and_replace ... ok
+test a_stored_recipes_refs_block_refuses_the_retired_journal_short_form ... ok
+test a_stored_recipe_with_full_address_refs_and_an_annotation_is_stored_whole_and_a_brief_is_accepted ... ok
+test create_composes_the_recipe_from_the_brief_and_plans_the_journal ... ok
+test create_refuses_a_rhythm_that_declares_another_name ... ok
+test create_reads_the_state_and_every_lanes_artifacts_in_the_listings_order ... ok
+test create_refuses_an_existing_lane ... ok
+test record_appends_the_entry_and_answers_the_data_protocol ... ok
+test record_generates_the_slug_and_its_occurrence_suffix ... ok
+test lane_record_and_lane_create_land_the_full_addresses_as_written ... ok
+test record_keeps_a_header_and_a_non_none_thread_and_reads_them_back ... ok
+test replace_reads_the_state_and_the_named_lanes_artifacts_alone ... ok
+test replace_refuses_a_journal_holding_a_non_empty_preamble ... ok
+test replace_refuses_a_journal_holding_an_anchor_alone ... ok
+test replace_refuses_a_started_lane_and_a_missing_lane ... ok
+test replace_rewrites_an_unstarted_lane_whose_journal_is_absent ... ok
+test replace_rewrites_an_unstarted_lanes_recipe_alone ... ok
+test record_refuses_a_missing_lane_a_duplicate_slug_and_a_malformed_slug ... ok
+test stray_lane_keys_are_ignored_and_create_plans_only_recipe_and_journal ... ok
+test the_recipe_checked_is_the_named_lanes_part_of_the_fetched_round ... ok
+test write_report_checks_its_unit_and_lane_shapes_for_a_door ... ok
+test write_report_counts_content_after_the_colons_or_indented_below_the_section ... ok
+test write_report_allows_a_section_the_recipe_does_not_name ... ok
+test write_report_meets_a_family_by_one_or_more_stem_digit_sections_with_content ... ok
+test write_report_holds_every_section_name_lane_create_admits ... ok
+test write_report_names_an_unmet_family_as_missing ... ok
+test write_report_names_the_sections_it_leaves_empty ... ok
+test write_report_names_the_sections_it_misses_in_the_recipes_order ... ok
+test write_report_plans_the_body_whole_and_answers_its_byte_count ... ok
+test write_report_reads_a_head_and_a_repeat_as_the_sections_address_does ... ok
+test write_report_reads_the_state_and_every_lanes_artifacts_in_the_listings_order ... ok
+test write_report_refuses_a_body_of_whitespace_and_newlines ... ok
+test write_report_refuses_a_failed_read_as_the_storages_refusal_never_as_absent ... ok
+test write_report_refuses_absent_and_closed_units_and_absent_lanes ... ok
+test write_report_refuses_an_empty_body ... ok
+test write_report_refuses_missing_and_empty_sections_together_in_recipe_order ... ok
+test write_report_plans_a_two_megabyte_body_whole_and_answers_its_byte_count ... ok
+
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/load.rs (base/target/debug/deps/load-1c7969d6dbcb03f6)
+
+running 36 tests
+test an_empty_tagged_text_plans_no_page ... ok
+test a_missing_main_unit_refuses_after_its_state_call_and_a_malformed_one_reads_nothing ... ok
+test a_failed_four_key_ref_group_in_the_refs_form_falls_back_in_today_s_order ... ok
+test a_failed_state_group_in_the_refs_form_refuses_without_a_retry ... ok
+test a_missing_state_is_unit_not_found_and_a_failed_parts_group_is_its_own_refusal ... ok
+test a_failed_state_call_is_read_once_more_as_todays_fallback_did ... ok
+test a_failed_four_key_ref_group_falls_back_to_the_state_and_three_parts_in_today_s_order ... ok
+test a_failed_state_read_twice_is_a_storage_refusal_with_its_code_and_line ... ok
+test a_long_evidence_cuts_at_the_first_colon_space_done_after_the_task_slug ... ok
+test a_statusless_task_stays_a_whole_block_and_never_takes_the_one_line_form ... ok
+test a_reopened_and_recompleted_task_groups_by_the_what_and_keeps_the_third_whole ... ok
+test a_chain_of_two_supersessions_leaves_only_the_last_finding_and_counts_one_footer ... ok
+test a_missing_ref_unit_stops_at_its_state_and_reads_no_later_unit ... ok
+test a_legacy_receipt_without_an_anchor_reads_null_and_one_before_an_anchor_keeps_one_newline ... ok
+test a_receipts_newest_three_group_by_the_task_slug_and_never_the_entry_slug ... ok
+test a_closed_receipt_is_not_live_never_picked_and_never_counted ... ok
+test an_opaque_item_beside_a_superseded_finding_leaves_the_old_finding_out_under_one_footer ... ok
+test five_live_receipts_keep_the_newest_three_whole_and_the_older_two_short ... ok
+test opaque_knowledge_renders_with_the_finding_and_never_counts_as_left_out ... ok
+test the_load_and_finding_list_active_name_the_same_set ... ok
+test the_load_job_asks_the_state_then_the_three_parts_and_answers_the_selection_and_wire ... ok
+test the_main_load_fetches_every_state_ref_session_as_a_reference_unit ... ok
+test one_block_past_both_budgets_keeps_its_own_page_whole ... ok
+test the_receipt_footer_count_is_exactly_the_older_receipt_picks ... ok
+test the_ref_arts_read_the_same_rules_and_the_selection_carries_their_picks ... ok
+test the_page_plan_numbers_every_page_so_one_past_the_end_is_out_of_range ... ok
+test the_refs_form_and_a_mounted_reference_unit_leave_the_superseded_finding_out_under_one_footer ... ok
+test the_page_plan_splits_a_section_between_its_blocks_and_names_each_span ... ok
+test the_load_job_keeps_main_s_read_order_and_rounds_with_refs_and_an_absent_ref ... ok
+test the_refs_form_and_ref_units_apply_the_newest_three_rule_while_the_board_keeps_every_entry_whole ... ok
+test the_refs_form_reads_every_state_before_every_part_and_refuses_the_first_absent ... ok
+test the_refs_form_and_ref_units_render_opaque_knowledge_and_count_only_left_out_findings ... ok
+test the_refs_form_answers_the_ref_selection_and_the_refload_wire ... ok
+test the_selection_loads_finished_tasks_by_their_rule_and_leaves_superseded_findings_out ... ok
+test the_refs_form_keeps_main_s_read_order_and_rounds_for_several_units ... ok
+test the_reference_units_sections_fill_the_same_page_plan ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/record_write.rs (base/target/debug/deps/record_write-f26744f9a390158b)
+
+running 30 tests
+test a_declaration_records_decl_names_its_full_container_path_in_the_removal_refusal ... ok
+test a_create_plan_lands_one_put_if_absent_and_leaves_no_trace ... ok
+test a_free_name_is_written_again_born_after_its_last_version_with_the_removal_record_given_way ... ok
+test a_never_successor_field_refuses_a_direct_change_and_its_replace_move_sets_it ... ok
+test a_removed_name_is_never_reused_and_the_refusal_names_the_removal_reason ... ok
+test a_removal_plan_deletes_and_writes_the_version_trace_and_fixed_removal_record ... ok
+test a_unit_container_declaring_remove_never_refuses_removal_and_never_writes_a_removal_record ... ok
+test a_supplied_mechanical_field_refuses_and_the_declaration_rules_refuse_their_changes ... ok
+test an_equal_write_answers_unchanged_with_no_trace_and_keeps_the_standing_bytes ... ok
+test a_granular_plan_carries_the_forms_part_label_and_one_trace ... ok
+test birth_fills_born_changed_not_said_and_version_one_from_one_reading ... ok
+test change_keeps_born_sets_changed_and_change_and_raises_version ... ok
+test an_update_plan_lands_its_put_if_and_one_trace_with_the_old_bytes ... ok
+test equality_is_judged_before_the_mechanical_fill_and_honors_explicit_how ... ok
+test a_malformed_standing_removal_record_refuses_create_and_removed_answer ... ok
+test ref_units_and_handed_from_are_shared_reference_fields_checked_by_the_plan ... ok
+test granular_forms_carry_the_writes_how_and_why_into_the_move_check ... ok
+test removal_refuses_a_missing_reason_a_bad_condition_a_version_miss_and_an_absent_record ... ok
+test stored_order_is_declared_then_ref_then_the_four_mechanical_fields ... ok
+test the_core_sha256_is_the_known_vector ... ok
+test the_mechanical_names_are_the_four_and_nothing_else ... ok
+test the_shared_if_version_helper_refuses_every_malformed_form_and_absent_on_removal ... ok
+test references_added_or_changed_are_shape_checked_walked_and_unchanged_old_refs_are_not_rewalked ... ok
+test reference_valued_declared_fields_are_checked_on_added_or_changed_only ... ok
+test the_trace_omits_unsaid_optionals_and_keeps_a_caller_when_given ... ok
+test unknown_migrated_times_are_omitted_from_stored_text_and_never_invented ... ok
+test the_trace_holds_the_pinned_bytes_and_its_key_is_the_name_and_version_replaced ... ok
+test version_of_reads_the_decimal_version_and_defaults_to_one ... ok
+test the_three_granular_forms_work_over_stored_text_and_name_their_part_label ... ok
+test version_conditions_refuse_a_create_over_present_a_wrong_version_and_an_update_on_none ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/record_write_door.rs (base/target/debug/deps/record_write_door-696f08af99ccce3b)
+
+running 25 tests
+test door_pins_the_store_removal_batch_answer_and_removed_json ... ok
+test door_refuses_a_declaration_whose_identity_does_not_match_the_namespace ... ok
+test door_answers_an_equal_write_unchanged_and_honors_an_explicit_how ... ok
+test door_refuses_a_failed_read_as_a_storage_read_refusal ... ok
+test door_refuses_a_mechanical_field_before_container_and_version_checks ... ok
+test door_refuses_a_repeated_address_whole_with_no_plan_so_nothing_lands_or_traces ... ok
+test door_aggregates_request_order_skips_unchanged_items_and_refuses_whole_on_one_bad_item ... ok
+test door_refuses_removal_of_a_never_removed_container_and_permits_memo ... ok
+test door_answers_only_after_the_landing_and_only_for_the_matching_plan ... ok
+test door_checks_ref_units_and_handed_from_as_references ... ok
+test door_refuses_never_fields_bad_moves_and_a_missing_move_field ... ok
+test door_checks_added_and_changed_references_and_skips_unchanged_old_ones ... ok
+test door_pins_the_unit_request_batch_answers_and_trace_bytes ... ok
+test door_actual_finding_declaration_refuses_a_successor_change_and_replace_sets_it ... ok
+test door_checks_declared_reference_valued_fields_on_create_and_changed_value ... ok
+test door_refuses_undeclared_containers_declaration_violations_and_mechanical_fields ... ok
+test door_replaces_whole_lists_unsets_omitted_fields_and_keeps_a_block_replace ... ok
+test door_refuses_version_conditions_and_removed_name_reuse ... ok
+test door_takes_explicit_unit_and_scope_headers_over_its_context ... ok
+test wire_parser_reads_the_whole_request_fields_refs_condition_and_how ... ok
+test wire_parser_refuses_a_repeated_address_across_items ... ok
+test door_unit_scope_decl_parses_through_the_shared_declaration_reader ... ok
+test wire_parser_refuses_every_malformed_request_shape_with_its_item ... ok
+test door_writes_a_free_name_again_over_its_removal_record_with_the_next_version ... ok
+test wire_parser_refuses_a_supplied_mechanical_field_at_item_shape ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/record_write_migrate.rs (base/target/debug/deps/record_write_migrate-b98de7c16f4b5635)
+
+running 8 tests
+test migrated_create_omits_times_and_writes_one_absent_put_with_no_trace ... ok
+test malformed_wires_and_caller_mechanical_fields_refuse ... ok
+test a_multi_item_list_lands_as_one_batch_in_request_order ... ok
+test a_removal_item_is_refused_in_migrated_mode ... ok
+test an_identical_rerun_answers_unchanged_and_writes_no_action ... ok
+test a_different_standing_record_refuses_entity_exists_and_lands_none_of_the_list ... ok
+test a_migrated_put_never_carries_a_birth_or_change_time ... ok
+test a_migrated_create_checks_built_in_refs_and_declared_reference_fields ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/refs_check.rs (base/target/debug/deps/refs_check-1ebed40bf5a4f9c4)
+
+running 45 tests
+test a_control_byte_in_a_ref_is_refused_by_the_full_address_shape_check ... ok
+test a_docs_path_the_owner_does_not_spell_is_suggested_as_a_file_address ... ok
+test a_hash_only_owner_is_refused_by_the_full_address_shape_check ... ok
+test a_plain_full_address_plans_with_the_owners_not_ours_and_a_docs_path_is_suggested_as_a_file ... ok
+test a_quoted_base_path_token_is_suggested_by_its_unquoted_spelling ... ok
+test a_quoted_legend_token_is_refused_as_the_compressed_view_form_with_its_rest ... ok
+test a_quoted_retired_lane_token_is_suggested_by_its_unquoted_spelling ... ok
+test a_retired_ideas_file_target_suggests_its_store_address ... ok
+test a_retired_journal_target_suggests_the_units_entry_address ... ok
+test a_retired_knowledge_target_suggests_the_units_finding_address ... ok
+test a_retired_lane_report_target_suggests_the_units_lane_section_address ... ok
+test a_missing_walk_target_refuses_as_ref_check_missing_with_its_own_values ... ok
+test an_empty_value_is_refused_by_the_full_address_shape_check ... ok
+test an_owner_without_a_get_verb_refuses_as_ref_check_owner_no_get_verb ... ok
+test an_uninstalled_owner_refuses_as_ref_check_owner_not_installed ... ok
+test a_retired_owner_with_a_word_is_refused_by_the_full_address_shape_check ... ok
+test an_owner_whose_shape_breaks_after_a_lowercase_first_letter_is_malformed ... ok
+test an_uppercase_owner_is_refused_by_the_full_address_shape_check ... ok
+test each_distinct_owner_is_asked_once_and_all_owners_are_asked_before_the_refusal ... ok
+test every_address_is_asked_before_a_refusal_is_chosen_in_value_order ... ok
+test finding_add_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test finding_supersede_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test finding_update_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test lane_create_and_replace_refuse_a_malformed_ref_by_the_shape_check ... ok
+test lane_create_and_replace_refuse_a_retired_ref_by_its_full_address_suggestion ... ok
+test lane_create_and_replace_refuse_an_empty_ref_by_the_shape_check ... ok
+test lane_create_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test lane_record_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test record_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test refs_check_refuses_the_compressed_view_form_with_its_kind_and_values ... ok
+test suggestion_value_drops_the_quotes_and_one_trailing_colon ... ok
+test task_add_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test task_update_refuses_a_retired_short_form_and_a_malformed_value ... ok
+test the_at_owner_value_is_suggested_as_a_file_address_never_the_compressed_form ... ok
+test the_docs_old_spellings_are_suggested_by_the_owners_full_address ... ok
+test the_legend_entry_token_is_refused_as_the_compressed_view_form ... ok
+test the_legend_lane_recipe_token_is_refused_as_the_compressed_view_form ... ok
+test the_legend_task_token_is_refused_as_the_compressed_view_form ... ok
+test the_malformed_docs_forms_are_refused_by_the_full_address_shape_check ... ok
+test the_owner_question_reads_the_token_without_its_trailing_colon_and_the_suggestion_names_the_file ... ok
+test the_shared_check_walks_only_added_or_changed_references ... ok
+test the_shared_shape_check_refuses_short_forms_and_broken_shapes ... ok
+test the_shared_walk_refuses_a_missing_target_owner_not_installed_and_no_get_verb ... ok
+test the_uppercase_lane_owner_value_is_suggested_as_a_file_address_never_the_compressed_form ... ok
+test whitespace_controls_and_quotes_are_refused_by_the_full_address_shape_check ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/refs_to.rs (base/target/debug/deps/refs_to-b2738c316d4f1c1b)
+
+running 9 tests
+test a_failed_read_in_a_set_is_the_refusal_and_no_later_key_is_read ... ok
+test a_failed_read_is_the_refs_to_refusal_with_the_calls_line_and_code ... ok
+test a_file_target_matches_refs_carrying_a_symbol_below_it_and_never_a_sibling_prefix ... ok
+test all_widens_to_a_closed_referrer_and_the_default_leaves_it_out ... ok
+test the_referrers_list_the_units_whose_ref_sessions_name_a_unit ... ok
+test the_target_and_word_refusals_are_kinds_with_their_values ... ok
+test the_refs_to_asks_the_listing_then_states_then_each_unit_s_prefix_and_artifacts ... ok
+test a_full_address_target_matches_itself_and_every_address_below_it_with_its_exact_rows ... ok
+test the_decision_runs_once_for_each_set_and_never_once_for_each_key ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/renaming.rs (base/target/debug/deps/renaming-5ba56cc9ecca977a)
+
+running 9 tests
+test a_valid_free_name_returns_unchanged ... ok
+test leading_dash_or_underscore_becomes_x ... ok
+test collision_takes_the_lowest_free_counter_and_case_fold_twins_count ... ok
+test refused_character_becomes_dash ... ok
+test segment_cap_shortens_with_prefix_dash_and_twelve_hex ... ok
+test trailing_dot_becomes_dash ... ok
+test windows_reserved_names_get_a_trailing_dash ... ok
+test record_cap_shortens_and_the_trace_key_still_fits ... ok
+test a_taken_capped_name_keeps_its_counter_and_caps ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rhythm.rs (base/target/debug/deps/rhythm-c526a9817191263f)
+
+running 12 tests
+test show_refuses_a_malformed_name_before_any_read ... ok
+test list_answers_the_loops_catalog_whole ... ok
+test current_refuses_a_malformed_unit_before_any_read ... ok
+test current_refuses_a_missing_unit_with_the_entry_listings_own_function ... ok
+test show_answers_an_unreadable_copy_for_the_apps_silent_second_class ... ok
+test show_answers_the_effective_text_and_refuses_a_missing_copy ... ok
+test current_refuses_a_failed_group_as_the_storages_read ... ok
+test current_reads_none_without_a_stamp_and_absent_without_a_source ... ok
+test current_asks_the_rhythm_in_force_once_for_the_last_stamps_name ... ok
+test current_reads_in_force_at_a_step_past_a_later_unstamped_entry ... ok
+test current_reads_completed_at_the_last_step ... ok
+test current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/rhythm_records.rs (base/target/debug/deps/rhythm_records-f552df38da50c257)
+
+running 12 tests
+test a_builtin_copy_is_no_record_and_refuses_to_emit ... ok
+test current_line_from_steps_prints_the_same_four_forms_for_the_load ... ok
+test an_extension_record_carries_its_extension_name_and_key ... ok
+test effective_copies_resolve_workspace_then_extension_byte_order_then_builtin ... ok
+test a_migrated_record_omits_unknown_times_and_round_trips ... ok
+test show_layout_text_parses_with_the_generated_hint_ignored ... ok
+test show_layout_refusals_name_the_one_grammar_defect ... ok
+test the_current_line_prints_the_four_pinned_forms ... ok
+test strict_show_layout_refuses_bad_hints_blanks_true_indentation_and_late_steps ... ok
+test the_next_gate_helper_and_line_read_the_stamp_step_and_gate ... ok
+test a_workspace_record_emits_its_exact_stored_bytes_and_round_trips ... ok
+test record_decode_refuses_each_malformed_shape_with_its_named_field ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/search.rs (base/target/debug/deps/search-28cfec83d6086a71)
+
+running 15 tests
+test mode_malformed_and_blank_query_refusals_keep_todays_order_and_write_nothing ... ok
+test the_decision_reuses_the_scope_listing_and_asks_one_batched_group_in_listing_order ... ok
+test a_missing_named_unit_refuses_unit_not_found_before_any_unreadable_part ... ok
+test the_answer_carries_no_failure_and_an_unlanded_landing_answers_nothing ... ok
+test a_named_unit_asks_one_empty_prefix_listing_then_the_batched_group ... ok
+test a_failed_document_group_refuses_as_search_query_get_with_the_storage_line ... ok
+test absent_artifacts_are_skipped_and_crlf_legacy_values_render_canonical ... ok
+test an_unreadable_active_state_stays_the_session_active_label ... ok
+test fan_out_drops_lane_entries_and_sessions_and_unknown_type_answers_zero_rows ... ok
+test scope_failures_stay_session_active_and_named_listing_failures_search_query ... ok
+test the_entity_filter_and_limit_narrow_the_shown_rows_never_the_total ... ok
+test all_widens_to_a_closed_unit_and_its_row_carries_the_closed_label_once ... ok
+test an_anchor_line_after_a_task_or_entry_in_the_same_section_resets_attribution_to_a_session_row ... ok
+test the_answer_is_the_exact_wire_rows_over_real_artifacts_and_lane_order ... ok
+test the_query_classes_match_by_the_one_exact_rule_across_the_record ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/sessions.rs (base/target/debug/deps/sessions-a4a269c647f0766b)
+
+running 24 tests
+test refs_asks_the_prefix_and_each_state_in_the_listings_order ... ok
+test close_asks_state_backlog_and_journal_as_one_group ... ok
+test refs_refuses_a_malformed_or_missing_unit_and_a_closed_target ... ok
+test a_failed_read_is_the_storage_code_and_line ... ok
+test refs_answers_a_failed_listing_and_a_failed_state_read_as_refusals ... ok
+test refs_refuses_the_ninetyninth_reference_unit_as_todays_dispatch_did ... ok
+test refs_writes_a_missing_target_state_from_the_default_as_today ... ok
+test reopen_marks_a_closed_unit_active ... ok
+test a_held_same_day_objective_receipt_takes_the_suffix_one ... ok
+test close_refuses_the_moves_it_cannot_make ... ok
+test close_carries_the_audits_findings_as_the_protocol_object ... ok
+test a_rewording_closes_the_live_objective_receipts_oldest_first ... ok
+test close_marks_the_unit_closed_with_its_open_tasks_and_audit ... ok
+test refs_lists_the_namespace_and_sets_the_state ... ok
+test objective_refuses_todays_lines ... ok
+test objective_rewrites_the_state_and_appends_its_receipt ... ok
+test reopen_refuses_an_active_or_missing_unit ... ok
+test stamp_asks_the_state_alone_and_then_the_journal_when_the_group_fails ... ok
+test stamp_answers_todays_wire_and_reads_one_answer_twice ... ok
+test stamp_bumps_a_bare_anchor_to_a_one_as_today ... ok
+test stamp_moves_the_anchor_and_appends_its_dated_line ... ok
+test the_three_carry_their_turn_sets_and_functions ... ok
+test stamp_refuses_todays_lines ... ok
+test the_two_carry_their_turn_sets_and_functions ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/store.rs (base/target/debug/deps/store-3d0743f3b04746f8)
+
+running 18 tests
+test the_containers_get_reads_the_declaration_itself ... ok
+test the_search_asks_the_stores_own_modes_first_and_refuses_a_mode_it_cannot_answer ... ok
+test the_get_refuses_an_absent_or_dropped_container_and_a_malformed_id ... ok
+test the_list_asks_the_whole_listing_and_one_group_and_answers_the_raw_rows ... ok
+test the_search_refuses_a_malformed_answer_and_carries_a_failed_call ... ok
+test the_containers_list_on_an_empty_store_answers_no_rows ... ok
+test the_get_reads_missing_and_retired_records_and_a_failed_read_as_refusals ... ok
+test the_get_asks_the_record_after_the_declarations_state ... ok
+test a_failed_listing_or_group_is_the_refusal_with_its_call ... ok
+test the_search_refuses_a_narrowing_word_no_live_container_names ... ok
+test the_search_zero_hits_answers_no_rows ... ok
+test the_search_reads_the_live_names_and_narrows_then_asks_the_one_search ... ok
+test the_containers_list_asks_the_declarations_and_answers_them ... ok
+test the_search_with_no_live_container_asks_no_search_and_answers_no_rows ... ok
+test the_three_are_reads_with_their_own_functions_and_no_turn ... ok
+test a_record_without_its_default_matches_the_default_never_stored ... ok
+test the_list_checks_the_filter_shape_before_its_listing ... ok
+test filters_match_exact_equality_any_list_item_and_combine_with_and ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/store_check.rs (base/target/debug/deps/store_check-3aca5b0d7193ff26)
+
+running 18 tests
+test the_leftovers_probe_plans_its_upkeep_and_no_write_and_takes_no_turn ... ok
+test a_failed_upkeep_is_answered_as_todays_storage_refusal ... ok
+test the_answer_carries_the_upkeep_answer_the_landing_holds ... ok
+test no_answer_before_the_landing_and_none_without_an_upkeep_answer ... ok
+test the_delete_and_prefix_sweep_args_are_planned_in_order_with_no_write_and_no_turn ... ok
+test the_leftovers_answer_carries_the_wire_its_kinds_items_and_bytes_and_its_empty_forms ... ok
+test a_malformed_declaration_field_line_refuses_with_the_grammar_kind ... ok
+test a_record_absent_from_the_group_reads_empty_and_breaks_the_required_field ... ok
+test a_stored_declaration_absent_or_dropped_refuses_and_a_file_record_is_read_instead ... ok
+test no_answer_before_the_landing_and_none_when_a_read_never_settled ... ok
+test every_violation_lands_in_the_declarations_order_then_the_leftovers ... ok
+test the_ref_field_is_kept_out_of_the_conformance ... ok
+test a_malformed_record_refuses_with_the_grammar_kind_and_its_line ... ok
+test a_new_required_field_is_named_absent_on_an_existing_record ... ok
+test a_failed_listing_or_group_is_the_storages_refusal_with_its_call_and_code ... ok
+test the_container_check_asks_the_listing_then_the_group_and_answers_the_bad_records ... ok
+test the_sweep_plans_todays_args_in_todays_order_and_still_takes_no_unit_turn ... ok
+test the_sweep_answer_carries_the_wire_its_items_total_and_nothing_moved_form ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_decl.rs (base/target/debug/deps/store_decl-3e4a920192b958e0)
+
+running 12 tests
+test a_failed_key_listing_refuses_the_drop_with_the_storage_line ... ok
+test delete_refuses_an_absent_or_dropped_container_a_malformed_id_and_a_missing_record ... ok
+test drop_asks_the_declaration_then_the_keys_and_lands_every_delete_with_the_dropped_state ... ok
+test declare_composes_a_fresh_or_inherited_declaration ... ok
+test delete_names_the_namespace_turn_and_asks_the_declaration_then_the_record ... ok
+test change_refuses_absent_dropped_and_owned_declarations ... ok
+test change_keeps_the_old_core_and_the_store_kept_lines ... ok
+test drop_refuses_an_absent_or_dropped_or_owned_container ... ok
+test declare_composes_a_declaration_with_no_field_lines ... ok
+test delete_composes_the_second_declarations_kept_text_as_today ... ok
+test declare_refuses_a_live_name_and_the_store_kept_fields ... ok
+test declare_refuses_every_malformed_or_kept_declaration_form ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_declaration.rs (base/target/debug/deps/store_declaration-0467889b04a662c9)
+
+running 7 tests
+test defaults_fill_the_ten_lines ... ok
+test crlf_reads_as_lf_and_last_line_without_lf_reads ... ok
+test flat_aliased_and_document_shapes ... ok
+test refuses_lines_and_unknown_fields ... ok
+test refuses_search_forms_formats_fields_title_and_snippet ... ok
+test refuses_values ... ok
+test field_lines_name_their_data_file_line_and_kind ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_health.rs (base/target/debug/deps/store_health-b49d04c14d643972)
+
+running 5 tests
+test locked_outranks_ok_and_carries_presence ... ok
+test not_made_reads_degraded_absent_over_every_other_fact ... ok
+test ok_reads_present_or_absent_when_writable_unlocked ... ok
+test unreadable_reads_error_absent_over_locked_and_presence ... ok
+test unwritable_reads_error_with_presence_and_outranks_locked ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_key_pattern.rs (base/target/debug/deps/store_key_pattern-a1ec7c74115dfa9e)
+
+running 5 tests
+test key_admits_reports_malformed_then_pattern ... ok
+test key_rules_suffix_caps_and_prefixes ... ok
+test namespace_token_admits_and_refuses ... ok
+test pattern_admission_and_key_pattern_entry ... ok
+test placeholder_and_pattern_grammar ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_migrated.rs (base/target/debug/deps/store_migrated-0e2fdb151b43e24e)
+
+running 12 tests
+test a_store_delete_and_drop_refuse_an_empty_reason_before_reading ... ok
+test removed_store_answer_reads_the_removal_record_and_the_legacy_retired_list ... ok
+test a_migrated_set_writes_the_changed_record_with_its_trace_conditioned_on_the_old_bytes ... ok
+test a_migrated_create_and_equal_set_carry_conditions_against_a_concurrent_change ... ok
+test a_migrated_missing_record_checks_the_fixed_removal_record_for_retirement ... ok
+test a_migrated_delete_removes_with_a_version_trace_and_a_fixed_removal_record ... ok
+test a_migrated_declaration_changes_forward_with_its_mechanical_fields ... ok
+test a_migrated_drop_traces_every_record_and_the_declaration_with_conditions ... ok
+test a_new_declaration_on_a_migrated_drawer_is_born_at_decl_with_mechanical_fields ... ok
+test a_migrated_check_strips_the_mechanical_fields_before_conformance ... ok
+test a_migrated_put_reads_the_keys_and_fixed_removal_records_then_births_the_record ... ok
+test a_dropped_migrated_declaration_declared_again_continues_after_its_last_trace_and_a_later_drop_succeeds ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_reader.rs (base/target/debug/deps/store_reader-22affbe6e8dd9bf9)
+
+running 10 tests
+test count_asks_the_prefix_and_answers_its_key_count ... ok
+test own_names_the_namespace_turn_and_asks_the_declaration ... ok
+test a_failed_declaration_read_is_never_read_as_absent ... ok
+test drop_names_the_namespace_turn_and_treats_an_absent_or_dropped_name_as_done ... ok
+test own_refuses_a_live_declaration_another_owner_holds ... ok
+test own_keeps_a_live_declarations_system_lines_for_the_same_owner ... ok
+test drop_refuses_a_live_declaration_another_owner_holds ... ok
+test drop_asks_the_prefix_then_plans_every_delete_and_the_dropped_declaration ... ok
+test own_declares_an_absent_name_with_its_owner ... ok
+test own_inherits_a_dropped_names_retired_ids_and_owner ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_rule_key.rs (base/target/debug/deps/store_rule_key-41fc8906e790ffbe)
+
+running 6 tests
+test key_admits_for_admits_reserved_only_when_reserved_is_true ... ok
+test key_admits_for_keeps_caps_and_non_empty_segments_for_reserved_and_keeps_module_patterns ... ok
+test list_prefix_ok_for_admits_reserved_only_when_reserved_is_true ... ok
+test seg_ok_still_refuses_a_leading_underscore_segment ... ok
+test reserved_area_finds_decl_and_trace_and_nothing_else ... ok
+test reserved_keys_refuse_traversal_invalid_segments_suffix_conflicts_and_oversize ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_search.rs (base/target/debug/deps/store_search-80caeea953f5684d)
+
+running 9 tests
+test flat_generic_and_json_forms_search_one_body_document ... ok
+test document_set_answers_one_row_per_entity_and_section_in_bytewise_order ... ok
+test document_default_reuse_keeps_one_entity_id_per_key ... ok
+test folds_ascii_case_and_never_matches_a_column_zero_hash_line ... ok
+test section_clash_refuses_as_a_kind ... ok
+test snippet_trim_removes_label_and_quotes_with_blank_runs ... ok
+test limit_applies_after_the_walk_and_zero_answers_every_result ... ok
+test wire_helpers_return_refusal_kinds ... ok
+test two_entities_of_one_key_and_section_and_the_state_row ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/store_text.rs (base/target/debug/deps/store_text-9a77d608dbf9608e)
+
+running 17 tests
+test a_declaration_of_crlf_lines_reads_as_its_lf_twin_and_writes_lf ... ok
+test a_block_body_keeps_leading_blank_and_empty_lines_as_stored ... ok
+test a_listed_move_missing_a_needed_field_refuses ... ok
+test a_move_needing_update_facts_checks_how_and_why ... ok
+test a_block_write_refuses_a_nul_and_the_wrong_shape_kinds ... ok
+test a_kind_that_never_removes_refuses_removal ... ok
+test a_never_field_differing_refuses ... ok
+test a_write_form_refuses_the_field_rule_kinds_with_their_values ... ok
+test an_undeclared_field_in_a_named_container_refuses_with_the_container ... ok
+test a_status_changes_only_along_a_listed_move ... ok
+test declaration_field_names_and_shapes_refuse_with_their_kinds ... ok
+test declaration_accepts_a_trailing_never_after_default_and_one_of ... ok
+test declaration_field_names_still_refuse_the_four_mechanical_names ... ok
+test declaration_lines_refuse_trailing_blank_twice_and_clause_after_one_of ... ok
+test record_grammar_admits_only_the_four_mechanical_names_with_a_leading_underscore ... ok
+test move_lines_check_their_grammar ... ok
+test record_json_marks_declared_list_fields_and_ref_as_lists ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/store_write.rs (base/target/debug/deps/store_write-55e1a07e236bb1de)
+
+running 14 tests
+test put_names_the_namespace_turn_and_writes_the_handed_record ... ok
+test the_ref_forms_read_todays_sentences_as_kinds ... ok
+test a_generated_id_is_the_handed_day_seed_who_and_counter ... ok
+test a_failed_prefix_listing_refuses_the_put_with_the_storage_line ... ok
+test a_minted_id_skips_a_held_key_and_a_retired_id_whatever_their_case ... ok
+test put_composes_the_ref_lines_after_the_declared_fields ... ok
+test set_treats_a_malformed_old_record_as_empty_as_today ... ok
+test the_ref_address_shape_matrix_refuses_malformed_and_takes_full_addresses ... ok
+test set_refuses_a_missing_or_retired_record_and_a_malformed_id ... ok
+test put_refuses_the_minting_mismatches_and_a_given_id_taken_or_retired ... ok
+test set_keeps_the_old_fields_and_the_old_refs ... ok
+test set_unset_clears_a_leftover_field_the_declaration_no_longer_names ... ok
+test the_mint_draws_fifty_and_refuses_when_every_draw_is_taken ... ok
+test the_checks_run_in_their_fixed_order ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/sweep.rs (base/target/debug/deps/sweep-e0045a107cb38b56)
+
+running 13 tests
+test the_plan_refuses_a_declaration_that_does_not_declare_the_state_unsearched ... ok
+test the_plan_and_the_calls_answer_nothing_before_the_landing ... ok
+test a_guard_plans_its_one_dry_run_and_takes_the_segments_turn ... ok
+test a_dry_call_refuses_its_own_answer_when_the_deprecated_root_is_walked_and_the_keys_are_held ... ok
+test a_call_answers_the_landing_s_bytes_and_a_failed_upkeep_carries_the_driver_s_line ... ok
+test the_guard_answers_walked_and_the_shadow_count ... ok
+test a_failed_guard_upkeep_is_the_sweep_failed_refusal_with_the_driver_s_line ... ok
+test a_segments_call_plans_todays_args_in_todays_order ... ok
+test the_plan_answers_the_named_segments_and_a_failed_state_read_is_the_storage_refusal ... ok
+test a_closed_named_unit_is_accepted_as_its_own_segment_and_nothing_else_is_planned ... ok
+test a_named_unit_is_read_one_state_at_a_time_in_argument_order ... ok
+test record_sweep_predicate_lists_leftovers_and_skips_records_and_reserved_areas ... ok
+test the_whole_namespace_takes_today_s_two_listings_and_labels_a_segment_without_a_unit_apart ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/tasks.rs (base/target/debug/deps/tasks-f84e402f1aeb828c)
+
+running 33 tests
+test a_failed_group_asks_again_in_smaller_groups_state_then_each_part_alone ... ok
+test add_reads_a_failed_group_and_part_as_the_storage_refusal_under_the_add_function ... ok
+test a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line ... ok
+test add_asks_the_unit_then_each_address_before_planning ... ok
+test an_answer_that_did_not_land_whole_is_none ... ok
+test drop_writes_the_custom_reason_into_the_receipt ... ok
+test drop_refuses_an_in_progress_task_with_todays_line ... ok
+test complete_takes_the_next_receipt_suffix_and_refuses_todays_cases ... ok
+test reopen_moves_in_progress_or_done_and_refuses_todo ... ok
+test show_answers_the_task_whole_and_refuses_a_bad_slug ... ok
+test show_refuses_a_missing_task_by_name_under_the_get_function ... ok
+test start_refuses_any_other_status ... ok
+test list_filters_and_answers_items ... ok
+test task_add_names_the_unit_turn_and_plans_nothing_before_its_data_is_answered ... ok
+test add_decides_one_put_and_lands_the_full_task ... ok
+test the_answer_wire_matches_the_models_task_shapes ... ok
+test start_moves_todo_and_answers_the_item ... ok
+test add_refuses_todays_cases ... ok
+test add_reads_a_listed_payload_list_at_todays_point_of_the_checks ... ok
+test add_lands_block_scalars_and_refs_and_answers_the_full_task ... ok
+test drop_removes_the_task_and_lands_its_receipt ... ok
+test one_answer_called_twice_reads_the_same_bytes ... ok
+test add_stores_a_quoted_objective_whole_and_a_prefix_slug_after_a_longer_one ... ok
+test list_answers_each_status_and_all_exactly ... ok
+test a_data_doors_task_add_refuses_the_nine_payload_values_by_short_form_or_broken_shape ... ok
+test complete_lands_the_task_and_its_receipt_in_one_batch ... ok
+test update_refuses_a_task_it_does_not_hold ... ok
+test update_rewrites_the_named_fields_and_answers_the_full_task ... ok
+test drop_then_add_answers_a_fresh_ordinal_and_reopen_before_drop_succeeds ... ok
+test update_reads_a_listed_payload_list_at_todays_point_of_the_checks ... ok
+test update_sets_and_clears_every_field_and_keeps_another_task_unchanged ... ok
+test task_add_and_update_land_the_full_addresses_as_the_refs_list ... ok
+test the_move_matrix_lands_every_allowed_move_and_refuses_every_other ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/transfer.rs (base/target/debug/deps/transfer-ed92cf229d6642ab)
+
+running 27 tests
+test a_failed_state_read_is_the_storages_code_and_line ... ok
+test a_failed_read_in_a_set_is_the_refusal_and_no_later_key_is_read ... ok
+test a_superseding_finding_refuses_as_a_chain_and_writes_nothing ... ok
+test a_malformed_task_selector_refuses_the_selector_kind_before_the_payload_keys ... ok
+test missing_source_or_target_refuses_unit_not_found_in_source_then_target_order ... ok
+test both_payload_keys_are_needed_before_the_date_is_checked ... ok
+test a_finding_lands_whole_in_the_target_and_leaves_the_source_block_exact ... ok
+test a_legacy_duplicate_refuses_by_entry_and_by_group ... ok
+test an_absent_source_journal_gains_the_pointer_as_its_one_receipt ... ok
+test a_target_collision_refuses_naming_the_target ... ok
+test a_door_list_reads_its_count_and_elements_at_the_cores_point ... ok
+test an_open_thread_stays_open_only_on_the_copy_and_both_boards_read_it ... ok
+test a_knowledge_flagged_entry_moves_with_the_flag_live_and_the_pointer_supersedes_it_outside_record ... ok
+test both_audits_stay_clean_after_a_move_over_the_audits_own_check ... ok
+test missing_entries_findings_and_tasks_refuse_with_exact_kinds_and_values ... ok
+test a_closed_source_or_target_refuses_unit_closed_naming_the_unit_first ... ok
+test the_transfer_writes_and_names_the_two_units_turn_in_name_order ... ok
+test several_open_entries_land_in_source_order_with_the_target_anchor_and_provenance_ref ... ok
+test open_tasks_of_any_status_but_done_move_whole_with_every_field_kept ... ok
+test a_dry_run_plans_no_write_and_answers_the_same_names ... ok
+test the_shape_refusals_name_todays_values ... ok
+test a_held_pointer_slug_takes_a_suffix_and_no_open_entry_carries_no_closer_line ... ok
+test the_forward_rewrites_exact_addresses_in_place_keeping_heads_headings_notes_closes_and_longer_slugs ... ok
+test the_answer_names_each_selection_once_in_source_order_with_pointer_count_and_no_outside_row ... ok
+test the_full_move_plans_both_units_and_answers_todays_wire ... ok
+test the_outside_referrers_are_listed_and_never_planned ... ok
+test the_decision_runs_once_for_each_set_and_never_once_for_each_key ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/unit_records_convert.rs (base/target/debug/deps/unit_records_convert-eb5cc6a73901f5f2)
+
+running 24 tests
+test retired_id_lands_as_fixed_removal_record_and_refuses_create ... ok
+test finding_title_is_gone_and_old_title_text_lands_in_original ... ok
+test rhythm_files_key_by_owner_and_malformed_fails_naming_file ... ok
+test recipe_headers_hash_lines_and_unit_lane_values_land_in_lane_original ... ok
+test absent_ideas_module_emits_no_idea_declaration_and_next_action_counts_dropped ... ok
+test ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics ... ok
+test store_undeclared_container_warns_and_keeps_fields ... ok
+test old_reports_outside_sections_keep_whole_text ... ok
+test anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on_its_record ... ok
+test old_journal_preambles_duplicate_report_sections_and_odd_items_keep_original_text ... ok
+test store_declarations_and_records_and_details_convert ... ok
+test old_fields_land_as_original_text_and_only_period_markers_drop ... ok
+test legacy_recipe_shapes_map_goal_refs_writes_facts_tasks_and_report ... ok
+test unit_closed_status_and_outcome_extra_and_stamp_parse_failure ... ok
+test conversion_warnings_carry_kind_names_keys_and_unknown_status_words ... ok
+test unknown_status_words_are_kept_as_original_text_and_warned ... ok
+test renamed_names_are_listed_and_old_addresses_resolve ... ok
+test unit_container_declarations_all_say_remove_never ... ok
+test journal_entries_carry_marks_closers_and_standing_and_anchors_drop ... ok
+test stored_pointers_stay_as_written_in_briefs_store_details_and_ideas ... ok
+test findings_map_status_successor_reason_and_settled_in ... ok
+test lanes_convert_brief_report_and_journal_entries ... ok
+test unit_state_and_tasks_map_to_unit_and_scope_records ... ok
+test workspace_conversion_counts_and_order_are_deterministic ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/unit_records_foundation.rs (base/target/debug/deps/unit_records_foundation-f44fba1ec9cf3c84)
+
+running 12 tests
+test the_refusal_and_answer_helpers_carry_the_printable_bytes ... ok
+test unit_record_with_a_rhythm_stamp_is_stored_with_the_pinned_block ... ok
+test address_helpers_split_full_addresses_and_build_names_and_keys ... ok
+test the_shared_plan_helper_produces_one_plan_with_its_actions ... ok
+test write_record_threads_the_command_function_into_its_refusal ... ok
+test lane_brief_and_report_blocks_are_stored_as_pinned_sub_lines_and_parts ... ok
+test scope_record_with_a_plan_is_stored_in_declaration_order ... ok
+test max_generated_does_not_overflow_on_the_highest_u64_suffix ... ok
+test parse_report_accepts_inline_head_text_and_round_trips_indented_text ... ok
+test the_migrated_plan_omits_unknown_times_and_leaves_no_trace ... ok
+test read_decl_asks_its_group_then_parses_the_declaration_at_its_key ... ok
+test every_unit_declaration_and_the_rhythm_declaration_round_trips_its_exact_bytes ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/unit_records_hooks.rs (base/target/debug/deps/unit_records_hooks-34dcf93cacabe8cb)
+
+running 10 tests
+test unit_close_emits_the_close_tell_with_the_unit_only ... ok
+test scope_turn_to_emits_scope_in_hand_and_park_emits_none ... ok
+test scope_update_unticking_a_waiting_scope_turns_it_and_emits_scope_in_hand ... ok
+test plan_add_and_tick_emit_scope_in_hand_only_when_they_turn_a_waiting_scope ... ok
+test scope_begin_in_hand_emits_scope_in_hand_and_waiting_emits_none ... ok
+test rhythm_stamp_and_plain_note_and_wait_emit_no_hook ... ok
+test wait_arrived_riding_a_finding_settle_turns_a_waiting_scope_and_tells ... ok
+test scope_conclude_drop_and_reopen_emit_their_points ... ok
+test finding_settle_and_replace_turn_a_waiting_scope_and_tell_scope_in_hand ... ok
+test lane_delegate_from_a_waiting_scope_turns_it_and_tells_and_lane_report_tells_none ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/unit_records_lane.rs (base/target/debug/deps/unit_records_lane-7a7cac24375dda97)
+
+running 18 tests
+test delegate_refuses_two_scopes_side_by_side ... ok
+test delegate_refuses_missing_flags_bad_report_sections_refs_and_closed_unit ... ok
+test alias_fill_flag_turns_side_by_side_into_the_unit_and_says_so ... ok
+test delegate_named_part_of_and_its_refusals ... ok
+test lane_record_pins_stored_bytes_slug_minting_and_answer ... ok
+test delegate_pins_lane_record_wait_answer_and_prompt ... ok
+test delegate_fills_handed_from_the_unit_when_no_scope_is_in_hand ... ok
+test delegate_takes_scope_and_old_task_addresses ... ok
+test lane_record_refusals ... ok
+test lane_report_refusals ... ok
+test delegate_rhythm_stamps_the_unit_and_adds_the_gate_line ... ok
+test lane_report_accepts_inline_text_and_family_sections ... ok
+test delegate_replace_unstarted_rewrites_brief_with_trace_and_started_refuses ... ok
+test lane_report_judges_a_repeated_section_by_its_last_head ... ok
+test lane_report_identical_second_report_answers_unchanged_without_a_trace ... ok
+test lane_report_stores_parts_lands_parent_wait_and_answers ... ok
+test lane_report_second_replaces_with_trace_without_reopening_wait ... ok
+test lane_report_accepts_sections_beyond_brief_and_keeps_preamble_under_report ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/unit_records_load.rs (base/target/debug/deps/unit_records_load-f8e4f6cc38d0bcdd)
+
+running 16 tests
+test load_ref_units_ride_in_as_scope_lines_and_finding_first_lines ... ok
+test load_refusals_are_pinned_for_missing_unit_bad_page_and_missing_lane ... ok
+test arrivals_show_until_the_owner_acts_and_name_child_and_read_at ... ok
+test lane_load_pins_brief_handed_from_and_findings_without_lane_journal ... ok
+test load_findings_show_not_said_as_plain_words_and_json_maps_it ... ok
+test arrivals_show_child_arrivals_only_and_hide_the_owners_own_wait_arrived ... ok
+test load_part_of_shows_the_referenced_parent_unit_compactly ... ok
+test load_json_answers_the_sections_as_data ... ok
+test load_pins_the_main_example_section_order_and_lines ... ok
+test a_finding_riding_arrival_shows_its_ruling_in_the_load ... ok
+test load_pins_old_entries_footer_and_concluded_dropped_lines ... ok
+test load_findings_all_whole_and_lane_load_reads_unit_findings ... ok
+test arrivals_rule_covers_unit_wait_several_scopes_and_wait_does_not_turn_scope ... ok
+test load_rhythm_line_reads_stamped_last_and_no_copy_forms ... ok
+test load_next_line_equals_the_unit_list_derived_next ... ok
+test load_pages_on_line_budget_block_boundaries_and_over_budget_blocks_whole ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/unit_records_note_wait_finding.rs (base/target/debug/deps/unit_records_note_wait_finding-715774a46559fdef)
+
+running 21 tests
+test finding_update_changed_lands_part_with_changed_trace_and_answer ... ok
+test finding_update_new_part_pins_answer_and_trace ... ok
+test finding_replace_into_a_waiting_scope_answers_it_is_in_hand_now ... ok
+test note_add_refusals_pin_the_lines ... ok
+test wait_arrived_plain_read_at_and_closed_line ... ok
+test note_add_puts_right_marks_old_note_and_takes_its_about_same_write ... ok
+test note_let_go_takes_note_about_open_scope_and_old_entry ... ok
+test finding_withdraw_sets_why_and_returns_digests_in_front ... ok
+test note_update_about_trace_referrers_and_text_refusal ... ok
+test note_add_wait_on_and_finding_settle_stamp_the_unit_and_print_the_gate ... ok
+test wait_on_required_flags_and_references_refuse_pinned_lines ... ok
+test wait_arrived_joined_finding_settle_is_one_write_and_turns_nothing_but_settles ... ok
+test wait_arrived_refusals_pin_the_lines ... ok
+test finding_replace_marks_replaced_successors_and_pins_answer ... ok
+test note_add_pins_stored_bytes_answer_and_about_no_scope ... ok
+test finding_settle_fills_scope_pins_answer_and_digests_notes ... ok
+test wait_on_pins_bytes_answer_and_does_not_turn_scope ... ok
+test finding_settle_side_by_side_names_and_waiting_scope_turn ... ok
+test wait_let_go_and_wait_update_parts_and_closed_wait ... ok
+test wait_arrived_riding_finding_explicit_read_at_and_what_print_the_read_at_line ... ok
+test finding_update_old_flags_alias_and_rhythm_pass_through_and_said_by_never ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/unit_records_plan.rs (base/target/debug/deps/unit_records_plan-1addcb2a35ba6f29)
+
+running 10 tests
+test plan_tick_on_a_ticked_line_answers_rc0_with_no_write ... ok
+test plan_add_appends_and_turns_a_waiting_scope_in_hand ... ok
+test plan_add_refuses_an_empty_line_in_the_plan_add_words ... ok
+test plan_tick_refuses_missing_line_number_not_in_plan_and_closed_states ... ok
+test plan_tick_at_the_last_line_says_every_line_is_ticked ... ok
+test plan_tick_on_a_ticked_line_leaves_a_waiting_scope_waiting ... ok
+test plan_tick_turns_a_waiting_scope_in_hand ... ok
+test plan_add_pinned_answer_on_an_empty_plan ... ok
+test plan_tick_pinned_answer_and_trace ... ok
+test plan_add_refuses_missing_line_closed_unit_and_concluded_scope ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/unit_records_reads.rs (base/target/debug/deps/unit_records_reads-cca6305cc89a0ba1)
+
+running 24 tests
+test history_names_part_status_on_a_status_move_for_every_kind ... ok
+test old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_stays_empty ... ok
+test get_pins_the_finding_shape_and_hides_mechanical_fields ... ok
+test get_accepts_the_old_path_form_translates_task_and_answers_json ... ok
+test get_reads_a_lane_its_brief_report_section_and_journal_entry ... ok
+test get_refuses_an_address_that_names_nothing_with_the_pinned_line ... ok
+test events_lists_kinds_in_order_of_time ... ok
+test events_of_one_minute_sort_by_full_time_then_key ... ok
+test events_refuses_missing_unit_with_the_pinned_line ... ok
+test history_refuses_names_nothing_with_the_pinned_line ... ok
+test history_prints_traces_in_time_order_with_part_change_and_before ... ok
+test get_answers_removed_and_why_and_unit_things_standing ... ok
+test colon_timestamp_lane_journal_asks_normalize_to_the_renamed_record ... ok
+test old_lane_recipe_section_addresses_render_their_brief_key_or_refuse ... ok
+test get_renders_not_said_as_plain_words_in_text_and_json ... ok
+test old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical ... ok
+test refers_fetches_only_active_units_unless_all ... ok
+test search_refusals_are_pinned ... ok
+test search_labels_standing_and_old_entries_with_the_pinned_lines ... ok
+test refers_lists_referring_addresses_refuses_nothing_and_answers_json ... ok
+test search_fetches_only_the_units_in_scope ... ok
+test search_lists_other_labels_and_never_finds_a_removed_thing ... ok
+test search_answers_json_and_honours_type_limit_and_all ... ok
+test check_answers_clean_and_refuses_unknown_container_and_breaks_pinned ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/unit_records_rhythm.rs (base/target/debug/deps/unit_records_rhythm-cf5e375a6e9b743c)
+
+running 10 tests
+test write_refuses_text_that_is_no_rhythm_a_foreign_header_and_a_bad_name ... ok
+test remove_of_a_malformed_workspace_record_refuses_naming_the_write_repair_path ... ok
+test write_repairs_a_malformed_workspace_record_with_one_trace_keeping_the_old_bytes ... ok
+test remove_without_a_workspace_copy_refuses_even_when_an_extension_copy_stands ... ok
+test remove_marks_out_of_use_with_one_trace_keeps_the_record_and_writes_no_removal_record ... ok
+test write_onto_an_out_of_use_record_brings_the_same_record_back_in_use ... ok
+test remove_of_an_already_out_of_use_copy_answers_rc0_with_nothing_changing ... ok
+test write_creates_the_workspace_record_version_one_with_the_pinned_bytes ... ok
+test write_replaces_with_version_plus_one_and_one_trace_holding_the_old_bytes ... ok
+test write_without_standing_lines_omits_the_optional_lines_block_and_clears_an_old_one ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/unit_records_scope.rs (base/target/debug/deps/unit_records_scope-86a5573ab31abd7e)
+
+running 25 tests
+test a_full_scope_address_operand_carries_its_units_turn ... ok
+test scope_begin_in_a_waiting_parent_turns_it_in_hand ... ok
+test scope_conclude_lists_only_notes_whose_every_scope_leaves ... ok
+test reopen_flags_refuse_both_or_an_empty_chosen_why_and_answer_the_chosen_one ... ok
+test scope_begin_in_hand_pinned_answer_and_stored_bytes ... ok
+test scope_begin_refs_are_checked_in_the_core ... ok
+test scope_begin_later_in_a_waiting_parent_answers_the_parent_in_hand ... ok
+test scope_begin_waiting_pinned_answer_and_later_rules ... ok
+test equal_scope_update_and_plan_tick_update_answer_unchanged_with_no_trace ... ok
+test scope_conclude_pinned_answer_findings_and_parent ... ok
+test scope_park_and_drop_fill_the_one_scope_in_hand_in_their_answers ... ok
+test scope_update_lists_referrers_through_settled_in ... ok
+test scope_conclude_criteria_met_notes_not_ticked_and_digests_without_a_turn_line ... ok
+test scope_drop_pinned_answer_and_refusals ... ok
+test scope_park_pinned_answers_and_refusals ... ok
+test scope_update_refuses_a_newline_in_a_plan_lines_text ... ok
+test scope_turn_to_pinned_answers_and_refusals ... ok
+test scope_reopen_pinned_answers_notes_back_and_refusals ... ok
+test scope_update_takes_a_short_part_of_and_prints_the_filled_marker ... ok
+test scope_conclude_refuses_open_wait_open_part_missing_digest_and_closed ... ok
+test scope_update_gates_outcome_and_dropped_why_by_stored_status ... ok
+test scope_update_pinned_objective_set_and_refusals ... ok
+test scope_update_pinned_untick_turns_waiting_and_set_ticked_leaves_it_waiting ... ok
+test scope_update_takes_parts_on_concluded_scope_and_closed_unit_keeps_only_wrong ... ok
+test scope_conclude_digests_accept_only_this_units_existing_entry_addresses ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/unit_records_stamp.rs (base/target/debug/deps/unit_records_stamp-fc74958f1ef4f840)
+
+running 7 tests
+test resolve_stamp_asks_rhythm_in_force_once_and_returns_the_line ... ok
+test stamp_flag_parses_and_checks_against_the_steps ... ok
+test stamp_at_the_last_step_prints_the_last_step_line ... ok
+test rhythm_stamp_is_never_an_update_part ... ok
+test stamp_on_unit_begin_stores_the_block_and_prints_the_next_gate ... ok
+test stamp_on_scope_act_writes_the_unit_stamp_and_keeps_the_earlier_one_in_trace ... ok
+test stamp_refusals_name_the_act_and_the_malformed_flag ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/unit_records_unit.rs (base/target/debug/deps/unit_records_unit-c09cdd1705520046)
+
+running 17 tests
+test stamp_flow_resolves_unknown_name_and_bad_step_with_act_prefix ... ok
+test unit_close_pinned_simple_answer_and_stored_status ... ok
+test unit_begin_part_of_writes_the_master_wait_and_pinned_answer ... ok
+test unit_begin_note_rides_about_no_scope ... ok
+test unit_reopen_pinned_answer_retains_outcome_and_traces_why ... ok
+test unit_close_handback_writes_the_master_wait_and_pinned_answer ... ok
+test unit_reopen_refuses_an_empty_chosen_flag_and_equal_unit_update_is_unchanged ... ok
+test unit_close_refuses_missing_outcome_open_scopes_open_waits_and_double_close ... ok
+test unit_reopen_records_not_said_without_reason_refuses_both_and_unit_not_closed ... ok
+test unit_update_pinned_objective_add_and_trace ... ok
+test unit_update_lists_a_unit_referring_through_ref_units ... ok
+test unit_update_refuses_a_non_unit_ref_units_item_and_takes_a_short_part_of ... ok
+test unit_begin_refuses_missing_objective_and_existing_unit ... ok
+test unit_update_closed_only_wrong_and_part_refusals ... ok
+test unit_begin_pinned_answer_and_stored_bytes ... ok
+test unit_close_names_installed_close_gates_in_one_line ... ok
+test unit_update_sets_connection_lists_and_lists_referrers ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/units.rs (base/target/debug/deps/units-cda2389321c6b729)
+
+running 18 tests
+test a_failed_prefix_and_a_failed_group_are_storage_read_refusals_with_the_calls_line ... ok
+test an_unknown_task_status_is_the_first_open_task_printed_as_stored ... ok
+test an_active_unit_without_a_backlog_reads_the_none_form ... ok
+test the_active_listing_answers_todays_wire_with_the_next_move_and_the_nulls ... ok
+test the_active_listing_derives_the_first_in_progress_task_and_never_asks_a_journal ... ok
+test a_failed_group_inside_either_list_set_is_a_read_refusal_and_no_later_key_is_read ... ok
+test the_active_listing_asks_the_listing_then_each_state_then_each_active_backlog ... ok
+test an_empty_store_answers_the_store_word_absent_on_list_and_active ... ok
+test a_legacy_next_action_line_is_ignored_by_the_listing ... ok
+test the_by_repo_form_answers_the_match_in_store_order_and_every_known_repo_sorted ... ok
+test the_first_open_todo_is_the_move_when_none_is_in_progress ... ok
+test the_list_answers_each_journal_s_last_event_after_each_state ... ok
+test the_named_active_form_answers_an_absent_unit_as_the_absent_store_and_takes_no_backlog_for_a_closed_one ... ok
+test the_no_work_forms_read_in_the_unit_block_and_a_stamped_unit_stays_backlog_free ... ok
+test the_repo_and_unit_refusals_are_kinds_with_their_values ... ok
+test record_units_derive_the_next_move_in_hand_then_waiting_then_none_and_ignore_old_state ... ok
+test two_active_units_and_a_task_answer_the_listing_exactly ... ok
+test the_named_active_form_narrows_to_that_unit_with_the_same_entry_bytes ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (base/target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 170 tests
+test builtin::tests::every_builtin_verb_has_its_native_function ... ok
+test compose::tests::checksums_as_posix_cksum ... ok
+test compose::tests::finds_the_version_in_its_odd_inputs ... ok
+test children::tests::run_names_carry_their_pid ... ok
+test config::assembly::tests::a_malformed_quote_names_its_line_and_answers_the_same_twice ... ok
+test compose::tests::reads_away_only_a_carriage_return_before_a_newline ... ok
+test builtin::tests::every_builtin_table_reads_and_a_planted_verb_carries_its_head ... ok
+test compose::tests::parses_as_the_shell_awk ... ok
+test config::assembly::tests::a_value_read_from_the_edges_text_answers_the_same_twice ... ok
+test config::schema::tests::checks_values_against_type_and_constraints_as_the_shell_did ... ok
+test config::schema::tests::parses_as_the_shell_awk ... ok
+test config::schema::tests::parses_the_shipped_grammar_fields_as_the_shell_did ... ok
+test config::schema::tests::words_splits_and_quoting ... ok
+test config::writer::tests::refuses_keys_as_the_shell_writer ... ok
+test config::schema::tests::refuses_schema_bodies_as_the_shell_grammar_did ... ok
+test config::writer::tests::rewrites_as_the_shell_writer ... ok
+test console::tests::the_handler_arms_and_clears ... ok
+test ctx::tests::the_format_one_predicate_admits_private_reads_only_by_hook_and_freeze ... ok
+test ctx::tests::the_format_one_predicate_admits_the_narrow_set_and_refuses_the_rest ... ok
+test discovery::tests::names_and_manifest_lines ... ok
+test discovery::tests::accepts_the_eight_hook_points_and_the_lifecycle_names ... ok
+test discovery::tests::reads_the_declaration_lines_in_order ... ok
+test discovery::tests::reads_lf_and_crlf_manifests_alike ... ok
+test discovery::tests::reads_the_fields_and_refuses_as_the_shell_reader ... ok
+test discovery::tests::reads_the_module_fields_and_blank_lines ... ok
+test discovery::tests::summary_is_optional_only_without_a_command ... ok
+test discovery::tests::refuses_each_declaration_line ... ok
+test ere::tests::edges_follow_awk ... ok
+test fail::tests::a_failure_carries_its_code_and_line_for_display ... ok
+test fail::tests::a_failure_keeps_its_bytes_and_displays_them_lossily ... ok
+test filter_rules::tests::reads_lf_and_crlf_rules_alike ... ok
+test filter_rules::tests::reads_the_rules_and_refuses_bad_lines ... ok
+test help::tests::reads_a_help_file_without_the_hash ... ok
+test help::tests::reads_lf_and_crlf_help_alike ... ok
+test help::tests::reads_the_leading_block_and_its_sections ... ok
+test console::tests::the_file_seam_reads_a_planted_answer_and_its_end ... ok
+test ere::tests::the_shipped_shapes_match_as_awk_reads_them ... ok
+test help::tests::usage_lines_keep_the_verb_and_every_section_in_order ... ok
+test hooks::tests::old_doc_with_mechanical_lines_in_a_code_block_is_not_a_migrated_record ... ok
+test init::tests::a_crlf_block_is_recognized_whole ... ok
+test init::tests::a_half_block_refuses ... ok
+test init::tests::a_crlf_file_gets_the_block_crlf_after_a_separating_newline ... ok
+test init::tests::a_commit_refuses_an_empty_stage_listing ... ok
+test init::tests::a_file_without_a_trailing_newline_gets_a_separator ... ok
+test init::tests::an_absent_file_gets_the_block_lf ... ok
+test inputs::tests::the_epoch_is_the_clock_or_who_is_calling_and_one_answer_twice ... ok
+test init::tests::a_whole_block_is_untouched ... ok
+test inputs::tests::the_one_universal_reading_is_rfc3339_utc_with_six_places_and_its_epoch_seconds ... ok
+test listing::tests::a_drive_root_drawers_tmp_keeps_one_separator ... ok
+test init::tests::a_crlf_manifest_reads_its_kind ... ok
+test init::tests::an_unreadable_configuration_refuses_a_read_failure ... ok
+test listing::tests::a_builtin_folder_answers_the_binarys_table_not_its_own_manifest ... ok
+test anchor::tests::the_anchor_and_the_seven_entries_take_the_hosts_shape ... ok
+test anchor::tests::a_symlink_to_a_folder_at_the_anchor_is_refused ... ok
+test migrate::tests::a_configuration_source_reads_in_the_one_spelling ... ok
+test anchor::tests::a_re_point_moves_the_anchor_and_the_entries_follow_it ... ok
+test migrate::tests::a_crlf_line_keeps_its_ending ... ok
+test migrate::tests::a_header_reads_v_semver ... ok
+test anchor::tests::replace_clears_a_directory_at_the_anchor_and_at_an_entry ... ok
+test migrate::tests::a_ref_and_a_refs_value_take_their_full_addresses ... ok
+test migrate::tests::a_rooted_catalog_source_stands_alone_and_a_relative_one_sits_under_the_root ... ok
+test migrate::tests::an_install_record_line_reads_its_crlf_twin ... ok
+test migrate::tests::a_source_splits_at_its_first_blank_and_a_path_is_a_path ... ok
+test migrate::tests::the_format_zero_plan_names_the_windows_five_before_the_run ... ok
+test anchor::tests::the_copy_fallback_stands_without_hard_links ... ok
+test migrate::tests::the_official_source_follows_the_catalog_shape ... ok
+test anchor::tests::a_plain_runnable_anchor_is_not_refused ... ok
+test listing::tests::the_owner_class_reads_the_one_listing_rule ... ok
+test migrate::tests::the_step_ids_are_stable ... ok
+test package::cache::tests::a_catalog_ref_records_one_commit_beside_its_list_key ... ok
+test package::cache::tests::a_recorded_commit_reads_one_commit_or_nothing ... ok
+test package::cache::tests::an_archive_path_splits_into_its_folder_and_bare_name ... ok
+test package::cache::tests::the_cache_path_reads_without_its_trailing_separator ... ok
+test package::decls::tests::a_changed_container_prints_its_content_and_the_field_diff ... ok
+test package::decls::tests::a_preview_rows_every_section_and_the_changed_set ... ok
+test package::decls::tests::an_incomplete_old_copy_marks_the_uncompared_sections ... ok
+test anchor::tests::runtime_ready_reads_host_specific_broken_paths ... ok
+test package::git::tests::a_commit_reads_as_forty_or_sixty_four_hex_digits ... ok
+test package::git::tests::a_failed_command_carries_its_first_line_cut_to_the_bound ... ok
+test package::git::tests::a_github_path_splits_into_its_clone_url_and_subfolder ... ok
+test package::git::tests::a_repository_name_reads_from_its_url ... ok
+test package::install::tests::a_driver_extension_install_is_refused_off_before_any_write ... ok
+test init::tests::a_landing_note_settles_a_dead_run ... ok
+test package::manifest::tests::reads_the_binary_lines_and_refuses_their_shapes_at_the_line ... ok
+test anchor::tests::runtime_ready_reads_absent_dangling_and_partial_layouts ... ok
+test package::install::tests::a_returning_module_restores_the_data_format_its_kept_record_carried ... ok
+test package::manifest::tests::reads_the_fields_and_refuses_as_the_shell_reader ... ok
+test package::manifest::tests::reads_the_host_lines_and_refuses_their_shapes_at_the_line ... ok
+test package::manifest::tests::reads_the_container_lines_and_refuses_their_shapes_at_the_line ... ok
+test package::needs::tests::need_text_reconstructs_the_manifest_line ... ok
+test package::needs::tests::ranges_compare_dotted_segments_with_a_missing_segment_as_zero ... ok
+test package::needs::tests::versions_read_from_answers_and_stop_at_a_trailing_dot ... ok
+test package::rhythm_records::tests::a_bad_gate_refuses ... ok
+test package::rhythm_records::tests::a_declaration_file_naming_another_file_or_module_refuses ... ok
+test package::rhythm_records::tests::a_child_declaration_keeps_its_parent_path_in_the_key ... ok
+test package::rhythm_records::tests::a_declaration_file_plans_its_key_and_content_in_declaration_order ... ok
+test package::rhythm_records::tests::a_file_with_no_rhythm_line_is_no_rhythm ... ok
+test package::rhythm_records::tests::a_duplicate_gate_refuses_naming_step_and_gate ... ok
+test package::rhythm_records::tests::a_declaration_file_with_a_reserved_field_refuses_naming_the_file ... ok
+test package::rhythm_records::tests::a_mismatched_rhythm_name_refuses ... ok
+test package::rhythm_records::tests::a_missing_use_when_line_refuses ... ok
+test package::rhythm_records::tests::a_second_activation_or_use_when_line_refuses ... ok
+test package::rhythm_records::tests::a_standing_line_name_starting_with_an_underscore_or_dash_refuses ... ok
+test package::rhythm_records::tests::a_step_gap_refuses ... ok
+test package::rhythm_records::tests::a_step_without_a_colon_refuses ... ok
+test package::rhythm_records::tests::a_step_with_an_empty_outcome_refuses ... ok
+test package::rhythm_records::tests::a_valid_rhythm_parses_its_lines_steps_and_standing_lines ... ok
+test package::rhythm_records::tests::changed_text_without_activation_refuses_by_the_one_core_grammar ... ok
+test package::rhythm_records::tests::an_aliased_module_declaration_is_adapted_to_its_installed_namespace ... ok
+test package::driver::tests::the_move_out_and_its_unwind_refuse_off_at_format_two_before_any_freeze ... ok
+test package::rhythm_records::tests::the_installer_rhythm_record_key_origin_and_status_parse_by_the_core_rule ... ok
+test package::settle::tests::a_note_reads_back_as_written ... ok
+test package::settle::tests::a_note_with_a_bad_act_keeps_the_acts_before_it ... ok
+test package::settle::tests::a_path_outside_the_extension_root_or_a_dot_segment_stops_the_acts ... ok
+test package::settle::tests::a_torn_tail_is_not_a_record ... ok
+test migrate::records::tests::rhythm_files_of_extensions_are_current_payload_at_format_two_unless_a_migration_resumes ... ok
+test package::source::tests::a_malformed_archive_is_refused ... ok
+test package::source::tests::a_ref_is_split_at_the_last_separator ... ok
+test package::source::tests::an_archive_keeps_its_url_and_its_given_checksum ... ok
+test package::source::tests::an_empty_source_is_refused ... ok
+test package::uninstall::tests::a_driver_extension_uninstall_is_refused_off_at_format_two ... ok
+test package::uninstall::tests::kept_origin_carries_the_data_format_the_install_record_held ... ok
+test package::source::tests::the_shape_order_is_fixed ... ok
+test package::verbs::tests::as_flags_and_json_strings_read_as_the_shell_did ... ok
+test refuse::tests::a_line_carries_its_code_only_when_given ... ok
+test package::settle::tests::a_live_pid_reads_live_only_with_its_recorded_start ... ok
+test rhythm::tests::the_current_lines_read_the_cores_data ... ok
+test reserved::tests::the_names_are_the_set_each_once ... ok
+test migrate::tests::a_configured_driver_extension_refuses_migrate_naming_the_way_out ... ok
+test run::tests::values_read_as_the_shell_held_them ... ok
+test run_filters::diff::tests::a_hunk_keeps_one_line_of_context_and_names_the_collapse ... ok
+test run_filters::diff::tests::a_blank_line_before_dropped_metadata_is_a_trailing_newline_the_shell_strips ... ok
+test run_filters::diff::tests::a_moved_block_keeps_both_sides_and_the_no_newline_marker ... ok
+test run_filters::diff::tests::a_stream_with_no_hunk_passes_verbatim ... ok
+test run_filters::diff::tests::a_prefix_that_is_not_a_header_is_content ... ok
+test anchor::tests::a_fresh_write_refuses_a_standing_entry_and_a_replace_clears_it ... ok
+test run_filters::diff::tests::new_deleted_and_renamed_files_carry_their_labels ... ok
+test run_filters::list::tests::a_listing_becomes_typed_entries_with_padded_sizes ... ok
+test run_filters::list::tests::a_listing_that_reduces_to_nothing_keeps_the_raw_stream ... ok
+test run_filters::list::tests::nonmatching_lines_flush_the_section_and_keep_their_bytes ... ok
+test run_filters::log::tests::a_line_that_leaves_no_value_never_collapses ... ok
+test run_filters::log::tests::a_malformed_zone_stays_in_the_value ... ok
+test run_filters::list::tests::a_section_over_forty_shows_thirty_five_and_names_the_rest ... ok
+test run_filters::list::tests::sizes_switch_at_the_shell_boundaries ... ok
+test run_filters::log::tests::a_run_of_timestamps_collapses_to_the_first_raw_line ... ok
+test run_filters::log::tests::a_tiny_two_line_run_falls_back_to_the_raw_stream ... ok
+test run_filters::log::tests::distinct_lines_keep_their_bytes_and_count ... ok
+test run_filters::log::tests::every_timestamp_form_the_shell_reads_normalizes_alike ... ok
+test run_filters::diff::tests::a_blank_line_and_a_very_long_line_survive ... ok
+test rhythm_verbs::write::tests::bad_argument_count_prints_usage_without_reading_stdin ... ok
+test unit_verbs::record::tests::the_gate_line_reads_todays_words ... ok
+test unit_verbs::load::tests::the_md_short_forms_with_a_file_owner_are_old_forms ... ok
+test unit_verbs::get::tests::an_items_object_is_cut_whole ... ok
+test unit_verbs::get::tests::docs_addresses_map_to_their_record_keys ... ok
+test unit_verbs::records_wire::tests::a_single_scope_address_splits_into_unit_and_scope_operands ... ok
+test unit_verbs::records_wire::tests::first_word_skips_values_of_value_taking_flags ... ok
+test unit_verbs::records_wire::tests::unit_only_and_multi_operand_forms_pass_through ... ok
+test unit_verbs::task::tests::the_refs_split_reads_todays_forms ... ok
+test unit_verbs::transfer::tests::retired_refusal_names_two_commands_that_parse_and_teaches_no_join ... ok
+test unit_verbs::wire::tests::the_shared_rules_read_the_shells ... ok
+test migrate::records::tests::kept_data_of_an_uninstalled_extension_is_not_an_undeclared_module_but_an_installed_one_is ... ok
+test migrate::records::tests::kept_data_of_an_uninstalled_extension_names_the_module_its_key_count_and_conversion ... ok
+test package::settle::tests::a_huge_note_reads_without_a_panic ... ok
+test migrate::tests::the_guard_names_an_installed_module_holding_documents_with_no_declarations ... ok
+test package::authoring::check::tests::places_a_copy_of_the_program_that_shares_no_file_with_the_source ... ok
+test anchor::tests::write_running_repairs_missing_parent_folders_and_refuses_an_unwritable_drawer ... ok
+test migrate::records::tests::payload_backup_copies_every_existing_payload_text_and_leaves_overlays_and_own_modules_alone ... ok
+test anchor::tests::complete_plain_copies_without_an_anchor_are_not_ready_and_normalize ... ok
+test migrate::tests::the_record_payload_seeds_the_release_texts_and_composes_leaving_overlays_and_own_modules ... ok
+test migrate::tests::the_freeze_stays_held_while_a_hook_like_child_runs_through_the_entry_path ... ok
+
+test result: ok. 170 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.89s
+
+     Running tests/command_line.rs (base/target/debug/deps/command_line-e6b6395113b8e6f0)
+
+running 136 tests
+test data_batch_child ... ok
+test bogus_module_named_config_is_rejected_at_discovery_even_with_the_config_builtin ... ok
+test config_builtin_aliases_legacy_warnings_and_edge_forms_answer_todays_bytes ... ok
+test board_and_refresh_carry_the_rhythm_line_while_load_never_does ... ok
+test config_aliases_reserved_names_and_workspace_path_with_spaces_hold ... ok
+test config_builtin_runs_pre_discovery_with_a_broken_extension_module_and_no_warnings ... ok
+test config_builtin_help_forms_answer_rc_zero_empty_stderr_and_no_leaks ... ok
+test config_folder_reads_as_no_drawer_and_leaves_no_stage_or_lock ... ok
+test config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing ... ok
+test bootstrap_and_objective_refuse_bad_objective_text_share_the_line_and_create_no_unit ... ok
+test board_without_rhythm_module_prints_view_alone ... ok
+test data_door_get_fingerprint_keeps_earlier_lines_before_a_failing_key_and_its_code ... ok
+test config_schema_views_print_todays_text_and_json_bytes ... ok
+test data_door_record_write_creates_reads_removes_and_refuses_through_the_product_program ... ok
+test data_door_retired_raw_write_ops_refuse_with_the_read_usage ... ok
+test config_owner_help_surfaces_teach_only_their_own_forms_without_leaks ... ok
+test data_door_root_answers_the_drivers_place_bytes_for_posix_alias_no_files_and_unknown_driver ... ok
+test diagnose_prints_active_count_health_driver_and_leftovers_lines ... ok
+test diagnose_prints_the_config_driver_and_health_lines ... ok
+test direct_block_scalar_keeps_its_newline ... ok
+test direct_carriage_returns_refuse_and_change_nothing ... ok
+test direct_embedded_newlines_refuse_and_change_nothing ... ok
+test direct_finding_and_record_backslash_payloads_travel_verbatim ... ok
+test direct_invalid_utf8_refuses_every_field_and_lands_nothing ... ok
+test direct_lane_backslash_payloads_travel_verbatim ... ok
+test direct_lane_create_ref_and_replace_refusals ... ok
+test direct_lane_create_task_and_decision_addresses ... ok
+test direct_legacy_free_text_ref_reads_as_stored ... ok
+test direct_legacy_non_utf8_entry_reads_as_stored ... ok
+test direct_record_and_finding_ref_walks_refuse_missing_and_owner_kinds ... ok
+test direct_ref_refusals_on_every_write_path ... ok
+test direct_refs_to_target_refusals ... ok
+test direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds ... ok
+test direct_task_backslash_payloads_travel_verbatim ... ok
+test direct_two_line_blocks_and_literal_backslashes_land_verbatim ... ok
+test direct_two_line_blocks_keep_every_item ... ok
+test direct_valid_utf8_of_every_length_lands_and_reads_back ... ok
+test direct_verb_labels_hold_under_a_lane_scripts_workspace_path ... ok
+test direct_verb_output_census_refusals ... ok
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+
+running 2 tests
+test list_nudge_sweep_run_removes_mark_and_next_listing_nudges_remainder ... ok
+test config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 0.40s
+
+
+running 2 tests
+test list_nudge_sweep_run_removes_mark_and_next_listing_nudges_remainder ... ok
+test config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 0.25s
+
+
+running 2 tests
+test config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing ... ok
+test list_nudge_sweep_run_removes_mark_and_next_listing_nudges_remainder ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 0.25s
+
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+
+running 3 tests
+test list_nudge_sweep_run_removes_mark_and_next_listing_nudges_remainder ... ok
+test record_rhythm_current_reads_the_unit_record_rhythm_stamp ... ok
+test config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 0.46s
+
+
+running 3 tests
+test config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing ... ok
+test record_rhythm_current_reads_the_unit_record_rhythm_stamp ... ok
+test list_nudge_sweep_run_removes_mark_and_next_listing_nudges_remainder ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 0.33s
+
+
+running 3 tests
+test record_rhythm_current_reads_the_unit_record_rhythm_stamp ... ok
+test list_nudge_sweep_run_removes_mark_and_next_listing_nudges_remainder ... ok
+test config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 0.46s
+
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+ctx: bin/docs: not found
+ctx: hook failed at scope-in-hand: docs: bin/docs (rc=127); continuing
+test direct_verb_output_census_rows_tables_and_leaks ... ok
+test dirty_audit_keeps_its_code_until_the_repair ... ok
+test entry_list_json_carries_each_rhythm_after_its_group_and_null_when_unstamped ... ok
+test entry_list_reads_empty_anchor_and_group_as_no_filter ... ok
+test family_four_lane_commands_help_usage_and_direct_refusals ... ok
+test family_three_commands_help_usage_and_direct_refusals ... ok
+test finding_add_refuses_missing_name_and_lands_typed_flags ... ok
+test get_lane_sections_and_json_forms_answer_their_objects ... ok
+test get_refuses_absent_entities_with_the_named_not_found_line_and_rc_one ... ok
+test get_refuses_missing_unknown_and_malformed_paths ... ok
+test get_section_spans_follow_the_last_head_rule ... ok
+test lane_create_accepts_flag_forms_minimal_and_odd_values_verbatim ... ok
+test lane_create_help_forms_print_the_table_and_refuse_misplaced_flags ... ok
+test lane_create_prints_created_and_replaced_blocks_and_prompt_without_storing_prompt ... ok
+test lane_create_refusals_print_todays_lines_and_write_nothing ... ok
+test lane_create_replace_refusals_keep_artifacts_byte_equal ... ok
+test lane_create_report_sections_refuse_unaddressable_and_name_alone_forms ... ok
+test lane_help_report_states_family_and_head_rule ... ok
+test lane_record_thread_and_newline_checks_refuse_with_todays_lines ... ok
+test lane_report_body_and_empty_forms_print_todays_lines ... ok
+test lane_report_family_no_section_and_stopped_forms_print_todays_lines ... ok
+test lane_report_resolves_sections_by_name_and_holds_head_and_name_rules ... ok
+test list_nudge_first_listing_measures_prints_nudge_and_marks_the_day ... ok
+test list_nudge_measure_lands_only_over_listings_own_claim ... ok
+test list_nudge_prints_the_render_warning_before_the_nudge ... ok
+test list_nudge_refusing_probe_prints_nothing_marks_day_and_unmarkable_drawer_probes_nothing ... ok
+test list_nudge_sweep_run_removes_mark_and_next_listing_nudges_remainder ... ok
+test list_nudge_throttles_same_day_and_repeats_on_an_earlier_day ... ok
+test list_prints_the_forms_filters_and_refusals ... ok
+test load_and_board_compress_their_views_with_the_legend ... ok
+test load_prints_pages_refs_footers_and_warnings ... ok
+test load_renders_superseded_and_older_receipt_footers ... ok
+test migrate_cli_refuses_delete_forward_bad_sweep_and_unknown_unit_forms ... ok
+test migrate_cli_refuses_non_sweep_and_malformed_forward_forms_without_writing ... ok
+test migrate_help_flags_print_the_help_table ... ok
+test migrate_refuses_missing_unit_module_data_script_before_the_declaration_read ... ok
+test migrate_sweep_delete_removes_leftovers_with_no_backup_kept ... ok
+test migrate_sweep_labels_a_non_unit_key_segment_apart_from_the_units ... ok
+test migrate_sweep_names_one_closed_unit_and_leaves_others_and_outside_alone ... ok
+test migrate_sweep_refusal_midway_prints_stopped_lines_total_stamp_and_keeps_earlier_swept ... ok
+test migrate_sweep_refuses_a_unit_held_in_both_roots_before_sweeping_it ... ok
+test migrate_sweep_run_total_adds_items_swept_before_in_delete_and_dry_forms ... ok
+test migrate_sweep_undeclared_state_precheck_refuses_every_form_before_any_walk ... ok
+test migrate_sweep_unreadable_declaration_refuses_with_the_sweep_line ... ok
+test module_config_lists_a_command_modules_config_verb_and_refuses_bad_config_lines ... ok
+test module_config_verb_answers_owner_forms_without_leaks_and_scopes_aliases ... ok
+test module_help_usage_prints_only_usage_lines_in_argv_and_table_order ... ok
+test no_rhythm_line_names_a_rhythm_folder_with_planted_control ... ok
+test objective_help_flags_print_the_help_table ... ok
+test objective_refuses_bad_arguments_with_todays_lines_and_writes_nothing ... ok
+test objective_treats_a_unit_named_help_as_a_unit ... ok
+test reading_help_tables_carry_their_rules_and_flags ... ok
+test reading_verbs_with_no_argument_answer_their_exit_code ... ok
+test record_accepts_short_flags_as_the_long_ones ... ok
+test record_and_reopen_help_flags_print_the_help_tables ... ok
+test record_closer_forms_refuse_with_the_fixed_line_and_rc_one ... ok
+test record_commands_help_usage_and_refusal_lines_answer_directly ... ok
+test record_help_lists_the_six_verdicts_and_both_closer_rules ... ok
+test record_landing_refusal_relays_the_store_batch_refusal_line_and_rc ... ok
+test record_refuses_empty_true_and_false_thread_before_any_write ... ok
+test record_refuses_missing_what_and_lands_the_typed_flags ... ok
+test record_rhythm_current_reads_the_unit_record_rhythm_stamp ... ok
+test record_rhythm_help_lists_five_verbs_and_their_usage_lines ... ok
+test record_rhythm_list_and_show_read_the_records_and_builtin_authoring ... ok
+test record_rhythm_remove_marks_out_of_use_and_keeps_the_record_with_one_trace ... ok
+test refresh_help_flags_print_the_help_table ... ok
+test refs_list_splits_with_blanks_round_its_brackets ... ok
+test refs_to_prints_referrers_and_refuses_bad_targets ... ok
+test rhythm_list_argument_and_usage_refusals ... ok
+test search_prints_its_rows_and_refuses_flag_errors ... ok
+test store_check_help_and_argument_refusals_print_todays_lines ... ok
+test store_check_leftovers_names_an_empty_folder_and_removes_nothing ... ok
+test store_check_leftovers_newline_name_sweep_refuses_and_failed_upkeep_frame ... ok
+test store_check_leftovers_prints_nothing_for_a_clean_or_unmade_store ... ok
+test store_check_leftovers_prints_one_line_per_kind_in_fixed_order ... ok
+test store_check_sweep_delete_removes_leftovers_with_no_backup_kept ... ok
+test store_config_dangling_driver_unset_and_edge_refusals_hold ... ok
+test store_config_help_forms_answer_with_no_leaks_and_help_is_no_subcommand ... ok
+test store_config_lands_an_installed_drivers_setting_when_it_holds_nothing ... ok
+test store_put_containers_refuses_malformed_id_nested_path_and_reserved_name ... ok
+test store_records_views_and_refusals_print_todays_bytes ... ok
+test store_search_text_json_and_direct_refusals_print_todays_bytes ... ok
+test store_verb_help_forms_and_list_containers_print_todays_bytes ... ok
+test store_write_refusals_print_todays_lines_and_write_nothing ... ok
+test task_list_maps_todo_done_all_and_progress_to_the_status_words ... ok
+test task_list_refuses_a_bogus_status_with_the_fixed_line_and_rc_one ... ok
+test task_update_no_field_refuses_with_the_fixed_line_and_help_names_it ... ok
+test the_command_line_task_verb_refuses_a_live_unit_holder_at_the_short_wait ... ok
+test the_command_line_unit_turn_refuses_a_lock_folder_it_cannot_make ... ok
+test transfer_cli_refuses_shapes_and_usage_with_one_line ... ok
+test transfer_dry_run_prints_plan_rows_and_dry_run_line_without_writing ... ok
+test transfer_empty_group_refusal_prints_the_data_function_line ... ok
+test transfer_help_flags_print_the_help_table ... ok
+test transfer_lists_outside_referrers_and_never_rewrites_them ... ok
+test transfer_with_no_outside_referrers_prints_the_none_line ... ok
+test unit_record_prints_next_and_last_gate_and_plain_one_line ... ok
+test writing_verbs_with_no_argument_answer_their_exit_code ... ok
+
+test result: ok. 136 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.84s
+
+     Running tests/config_writer_wait.rs (base/target/debug/deps/config_writer_wait-c5e4699dd1f8e42a)
+
+running 5 tests
+test the_configuration_writer_refuses_a_lock_folder_it_cannot_make_with_the_exact_line ... ok
+test the_configuration_writer_gives_a_pidless_lock_its_grace_before_taking_it ... ok
+test the_configuration_writer_refuses_a_live_holder_at_the_short_wait_with_the_exact_line ... ok
+test the_configuration_writer_states_the_exact_lock_refusal_lines ... ok
+test the_configuration_writer_takes_over_a_dead_holders_lock_at_once ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.05s
+
+     Running tests/views.rs (base/target/debug/deps/views-16be0f998031f989)
+
+running 9 tests
+test sweep_kinds_prints_kinds_emptied_left_and_root_states ... ok
+test sweep_close_prints_the_closing_line_for_each_form_and_totals_flats ... ok
+test a_changed_answer_changes_the_board ... ok
+test the_record_listing_views_print_status_next_move_and_objective ... ok
+test sweep_summary_and_items_name_kinds_emptied_left_and_skip_notes ... ok
+test the_views_read_their_inline_answers ... ok
+test leftovers_kinds_prints_fixed_order_lines_and_root_states ... ok
+test the_active_listings_print_the_four_surviving_views ... ok
+test the_record_views_print_the_shell_renderer_bytes ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (base/target/debug/deps/ctx_loop-31a66b5b120d7352)
+
+running 6 tests
+test reference::tests::the_docs_spelling_names_its_three_parts_and_its_entity ... ok
+test reference::tests::the_index_answer_lists_each_repo_once ... ok
+test vcs::tests::the_parse_reads_todays_branch_line ... ok
+test turn::tests::the_turn_takes_the_units_folder_and_writes_the_holder_handed_in ... ok
+test turn::tests::a_live_library_holder_is_waited_for_and_refused_as_todays_library_lock ... ok
+test turn::tests::a_live_holder_is_waited_for_and_refused_as_todays_unit_lock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+     Running tests/address.rs (base/target/debug/deps/address-999f9996218b2b8c)
+
+running 3 tests
+test a_door_that_does_not_answer_falls_back_to_the_get_probe ... ok
+test the_children_take_todays_arguments_folder_and_environment ... ok
+test the_four_outcomes_and_a_file_path ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running tests/fetch.rs (base/target/debug/deps/fetch-781a5a38eaa28c3b)
+
+running 6 tests
+test a_checked_prefix_answers_the_same_listing_under_its_own_ask ... ok
+test a_failed_group_carries_the_storage_exit_code_and_line_as_values ... ok
+test a_failed_listing_carries_its_exit_code_and_line_as_values ... ok
+test a_group_is_one_batched_get_in_the_asked_order ... ok
+test a_prefix_is_one_listing_of_the_stores_keys ... ok
+test a_set_of_groups_is_one_call_for_each_group_in_order_and_stops_at_the_first_failure ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fetch_reserved.rs (base/target/debug/deps/fetch_reserved-65d6c9a6a9b1a579)
+
+running 1 test
+test a_reserved_prefix_answers_through_record_list_and_the_message_is_the_stores ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running tests/file.rs (base/target/debug/deps/file-e0d864f68a841f1c)
+
+running 2 tests
+test joins_a_relative_path_under_the_root_and_keeps_an_absolute_one ... ok
+test reads_a_regular_file_its_absence_and_its_unreadable_form ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/file_write.rs (base/target/debug/deps/file_write-5f4bed3365974e2f)
+
+running 10 tests
+test the_file_turn_states_the_holder_pid_and_timeout_refusal_lines ... ok
+test the_file_turn_refuses_a_configuration_lock_folder_it_cannot_make ... ok
+test the_land_lands_one_file_plan_and_guards_it_outside_its_set ... ok
+test the_file_turn_takes_over_a_dead_holder_at_the_short_wait ... ok
+test a_dead_holder_is_taken_over_and_a_live_holders_folder_is_never_removed ... ok
+test a_file_write_lands_through_its_stage_and_rename_under_the_turn ... ok
+test the_file_turn_refuses_a_live_holder_at_the_short_wait_with_the_exact_line ... ok
+test a_pidless_configuration_lock_gets_its_ten_poll_grace_and_is_taken_over ... ok
+test a_refused_write_leaves_the_file_as_it_was ... ok
+test a_stale_stage_is_reopened_as_todays_writer_opened_it ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.27s
+
+     Running tests/hooks.rs (base/target/debug/deps/hooks-7ea2425ebe12de62)
+
+running 2 tests
+test the_child_takes_todays_point_the_pairs_the_folder_and_a_null_stdin ... ok
+test a_hooks_success_is_told_and_its_failure_is_untold ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/land.rs (base/target/debug/deps/land-9b2d0d2685681305)
+
+running 15 tests
+test a_key_is_escaped_and_a_delete_carries_no_value ... ok
+test a_promotion_or_a_mixed_plan_is_not_this_builds ... ok
+test a_put_encodes_todays_commit_bytes ... ok
+test a_unit_turn_refuses_declaration_keys_and_another_units_trace ... ok
+test a_plan_writing_outside_the_turn_set_is_refused_with_nothing_landed ... ok
+test a_namespace_plan_against_another_namespace_is_the_guards_refusal ... ok
+test the_doors_guard_holds_its_writes_inside_the_one_namespace ... ok
+test a_conditional_write_lands_as_the_doors_one_call ... ok
+test a_unit_conditional_plan_admits_its_reserved_trace_under_turn_set_units ... ok
+test a_conditional_plan_lands_as_the_record_paths_one_batch ... ok
+test a_namespace_plan_lands_in_the_store_handles_one_batch ... ok
+test a_plan_over_two_units_lands_the_modules_one_batch ... ok
+test a_refused_batch_lands_none_and_reads_the_modules_one_batch ... ok
+test a_batch_wire_lands_as_the_doors_one_batch ... ok
+test a_plans_second_write_refused_lands_none_of_the_first ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/land_encode.rs (base/target/debug/deps/land_encode-07e376fd76fcc95b)
+
+running 2 tests
+test conditional_puts_and_deletes_emit_their_if_match_lines_in_order ... ok
+test puts_keep_the_plans_order_in_one_batch ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/record_migrate.rs (base/target/debug/deps/record_migrate-e10ab2c5ecc16679)
+
+running 5 tests
+test the_migrated_job_is_a_write_naming_its_namespace_door_turn ... ok
+test an_identical_rerun_answers_unchanged_and_calls_no_batch ... ok
+test a_different_standing_record_refuses_entity_exists_before_any_batch ... ok
+test a_frozen_migrated_landing_passes_the_token_to_the_resolver_child_alone ... ok
+test an_unfrozen_migrated_landing_sends_no_token_to_the_resolver_child ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/reference_route.rs (base/target/debug/deps/reference_route-6e61ad602351e3f6)
+
+running 5 tests
+test malformed_values_with_no_docs_owner_fall_through_with_no_child ... ok
+test a_plain_ref_starts_no_docs_index_child_and_a_docs_path_starts_one ... ok
+test an_absent_docs_module_answers_not_ours_after_its_index_child ... ok
+test answer_records_exactly_the_value_asked_and_the_route_answer ... ok
+test the_docs_old_spellings_answer_their_full_address_not_ours_or_rejected ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running tests/reference_walk.rs (base/target/debug/deps/reference_walk-996bca5c0fa22c4e)
+
+running 3 tests
+test a_module_with_no_get_verb_refuses_naming_the_owner ... ok
+test the_walk_asks_each_distinct_address_once_in_order_and_asks_all_before_refusing ... ok
+test the_owner_answers_map_to_the_three_ref_check_kinds ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/rhythm.rs (base/target/debug/deps/rhythm-9506279d1674095e)
+
+running 8 tests
+test an_in_use_workspace_copy_shadows_the_builtin_and_lists_once ... ok
+test the_builtin_authoring_rhythm_answers_its_eight_steps_and_pinned_show_layout ... ok
+test an_uninstalled_rhythm_module_answers_no_such_rhythm ... ok
+test malformed_and_mismatched_records_are_passed_over ... ok
+test a_workspace_record_answers_steps_show_layout_and_list ... ok
+test catalog_answers_effective_copies_shadows_byte_order_and_out_of_use ... ok
+test present_follows_the_module_marker_or_rhythm_records ... ok
+test an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+     Running tests/run.rs (base/target/debug/deps/run-9d8156303a71fca6)
+
+running 4 tests
+test the_loop_hands_a_short_wait_to_a_write_jobs_turn ... ok
+test a_refused_landing_tells_no_hook ... ok
+test the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated ... ok
+test a_landed_plan_gives_the_turn_back_and_tells_no_hook_it_does_not_name ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+
+     Running tests/store_call_stdio.rs (base/target/debug/deps/store_call_stdio-fa3a2f27cf0e3809)
+
+running 4 tests
+test store_call_broken_stdout_child ... ok
+test store_call_stdio_child ... ok
+test store_call_ignores_sigpipe_and_relays_a_refused_resolvers_code_and_line ... ok
+test store_call_restores_the_callers_broken_stdout_sigpipe_policy ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests/store_data.rs (base/target/debug/deps/store_data-7c69aa4d391ce1b5)
+
+running 4 tests
+test store_data_keeps_a_failed_place_calls_code_and_line ... ok
+test store_data_maps_place_to_storage_place_with_the_namespace ... ok
+test the_loop_answers_root_with_the_driver_bytes_unread ... ok
+test the_loop_carries_a_failed_place_read_as_a_storage_refusal ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/store_get_many.rs (base/target/debug/deps/store_get_many-062585019b811079)
+
+running 5 tests
+test a_batched_get_decodes_plain_base64_missing_escaped_keys_and_json_escapes_in_order ... ok
+test an_oversized_single_key_is_asked_alone_in_one_call ... ok
+test a_failed_chunk_keeps_the_storages_code_and_line_and_stops_the_later_chunks ... ok
+test a_large_ask_is_split_into_ordered_chunks_within_the_argument_budget ... ok
+test a_malformed_batched_get_answer_refuses_under_the_stores_own_line ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+     Running tests/turn.rs (base/target/debug/deps/turn-b6586ba030b14bef)
+
+running 19 tests
+test the_public_turns_state_their_holder_pid_refusal_lines ... ok
+test an_empty_set_takes_nothing ... ok
+test a_namespace_the_store_does_not_answer_for_is_the_loops_own_refusal ... ok
+test the_public_library_turn_refuses_a_lock_folder_it_cannot_make ... ok
+test the_public_turn_refuses_a_lock_folder_it_cannot_make ... ok
+test a_dead_library_holder_is_taken_over_at_once ... ok
+test the_namespace_set_takes_the_library_lock_with_the_holder_handed_in ... ok
+test a_dead_unit_holder_is_taken_over_at_once ... ok
+test the_public_turn_takes_over_a_dead_holder_at_the_short_wait ... ok
+test the_turn_contract_takes_two_units_in_name_order_and_gives_them_back ... ok
+test the_public_library_turn_refuses_a_live_holder_at_the_short_wait_with_the_exact_line ... ok
+test the_namespace_turn_refuses_a_live_library_holder_at_the_short_wait_with_the_exact_line ... ok
+test the_public_turn_refuses_a_live_holder_at_the_short_wait_with_the_exact_line ... ok
+test the_store_lock_refuses_a_live_library_holder_at_the_short_wait_with_the_exact_line ... ok
+test turns_give_the_first_units_lock_back_when_the_second_units_lock_is_held_live ... ok
+test a_waiting_public_turn_takes_the_unit_turn_once_a_live_holder_gives_it_back ... ok
+test a_pidless_library_lock_gets_its_ten_poll_grace_and_is_taken_over ... ok
+test a_pidless_unit_lock_gets_its_ten_poll_grace_and_is_taken_over ... ok
+test the_public_turn_holds_the_default_sixty_second_wait_constant ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.33s
+
+     Running tests/upkeep.rs (base/target/debug/deps/upkeep-b0aaf08790f33e88)
+
+running 4 tests
+test the_leftovers_probe_is_an_upkeep_and_its_answer_rides_back ... ok
+test the_sweep_is_carried_as_the_plans_upkeep_after_the_landing_and_its_answer_rides_back ... ok
+test a_dry_runs_upkeep_is_still_made_and_its_flags_are_todays ... ok
+test a_failed_upkeep_travels_back_as_todays_storage_refusal_with_its_call_and_code ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/vcs.rs (base/target/debug/deps/vcs-cc5a3899d65bdf5b)
+
+running 4 tests
+test a_folder_git_cannot_answer_for_reads_none ... ok
+test the_branch_line_reads_a_scratch_repositorys_branch ... ok
+test the_loop_answers_the_version_control_lack ... ok
+test a_detached_head_reads_the_line_todays_bootstrap_stored ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running unittests src/lib.rs (base/target/debug/deps/ctx_record-c0e9460a377f0eb8)
+
+running 75 tests
+test refusal::refused_form_tests::the_refused_form_prints_an_unlabelled_line_with_no_act ... ok
+test refusal::refused_form_tests::existing_record_write_lines_are_unchanged_by_the_refused_form ... ok
+test refusal::tests::a_storage_place_read_failed_renders_the_resolver_line_under_its_label ... ok
+test refusal::tests::a_sweeps_lines_are_todays ... ok
+test refusal::refused_form_tests::the_refused_form_prints_the_pinned_line_with_no_code_suffix ... ok
+test refusal::tests::date_malformed_reads_todays_sentence ... ok
+test refusal::tests::drop_in_progress_reads_todays_sentence ... ok
+test refusal::tests::every_other_lane_write_report_refusal_keeps_its_contract_label ... ok
+test refusal::tests::holds_carriage_return_reads_todays_sentence ... ok
+test refusal::tests::journal_missing_reads_todays_sentence ... ok
+test refusal::tests::landing_failed_takes_the_drivers_body_and_its_code_class ... ok
+test refusal::tests::a_store_checks_failed_upkeep_is_todays_store_check_frame ... ok
+test refusal::tests::lane_create_mode_reads_todays_sentence ... ok
+test refusal::tests::lane_creates_rhythm_refusal_stays_bare ... ok
+test refusal::tests::lane_entry_exists_reads_todays_sentence ... ok
+test refusal::tests::anchor_malformed_reads_todays_sentence ... ok
+test refusal::tests::lane_exists_reads_todays_sentence ... ok
+test refusal::tests::lane_get_takes_reads_todays_sentence ... ok
+test refusal::tests::lane_not_found_reads_todays_sentence ... ok
+test refusal::tests::lane_report_empty_reads_its_sentence_and_the_lane_report_label ... ok
+test refusal::tests::lane_report_sections_read_the_both_lists_form ... ok
+test refusal::tests::lane_report_sections_read_the_empty_only_form ... ok
+test refusal::tests::lane_report_sections_read_the_missing_only_form ... ok
+test refusal::tests::lane_started_reads_todays_sentence ... ok
+test refusal::tests::list_lacks_element_reads_todays_sentence ... ok
+test refusal::tests::list_status_reads_todays_sentence ... ok
+test refusal::tests::malformed_lane_reads_todays_sentence ... ok
+test refusal::tests::malformed_lane_slug_reads_todays_sentence ... ok
+test refusal::tests::malformed_list_count_reads_todays_sentence ... ok
+test refusal::tests::malformed_repo_reads_todays_sentence ... ok
+test refusal::tests::malformed_repos_count_reads_todays_sentence ... ok
+test refusal::tests::malformed_slug_reads_todays_sentence ... ok
+test refusal::tests::malformed_unit_reads_todays_sentence ... ok
+test refusal::tests::missing_lane_reads_todays_sentence ... ok
+test refusal::tests::missing_payload_key_reads_todays_sentence ... ok
+test refusal::tests::missing_repo_reads_todays_sentence ... ok
+test refusal::tests::missing_task_slug_reads_todays_sentence ... ok
+test refusal::tests::missing_unit_reads_todays_sentence ... ok
+test refusal::tests::objective_unchanged_reads_todays_sentence ... ok
+test refusal::tests::out_of_turn_reads_todays_guard_line ... ok
+test refusal::tests::read_failed_takes_the_calls_message_under_the_function ... ok
+test refusal::tests::read_failed_takes_the_driver_line_then_the_calls_fallback ... ok
+test refusal::tests::ref_broken_shape_escapes_and_reads_todays_sentence ... ok
+test refusal::tests::ref_owner_no_get_verb_reads_todays_verb_label ... ok
+test refusal::tests::ref_owner_not_installed_reads_todays_verb_label ... ok
+test refusal::tests::ref_short_form_reads_todays_sentence ... ok
+test refusal::tests::ref_target_missing_reads_todays_verb_label ... ok
+test refusal::tests::repos_lacks_element_reads_todays_sentence ... ok
+test refusal::tests::takes_one_line_reads_todays_sentence ... ok
+test refusal::tests::task_exists_reads_todays_sentence ... ok
+test refusal::tests::task_not_found_reads_todays_sentence ... ok
+test refusal::tests::the_config_kinds_read_todays_lines ... ok
+test refusal::tests::the_entry_read_kinds_read_todays_lines ... ok
+test refusal::tests::the_entry_kinds_read_todays_lines ... ok
+test refusal::tests::the_finding_kinds_read_todays_lines ... ok
+test refusal::tests::the_lane_verbs_open_an_address_refusal_with_their_words ... ok
+test refusal::tests::the_private_store_reader_kinds_read_todays_lines ... ok
+test refusal::tests::the_record_write_wire_problems_render_the_pinned_door_lines ... ok
+test refusal::tests::the_reference_checks_kinds_read_the_apps_own_lines ... ok
+test refusal::tests::the_refs_to_kinds_read_todays_lines ... ok
+test refusal::tests::the_rhythm_kinds_read_todays_bare_error_lines ... ok
+test refusal::tests::the_rhythm_show_kinds_read_todays_labelled_lines ... ok
+test refusal::tests::the_storage_data_file_rewords_the_field_sentence_identically ... ok
+test refusal::tests::the_store_delete_and_declaration_kinds_read_todays_lines ... ok
+test refusal::tests::the_store_read_kinds_read_todays_lines ... ok
+test refusal::tests::the_store_reads_frame_the_storage_line_as_todays_helper_did ... ok
+test refusal::tests::the_store_write_kinds_read_todays_lines ... ok
+test refusal::tests::the_transfer_kinds_read_todays_lines ... ok
+test refusal::tests::the_unit_searches_kinds_read_todays_lines_and_the_mode_keeps_exit_one ... ok
+test refusal::tests::transition_reads_todays_sentence ... ok
+test refusal::tests::unexpected_argument_reads_todays_door_sentence ... ok
+test refusal::tests::unit_closed_reads_todays_sentence ... ok
+test refusal::tests::unit_exists_reads_todays_sentence ... ok
+test refusal::tests::unit_not_found_reads_todays_sentence ... ok
+test refusal::tests::unit_transition_reads_todays_sentence ... ok
+
+test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/audit.rs (base/target/debug/deps/audit-51fddc3b33d31c2d)
+
+running 15 tests
+test tc64_the_posix_grammar_checks_answer_with_their_lines ... ok
+test tc77_the_record_checks_only_legacy_text_carries_yield_exactly_their_finding ... ok
+test ra6_an_unharvested_knowledge_names_its_finding_and_line ... ok
+test ra7_a_done_task_without_an_event_names_its_finding_and_line ... ok
+test ra3_a_dateless_slug_names_its_finding_and_line ... ok
+test ra10_a_closer_before_its_target_names_its_finding_and_line ... ok
+test ra8_an_in_progress_task_audits_clean_without_a_state_pointer ... ok
+test ra9_a_dated_entry_missing_thread_names_its_finding_and_line ... ok
+test ra11_a_self_closer_names_its_finding_and_line ... ok
+test ra5_a_bracketed_field_names_its_finding_and_line ... ok
+test ra4_an_inline_marker_names_its_finding_and_line ... ok
+test ra12_a_target_counts_only_from_the_entry_that_holds_it_on_one_finding_per_target ... ok
+test ra2_a_slugless_closer_names_its_finding_and_line ... ok
+test ra1_a_dangling_closer_names_its_finding_and_line ... ok
+test tc63_each_record_check_a_verb_built_unit_can_carry_yields_exactly_its_finding ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/carrier.rs (base/target/debug/deps/carrier-de1bf840c28898c5)
+
+running 3 tests
+test a_refusal_displays_its_message_and_code_without_the_function_prefix ... ok
+test a_refusal_is_a_std_error_with_no_source ... ok
+test a_refusal_keeps_non_utf8_bytes_in_stderr_and_is_lossy_in_display ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/door_policy.rs (base/target/debug/deps/door_policy-028489eff8da0fd6)
+
+running 3 tests
+test door_policy_hook_program_writes_marker_only_when_told ... ok
+test a_door_run_tells_no_hook ... ok
+test an_installed_scope_in_hand_hook_writes_no_marker_on_a_door_write ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/golden.rs (base/target/debug/deps/golden-eb614d16385cfd08)
+
+running 1 test
+test the_legacy_fixture_answers_the_load ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/migrate_refusal.rs (base/target/debug/deps/migrate_refusal-73fba9807870d1fe)
+
+running 1 test
+test migrated_refusals_render_under_the_door_record_write_label ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/renderer_store.rs (base/target/debug/deps/renderer_store-9b275ecccab01954)
+
+running 5 tests
+test the_broken_reference_shape_sentence_reads_todays_bytes_with_its_escapes ... ok
+test store_violation_lines_read_todays_sentences ... ok
+test store_grammar_arms_read_todays_sentences_through_body_and_line ... ok
+test record_write_refusal_kinds_render_the_pinned_door_lines ... ok
+test declaration_grammar_and_rule_refusals_render_their_sentences ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/turn_waiting.rs (base/target/debug/deps/turn_waiting-45547671e51e3e49)
+
+running 1 test
+test the_data_door_refuses_a_unit_lock_folder_it_cannot_make_with_the_exact_line ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/wire.rs (base/target/debug/deps/wire-d79bf4ec6f7a2af8)
+
+running 50 tests
+test entry_list_takes_anchor_and_group_alone_and_reads_them ... ok
+test finding_list_builds_the_list_job_and_puts_its_answer_back ... ok
+test entry_get_builds_the_get_job_and_puts_its_answer_back ... ok
+test entry_record_refuses_an_argument_it_does_not_take ... ok
+test entry_get_refuses_an_argument_it_does_not_take ... ok
+test finding_list_refuses_an_argument_it_does_not_take ... ok
+test finding_get_refuses_an_argument_it_does_not_take ... ok
+test finding_get_builds_the_get_job_and_puts_its_answer_back ... ok
+test finding_supersede_builds_the_supersede_job_and_puts_its_answer_back ... ok
+test finding_add_builds_the_add_job_and_puts_its_answer_back ... ok
+test entry_closure_builds_the_closure_job_and_puts_its_answer_back ... ok
+test finding_update_builds_the_update_job_and_puts_its_answer_back ... ok
+test session_create_builds_the_create_job_and_puts_its_answer_back ... ok
+test finding_drop_builds_the_drop_job_and_puts_its_answer_back ... ok
+test lane_record_builds_the_record_job_and_puts_its_answer_back ... ok
+test no_state_refs_wire_is_answered_as_the_shell_refused_it ... ok
+test session_board_refuses_an_argument_it_does_not_take ... ok
+test session_audit_refuses_an_argument_it_does_not_take ... ok
+test session_board_builds_the_board_job_and_puts_its_answer_back ... ok
+test session_load_refuses_an_argument_it_does_not_take ... ok
+test lane_get_builds_the_get_job_and_puts_its_answer_back ... ok
+test session_objective_builds_the_objective_job_and_puts_its_answer_back ... ok
+test session_active_builds_the_active_job_and_puts_its_answer_back ... ok
+test session_list_builds_the_list_job_and_puts_its_answer_back ... ok
+test session_refload_builds_the_refload_job_and_puts_its_answer_back ... ok
+test session_refs_builds_the_refs_job_and_puts_its_answer_back ... ok
+test session_stamp_builds_the_stamp_job_and_puts_its_answer_back ... ok
+test session_units_builds_the_units_job_and_puts_its_answer_back ... ok
+test task_complete_builds_the_complete_job_and_puts_its_answer_back ... ok
+test task_add_refuses_an_argument_it_does_not_take ... ok
+test task_list_refuses_an_argument_it_does_not_take ... ok
+test task_add_builds_the_add_job_and_puts_its_answer_back ... ok
+test task_get_builds_the_show_job_and_puts_its_answer_back ... ok
+test task_list_takes_the_four_words_it_took_never_any_other ... ok
+test the_close_and_reopen_doors_answer_todays_bytes ... ok
+test task_drop_builds_the_drop_job_and_puts_its_answer_back ... ok
+test task_start_builds_the_start_job_and_puts_its_answer_back ... ok
+test task_reopen_builds_the_reopen_job_and_puts_its_answer_back ... ok
+test task_update_builds_the_update_job_and_puts_its_answer_back ... ok
+test the_close_door_refuses_an_argument_it_does_not_take ... ok
+test session_refs_to_builds_the_refs_to_job_and_puts_its_answer_back ... ok
+test the_closer_index_is_named_in_a_target_refusal_as_the_shell_did ... ok
+test the_data_program_refuses_the_retired_search_query_function ... ok
+test the_reopen_door_refuses_a_missing_unit ... ok
+test the_refs_door_refuses_a_malformed_unit ... ok
+test the_stamp_door_refuses_an_argument_it_does_not_take ... ok
+test the_shells_own_lines_stay_for_the_arguments_around_a_target_a_ref_and_a_refload ... ok
+test lane_create_builds_the_create_job_and_puts_its_answer_back ... ok
+test unit_transfer_builds_the_transfer_job_and_puts_its_answer_back ... ok
+test lane_write_report_builds_the_report_job_and_puts_its_answer_back ... ok
+
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.53s
+
+     Running unittests src/lib.rs (base/target/debug/deps/ctx_storage-81db52368c0558d2)
+
+running 93 tests
+test behavior::tests::reads_the_card_optional_list ... ok
+test behavior::tests::reads_the_stderr_shape ... ok
+test behavior::tests::the_driver_refusal_names_paths_only_at_the_test_seam ... ok
+test behavior::tests::the_placed_suffix_is_one_driver_name ... ok
+test conf::tests::lines_and_records_as_awk_reads_them ... ok
+test conf::tests::values_as_config_lib_reads_them ... ok
+test behavior::tests::the_step_set_holds_96_unconditional_and_8_conditional_steps_with_unique_ids ... ok
+test datafile::tests::a_last_line_without_lf_still_reads ... ok
+test datafile::tests::defaults_fill_the_ten_lines ... ok
+test datafile::tests::flat_and_aliased ... ok
+test datafile::tests::crlf_reads_as_lf ... ok
+test behavior::tests::formats_the_writers_answer ... ok
+test datafile::tests::refuses_lines ... ok
+test datafile::tests::field_lines_name_their_data_file_line ... ok
+test behavior::tests::the_longest_keys_and_fingerprints_meet_their_caps ... ok
+test datafile::tests::refuses_values ... ok
+test drawer::tests::a_ceiling_list_keeps_a_drive_prefix_whole ... ok
+test drawer::tests::a_drive_root_join_keeps_one_separator ... ok
+test drawer::tests::a_refused_ctx_dir_names_the_absolute_form ... ok
+test fail::tests::a_refusal_carries_a_relayed_code_as_the_same_token ... ok
+test fail::tests::a_refusal_displays_its_message_and_code_as_a_std_error ... ok
+test fail::tests::a_refusal_keeps_non_utf8_message_bytes_in_render_and_is_lossy_in_display ... ok
+test fail::tests::a_refusal_renders_one_line_and_a_detail_after_it ... ok
+test flags::tests::a_declared_flag_its_value_and_a_word_read_apart ... ok
+test flags::tests::a_wrong_value_form_names_the_token_whole ... ok
+test json::tests::flattens_as_json_awk_does ... ok
+test json::tests::refuses_what_json_awk_refuses ... ok
+test keyrule::tests::key_patterns ... ok
+test keyrule::tests::namespace_token ... ok
+test keyrule::tests::one_check_admits_a_key_to_a_key_or_document_pattern ... ok
+test drawer::tests::a_dot_contexture_without_the_configuration_is_no_drawer ... ok
+test keyrule::tests::placeholders ... ok
+test keyrule::tests::the_fold_set ... ok
+test keyrule::tests::the_key_rule ... ok
+test keyrule::tests::the_malformed_key_table_and_the_caps ... ok
+test keyrule::tests::the_reserved_name_matrix ... ok
+test behavior::tests::one_driver_file_reached_by_two_spellings_is_one_driver ... ok
+test drawer::tests::a_malformed_or_unreadable_configuration_is_named ... ok
+test mover::tests::builds_the_batches_from_the_scan_line ... ok
+test lockdir::tests::a_release_leaves_a_lock_another_writer_took ... ok
+test mover::tests::counts_and_names_the_dumped_keys ... ok
+test mover::tests::diagnoses_each_key_sorted ... ok
+test mover::tests::holds_keys_to_the_document_patterns ... ok
+test mover::tests::reads_the_leftovers_into_the_refusal_and_the_note ... ok
+test posix::batch::tests::strict_base64 ... ok
+test posix::sweep::tests::remnant_names ... ok
+test lockdir::tests::a_lock_made_without_its_pid_gets_its_grace ... ok
+test posix::sweep::tests::ancestors_stop_below_the_root ... ok
+test posix::undo::tests::a_log_reads_back_as_written ... ok
+test posix::undo::tests::a_torn_or_broken_record_ends_the_records ... ok
+test posix::undo::tests::no_native_header_reads_as_no_log ... ok
+test mover::tests::the_empty_input_is_a_real_empty_file ... ok
+test resolver::card::tests::caps_as_the_card_declares_them ... ok
+test resolver::card::tests::fields_read_as_the_awk_reader ... ok
+test resolver::card::tests::modes_read_as_the_awk_reader ... ok
+test resolver::door::tests::parse_healths_reads_one_locked_fact_per_asked_namespace_in_order ... ok
+test resolver::door::tests::parse_healths_refuses_a_line_answering_another_namespace ... ok
+test resolver::door::tests::parse_healths_refuses_a_missing_line_naming_the_expected_namespace ... ok
+test resolver::door::tests::parse_healths_refuses_a_malformed_line_naming_the_expected_namespace ... ok
+test resolver::card::tests::the_card_contract_refusals ... ok
+test resolver::freeze::tests::a_pidless_marker_gets_ten_polls_of_one_hundred_milliseconds ... ok
+test resolver::door::tests::parse_healths_refuses_extra_non_empty_lines_naming_the_first_namespace ... ok
+test resolver::freeze::tests::the_take_root_spells_a_drive_root_and_a_relative_drawer_as_their_parent ... ok
+test drawer::tests::an_absent_format_reads_current_and_a_newer_one_refuses ... ok
+test resolver::freeze::tests::the_product_freeze_defaults_are_sixty_seconds_twenty_rounds_and_one_hundred_milliseconds ... ok
+test resolver::gate::tests::the_escape_and_the_delete_only_test ... ok
+test resolver::tests::logical_paths ... ok
+test sys::tests::a_configuration_path_decodes_by_the_hosts_spelling ... ok
+test sys::tests::a_drive_relative_path_and_a_device_path_are_refused ... ok
+test lockdir::tests::a_dead_holders_lock_is_taken_over_and_a_live_one_is_waited_on ... ok
+test sys::tests::a_folder_path_reads_the_same_in_either_separator ... ok
+test sys::tests::a_program_name_keeps_the_hosts_stripping ... ok
+test sys::tests::a_programs_unix_answer_is_the_file_itself ... ok
+test sys::tests::a_shebang_splits_as_the_kernel_does ... ok
+test sys::tests::a_workspace_past_the_child_start_limit_is_refused ... ok
+test sys::tests::dirname_follows_posix ... ok
+test sys::tests::env_takes_the_first_word_that_is_not_an_assignment ... ok
+test sys::tests::finds_a_needle_and_never_an_empty_one ... ok
+test sys::tests::the_universal_reading_is_rfc3339_utc_with_six_fractional_digits ... ok
+test sys::tests::the_windows_reuse_slack_is_five_seconds ... ok
+test tool::tests::relays_as_the_shell_tools_parse ... ok
+test lockdir::tests::the_take_without_waiting_leaves_a_live_holders_lock ... ok
+test sys::tests::a_symbolic_link_reads_as_a_reparse_point_and_a_file_does_not ... ok
+test drawer::tests::an_inherited_ctx_root_is_ignored ... ok
+test drawer::tests::an_older_ctx_reading_one_meets_format_two_with_the_pinned_line ... ok
+test drawer::tests::ctx_dir_must_equal_the_walked_drawer ... ok
+test drawer::tests::ctx_dir_through_a_link_names_the_one_walked_drawer ... ok
+test drawer::tests::no_drawer_names_the_cwd_the_ceiling_and_init ... ok
+test drawer::tests::the_engine_entry_or_the_running_binary_is_the_child ... ok
+test drawer::tests::the_runtime_anchor_is_not_the_engine_entry ... ok
+test drawer::tests::the_format_reads_the_entry_then_the_number ... ok
+test mover::tests::bounds_a_batch_by_count_and_by_decoded_bytes ... ok
+test resolver::gate::tests::the_batch_check ... ok
+
+test result: ok. 93 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/contract6.rs (base/target/debug/deps/contract6-836e054b95a2f310)
+
+running 11 tests
+test child_helper ... ok
+test move_refuses_a_workspace_at_record_format_2_or_above ... ok
+test posix_capability_declares_contract_6_version_6_0_0 ... ok
+test posix_driver_reports_plain_health_facts ... ok
+test move_entry_refuses_record_format_2_before_scratch ... ok
+test leftovers_and_sweep_dry_run_skip_the_reserved_areas ... ok
+test healths_answers_several_namespaces_plain_facts_in_asked_order ... ok
+test posix_list_serves_a_reserved_prefix_and_hides_reserved_areas_from_normal_listing ... ok
+test reserved_areas_are_hidden_from_list_scan_and_health_presence ... ok
+test resolver_serves_contract_6_card_and_accepts_faster_modes_after_exact ... ok
+test handshake_refusal_tails_name_contract_6 ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+     Running tests/document_set.rs (base/target/debug/deps/document_set-3fbf1231a020274e)
+
+running 2 tests
+test the_shipped_unit_declaration_carries_no_old_document_or_unsearched_rules ... ok
+test a_state_only_declaration_admits_only_state_and_leaves_every_other_artifact_outside ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/gate_precedence.rs (base/target/debug/deps/gate_precedence-c0a2ee12c9f2e481)
+
+running 9 tests
+test gate_child ... ok
+test the_resolver_gate_checks_a_batch_conditions_shape_before_the_key_rule_and_the_driver ... ok
+test value_cap_keeps_its_place_before_the_declaration_and_the_pattern ... ok
+test malformed_declaration_keeps_key_prefix_and_value_refusals_first ... ok
+test valid_shape_meets_the_declaration_gate_then_the_namespace_pattern ... ok
+test batch_extra_argument_checks_its_payload_before_the_driver_argument_count ... ok
+test driver_argument_shapes_still_refuse_before_the_declaration_gate ... ok
+test registered_faster_mode_forwards_raw_stdin_and_answer_bytes ... ok
+test unregistered_mode_refuses_with_stdin_held_open ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/name_place.rs (base/target/debug/deps/name_place-71b43f56813f79d8)
+
+running 6 tests
+test name_place_child_helper ... ok
+test sweep_guards_another_namespace_root_under_the_place ... ok
+test move_own_matches_the_name_handed_in ... ok
+test named_name_and_place_hand_the_values_to_the_driver ... ok
+test unset_entry_keeps_todays_posix_bytes_and_paths ... ok
+test environment_name_and_place_are_ignored_by_the_entry ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/place.rs (base/target/debug/deps/place-618bf7e2b59d1c22)
+
+running 12 tests
+test gate_child ... ok
+test posix_child_helper ... ok
+test resolver_door_storage_place_refuses_an_unreadable_declaration ... ok
+test posix_driver_place_refuses_its_missing_and_extra_argument ... ok
+test resolver_door_storage_place_refuses_unknown_and_missing_drivers_rc2 ... ok
+test posix_driver_place_answers_declared_alias_and_default_roots ... ok
+test resolver_door_storage_place_refuses_arguments_and_declarations_at_the_gate ... ok
+test resolver_door_storage_place_answers_posix_bytes ... ok
+test resolver_door_storage_place_rides_the_contract_6_handshake ... ok
+test resolver_door_storage_place_answers_fixture_bytes_after_handshake ... ok
+test freeze_reads_storage_place_and_override_allows_the_read ... ok
+test resolver_door_storage_place_passes_no_files_malformed_and_unknown_function_bytes ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+     Running tests/posix_conditions.rs (base/target/debug/deps/posix_conditions-0e54f00998a98c11)
+
+running 7 tests
+test an_unreadable_stored_key_refuses_the_condition_and_the_conditioned_batch_writing_nothing ... ok
+test a_conditioned_batch_refuses_whole_when_an_absent_condition_meets_a_stored_key ... ok
+test a_batch_condition_line_naming_no_fingerprint_a_second_one_or_one_outside_an_action_refuses ... ok
+test a_conditional_create_under_absent_refuses_a_present_key_and_creates_an_absent_one ... ok
+test a_conditional_write_refuses_a_changed_fingerprint_and_lands_the_matching_one ... ok
+test a_conditioned_batch_refuses_whole_on_a_changed_key_and_lands_when_every_condition_holds ... ok
+test a_conditional_put_holds_the_namespace_lock_while_its_stdin_is_held_open ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+
+     Running tests/resolver_door.rs (base/target/debug/deps/resolver_door-89c14488659d7a88)
+
+running 16 tests
+test door_child ... ok
+test the_declaration_gate_refuses_an_unreadable_file ... ok
+test the_batch_gate_frames_a_pattern_refusal ... ok
+test the_key_pattern_gate_refuses_malformed_then_pattern ... ok
+test the_declaration_gate_refuses_its_lines ... ok
+test healths_gate_refuses_its_arguments_and_declarations_under_its_label ... ok
+test search_answers_exactly_over_scan_values_with_its_notice_label ... ok
+test list_and_scan_filter_raw_keys_at_the_door ... ok
+test search_section_clash_keeps_its_double_frame ... ok
+test health_turns_plain_facts_into_the_exact_verdict ... ok
+test reserved_keys_refuse_the_namespace_suffix_on_non_last_segments_on_the_record_path ... ok
+test move_list_answers_the_raw_driver_listing_for_the_move_engine ... ok
+test search_refuses_its_mode_and_query_lines ... ok
+test healths_answers_every_asked_namespace_as_plain_facts_lines ... ok
+test the_record_path_lists_reserved_prefixes_while_plain_store_paths_refuse_them ... ok
+test the_record_path_admits_reserved_areas_while_plain_store_paths_stay_strict ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/stop_hold.rs (base/target/debug/deps/stop_hold-b0c82f76a9d4cc18)
+
+running 2 tests
+test a_hold_ends_at_one_hundred_twenty_seconds_on_a_slow_sleep_clock ... ok
+test a_short_hold_ends_on_the_real_clock_on_every_platform ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/version_race.rs (base/target/debug/deps/version_race-49b59acfff9709b6)
+
+running 3 tests
+test race_child ... ok
+test the_conditional_key_expectation_shapes_match_the_plan ... ok
+test two_writers_on_one_record_land_one_and_refuse_one_with_err_conflict_and_one_trace ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests/waits.rs (base/target/debug/deps/waits-a9c5806c49577f13)
+
+running 27 tests
+test resolver_move_child ... ok
+test read_health_driver_helper ... ok
+test the_freeze_drain_refuses_a_missing_namespace_or_probe_error_naming_it ... ok
+test the_freeze_drain_refuses_a_listing_or_probe_read_failure ... ok
+test the_lock_directory_release_guard_leaves_another_holders_lock ... ok
+test the_lock_directory_takes_over_a_dead_holders_lock_at_once ... ok
+test the_freeze_drain_drains_an_empty_namespace_list_by_its_quiet_rounds ... ok
+test the_freeze_drain_asks_once_a_round_for_every_namespace_and_a_locked_one_among_several_still_locks ... ok
+test the_namespace_lock_refusal_lines_are_exact_for_every_branch ... ok
+test the_freeze_drain_bounds_rounds_by_the_wait_and_poll_step_handed_in ... ok
+test the_namespace_lock_refuses_a_lock_folder_that_cannot_be_made ... ok
+test the_namespace_lock_takes_over_a_dead_holders_lock_at_once ... ok
+test the_freeze_drain_resets_the_quiet_count_after_quiet_progress_then_a_locked_round ... ok
+test the_freeze_drain_stops_after_twenty_quiet_rounds ... ok
+test the_lock_directory_refuses_a_live_holder_at_the_short_wait_and_keeps_its_lock ... ok
+test the_namespace_lock_refuses_a_live_holder_at_the_short_wait_with_its_exact_line ... ok
+test the_freeze_drain_refuses_a_locked_namespace_at_the_short_wait_and_removes_the_marker ... ok
+test the_freeze_drain_moves_a_locked_namespace_to_the_front ... ok
+test the_freeze_drain_resets_the_quiet_count_after_a_locked_round ... ok
+test the_lock_directory_gives_a_pidless_lock_its_grace ... ok
+test the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_namespace ... ok
+test the_freeze_drain_starts_no_source_driver_when_no_namespace_is_declared ... ok
+test the_health_read_finds_a_live_lock_through_the_fallback_folder ... ok
+test the_freeze_drain_probes_the_workspaces_own_declared_namespaces ... ok
+test the_healths_driver_answers_one_plain_facts_line_per_namespace_in_order ... ok
+test the_lock_folder_falls_back_when_the_workspace_scratch_is_not_a_folder ... ok
+test the_lock_folder_falls_back_when_the_workspace_scratch_is_unwritable ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.36s
+
+   Doc-tests ctx_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ctx_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ctx_loop
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ctx_record
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ctx_storage
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,30 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |packages| packages/kept-data-format.test.ts (1 test) 4988ms
+   ✓ extension-install: kept data carries its data format (1)
+     ✓ [the-engine-r22] a kept origin records the data format the install record held, and a reinstall restores it so ctx migrate runs the upgrade hook 4987ms
+ ✓ |engine| engine/migrate-records.test.ts (19 tests | 16 skipped) 23249ms
+   ✓ ctx migrate: format 2 records step (19)
+     ✓ names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch 5684ms
+     ✓ restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records 6343ms
+     ✓ names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate 11221ms
+
+ Test Files  2 passed (2)
+      Tests  4 passed | 16 skipped (20)
+   Start at  10:15:16
+   Duration  23.61s (tests 100%)
+
+
+timing: 4 tests in 2 projects, 23.3 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  packages 5.0 s (0.0 s to 5.0 s) 1 files 1 tests
+  engine 23.2 s (0.0 s to 23.3 s) 1 files 3 tests
+timing: slowest tests:
+  11.2 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate
+  6.3 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records
+  5.7 s engine engine/migrate-records.test.ts > ctx migrate: format 2 records step > names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch
+  5.0 s packages packages/kept-data-format.test.ts > extension-install: kept data carries its data format > [the-engine-r22] a kept origin records the data format the install record held, and a reinstall restores it so ctx migrate runs the upgrade hook
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
