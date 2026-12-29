@@ -246,7 +246,7 @@ two). An uninstall that deletes removes the module's whole namespace and frees i
 Ruling: R-CONVERT; A35RO A; R-MIGRATE; R-TEXT; R-DOC; M20 PART 7.
 
 1. The docs extension declares data format 2 over the 1 it ships (docs-discipline 1.15.1
-   declares 1 since release 0.95.0), bumps its version to 1.16.0 in both the module file and
+   declares 1 since release 0.95.0), bumps its version to 1.16.1 in both the module file and
    the extension manifest (a MINOR payload bump under the version ceiling; table 4 question 6),
    and declares the five hook lines `scope-in-hand`, `load-end`, `install`, `uninstall`, and
    `upgrade`. Table 4 section 4 is the single home for the hook block: the module file carries
@@ -254,7 +254,7 @@ Ruling: R-CONVERT; A35RO A; R-MIGRATE; R-TEXT; R-DOC; M20 PART 7.
    `# hook: load-end bin/docs lifecycle load-end`,
    `# hook: install bin/docs lifecycle install`,
    `# hook: uninstall bin/docs lifecycle uninstall`,
-   `# hook: upgrade bin/docs lifecycle upgrade`, `# data-format: 2`, and `# version: 1.16.0`.
+   `# hook: upgrade bin/docs lifecycle upgrade`, `# data-format: 2`, and `# version: 1.16.1`.
    The extension's two rhythms (`docs-authoring` and `docs-drift` under
    `.contexture/extensions/rhythms/`) are written as records of the rhythm module's container
    keyed `docs-discipline/<name>` by the installer on install and update (extension derived
@@ -279,7 +279,8 @@ Ruling: R-CONVERT; A35RO A; R-MIGRATE; R-TEXT; R-DOC; M20 PART 7.
    format 1 refuses with `ctx: this workspace is at record format 1; run ctx migrate to move it
    to format 2 first (ERR_INVALID_TRANSITION)` until the migration has run. A workspace at
    format 1 admits only `ctx migrate`, the extension verbs `install`, `update`, and `list`,
-   `--version`, every help form, and the private hook reads (`ctx _data root` under
+   the extension catalog verbs `add`, `update`, and `list`, `--version`, every help form (a bare
+   listed module word printing its help included), and the private hook reads (`ctx _data root` under
    `CTX_HOOK_POINT=install` and `root`, `get`, `list`, `scan`, `search` under
    `CTX_HOOK_POINT=upgrade` while the freeze is held; step six lane 2 a1c52130). The new docs
    version's install hook accepts an unconverted corpus: it reads the install record's data
