@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-// Step five's two-versions proof: the program of before (ctx built from cut 624f5d85) and the
-// new branch program write one format-2 workspace at once, kills included, each way, and lose
-// nothing. Scratch lives under .contexture/tmp; the program of before stays read-only; no
+// The two-versions proof: the program of before (ctx built from main's merged commit a3bf6b29)
+// and the new branch program write one format-2 workspace at once, kills included, each way, and
+// lose nothing. Scratch lives under .contexture/tmp; the program of before stays read-only; no
 // extensions or hooks are bound; paths outside the worktree refuse rc 2.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -26,12 +26,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SELF = fileURLToPath(import.meta.url);
 const TEMP_ROOT = join(ROOT, '.contexture/tmp');
-const DEFAULT_BEFORE = join(TEMP_ROOT, 'storage-inside-the-process/program-of-before/ctx-624f5d85');
-const DEFAULT_AFTER = join(TEMP_ROOT, 'step-five-two-versions/target/release/ctx');
-const DEFAULT_SCRATCH = join(TEMP_ROOT, 'step-five-two-versions/run');
-const DEFAULT_OUT = join(ROOT, 'storage-wave/results/step-five-two-versions.json');
-const BEFORE_SHA = '97d5616446f4526f83d91bd3e0ec0ec7797d0b683488b2389fefdde722dd4b25';
-const CUT = '624f5d85';
+const DEFAULT_BEFORE = join(TEMP_ROOT, 'storage-inside-the-process/program-of-before/ctx-a3bf6b29');
+const DEFAULT_AFTER = join(ROOT, 'target/release/ctx');
+const DEFAULT_SCRATCH = join(TEMP_ROOT, 't1-build-merge/two-versions/run');
+const DEFAULT_OUT = join(ROOT, 'storage-wave/results/closing-two-versions.json');
+const BEFORE_SHA = '64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93';
+const CUT = 'a3bf6b29';
 const NS = 'notes';
 const ENTRIES = ['ctx', 'driver-resolver', 'driver', 'data', 'store-data', 'store-clear', 'store-move', 'driver-behavior'] as const;
 const WRITER_BATCH_ACTIONS = 800;
@@ -384,7 +384,7 @@ const parseArgs = (argv: readonly string[]): Options => {
     else if (arg === '--self-test') selfTest = true;
     else if (arg === '--keep-scratch') keepScratch = true;
     else {
-      fail('usage: bun storage-wave/two-versions.ts --before=<ctx-624f5d85> --after=<branch ctx> --scratch=<dir under .contexture/tmp> [--out=<file inside worktree>] [--only=solo,concurrent,kills,forms] [--keep-scratch] [--dry-run] [--self-test]');
+      fail('usage: bun storage-wave/two-versions.ts --before=<ctx-a3bf6b29> --after=<branch ctx> --scratch=<dir under .contexture/tmp> [--out=<file inside worktree>] [--only=solo,concurrent,kills,forms] [--keep-scratch] [--dry-run] [--self-test]');
     }
   }
   return { paths: { before, after, scratch, out }, only, dryRun, selfTest, keepScratch, outGiven };
@@ -409,7 +409,7 @@ const validatePaths = (paths: Paths): void => {
   if (!statSync(after).isFile()) fail(`--after is not a file: ${paths.after}`);
   const got = sha256File(before);
   if (got !== BEFORE_SHA) {
-    fail(`--before sha256 mismatch: expected ${BEFORE_SHA} (program of before ctx-624f5d85), got ${got}`);
+    fail(`--before sha256 mismatch: expected ${BEFORE_SHA} (program of before ctx-a3bf6b29), got ${got}`);
   }
 };
 
@@ -1307,7 +1307,7 @@ const dryRunLines = (paths: Paths, trees: { old: string; new: string }, work: st
 };
 
 const runSelfTest = (): number => {
-  const scratch = join(TEMP_ROOT, 'step-five-two-versions/selftest');
+  const scratch = join(TEMP_ROOT, 't1-build-merge/two-versions/selftest');
   rmSync(scratch, { recursive: true, force: true });
   ensureDir(scratch);
   const lines: string[] = [];
@@ -1433,8 +1433,8 @@ const main = async (): Promise<number> => {
     results = {
       schema: SCHEMA,
       unit: 'storage-inside-the-process',
-      step: 'five',
-      lane: 'harden-step-five',
+      step: 'closing-task-one',
+      lane: 't1-build-merge',
       cut: CUT,
       date: new Date().toISOString(),
       worktree_head: head,
@@ -1442,7 +1442,7 @@ const main = async (): Promise<number> => {
       provenance: {
         measurement_head: head,
         measurement_head_note: 'git HEAD when the tool ran; the after binary is a release build of the product source at this head, storage-wave edits not changing the product binary',
-        after_path_note: 'after.path is the scratch release build path under .contexture/tmp, removed by cleanup; a release build of ctx at measurement_head has after.sha256',
+        after_path_note: 'after.path is the release build of ctx the run used; a release build of ctx at measurement_head has after.sha256',
       },
       binaries: {
         before: {
