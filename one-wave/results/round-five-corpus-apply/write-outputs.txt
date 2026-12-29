@@ -1,0 +1,36 @@
+$ ctx docs write workspace ast-doc-graph --replace --reason="round five corpus drafts"
+docs write: workspace/ast-doc-graph written (83 lines)
+rc=0
+$ ctx docs write workspace conventions --replace --reason="round five corpus drafts"
+docs write: workspace/conventions written (425 lines)
+rc=0
+$ ctx docs write workspace docs-module --replace --reason="round five corpus drafts"
+docs write: workspace/docs-module written (141 lines)
+rc=0
+$ ctx docs write workspace extensions --replace --reason="round five corpus drafts"
+docs write: workspace/extensions written (79 lines)
+rc=0
+$ ctx docs write workspace harness-plugins --replace --reason="round five corpus drafts"
+docs write: workspace/harness-plugins written (139 lines)
+rc=0
+$ ctx docs write workspace modules --replace --reason="round five corpus drafts"
+docs write: workspace/modules written (152 lines)
+rc=0
+$ ctx docs write workspace operations --replace --reason="round five corpus drafts"
+docs write: workspace/operations written (89 lines)
+rc=0
+$ ctx docs write workspace store --replace --reason="round five corpus drafts"
+docs write: workspace/store written (92 lines)
+rc=0
+$ ctx docs write workspace system-map --replace --reason="round five corpus drafts"
+docs write: workspace/system-map written (112 lines)
+rc=0
+$ ctx docs write workspace testing --replace --reason="round five corpus drafts"
+docs write: workspace/testing written (89 lines)
+rc=0
+$ ctx docs write workspace the-engine --replace --reason="round five corpus drafts"
+docs write: workspace/the-engine written (280 lines)
+rc=0
+$ ctx docs write workspace the-record --replace --reason="round five corpus drafts"
+docs write: workspace/the-record written (138 lines)
+rc=0
