@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FAST_PROJECTS, HEAVY } from '../sets';
@@ -419,6 +419,53 @@ describe.concurrent('the command line exit codes and null checks', () => {
     expect(fallback.stderr).toContain('NEW closed-list case: governance tests/governance/one.test.ts :: the governance old starting case');
     expect(fallback.stderr).toContain('NEW closed-list case: governance tests/governance/two.test.ts :: the planted new starting case');
     expect(fallback.stderr).not.toContain('packages tests/packages/one.test.ts');
+  });
+
+  it('a breach with a git snapshot over 1 MiB prints the snapshot line and only the new closed-list rows', () => {
+    const dir = sandbox('ceiling-large-snapshot');
+    mkdirSync(join(dir, 'tests/ledger'), { recursive: true });
+    const header = 'project\tfile\tfull_title\tkind\treason\n';
+    const oldGovernance = 'governance\ttests/governance/one.test.ts\tgovernance old case\tlogic\told reason\n';
+    const newGovernance = 'governance\ttests/governance/z.test.ts\tgovernance new case\tlogic\tnew reason\n';
+    const filler = Array.from(
+      { length: 4000 },
+      (_, i) => `laws\ttests/laws/x.test.ts\tfiller-${String(i).padStart(4, '0')}\tlogic\t${'x'.repeat(300)} reason ${i}\n`,
+    ).join('');
+    const snapshotText = header + oldGovernance + filler;
+    expect(snapshotText.length).toBeGreaterThan(1024 * 1024);
+    const closed = join(dir, 'tests/ledger/closed-list.tsv');
+    writeFileSync(closed, snapshotText);
+    writeFileSync(join(dir, 'tests/ledger/ceiling.tsv'), ceilingText());
+    const git = (args: readonly string[]): void => {
+      const r = spawnSync('git', args, {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'ceiling',
+          GIT_AUTHOR_EMAIL: 'ceiling@example.invalid',
+          GIT_COMMITTER_NAME: 'ceiling',
+          GIT_COMMITTER_EMAIL: 'ceiling@example.invalid',
+        },
+      });
+      if (r.error || r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.error ?? r.stderr}`);
+    };
+    git(['init', '-q']);
+    git(['add', 'tests/ledger/closed-list.tsv', 'tests/ledger/ceiling.tsv']);
+    git(['commit', '-q', '-m', 'snapshot']);
+    writeFileSync(closed, header + oldGovernance + newGovernance + filler);
+    const log = writeLog('ceiling-large-snapshot-log', fixture('worker-added-start.jsonl'));
+    const r = spawnSync(
+      'bun',
+      [CHECKER, '--check', '--set=everyday', `--log=${log}`, `--ceiling-file=${FIXTURE_CEILING}`, `--closed-list=${closed}`],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('closed-list snapshot: commit ');
+    expect(r.stderr).not.toContain('CLOSED-LIST snapshot unavailable');
+    expect(r.stderr).toContain('NEW closed-list case: governance tests/governance/z.test.ts :: governance new case');
+    expect(r.stderr).not.toContain('governance old case');
+    expect(r.stderr).not.toContain('filler-1');
   });
 
   it('wall.txt missing, zero or huge leaves exit unchanged and prints time when present', () => {

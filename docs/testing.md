@@ -73,9 +73,10 @@ layer's plant. The six kinds are `logic`, `door`, `command-line-own`, `process`,
 `shared`;
 `shared` means logic shared by every family before its owner family is taken and `setup` a verb
 used only to prepare another subject. A mixed case is split per assertion inside its one owner
-ledger. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared
+ledger. Only `logic`, `door`, `command-line-own`, and `process` rows retire; a setup or shared
 row stays untouched. A retired `command-line-own` row names a direct engine-crate test under
-`base/crates/engine/tests/` and a plant; the command line's own logic (argument checks, byte
+`base/crates/engine/tests/` and a plant; a retired `process` row names a Rust in-process test
+under `base/crates/` and a plant; the command line's own logic (argument checks, byte
 checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on
 every platform, one outside case staying for each verb at the command line.
 
@@ -94,8 +95,10 @@ break in a scratch copy of the sources: the outside case reads red on the plant 
 staying test reads red, then both read green once the source is restored. A retired
 `command-line-own` row likewise names a direct engine-crate test under
 `base/crates/engine/tests/` (a `rust:` staying test that calls the command line's function and
-reads its two texts and its exit code) and at least one plant, while process, setup, and shared
-rows stay non-retirable; one outside case stays for each verb at the command line. Under provisional Q1, the retiring full-wait rows of task hand-in-every-wait-and-keep-one-full-wait are reclassified from process to logic retired with their short-wait code tests and plants: a wait for a lock or a turn is proven once by tests of the code that hand in milliseconds (the product hands the one constant `ctx_storage::LOCK_WAIT`, 60 s, at every wait call; every refusal line keeps the literal `(60 s timeout)`; the governance census `tests/governance/lock-wait.test.ts` holds one constant and callers), and the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts` (kept process: rc 2, empty stdout, exact `task.complete` line, 95% lower bound, holder lock folder and pid kept, task w-a still TODO). A retired data-program
+reads its two texts and its exit code) and at least one plant, a retired `process` row names at
+least one `rust:` staying test under `base/crates/` (the in-process Rust proof of the signal,
+lock, or stop path it leaves) and at least one plant, while setup and shared rows stay
+non-retirable; one outside case stays for each verb at the command line. Under provisional Q1, the retiring full-wait rows of task hand-in-every-wait-and-keep-one-full-wait are reclassified from process to logic retired with their short-wait code tests and plants: a wait for a lock or a turn is proven once by tests of the code that hand in milliseconds (the product hands the one constant `ctx_storage::LOCK_WAIT`, 60 s, at every wait call; every refusal line keeps the literal `(60 s timeout)`; the governance census `tests/governance/lock-wait.test.ts` holds one constant and callers), and the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts` (kept process: rc 2, empty stdout, exact `task.complete` line, 95% lower bound, holder lock folder and pid kept, task w-a still TODO). A retired data-program
 door row also names the record crate's in-process wiring test, whose planted wrong-job break
 reads red on the outside case first and then red on the in-process test; where that wiring test
 only refuses before the job is built or is missing at the cut, the row carries a
@@ -423,7 +426,7 @@ logging is an overlay. `bun tests/support/counter-check.ts <log>` reads a logged
 files and exits 0 with `counter: ok (<N> calls, <C> covered calls, <E> storage entries, <H>
 child starts)` only when every call line carries a string array or null `storage` and a
 non-negative integer `children`, and at least one call carries a nonempty `storage` array; a blind
-counter (no nonempty storage array, or no call lines) exits 1, and usage, a missing or unreadable
+counter (no nonempty storage array) exits 1, and usage, a missing or unreadable
 log folder, no worker file, a malformed line, a missing field, or no call lines exit 2.
 `tests/harness/storage-counter.test.ts` pins the exact library lines and the child count on the
 in-process path as the counter's positive control, and the step-one frozen
@@ -511,7 +514,7 @@ The harness mechanics, the helpers, the projects, the commands, the roots, the t
 ## The standard's own enforcement
 
 - The review checklist is the point-of-write enforcement. The lane recipe or task that writes a test carries this guide as a REF and the checklist as the review's first pass.
-- The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, refuses the retirement of process, setup, and shared rows and of a command-line-own row without a `rust:` staying test under `base/crates/engine/tests/` and a plant, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green, a seeded command-line-own retirement green, the planted missing row red, and the command-line-own refusal readings red.
+- The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, refuses the retirement of setup and shared rows and of a command-line-own row without a `rust:` staying test under `base/crates/engine/tests/` and a plant or a process row without a `rust:` staying test under `base/crates/` and a plant, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green, a seeded command-line-own retirement green, a seeded process retirement green, the planted missing row red, and the command-line-own and process refusal readings red.
 - The ceiling on program starts (`tests/ledger/ceiling.tsv`, `tests/support/ceiling.ts`, `tests/governance/ceiling.test.ts`) is the start-count instrument: its static validation holds the table's schema, bounds and raise-with-reason rule; the check counts a logged run's launch-log call lines and storage entries and fails above the ceiling naming the breach and the new closed-list cases; `--lower` lowers one set in one command and refuses an upward count; a ceiling stale against a changed suite is reconciled by hand-raising every over-ceiling row to its measured count with a sentence reason first, then lowering both sets by command to `lowest=ceiling=measured` with reason `-`; the two kept plants and the CLI exit codes and null checks sit in the governance project, and the logged check runs on every later task's logged fast proof run and on the release gate's logged fast and heavy stages (`run-set.ts --ceiling`); the time is printed and never gated.
 - The timing reporter is the budget instrument. The release report records its numbers and names every breach and every named slow case.
 - The `posix-only` census is the platform instrument, with five plants and a floor.

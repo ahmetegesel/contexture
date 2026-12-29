@@ -14,13 +14,14 @@
 //
 // Kinds: logic, door, command-line-own (the command line's own), process, setup, shared.
 // Doors: command-line, data-program, other, private. Dispositions: kept, retired. Only logic,
-// door, and command-line-own rows may retire; a process, setup, or shared row stays untouched.
+// door, command-line-own, and process rows may retire; a setup or shared row stays untouched.
 // A retired row names the staying test of every layer it crosses and its plants. A retired
 // command-line-own row names at least one rust: staying test under base/crates/engine/tests/
 // (the direct engine-crate test that calls the command line's function and reads its text and
-// exit code) and at least one plant. A retired data-program door row names at least one rust:
-// staying test, the record crate's in-process door wiring test the master's data-door word
-// requires.
+// exit code) and at least one plant. A retired process row names at least one rust: staying test
+// under base/crates/ (the in-process Rust proof of the signal, lock, or stop path it leaves) and
+// at least one plant. A retired data-program door row names at least one rust: staying test, the
+// record crate's in-process door wiring test the master's data-door word requires.
 // Owner families: a shared row names the family that owns its logic, one of the eight family
 // slugs; every non-shared row writes '-' for owner_family. Once all eight families are taken no
 // shared row remains and every case appears in exactly one family ledger, its owner, so the
@@ -189,8 +190,8 @@ export const parseLedger = (text: string, family: string): { rows: LedgerRow[]; 
       errors.push(`line ${i + 1}: a non-shared row writes '-' for owner_family, not '${ownerFamily}'`);
     }
     const retired = disposition === 'retired';
-    if (retired && kind !== 'logic' && kind !== 'door' && kind !== 'command-line-own') {
-      errors.push(`line ${i + 1}: only a logic, door, or command-line-own row may retire, not kind '${kind}'`);
+    if (retired && kind !== 'logic' && kind !== 'door' && kind !== 'command-line-own' && kind !== 'process') {
+      errors.push(`line ${i + 1}: only a logic, door, command-line-own, or process row may retire, not kind '${kind}'`);
     }
     const stayingTests = stayingRaw === NONE ? [] : splitEntries(stayingRaw);
     const plants = plantsRaw === NONE ? [] : splitEntries(plantsRaw);
@@ -199,6 +200,9 @@ export const parseLedger = (text: string, family: string): { rows: LedgerRow[]; 
       if (plants.length === 0) errors.push(`line ${i + 1}: a retired row names its plants`);
       if (kind === 'command-line-own' && !stayingTests.some((s) => s.startsWith('rust:base/crates/engine/tests/'))) {
         errors.push(`line ${i + 1}: a retired command-line-own row names a direct engine test under base/crates/engine/tests/ (rust: staying test)`);
+      }
+      if (kind === 'process' && !stayingTests.some((s) => s.startsWith('rust:base/crates/'))) {
+        errors.push(`line ${i + 1}: a retired process row names a rust: staying test under base/crates/`);
       }
       if (kind === 'door' && door === 'data-program' && !stayingTests.some((s) => s.startsWith('rust:'))) {
         errors.push(`line ${i + 1}: a retired data-program door row names the record crate's in-process rust: wiring test`);

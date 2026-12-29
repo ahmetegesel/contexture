@@ -74,8 +74,9 @@ the child count on the in-process path, and `tests/support/counter-check.ts <log
 check 3) reads a logged run's worker files and exits 0 with `counter: ok (<N> calls, <C> covered
 calls, <E> storage entries, <H> child starts)` only when every call line carries a string array
 or null `storage` and a non-negative integer `children` and at least one call carries a nonempty
-`storage` array; a blind counter (no nonempty storage array, or no call lines) exits 1, and usage,
-a missing or unreadable log folder, no worker file, or a malformed worker line exits 2.
+`storage` array; a blind counter (no nonempty storage array) exits 1, and usage,
+a missing or unreadable log folder, no worker file, no call lines, or a malformed worker line
+exits 2.
 
 ## Pinned daily verb rows
 

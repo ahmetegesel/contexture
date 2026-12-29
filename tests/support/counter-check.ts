@@ -15,8 +15,8 @@
 // summed over those arrays, and H the child starts summed over every call's children.
 //
 // Exit codes: 0 non-blind and well formed; 1 a blind counter (no call carries a nonempty storage
-// array, or no call line at all); 2 usage, a missing or unreadable log folder, no worker file, or
-// a malformed worker line.
+// array); 2 usage, a missing or unreadable log folder, no worker file, no call lines, or a
+// malformed worker line.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -182,6 +182,14 @@ const runSelfTest = (): number => {
       'log folder without worker files exits 2',
       noWorkers.exitCode === 2 && noWorkers.stderr.includes('no worker-*.jsonl files'),
       `rc=${noWorkers.exitCode} ${noWorkers.stderr.trim()}`,
+    ) && pass;
+  const runOnlyDir = wrote('run-only', [JSON.stringify({ kind: 'run', pid: 1 })]);
+  const runOnly = checkCounterLog(runOnlyDir);
+  pass =
+    check(
+      'worker file with a run line and no call lines exits 2',
+      runOnly.exitCode === 2 && runOnly.stderr.includes('holds no call lines'),
+      `rc=${runOnly.exitCode} ${runOnly.stderr.trim()}`,
     ) && pass;
   rmSync(scratch, { recursive: true, force: true });
   for (const item of checks) {

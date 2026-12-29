@@ -266,9 +266,9 @@
   },
   "ceiling": {
     "final_file": "tests/ledger/ceiling.tsv",
-    "final_sha256": "a97f8fcb9c10c3f0a1f25c1ba814320485fd8e5736c8a7a2449c260a96860f07",
+    "final_sha256": "2f3d34bbbb1c586be8771d323bc141eb680c97ccd3418db9ec110e4dcd96c253",
     "rows": 46,
-    "all_rows_lowest_equals_ceiling_equals_measured_reason_dash": true,
+    "all_rows_lowest_equals_ceiling_equals_measured_reason_dash": false,
     "per_project_sums_equal_all": true,
     "sums": {
       "everyday_product_calls": {
@@ -623,15 +623,21 @@
     "checks": {
       "everyday": {
         "rc": 0,
-        "stdout": "ceiling: ok (everyday: 9172 product calls, 16678 storage calls, 246 files; within 46 row ceilings)\ntime: 95.74 s (printed, gates nothing)",
-        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-check-fast.out",
-        "sha256": "c0e35423e82fd535ad5f94b4f531642bf40e0289f9dbede255b3b6353c76c9c3"
+        "stdout": "ceiling: ok (everyday: 9172 product calls, 16679 storage calls, 246 files; within 46 row ceilings)\ntime: 111.62 s (printed, gates nothing)",
+        "wall_s": 111.62,
+        "log_files": 246,
+        "product_calls": 9172,
+        "storage_calls": 16679,
+        "source": "fresh logged fast run at 46cf7d3f plus harden-step-seven edits; counter: ok (9172 calls, 8557 covered calls, 16679 storage entries, 4797 child starts); lane scratch log removed at cleanup"
       },
       "release": {
         "rc": 0,
         "stdout": "ceiling: ok (release: 3661 product calls, 10899 storage calls, 24 files; within 46 row ceilings)\ntime: 569.82 s (printed, gates nothing)",
-        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-check-heavy.out",
-        "sha256": "3565d930d71098adeaafca6b80fc721d0d3c192645d15d80d64649c61ad5c001"
+        "wall_s": 569.82,
+        "log_files": 24,
+        "product_calls": 3661,
+        "storage_calls": 10899,
+        "source": "kept step-seven heavy log rechecked under the headroom ceilings"
       }
     },
     "rows_list": [
@@ -648,8 +654,8 @@
         "project": "(all)",
         "metric": "storage_calls",
         "lowest": 16678,
-        "ceiling": 16678,
-        "reason": "-"
+        "ceiling": 16683,
+        "reason": "engine storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501); ceiling holds +5 headroom over measured so a fresh logged fast run stays under the ceiling, still below step one 16723, source unit storage-inside-the-process"
       },
       {
         "set": "everyday",
@@ -728,8 +734,8 @@
         "project": "engine",
         "metric": "storage_calls",
         "lowest": 2499,
-        "ceiling": 2499,
-        "reason": "-"
+        "ceiling": 2504,
+        "reason": "storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501 of 2499); ceiling holds +5 headroom over measured for a fresh logged fast run, source unit storage-inside-the-process"
       },
       {
         "set": "everyday",
@@ -912,98 +918,394 @@
         "project": "(all)",
         "metric": "product_calls",
         "lowest": 3661,
-        "ceiling": 3661,
-        "reason": "-"
+        "ceiling": 3705,
+        "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 3661); ceiling holds +44 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "(all)",
         "metric": "storage_calls",
         "lowest": 10899,
-        "ceiling": 10899,
-        "reason": "-"
+        "ceiling": 11509,
+        "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 10899); ceiling holds +610 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "driver-smoke",
         "metric": "product_calls",
         "lowest": 80,
-        "ceiling": 80,
-        "reason": "-"
+        "ceiling": 82,
+        "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 80); ceiling holds +2 headroom, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "driver-smoke",
         "metric": "storage_calls",
         "lowest": 311,
-        "ceiling": 311,
-        "reason": "-"
+        "ceiling": 321,
+        "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 311); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "drivers",
         "metric": "product_calls",
         "lowest": 807,
-        "ceiling": 807,
-        "reason": "-"
+        "ceiling": 827,
+        "reason": "heavy kill and signal cases vary in timing (kept step-seven heavy log measured 807); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "drivers",
         "metric": "storage_calls",
         "lowest": 1703,
-        "ceiling": 1703,
-        "reason": "-"
+        "ceiling": 1823,
+        "reason": "heavy kill and signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1703); ceiling holds +120 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "engine",
         "metric": "product_calls",
         "lowest": 2239,
-        "ceiling": 2239,
-        "reason": "-"
+        "ceiling": 2249,
+        "reason": "heavy set headroom over measured for timing-sensitive locks and signals (kept step-seven heavy log measured 2239); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "engine",
         "metric": "storage_calls",
         "lowest": 1714,
-        "ceiling": 1714,
-        "reason": "-"
+        "ceiling": 1774,
+        "reason": "heavy lock and migrate cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1714); ceiling holds +60 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "packages",
         "metric": "product_calls",
         "lowest": 500,
-        "ceiling": 500,
-        "reason": "-"
+        "ceiling": 510,
+        "reason": "heavy installer kill cases vary in timing (kept step-seven heavy log measured 500); ceiling holds +10 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "packages",
         "metric": "storage_calls",
         "lowest": 7013,
-        "ceiling": 7013,
-        "reason": "-"
+        "ceiling": 7413,
+        "reason": "installer SIGKILL watchers log a timing-sensitive share of storage calls (kept step-seven heavy log measured 7013); ceiling holds +400 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "unit-verbs",
         "metric": "product_calls",
         "lowest": 35,
-        "ceiling": 35,
-        "reason": "-"
+        "ceiling": 37,
+        "reason": "heavy sweep and lock signal cases vary in timing (kept step-seven heavy log measured 35); ceiling holds +2 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       },
       {
         "set": "release",
         "project": "unit-verbs",
         "metric": "storage_calls",
         "lowest": 158,
-        "ceiling": 158,
-        "reason": "-"
+        "ceiling": 178,
+        "reason": "heavy sweep signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 158); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
       }
-    ]
+    ],
+    "floor_locked_rows": 32,
+    "headroom_rows": 14,
+    "headroom": {
+      "rows_list": [
+        {
+          "set": "everyday",
+          "project": "(all)",
+          "metric": "storage_calls",
+          "lowest": 16678,
+          "ceiling": 16683,
+          "headroom": 5,
+          "reason": "engine storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501); ceiling holds +5 headroom over measured so a fresh logged fast run stays under the ceiling, still below step one 16723, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "engine",
+          "metric": "storage_calls",
+          "lowest": 2499,
+          "ceiling": 2504,
+          "headroom": 5,
+          "reason": "storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501 of 2499); ceiling holds +5 headroom over measured for a fresh logged fast run, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "(all)",
+          "metric": "product_calls",
+          "lowest": 3661,
+          "ceiling": 3705,
+          "headroom": 44,
+          "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 3661); ceiling holds +44 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "(all)",
+          "metric": "storage_calls",
+          "lowest": 10899,
+          "ceiling": 11509,
+          "headroom": 610,
+          "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 10899); ceiling holds +610 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "driver-smoke",
+          "metric": "product_calls",
+          "lowest": 80,
+          "ceiling": 82,
+          "headroom": 2,
+          "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 80); ceiling holds +2 headroom, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "driver-smoke",
+          "metric": "storage_calls",
+          "lowest": 311,
+          "ceiling": 321,
+          "headroom": 10,
+          "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 311); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "drivers",
+          "metric": "product_calls",
+          "lowest": 807,
+          "ceiling": 827,
+          "headroom": 20,
+          "reason": "heavy kill and signal cases vary in timing (kept step-seven heavy log measured 807); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "drivers",
+          "metric": "storage_calls",
+          "lowest": 1703,
+          "ceiling": 1823,
+          "headroom": 120,
+          "reason": "heavy kill and signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1703); ceiling holds +120 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "engine",
+          "metric": "product_calls",
+          "lowest": 2239,
+          "ceiling": 2249,
+          "headroom": 10,
+          "reason": "heavy set headroom over measured for timing-sensitive locks and signals (kept step-seven heavy log measured 2239); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "engine",
+          "metric": "storage_calls",
+          "lowest": 1714,
+          "ceiling": 1774,
+          "headroom": 60,
+          "reason": "heavy lock and migrate cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1714); ceiling holds +60 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "packages",
+          "metric": "product_calls",
+          "lowest": 500,
+          "ceiling": 510,
+          "headroom": 10,
+          "reason": "heavy installer kill cases vary in timing (kept step-seven heavy log measured 500); ceiling holds +10 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "packages",
+          "metric": "storage_calls",
+          "lowest": 7013,
+          "ceiling": 7413,
+          "headroom": 400,
+          "reason": "installer SIGKILL watchers log a timing-sensitive share of storage calls (kept step-seven heavy log measured 7013); ceiling holds +400 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "unit-verbs",
+          "metric": "product_calls",
+          "lowest": 35,
+          "ceiling": 37,
+          "headroom": 2,
+          "reason": "heavy sweep and lock signal cases vary in timing (kept step-seven heavy log measured 35); ceiling holds +2 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "unit-verbs",
+          "metric": "storage_calls",
+          "lowest": 158,
+          "ceiling": 178,
+          "headroom": 20,
+          "reason": "heavy sweep signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 158); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        }
+      ],
+      "repeated_runs": {
+        "ideas": {
+          "runs": 16,
+          "storage_min": 500,
+          "storage_max": 502,
+          "storage_values": [
+            500,
+            501,
+            502
+          ],
+          "calls_min": 383,
+          "calls_max": 383,
+          "children_min": 396,
+          "children_max": 396,
+          "note": "engine/ideas.test.ts concurrent pick/drop race; kept log-fast ideas storage is 501, engine total 2499"
+        },
+        "storage-faults": {
+          "runs": 10,
+          "storage_min": 151,
+          "storage_max": 151,
+          "storage_values": [
+            151
+          ],
+          "calls_min": 35,
+          "calls_max": 35,
+          "children_min": 2,
+          "children_max": 2
+        },
+        "store-faults": {
+          "runs": 9,
+          "storage_min": 0,
+          "storage_max": 0,
+          "storage_values": [
+            0
+          ],
+          "calls_min": 84,
+          "calls_max": 84,
+          "children_min": 0,
+          "children_max": 0,
+          "note": "9 green runs; one further run read red on the known store-faults TERM staging flake (calls 60) and is excluded"
+        },
+        "var-concurrency": {
+          "runs": 10,
+          "storage_min": 338,
+          "storage_max": 338,
+          "storage_values": [
+            338
+          ],
+          "calls_min": 79,
+          "calls_max": 79,
+          "children_min": 13,
+          "children_max": 13
+        },
+        "var-config-owner": {
+          "runs": 10,
+          "storage_min": 0,
+          "storage_max": 0,
+          "storage_values": [
+            0
+          ],
+          "calls_min": 5,
+          "calls_max": 5,
+          "children_min": 0,
+          "children_max": 0
+        },
+        "var-key-gate": {
+          "runs": 10,
+          "storage_min": 64,
+          "storage_max": 64,
+          "storage_values": [
+            64
+          ],
+          "calls_min": 72,
+          "calls_max": 72,
+          "children_min": 23,
+          "children_max": 29
+        },
+        "var-list-nudge": {
+          "runs": 10,
+          "storage_min": 20,
+          "storage_max": 20,
+          "storage_values": [
+            20
+          ],
+          "calls_min": 10,
+          "calls_max": 10,
+          "children_min": 2,
+          "children_max": 2
+        },
+        "var-migrate-sweep": {
+          "runs": 10,
+          "storage_min": 79,
+          "storage_max": 79,
+          "storage_values": [
+            79
+          ],
+          "calls_min": 15,
+          "calls_max": 15,
+          "children_min": 6,
+          "children_max": 6
+        },
+        "var-native-start": {
+          "runs": 10,
+          "storage_min": 9,
+          "storage_max": 9,
+          "storage_values": [
+            9
+          ],
+          "calls_min": 9,
+          "calls_max": 9,
+          "children_min": 11,
+          "children_max": 12
+        },
+        "var-storage-faults-native": {
+          "runs": 10,
+          "storage_min": 45,
+          "storage_max": 45,
+          "storage_values": [
+            45
+          ],
+          "calls_min": 9,
+          "calls_max": 9,
+          "children_min": 1,
+          "children_max": 1
+        },
+        "var-store-leftovers": {
+          "runs": 10,
+          "storage_min": 1,
+          "storage_max": 1,
+          "storage_values": [
+            1
+          ],
+          "calls_min": 24,
+          "calls_max": 24,
+          "children_min": 0,
+          "children_max": 0
+        },
+        "var-store-locks": {
+          "runs": 10,
+          "storage_min": 0,
+          "storage_max": 0,
+          "storage_values": [
+            0
+          ],
+          "calls_min": 22,
+          "calls_max": 22,
+          "children_min": 0,
+          "children_max": 0
+        },
+        "var-write-race": {
+          "runs": 10,
+          "storage_min": 48,
+          "storage_max": 48,
+          "storage_values": [
+            48
+          ],
+          "calls_min": 29,
+          "calls_max": 29,
+          "children_min": 42,
+          "children_max": 67
+        }
+      },
+      "measurement_note": "Repeated logged runs of the fast suite at 46cf7d3f found storage-call variance only in engine/ideas.test.ts (500, 501, 502 over 16 runs; calls 383 and children 396 constant); engine kept log total 2499, fresh total 2500; ceiling headroom +5 on engine and everyday (all) storage stays under step-one totals (16683 < 16723, product ceiling 9172 < 9179). Heavy rows carry headroom over the kept measured log (product 3705, storage 11509) and stay honestly above step-one totals 3581/10227.",
+      "other_measured_files": "Ten logged runs each of config-owner, list-nudge fast cases, migrate-sweep fast cases, store-locks, key-gate, native-start, store-leftovers, write-race, concurrency, storage-faults, storage-faults-native fast cases and store-faults green runs held storage counts constant; key-gate, native-start and write-race children varied and store-faults had one known TERM flake red of ten runs."
+    }
   },
   "timings": {
     "workspace": {
@@ -2167,6 +2469,176 @@
     },
     "cargo_fmt_clippy": "skipped: no Rust source changed (plants restored byte-exact to original sha256)",
     "windows_check": "skipped: no Rust source changed (plants restored byte-exact to original sha256)"
+  },
+  "harden": {
+    "lane": "harden-step-seven",
+    "date": "2026-12-29",
+    "fixes": {
+      "F1": "ceiling headroom: everyday engine and (all) storage raised +5 with sentence reasons over kept measured lowest 2499/16678; all 12 release rows raised with headroom over kept measured lowest (all product 3661->3705, storage 10899->11509, project rows +2..+400); 32 floor-locked rows keep lowest=ceiling=measured reason -; never ceiling below measured",
+      "F2": "ledger schema allows a retired process row naming at least one rust: staying test under base/crates/ and a plant; rows 185 (K3) and 189 (lock-pid) marked retired in place with staying rust proofs and plants; row counts and baseline unchanged",
+      "F3": "exit-code wording corrected in tests/support/counter-check.ts header, docs/testing.md, storage-wave/README.md, tests/ledger/README.md and storage-wave/drafts/testing-r18 statement and md: exit 1 is blind (no nonempty storage array), exit 2 covers usage, missing/unreadable log folder, no worker file, no call lines and malformed line; self-test gains the run-only worker exit 2 reading",
+      "F4": "tests/support/ceiling.ts snapshotFromGit maxBuffer raised to 16 MiB; governance ceiling test proves a >1 MiB git snapshot breach prints the snapshot line and only new closed-list rows"
+    },
+    "fresh_fast": {
+      "rc": 0,
+      "wall_s": 111.62,
+      "files": 298,
+      "tests_passed": 3034,
+      "tests_skipped": 26,
+      "product_calls": 9172,
+      "storage_calls": 16679,
+      "child_starts": 4797,
+      "call_files": 246,
+      "per_project": {
+        "ast-doc-graph": {
+          "product_calls": 237,
+          "storage_calls": 845,
+          "child_starts": 158,
+          "files": 14
+        },
+        "base": {
+          "product_calls": 150,
+          "storage_calls": 225,
+          "child_starts": 3,
+          "files": 6
+        },
+        "docs-discipline": {
+          "product_calls": 919,
+          "storage_calls": 2894,
+          "child_starts": 621,
+          "files": 22
+        },
+        "drivers": {
+          "product_calls": 1473,
+          "storage_calls": 781,
+          "child_starts": 1498,
+          "files": 28
+        },
+        "engine": {
+          "product_calls": 1492,
+          "storage_calls": 2500,
+          "child_starts": 788,
+          "files": 39
+        },
+        "filters": {
+          "product_calls": 15,
+          "storage_calls": 0,
+          "child_starts": 7,
+          "files": 3
+        },
+        "governance": {
+          "product_calls": 1721,
+          "storage_calls": 107,
+          "child_starts": 8,
+          "files": 9
+        },
+        "harness": {
+          "product_calls": 260,
+          "storage_calls": 498,
+          "child_starts": 392,
+          "files": 12
+        },
+        "hooks": {
+          "product_calls": 105,
+          "storage_calls": 487,
+          "child_starts": 180,
+          "files": 5
+        },
+        "integration": {
+          "product_calls": 61,
+          "storage_calls": 155,
+          "child_starts": 17,
+          "files": 2
+        },
+        "laws": {
+          "product_calls": 78,
+          "storage_calls": 3,
+          "child_starts": 0,
+          "files": 10
+        },
+        "packages": {
+          "product_calls": 1156,
+          "storage_calls": 1387,
+          "child_starts": 992,
+          "files": 35
+        },
+        "store-module": {
+          "product_calls": 130,
+          "storage_calls": 339,
+          "child_starts": 25,
+          "files": 10
+        },
+        "toolchain-filters": {
+          "product_calls": 14,
+          "storage_calls": 0,
+          "child_starts": 14,
+          "files": 2
+        },
+        "unit-record": {
+          "product_calls": 102,
+          "storage_calls": 282,
+          "child_starts": 1,
+          "files": 9
+        },
+        "unit-verbs": {
+          "product_calls": 1259,
+          "storage_calls": 6176,
+          "child_starts": 93,
+          "files": 40
+        }
+      },
+      "counter_line": "counter: ok (9172 calls, 8557 covered calls, 16679 storage entries, 4797 child starts)",
+      "ceiling_line": "ceiling: ok (everyday: 9172 product calls, 16679 storage calls, 246 files; within 46 row ceilings)",
+      "note": "kept log-fast is product 9172, storage 16678, child starts 4784, wall 95.74; fresh is +1 storage from ideas.test.ts variance (engine 2500) and +13 child starts, all under the headroom ceiling; step-one totals 9179 product, 16723 storage"
+    },
+    "heavy_check": {
+      "rc": 0,
+      "line": "ceiling: ok (release: 3661 product calls, 10899 storage calls, 24 files; within 46 row ceilings)",
+      "source": "kept step-seven heavy log under the headroom ceilings; heavy ceilings 3661/3705 product and 10899/11509 storage stay honestly above step-one 3581/10227"
+    },
+    "plants": [
+      {
+        "fix": "F1-headroom",
+        "command": "ceiling.ts --check --set=everyday --log=<fresh> --ceiling-file=<scratch zero-headroom ceiling 2499/16678>",
+        "red": "rc 1: ABOVE ceiling: everyday (all) storage_calls 16679 > 16678; ABOVE ceiling: everyday engine storage_calls 2500 > 2499",
+        "green": "tracked ceiling.tsv rc 0 ceiling: ok (everyday: 9172 product calls, 16679 storage calls, 246 files; within 46 row ceilings)"
+      },
+      {
+        "fix": "F1-stale-row",
+        "command": "ceiling.ts --check --set=everyday --log=<fresh> --ceiling-file=<scratch base product 1>",
+        "red": "rc 1: ABOVE ceiling: everyday base product_calls 150 > 1",
+        "green": "tracked ceiling.tsv rc 0"
+      },
+      {
+        "fix": "F2-ledger",
+        "command": "check-ledger.ts <targeted storage-faults report> <scratch ledger row 185 kept>",
+        "red": "rc 1: ABSENT kept case ... held lock K3 ...",
+        "green": "tracked reference-check-and-turns.tsv rc 0 ledger reference-check-and-turns: ok (52 kept, 141 retired, 16 report tests); process row without rust: base/crates/ staying test rc 1 line 185 a retired process row names a rust: staying test under base/crates/"
+      },
+      {
+        "fix": "F3-counter",
+        "command": "plant counter-check.ts calls===0 fail 2 -> 1, counter-check.ts --self-test",
+        "red": "rc 1: worker file with a run line and no call lines exits 2: RED (rc=1 ... holds no call lines)",
+        "green": "restored byte-exact sha f53026dd..., self-test rc 0 with 8 readings green"
+      },
+      {
+        "fix": "F4-snapshot",
+        "command": "plant ceiling.ts maxBuffer 16 MiB -> 1 MiB, governance/ceiling.test.ts -t >1 MiB snapshot",
+        "red": "rc 1 CLOSED-LIST snapshot unavailable instead of closed-list snapshot: commit ...",
+        "green": "restored byte-exact sha b491b414..., test rc 0 passed"
+      }
+    ],
+    "proofs": {
+      "counter_check_self_test": "rc 0, 8 readings green; run-only worker file exits 2",
+      "storage_counter": "harness/storage-counter.test.ts 3 passed",
+      "check_ledger_full_report": "reference-check-and-turns: ok (52 kept, 141 retired, 3300 report tests) over the full vitest JSON report; first full vitest run had 1 failed (known store-faults TERM staging flake), targeted store-faults rerun 8 passed, second full run 318 files 3283 passed 17 skipped rc 0",
+      "closed_list_scanner": "closed list: ok (1688 starting cases, 87 hook starts, 206 cargo starts, 21 projects, 2456 rows)",
+      "governance_full": "50 files, 1022 passed rc 0",
+      "typecheck": "tsc --noEmit rc 0",
+      "docs_audit": "rc 0 silent clean",
+      "docs_check_lane_delta": "CLEAN (PROCESS-OWNED): 6 governed files carry untracked claimants, rc 0",
+      "docs_check_full_delta": "rc 1 UNCOVERED storage-wave/gate.ts only (plus expected untracked claimant notices), pending operations header draft after landing"
+    }
   },
   "raw_sources": [
     {

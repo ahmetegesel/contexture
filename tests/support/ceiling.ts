@@ -639,7 +639,12 @@ const snapshotFromGit = (): { text: string; label: string } | null => {
   const log = spawnSync('git', ['log', '-1', '--format=%H', '--', 'tests/ledger/ceiling.tsv'], { cwd: repo, encoding: 'utf8' });
   const sha = (log.stdout ?? '').trim();
   if (log.error || log.status !== 0 || !/^[0-9a-f]{7,40}$/.test(sha)) return null;
-  const show = spawnSync('git', ['show', `${sha}:tests/ledger/closed-list.tsv`], { cwd: repo, encoding: 'utf8' });
+  // the closed list is over 1 MiB, so the default 1 MiB spawn buffer fails ENOBUFS on a breach
+  const show = spawnSync('git', ['show', `${sha}:tests/ledger/closed-list.tsv`], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
   if (show.error || show.status !== 0) return null;
   return { text: show.stdout, label: `commit ${sha}` };
 };

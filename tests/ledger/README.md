@@ -32,9 +32,9 @@ family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 - `full_title`: the case's full title as the vitest JSON reporter names it (`assertionResult.fullName`, the ancestor titles and title joined as the reporter emits them).
 - `kind`: one of the six kinds: `logic`, `door`, `command-line-own` (the command line's own), `process`, `setup`, `shared`. `shared` means logic shared by every family; `setup` means a verb used only to prepare another subject. A mixed case is split per assertion into rows that share `file` and `full_title`.
 - `door`: `command-line`, `data-program`, `other`, or `private`.
-- `disposition`: `kept` or `retired`. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared row is kept untouched. A `command-line-own` row retires only to a direct test of the command line's functions in the engine crate: its `staying_tests` names at least one `rust:` test under `base/crates/engine/tests/` and its `plants` names at least one plant. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on every platform, with one outside case staying for each verb at the command line; process, setup, and shared rows stay non-retirable. Under provisional Q1, the full-wait rows of task hand-in-every-wait-and-keep-one-full-wait were reclassified from process to logic retired with their short-wait code tests and plants (a wait for a lock or a turn is logic proven once: the product hands the one constant `ctx_storage::LOCK_WAIT` of 60 s at every wait call, tests of the code hand milliseconds, and every refusal line keeps the literal `(60 s timeout)`); the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts`, kept process, and the checker is unchanged. A kept row writes `-` for either column except a recorded note of a trimmed part (`tests/engine/config.test.ts` row 29 carries its trimmed live config.lock wait part's staying tests and plant).
+- `disposition`: `kept` or `retired`. Only `logic`, `door`, `command-line-own`, and `process` rows retire; a setup or shared row is kept untouched. A `command-line-own` row retires only to a direct test of the command line's functions in the engine crate: its `staying_tests` names at least one `rust:` test under `base/crates/engine/tests/` and its `plants` names at least one plant. A `process` row retires only to the Rust in-process proof of the signal, lock, or stop path it leaves: its `staying_tests` names at least one `rust:` test under `base/crates/` and its `plants` names at least one plant. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on every platform, with one outside case staying for each verb at the command line; setup and shared rows stay non-retirable. Under provisional Q1, the full-wait rows of task hand-in-every-wait-and-keep-one-full-wait were reclassified from process to logic retired with their short-wait code tests and plants (a wait for a lock or a turn is logic proven once: the product hands the one constant `ctx_storage::LOCK_WAIT` of 60 s at every wait call, tests of the code hand milliseconds, and every refusal line keeps the literal `(60 s timeout)`); the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts`, kept process, and the checker is unchanged. A kept row writes `-` for either column except a recorded note of a trimmed part (`tests/engine/config.test.ts` row 29 carries its trimmed live config.lock wait part's staying tests and plant).
 - `owner_family`: `-` on every row under the reconciled one-owner convention: all eight families are taken, no `shared` row remains, and each case belongs to exactly one family ledger, whose `family` column names its owner (see "One owner for every case"). While a family is untaken, a `shared` row names the family that owns its logic, one of the eight family slugs: `task-verbs`, `unit-writing-verbs`, `entries-and-findings`, `reading-verbs`, `transfer-and-sweeps`, `lanes-and-rhythms`, `store-verbs-and-configuration`, `reference-check-and-turns`, and is sorted into that family's ledger as logic, a door's proof, or the command line's own when the family is taken; the checker still validates that form in its fixture.
-- `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `command-line-own` row names at least one `rust:` entry under `base/crates/engine/tests/` (the direct engine-crate test that calls the command line's function and reads its text and exit code). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
+- `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `command-line-own` row names at least one `rust:` entry under `base/crates/engine/tests/` (the direct engine-crate test that calls the command line's function and reads its text and exit code). A retired `process` row names at least one `rust:` entry under `base/crates/` (the in-process Rust proof of the signal, lock, or stop path it leaves). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
 - `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane); a retired `command-line-own` row names at least one. A kept row writes `-` unless it carries a pending gap note in `plants`, as the three kept door-wide rows do for the no-hook-told rule. A retired `data-program` door row whose cited in-process wiring test only refuses before the job is built, or whose planned in-process wiring test is missing at the cut, carries a `pending-positive:` entry in `plants` naming the verb and the positive round-trip wiring test still needed.
 
 Every field escapes backslash, tab, newline, and carriage return as `\\`, `\t`, `\n`, and `\r`.
@@ -270,7 +270,16 @@ setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 l
 command-line-own; rows 2, 10, 39 and 43 reclassified from process kept to logic retired under
 provisional Q1 with their short-wait tests and plants); doors command-line 135, data-program
 19, other 39; kinds logic 92, command-line-own 47, process 50, setup 3, door 1, shared 0; zero
-pending-positive entries and zero fallback markers. Rows 5 and 47 to 55 cite the positive wire test
+pending-positive entries and zero fallback markers. At the storage wave's step seven, rows 185
+(K3, the held read outside case) and 189 (the outside lock-pid case) retired to the Rust
+in-process proofs
+`base/crates/storage/tests/front_driver_child.rs::signal_during_in_process_posix_write_cleans_lock_temp_and_stage`,
+`base/crates/ctx-loop/tests/signal_hold.rs::signal_cleanup_holds_the_registry_through_the_exit_seam`,
+and
+`base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands`
+with their plants and their closed-list rows removed; the ledger now holds 52 kept rows over 52
+distinct cases (1 door command-line, 48 process, 3 setup) and 141 retired rows over 141 distinct
+cases (92 logic, 47 command-line-own, 2 process); kinds process 50, setup 3, door 1, shared 0. Rows 5 and 47 to 55 cite the positive wire test
 `base/crates/record/tests/wire.rs::task_add_builds_the_add_job_and_puts_its_answer_back` and
 rows 56 to 60 cite `base/crates/record/tests/wire.rs::lane_create_builds_the_create_job_and_puts_its_answer_back`.
 Each retired logic row cites the applicable core tests in
@@ -415,10 +424,11 @@ The checker reads a named vitest JSON report (`tests/.reports/last.json` is the 
 and one ledger file. It exits 0 only when the ledger's header, escapes, kinds, doors,
 dispositions, owner families, and order are valid, every kept case is present and passed in the report, every
 case whose rows are all retired is absent from the report, and every staying test is present and
-passed (vitest entries) or declared (rust entries). Only `logic`, `door`, and `command-line-own`
-rows may retire; a retired `command-line-own` row must name at least one `rust:` staying test
-under `base/crates/engine/tests/` and at least one plant, and process, setup, and shared rows
-stay non-retirable. With `--complete`, every test the report
+passed (vitest entries) or declared (rust entries). Only `logic`, `door`, `command-line-own`,
+and `process` rows may retire; a retired `command-line-own` row must name at least one `rust:`
+staying test under `base/crates/engine/tests/` and at least one plant, a retired `process` row
+must name at least one `rust:` staying test under `base/crates/` and at least one plant, and
+setup and shared rows stay non-retirable. With `--complete`, every test the report
 carries must be named by a ledger row, so a row deleted from a clean ledger reads red. Exit 1
 names each finding on stderr; exit 2 is a usage, read, or parse failure.
 
@@ -445,7 +455,7 @@ gated cost.
   proves the counter is non-blind and well formed, printing `counter: ok (<N> calls, <C> covered
   calls, <E> storage entries, <H> child starts)` rc 0 only when every call line carries a string
   array or null `storage` and a non-negative integer `children`, and at least one call carries a
-  nonempty `storage` array; a blind counter (no nonempty storage array, or no call lines) exits 1,
+  nonempty `storage` array; a blind counter (no nonempty storage array) exits 1,
   and usage, a missing or unreadable log folder, no worker file, a malformed line, a missing
   field, or no call lines exit 2. `tests/harness/storage-counter.test.ts` pins the exact library
   lines and the child count on the in-process path as the counter's positive control, and the

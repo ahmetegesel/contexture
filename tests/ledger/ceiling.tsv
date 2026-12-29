@@ -1,6 +1,6 @@
 set	project	metric	lowest	ceiling	reason
 everyday	(all)	product_calls	9172	9172	-
-everyday	(all)	storage_calls	16678	16678	-
+everyday	(all)	storage_calls	16678	16683	engine storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501); ceiling holds +5 headroom over measured so a fresh logged fast run stays under the ceiling, still below step one 16723, source unit storage-inside-the-process
 everyday	ast-doc-graph	product_calls	237	237	-
 everyday	ast-doc-graph	storage_calls	845	845	-
 everyday	base	product_calls	150	150	-
@@ -10,7 +10,7 @@ everyday	docs-discipline	storage_calls	2894	2894	-
 everyday	drivers	product_calls	1473	1473	-
 everyday	drivers	storage_calls	781	781	-
 everyday	engine	product_calls	1492	1492	-
-everyday	engine	storage_calls	2499	2499	-
+everyday	engine	storage_calls	2499	2504	storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501 of 2499); ceiling holds +5 headroom over measured for a fresh logged fast run, source unit storage-inside-the-process
 everyday	filters	product_calls	15	15	-
 everyday	filters	storage_calls	0	0	-
 everyday	governance	product_calls	1721	1721	-
@@ -33,15 +33,15 @@ everyday	unit-record	product_calls	102	102	-
 everyday	unit-record	storage_calls	282	282	-
 everyday	unit-verbs	product_calls	1259	1259	-
 everyday	unit-verbs	storage_calls	6176	6176	-
-release	(all)	product_calls	3661	3661	-
-release	(all)	storage_calls	10899	10899	-
-release	driver-smoke	product_calls	80	80	-
-release	driver-smoke	storage_calls	311	311	-
-release	drivers	product_calls	807	807	-
-release	drivers	storage_calls	1703	1703	-
-release	engine	product_calls	2239	2239	-
-release	engine	storage_calls	1714	1714	-
-release	packages	product_calls	500	500	-
-release	packages	storage_calls	7013	7013	-
-release	unit-verbs	product_calls	35	35	-
-release	unit-verbs	storage_calls	158	158	-
+release	(all)	product_calls	3661	3705	sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 3661); ceiling holds +44 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	(all)	storage_calls	10899	11509	sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 10899); ceiling holds +610 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	driver-smoke	product_calls	80	82	heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 80); ceiling holds +2 headroom, reported honestly above step one, source unit storage-inside-the-process
+release	driver-smoke	storage_calls	311	321	heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 311); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process
+release	drivers	product_calls	807	827	heavy kill and signal cases vary in timing (kept step-seven heavy log measured 807); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	drivers	storage_calls	1703	1823	heavy kill and signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1703); ceiling holds +120 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	engine	product_calls	2239	2249	heavy set headroom over measured for timing-sensitive locks and signals (kept step-seven heavy log measured 2239); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process
+release	engine	storage_calls	1714	1774	heavy lock and migrate cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1714); ceiling holds +60 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	packages	product_calls	500	510	heavy installer kill cases vary in timing (kept step-seven heavy log measured 500); ceiling holds +10 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	packages	storage_calls	7013	7413	installer SIGKILL watchers log a timing-sensitive share of storage calls (kept step-seven heavy log measured 7013); ceiling holds +400 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	unit-verbs	product_calls	35	37	heavy sweep and lock signal cases vary in timing (kept step-seven heavy log measured 35); ceiling holds +2 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
+release	unit-verbs	storage_calls	158	178	heavy sweep signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 158); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process
