@@ -406,6 +406,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output)
         };
         let mut shown = 0usize;
         let mut body = Vec::new();
+        let mut strays: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         if json {
             body.extend_from_slice(&wire::cat(&[
                 b"{\"container\":",
@@ -413,20 +414,39 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output)
                 b",\"records\":[",
             ]));
         }
+        let prefix = wire::cat(&[&pc, b"/"]);
         for (i, k) in keys.iter().enumerate() {
+            let id = k.as_slice().strip_prefix(prefix.as_slice()).unwrap_or(k);
             let raw = values.get(i).cloned().flatten().unwrap_or_default();
-            let eff = match wire::effective(&l, &raw, &lbl, sink) {
-                Ok(v) => v,
-                Err(rc) => return rc,
+            let mut stray_reason: Option<Vec<u8>> = None;
+            if let Err(e) = ctx_core::store_text::parse(&raw) {
+                stray_reason = Some(ctx_record::refusal::store_text_body(&e.kind, e.line));
+            } else if !wire::word_ok(id) {
+                stray_reason = Some(wire::cat(&[
+                    b"malformed id '",
+                    &wire::escape(id),
+                    b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+                ]));
+            }
+            let eff = if stray_reason.is_some() {
+                Vec::new()
+            } else {
+                match wire::effective_result(&l, &raw) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        stray_reason = Some(ctx_record::refusal::store_text_body(&e.kind, e.line));
+                        Vec::new()
+                    }
+                }
             };
+            if let Some(reason) = stray_reason {
+                strays.push((k.clone(), wire::cat(&[b"not a record: ", &reason])));
+                continue;
+            }
             let parsed = records::parse(&eff).unwrap_or_default();
             if !parsed.matches(&filters) {
                 continue;
             }
-            let id = k
-                .as_slice()
-                .strip_prefix(&wire::cat(&[&pc, b"/"])[..])
-                .unwrap_or(k);
             if json {
                 if shown > 0 {
                     body.push(b',');
@@ -446,11 +466,28 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output)
             shown += 1;
         }
         if json {
-            body.extend_from_slice(&wire::cat(&[
-                b"],\"total\":",
-                shown.to_string().as_bytes(),
-                b"}\n",
-            ]));
+            body.extend_from_slice(&wire::cat(&[b"],\"total\":", shown.to_string().as_bytes()]));
+            if !strays.is_empty() {
+                body.extend_from_slice(b",\"strays\":[");
+                for (i, (key, reason)) in strays.iter().enumerate() {
+                    if i > 0 {
+                        body.push(b',');
+                    }
+                    body.extend_from_slice(&wire::cat(&[
+                        b"{\"key\":",
+                        &records::jesc(key),
+                        b",\"reason\":",
+                        &records::jesc(reason),
+                        b"}",
+                    ]));
+                }
+                body.push(b']');
+            }
+            body.extend_from_slice(b"}\n");
+        } else {
+            for (key, reason) in &strays {
+                body.extend_from_slice(&wire::cat(&[key, b": ", reason, b"\n"]));
+            }
         }
         wire::out(&body, sink);
         return 0;

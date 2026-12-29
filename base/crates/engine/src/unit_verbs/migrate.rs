@@ -4,12 +4,15 @@
 //! stamp, and the signal handling stay this command's own. The root move and the pointer rewrite
 //! are ctx migrate's steps, and every non sweep form refuses naming it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, Once};
 
 use ctx_core::contract::{Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_STORAGE_READ};
 use ctx_core::job::{Caller, Job, SweepCall, SweepGuard, SweepPlan};
-use ctx_core::sweep::{record_leftover_keys, record_segment_targets, RecordSegment};
+use ctx_core::sweep::{
+    record_leftover_keys, record_leftover_totals, record_segment_folders, record_segment_targets,
+    RecordSegment,
+};
 use ctx_storage::flags;
 use ctx_storage::sys::{
     dirname, env_bytes, exists, is_file, mkdir_p, move_entry, path_of, placed, remove_file,
@@ -264,16 +267,108 @@ fn record_sweep_context(
     })
 }
 
+/// The one measure of the records of no declared container a record-shaped drawer holds: their
+/// count and bytes from the same listing and sizes the sweep reads. A drawer without the unit
+/// declaration record (an old document drawer) has none.
+pub(super) fn record_leftover_measure(root: &[u8]) -> Result<(i64, i64), ()> {
+    let Some(root_rel) = record_sweep_root(root) else {
+        return Ok((0, 0));
+    };
+    let ctx = record_sweep_context(root, root_rel).map_err(|_| ())?;
+    let (count, bytes) = record_leftover_totals(&ctx.keys, &ctx.sizes);
+    Ok((count as i64, bytes as i64))
+}
+
+/// The one probe measure the nudge and diagnose share: the driver's probe answer flattened,
+/// with the records of no declared container merged in.
+pub(super) fn merged_unit_leftovers(root: &[u8]) -> Result<(Vec<u8>, i64, i64), ()> {
+    let store = ctx_loop::store::Store::open(root, b"unit");
+    let raw = store.leftovers().map_err(|_| ())?;
+    merged_unit_leftovers_raw(root, &raw)
+}
+
+/// The same measure over a probe answer already read: the flat answer with the records of no
+/// declared container merged in, their count, and their bytes.
+pub(super) fn merged_unit_leftovers_raw(
+    root: &[u8],
+    raw: &[u8],
+) -> Result<(Vec<u8>, i64, i64), ()> {
+    let flat = ctx_storage::json::flatten(raw).map_err(|_| ())?;
+    let (count, bytes) = record_leftover_measure(root)?;
+    Ok((
+        views::with_record_leftovers(&flat, count, bytes, 0, None),
+        count,
+        bytes,
+    ))
+}
+
+/// The folders a dry run of a record segment expects removal to empty: each candidate folder
+/// from the deepest up, only when every entry it holds is a target file or a candidate child
+/// folder already emptied; an unreadable folder or any entry that stays leaves it standing.
+fn folders_would_empty(
+    root: &[u8],
+    root_rel: &[u8],
+    segment: &SweepSegment,
+    keys: &[Vec<u8>],
+    targets: &RecordSegment,
+) -> i64 {
+    let candidates = record_segment_folders(keys, segment);
+    let target_set: HashSet<&[u8]> = targets.keys.iter().map(Vec::as_slice).collect();
+    let mut dirs = candidates;
+    dirs.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    let mut removed: HashSet<Vec<u8>> = HashSet::new();
+    let base = cat(&[root, b"/", root_rel]);
+    for dir in &dirs {
+        let full = cat(&[&base, b"/", dir]);
+        let Ok(rd) = std::fs::read_dir(path_of(&full)) else {
+            continue;
+        };
+        let mut removable = true;
+        for ent in rd {
+            let Ok(ent) = ent else {
+                removable = false;
+                break;
+            };
+            let name = ctx_storage::sys::os_bytes(ent.file_name().as_os_str());
+            let rel = cat(&[dir.as_slice(), b"/", name.as_slice()]);
+            let Ok(ft) = ent.file_type() else {
+                removable = false;
+                break;
+            };
+            if ft.is_dir() {
+                if !removed.contains(&rel) {
+                    removable = false;
+                    break;
+                }
+            } else if ft.is_file() {
+                let key = rel.strip_suffix(b".md").unwrap_or(&rel);
+                if !target_set.contains(key) {
+                    removable = false;
+                    break;
+                }
+            } else {
+                removable = false;
+                break;
+            }
+        }
+        if removable {
+            removed.insert(dir.clone());
+        }
+    }
+    removed.len() as i64
+}
+
 /// One segment's records of no declared container: moved into the same stamped backup tree
 /// storage.sweep uses (`sweep-<stamp>/unit/root/<key>.md`), or with --delete removed, then the
-/// folders their removal leaves empty are removed up to the record root.
+/// folders their removal leaves empty are removed up to the record root; returns how many
+/// folders removal actually emptied.
 fn apply_record_sweep(
     root: &[u8],
     ctx: &RecordSweep,
     segment: &RecordSegment,
     del: bool,
     stamp: &[u8],
-) -> Result<(), Vec<u8>> {
+) -> Result<i64, Vec<u8>> {
     for key in &segment.keys {
         let src = cat(&[root, b"/", &ctx.root_rel, b"/", key, b".md"]);
         if !is_file(&src) {
@@ -311,6 +406,7 @@ fn apply_record_sweep(
         }
     }
     let root_dir = cat(&[root, b"/", &ctx.root_rel]);
+    let mut removed = 0i64;
     for key in &segment.keys {
         let src = cat(&[root, b"/", &ctx.root_rel, b"/", key, b".md"]);
         let mut dir = dirname(&src).to_vec();
@@ -318,10 +414,21 @@ fn apply_record_sweep(
             if std::fs::remove_dir(path_of(&dir)).is_err() {
                 break;
             }
+            removed += 1;
             dir = dirname(&dir).to_vec();
         }
     }
-    Ok(())
+    Ok(removed)
+}
+
+/// Whether a segment's refusal is the storage layer stopping at a symbolic link at a document's
+/// key path: that stops only its own unit's sweep, its line naming the path.
+fn is_link_at_key_refusal(r: &Refusal) -> bool {
+    const NEEDLE: &[u8] = b"symbolic link at a document's key path";
+    let RefusalKind::SweepFailed { line, .. } = &r.kind else {
+        return false;
+    };
+    line.windows(NEEDLE.len()).any(|w| w == NEEDLE)
 }
 
 /// The declaration guard: the state is declared unsearched, as the data reader marked it.
@@ -673,16 +780,21 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     }
 
     let mut done: Vec<(SweepSegment, Vec<u8>)> = Vec::new();
+    let mut link_failures: Vec<Refusal> = Vec::new();
     let mut items: i64 = 0;
     let mut fallback_asked = false;
     let mut fallback_walked = false;
-    for segment in &segments {
+    'segments: for segment in &segments {
         if !dry && !matches!(segment, SweepSegment::Top) && (!fallback_asked || fallback_walked) {
             fallback_asked = true;
             match job(inputs, &guard_job(segment)) {
                 Ran::Answered { answer, .. } => match *answer {
                     Answer::SweepGuarded { walked } => fallback_walked = walked,
                     Answer::SweepRefused { refusal } => {
+                        if is_link_at_key_refusal(&refusal) {
+                            link_failures.push(refusal);
+                            continue 'segments;
+                        }
                         settle(root, dry);
                         wire::out(&stopped(&done, dry, del, &stamp, items, record), sink);
                         return wire::refused(&refusal, sink);
@@ -694,6 +806,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                     }
                 },
                 Ran::Refused(r) => {
+                    if is_link_at_key_refusal(&r) {
+                        link_failures.push(r);
+                        continue 'segments;
+                    }
                     settle(root, dry);
                     wire::out(&stopped(&done, dry, del, &stamp, items, record), sink);
                     return wire::refused(&r, sink);
@@ -719,21 +835,26 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                     };
                     if let Some(ctx) = &record_ctx {
                         let targets = record_segment_targets(&ctx.keys, &ctx.sizes, &segment);
-                        if !dry {
-                            if let Err(msg) = apply_record_sweep(root, ctx, &targets, del, &stamp) {
-                                settle(root, dry);
-                                line(
-                                    &cat(&[b"migrate: error: ", &msg, b" (ERR_STORAGE_WRITE)"]),
-                                    sink,
-                                );
-                                return 2;
+                        let emptied = if dry {
+                            folders_would_empty(root, &ctx.root_rel, &segment, &ctx.keys, &targets)
+                        } else {
+                            match apply_record_sweep(root, ctx, &targets, del, &stamp) {
+                                Ok(n) => n,
+                                Err(msg) => {
+                                    settle(root, dry);
+                                    line(
+                                        &cat(&[b"migrate: error: ", &msg, b" (ERR_STORAGE_WRITE)"]),
+                                        sink,
+                                    );
+                                    return 2;
+                                }
                             }
-                        }
+                        };
                         flat = views::with_record_leftovers(
                             &flat,
                             targets.keys.len() as i64,
                             targets.bytes as i64,
-                            targets.folders as i64,
+                            emptied,
                             (!dry && !del).then_some(stamp.as_slice()),
                         );
                     }
@@ -741,6 +862,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                     done.push((segment, flat));
                 }
                 Answer::SweepRefused { refusal } => {
+                    if is_link_at_key_refusal(&refusal) {
+                        link_failures.push(refusal);
+                        continue 'segments;
+                    }
                     settle(root, dry);
                     let n = items + swept_before(&refusal);
                     wire::out(&stopped(&done, dry, del, &stamp, n, record), sink);
@@ -753,6 +878,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 }
             },
             Ran::Refused(r) => {
+                if is_link_at_key_refusal(&r) {
+                    link_failures.push(r);
+                    continue 'segments;
+                }
                 settle(root, dry);
                 let n = items + swept_before(&r);
                 wire::out(&stopped(&done, dry, del, &stamp, n, record), sink);
@@ -767,6 +896,30 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
     }
     settle(root, dry);
+    if !link_failures.is_empty() {
+        if !done.is_empty() {
+            for (segment, flat) in &done {
+                let text = if record {
+                    views::sweep_summary_records(flat)
+                } else {
+                    views::sweep_summary(flat)
+                };
+                let t = text.strip_suffix(b"\n").unwrap_or(&text).to_vec();
+                wire::out(&label(segment, &t), sink);
+            }
+            let flats: Vec<&[u8]> = done.iter().map(|(_, f)| f.as_slice()).collect();
+            let closing = if record {
+                views::sweep_close_records(&flats)
+            } else {
+                views::sweep_close(&flats)
+            };
+            wire::out(&closing, sink);
+        }
+        for r in &link_failures {
+            let _ = wire::refused(r, sink);
+        }
+        return 2;
+    }
     if done.is_empty() {
         wire::out(b"swept: no unit to sweep\n", sink);
         return 0;

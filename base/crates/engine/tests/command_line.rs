@@ -2960,8 +2960,8 @@ fn store_clean_fixture(case: &support::Case) {
         b"description: the items container\nminting: given\nfields: what: required line\n",
     )
     .expect("the items declaration");
-    std::fs::write(store.join("items/a"), b"what: a\n").expect("the first record");
-    std::fs::write(store.join("items/b"), b"what: b\n").expect("the second record");
+    std::fs::write(store.join("items/a"), b"what: \"a\"\n").expect("the first record");
+    std::fs::write(store.join("items/b"), b"what: \"b\"\n").expect("the second record");
 }
 
 fn plant_store_leftovers(case: &support::Case) {
@@ -3178,7 +3178,7 @@ fn store_check_help_and_argument_refusals_print_todays_lines() {
     assert_eq!(
         help_text,
         concat!(
-            "ctx store check: name every record that breaks its container's current declaration, or a named declaration file it would break, or with --leftovers what the store's storage holds beyond its keys, and with --sweep clear it\n",
+            "ctx store check: name every record that breaks its container's current declaration, or a named declaration file it would break, or with --leftovers what the store's storage holds beyond its records' keys, and with --sweep clear it\n",
             "\n",
             "usage:\n",
             "  ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]\n",
@@ -3186,8 +3186,9 @@ fn store_check_help_and_argument_refusals_print_todays_lines() {
             "help:\n",
             "  prints one line per record and field, <container>/<id>: <field>: <reason>, for a required field absent, a value outside its one-of set, a shape other than the declared one, or a leftover field the declaration no longer names; declarations change forward only, so a record breaking a later declaration is fixed by its next write (set, or --unset=<field> for a leftover)\n",
             "  --declaration=<file> reads a declaration from a file through the same validator an install reads, without a live declaration needed, and names the records that file would break: the check before an update applies a changed declaration, its file named as the extension folder gives it, rc 1 when any record would break, nothing written\n",
-            "  --leftovers reads the store's own storage instead, a whole read only walk through the storage layer's probe: one line per kind found beyond the records' keys, root: <kind>: <count> (<bytes> bytes), the kinds stray files, folders outside the key shape, empty folders (one an older release left after a container drop; a drop now removes its folder with its last record), symbolic links, special files, unreadable folders, lock or write remnants, keys the key rule refuses (a file named as a record whose name the key rule refuses), and names holding a newline (counted with their bytes, never parsed); it names no path and removes nothing; a driver that keeps no file tree refuses rc 2 (ERR_CAPABILITY_UNSUPPORTED)\n",
-            "  --leftovers --sweep clears it through the storage layer's sweep: every kind beyond the records' keys moved into a backup stamped for the run, or with --delete removed outright with no backup kept, a folder holding no record below it moved or removed whole as one item and counted as emptied, a record or declaration never touched; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it, but left untouched and named; a name holding a newline in its reach refuses the sweep rc 2, the dry run too, since the sweep never parses such a name; it prints one line per kind swept, root: <kind>: <count> (<bytes> bytes), root: folders emptied: <n> and root: unreadable folders left: <n> when any, then one closing line: swept: moved <n> items (<bytes> bytes) into the backup stamped <stamp> and emptied <e> folders, swept: deleted ... with no backup kept, or swept: nothing beyond the documents; nothing moved, a line ending , leaving <n> unreadable folders untouched (their rights need fixing) when the sweep left any (swept: nothing moved, leaving ... when only those remain); a second run moves nothing\n",
+            "  a file under a declared container that is no record is named by its key, <container>/<id>: not a record: <reason>, after the good records and never as a refusal that names nothing; a container's check prints it and exits rc 1, and list prints it and exits rc 0, its --json records holding the good records alone and a strays array naming each key and reason\n",
+            "  --leftovers reads the store's own storage instead, a whole read only probe and the records of the declared containers: one line per kind found beyond the records' keys, root: <kind>: <count> (<bytes> bytes), the kinds stray files, folders outside the key shape, empty folders (one an older release left after a container drop; a drop now removes its folder with its last record), symbolic links, special files, unreadable folders, lock or write remnants, keys the key rule refuses (a file named as a record whose name the key rule refuses), names holding a newline (counted with their bytes, never parsed), records of no declared container (a record under a container no declaration names), and stray files under a declared container (a file under a declared container that is no record), the declaration container and the reserved declaration and trace areas never counted; it names no path and removes nothing; a driver that keeps no file tree refuses rc 2 (ERR_CAPABILITY_UNSUPPORTED)\n",
+            "  --leftovers --sweep clears it: every kind beyond the records' keys moved into a backup stamped for the run, or with --delete removed outright with no backup kept, records of no declared container and stray files under a declared container moved into the same stamped backup tree or deleted with --delete, a folder holding no record below it moved or removed whole as one item and counted as emptied, a declared record, a declaration, a trace, or a removal record never touched; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it, but left untouched and named; a name holding a newline in its reach refuses the sweep rc 2, the dry run too, since the sweep never parses such a name; it prints one line per kind swept, root: <kind>: <count> (<bytes> bytes), root: folders emptied: <n> and root: unreadable folders left: <n> when any, then one closing line: swept: moved <n> items (<bytes> bytes) into the backup stamped <stamp> and emptied <e> folders, swept: deleted ... with no backup kept, or swept: nothing beyond the records; nothing moved, a line ending , leaving <n> unreadable folders untouched (their rights need fixing) when the sweep left any (swept: nothing moved, leaving ... when only those remain); a second run moves nothing\n",
             "  --sweep --dry-run takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do (dry run: would move ...); the human's word comes before a sweep, the dry run first\n",
             "  exit codes: 0 every record conforms, nothing lies beyond the keys (nothing printed), or the sweep or its dry run completed; 1 a record does not, something lies beyond the keys, or a usage error (--dry-run or --delete without --sweep among them); an undeclared or dropped container rc 1 (ERR_ENTITY_NOT_FOUND); 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept)\n",
             "  example: ctx store check notes\n",
@@ -3197,7 +3198,7 @@ fn store_check_help_and_argument_refusals_print_todays_lines() {
         "store check help exact bytes"
     );
     for part in [
-        "lock or write remnants, keys the key rule refuses (a file named as a record whose name the key rule refuses), and names holding a newline (counted with their bytes, never parsed)",
+        "lock or write remnants, keys the key rule refuses (a file named as a record whose name the key rule refuses), names holding a newline (counted with their bytes, never parsed), records of no declared container (a record under a container no declaration names), and stray files under a declared container (a file under a declared container that is no record)",
         "a folder holding no record below it moved or removed whole as one item and counted as emptied",
         "a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it, but left untouched and named",
         "a name holding a newline in its reach refuses the sweep rc 2, the dry run too",
@@ -3325,7 +3326,7 @@ fn plant_ln_leftovers(case: &support::Case) {
 
 fn nudge_line(items: &str, bytes: u32) -> String {
     format!(
-        "NUDGE: the record's storage holds {items} ({bytes} bytes) beyond its documents; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n"
+        "NUDGE: the record's storage holds {items} ({bytes} bytes) beyond its records; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n"
     )
 }
 
@@ -3521,6 +3522,7 @@ fn migrate_help_flags_print_the_help_table() {
         "  --sweep --dry-run computes the same sweep, takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do; the human's word comes before a sweep, the dry run first\n",
         "  on a document drawer the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched (at record format 2 the unit declaration record _decl/unit admits it), and rc 1 before anything of it is swept, the dry run alike, for a unit or key prefix whose keys the storage layer holds in both roots\n",
         "  a refusal midway first prints the line of every unit swept before it and one line with the run total swept before the stop and the backup's stamp when one was made (stopped: swept <n> items before the stop, moved into the backup stamped <stamp>, stopped: swept <n> items before the stop, deleted with no backup kept, or stopped: nothing swept before the stop, the dry run's close saying would stop after n items; nothing written), then the refusal, the units swept before it staying swept; a hangup, an interrupt, or a termination stops the sweep: the verb sends its children a termination, waits for them, names the stop on one line, and exits 129, 130, or 143\n",
+        "  a unit named twice is swept once; a symbolic link at a document's key path stops only its own unit's sweep, the refusal naming the path, other units still sweep under --all, and the run exits rc 2 after reporting it; a folder is counted emptied only when removal actually empties it, so a folder that stays is not counted\n",
         "  the whole workspace migration (converting records and old files to format 2) is ctx migrate; this verb keeps the sweep\n",
         "  a sweep run (never a dry run) holds back the leftovers nudge of ctx unit list while it sweeps, so no listing measures during the sweep, its mark carrying the verb's pid so a mark whose verb is gone holds nothing back, and lets the next listing measure again once it ends or is stopped by a signal\n",
         "  exit codes: 0 swept or nothing to do; 1 a bare call, a bad argument, an unknown unit, or a unit or key prefix whose keys the storage layer holds in both roots or, on a document drawer, a unit declaration that does not declare the state unsearched; 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept; a storage layer without the sweep refuses); 129, 130, or 143 a sweep stopped by a signal\n",
@@ -12058,4 +12060,424 @@ fn family_three_commands_help_usage_and_direct_refusals() {
             "undeclared flag on {act}"
         );
     }
+}
+
+/// A minimal drawer put at the record-shaped unit world the sweep's record path reads: the
+/// unit module's shipped declaration with no unsearched lines and the unit declaration record
+/// standing in the record root.
+fn record_world_case(case: &support::Case) {
+    let data = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../base/.contexture/modules/unit/data"),
+    )
+    .expect("the shipped unit declaration");
+    std::fs::write(case.root.join(".contexture/modules/unit/data"), data)
+        .expect("the shipped unit declaration written");
+    let units = case.root.join(".contexture/units");
+    std::fs::create_dir_all(units.join("_decl")).expect("the declaration area");
+    std::fs::write(
+        units.join("_decl/unit.md"),
+        b"description: unit records\nkey: <unit...>\n",
+    )
+    .expect("the unit declaration record");
+}
+
+fn plant_unit_record(case: &support::Case, key: &str, bytes: &[u8]) {
+    let path = case
+        .root
+        .join(".contexture/units")
+        .join(format!("{key}.md"));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("the record folder");
+    }
+    std::fs::write(path, bytes).expect("the unit record file");
+}
+
+#[test]
+fn the_unit_leftovers_measure_agrees_across_nudge_diagnose_and_the_dry_run_on_a_record_drawer() {
+    let _serial = support::serial();
+    let case = support::case("record-leftovers-measure");
+    record_world_case(&case);
+    plant_unit_record(
+        &case,
+        "garden",
+        b"status: \"active\"\nobjective: \"Garden\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/scope/s1",
+        b"status: \"waiting\"\nobjective: \"Scope\"\n",
+    );
+    plant_unit_record(&case, "garden/widget/w-one", b"title: \"no container\"\n");
+    write_under(&case, ".contexture/units/garden/notes.txt", b"12345");
+    write_under(&case, ".contexture/units/garden/bad name.md", b"1234567");
+    std::fs::create_dir_all(case.root.join(".contexture/units/garden/locked"))
+        .expect("the empty folder");
+    remove_mark(&case);
+    let listed = case.list(&[]);
+    assert_eq!(listed.2, 0, "record list rc stderr: {}", text(&listed.1));
+    assert_eq!(
+        text(&listed.1),
+        nudge_line("4 items", 34),
+        "the nudge names every kind including the records of no declared container"
+    );
+    let diagnose = case.diagnose(&["--leftovers"]);
+    assert_eq!(
+        diagnose.2,
+        0,
+        "record diagnose rc stderr: {}",
+        text(&diagnose.1)
+    );
+    let body = text(&diagnose.0);
+    assert!(
+        body.contains("root: 3 records in ") && body.contains(
+            "beyond them: stray files 1 (5 bytes), empty folders 1 (0 bytes), keys the key rule refuses 1 (7 bytes), records of no declared container 1 (22 bytes)"
+        ),
+        "diagnose record line: {body}"
+    );
+    let json = text(&case.diagnose(&["--leftovers", "--json"]).0);
+    assert!(
+        json.contains("\"record_leftovers\":{\"count\":1,\"bytes\":22}"),
+        "diagnose json record kind: {json}"
+    );
+    let dry = case.migrate(&["--sweep", "--dry-run", "--all"]);
+    assert_eq!(dry.2, 0, "record dry rc stderr: {}", text(&dry.1));
+    assert_eq!(
+        text(&dry.0),
+        concat!(
+            "unit garden: stray files 1 (5 bytes), empty folders 1 (0 bytes), keys the key rule refuses 1 (7 bytes), records of no declared container 1 (22 bytes); 1 folder emptied\n",
+            "outside the units: nothing beyond the records\n",
+            "dry run: would move 4 items (34 bytes) and empty 1 folder; nothing written\n",
+        ),
+        "record dry stdout"
+    );
+}
+
+#[test]
+fn duplicate_unit_names_count_once_in_the_record_dry_run() {
+    let _serial = support::serial();
+    let case = support::case("record-duplicate-units");
+    record_world_case(&case);
+    plant_unit_record(
+        &case,
+        "garden",
+        b"status: \"active\"\nobjective: \"Garden\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/scope/s1",
+        b"status: \"waiting\"\nobjective: \"Scope\"\n",
+    );
+    plant_unit_record(&case, "garden/widget/w-one", b"title: \"no container\"\n");
+    let dry = case.migrate(&["--sweep", "--dry-run", "garden", "garden"]);
+    assert_eq!(dry.2, 0, "duplicate dry rc stderr: {}", text(&dry.1));
+    assert_eq!(
+        text(&dry.0),
+        concat!(
+            "unit garden: records of no declared container 1 (22 bytes); 1 folder emptied\n",
+            "dry run: would move 1 item (22 bytes) and empty 1 folder; nothing written\n",
+        ),
+        "duplicate dry stdout"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_stays_is_not_counted_emptied_and_unreadable_folders_are_left_and_named() {
+    use std::os::unix::fs::PermissionsExt;
+    let _serial = support::serial();
+    let case = support::case("record-folder-stays");
+    record_world_case(&case);
+    plant_unit_record(
+        &case,
+        "garden",
+        b"status: \"active\"\nobjective: \"Garden\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/scope/s1",
+        b"status: \"waiting\"\nobjective: \"Scope\"\n",
+    );
+    plant_unit_record(&case, "garden/widget/w-one", b"title: \"no container\"\n");
+    let shut = case.root.join(".contexture/units/garden/widget/shut");
+    let locked = case.root.join(".contexture/units/garden/locked");
+    std::fs::create_dir_all(&shut).expect("the unreadable subfolder");
+    std::fs::create_dir_all(&locked).expect("the unreadable folder");
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000))
+        .expect("the subfolder made unreadable");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+        .expect("the folder made unreadable");
+    let dry = case.migrate(&["--sweep", "--dry-run", "--all"]);
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755))
+        .expect("the subfolder rights restored");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
+        .expect("the folder rights restored");
+    assert_eq!(dry.2, 0, "folder dry rc stderr: {}", text(&dry.1));
+    assert_eq!(
+        text(&dry.0),
+        concat!(
+            "unit garden: records of no declared container 1 (22 bytes); 0 folders emptied, leaving 2 unreadable folders untouched (their rights need fixing)\n",
+            "outside the units: nothing beyond the records\n",
+            "dry run: would move 1 item (22 bytes) and empty 0 folders, leaving 2 unreadable folders untouched (their rights need fixing); nothing written\n",
+        ),
+        "folder dry stdout"
+    );
+    let _ = std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000));
+    let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000));
+    let swept = case.migrate(&["--sweep", "--all"]);
+    let _ = std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755));
+    let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755));
+    assert_eq!(swept.2, 0, "folder sweep rc stderr: {}", text(&swept.1));
+    assert_eq!(
+        text(&swept.0),
+        concat!(
+            "unit garden: records of no declared container 1 (22 bytes); 0 folders emptied, leaving 2 unreadable folders untouched (their rights need fixing)\n",
+            "outside the units: nothing beyond the records\n",
+            "swept: moved 1 item (22 bytes) into the backup stamped 20260927-000000-4242 and emptied 0 folders, leaving 2 unreadable folders untouched (their rights need fixing)\n",
+        ),
+        "folder sweep stdout"
+    );
+    assert!(
+        case.root.join(".contexture/units/garden/widget").is_dir(),
+        "the folder that stays was removed"
+    );
+    assert!(
+        !case
+            .root
+            .join(".contexture/units/garden/widget/w-one.md")
+            .exists(),
+        "the record leftover was not moved"
+    );
+    assert_eq!(
+        read_document(&case.root.join(
+            ".contexture/backups/sweep-20260927-000000-4242/unit/root/garden/widget/w-one.md"
+        )),
+        "title: \"no container\"\n",
+        "the record leftover did not reach the backup"
+    );
+    assert!(shut.is_dir(), "the unreadable subfolder was removed");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_at_a_key_path_names_the_path_and_stops_only_its_own_units_sweep_under_all() {
+    use std::os::unix::fs::symlink;
+    let _serial = support::serial();
+    let case = support::case("record-link-key-path");
+    record_world_case(&case);
+    plant_unit_record(
+        &case,
+        "garden",
+        b"status: \"active\"\nobjective: \"Garden\"\n",
+    );
+    plant_unit_record(
+        &case,
+        "garden/scope/s1",
+        b"status: \"waiting\"\nobjective: \"Scope\"\n",
+    );
+    plant_unit_record(&case, "zulu", b"status: \"active\"\nobjective: \"Zulu\"\n");
+    std::fs::create_dir_all(case.root.join(".contexture/units/garden")).expect("the garden folder");
+    symlink(
+        "../garden.md",
+        case.root.join(".contexture/units/garden/linkfile.md"),
+    )
+    .expect("the link at the key path");
+    plant_unit_record(&case, "zulu/widget/w-zulu", b"12345");
+    let dry = case.migrate(&["--sweep", "--dry-run", "--all"]);
+    assert_eq!(dry.2, 2, "link dry rc: {}", text(&dry.1));
+    assert!(
+        text(&dry.1).contains(
+            "unit.sweep: error: unit 'garden': an entry the sweep would take is, or holds, a symbolic link at a document's key path 'garden/linkfile.md', which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first) (ERR_STORAGE_WRITE)\n"
+        ),
+        "link dry refused line: {}",
+        text(&dry.1)
+    );
+    assert!(
+        text(&dry.0).contains(
+            "unit zulu: records of no declared container 1 (5 bytes); 2 folders emptied\n"
+        ),
+        "link dry other unit line: {}",
+        text(&dry.0)
+    );
+    assert!(
+        !case.root.join(".contexture/backups").exists(),
+        "the dry run wrote a backup"
+    );
+    let run = case.migrate(&["--sweep", "--all"]);
+    assert_eq!(run.2, 2, "link run rc: {}", text(&run.1));
+    assert!(
+        text(&run.1).contains(
+            "unit.sweep: error: unit 'garden': an entry the sweep would take is, or holds, a symbolic link at a document's key path 'garden/linkfile.md', which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first) (ERR_STORAGE_WRITE)\n"
+        ),
+        "link run refused line: {}",
+        text(&run.1)
+    );
+    assert!(
+        !case
+            .root
+            .join(".contexture/units/zulu/widget/w-zulu.md")
+            .exists(),
+        "the other unit was not swept"
+    );
+    assert!(
+        case.root
+            .join(".contexture/units/garden/linkfile.md")
+            .exists(),
+        "the link at the key path was moved"
+    );
+    assert_eq!(
+        read_document(&case.root.join(
+            ".contexture/backups/sweep-20260927-000000-4242/unit/root/zulu/widget/w-zulu.md"
+        )),
+        "12345",
+        "the other unit's leftover did not reach the backup"
+    );
+}
+
+fn store_leftover_fixture(case: &support::Case) -> (usize, usize) {
+    store_clean_fixture(case);
+    let record = b"title: \"no container\"\n";
+    let stray = b"stray\n";
+    write_under(case, ".contexture/store/ghosts/g1", record);
+    write_under(case, ".contexture/store/items/stray.txt.bak", stray);
+    write_under(
+        case,
+        ".contexture/store/_decl/items",
+        b"module: \"store\"\nparent: \"\"\nname: \"items\"\ndescription: \"the items container\"\nminting: \"given\"\nfields: \"what: required line\"\n_born: \"2026-12-26T09:00:00.000000Z\"\n_changed: \"2026-12-26T09:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    write_under(
+        case,
+        ".contexture/store/_trace/items/a/removed",
+        b"why: \"kept\"\n",
+    );
+    (record.len(), stray.len())
+}
+
+#[test]
+fn store_check_leftovers_names_undeclared_records_and_declared_strays_and_list_and_check_answer_the_good_records(
+) {
+    let _serial = support::serial();
+    let case = support::case("store-leftovers-records");
+    let (record_bytes, stray_bytes) = store_leftover_fixture(&case);
+    let probe = case.store("check", &["--leftovers"]);
+    assert_eq!(probe.2, 1, "store leftovers rc stderr: {}", text(&probe.1));
+    assert_eq!(text(&probe.1), "", "store leftovers stderr");
+    assert_eq!(
+        text(&probe.0),
+        format!(
+            "root: records of no declared container: 1 ({record_bytes} bytes)\nroot: stray files under a declared container: 1 ({stray_bytes} bytes)\n"
+        ),
+        "store leftovers stdout"
+    );
+    let listed = case.store("list", &["items"]);
+    assert_eq!(
+        listed.2,
+        0,
+        "store list stray rc stderr: {}",
+        text(&listed.1)
+    );
+    assert_eq!(text(&listed.1), "", "store list stray stderr");
+    assert_eq!(
+        text(&listed.0),
+        "a | what: a\nb | what: b\nitems/stray.txt.bak: not a record: the record is malformed at line 1\n",
+        "store list stray stdout"
+    );
+    let listed_json = case.store("list", &["items", "--json"]);
+    assert_eq!(listed_json.2, 0, "store list json stray rc");
+    assert_eq!(
+        text(&listed_json.0),
+        "{\"container\":\"items\",\"records\":[{\"id\":\"a\",\"address\":\"store#items/a\",\"record\":{\"what\":\"a\"}},{\"id\":\"b\",\"address\":\"store#items/b\",\"record\":{\"what\":\"b\"}}],\"total\":2,\"strays\":[{\"key\":\"items/stray.txt.bak\",\"reason\":\"not a record: the record is malformed at line 1\"}]}\n",
+        "store list json stray stdout"
+    );
+    let checked = case.store("check", &["items"]);
+    assert_eq!(
+        checked.2,
+        1,
+        "store check stray rc stderr: {}",
+        text(&checked.1)
+    );
+    assert_eq!(text(&checked.1), "", "store check stray stderr");
+    assert_eq!(
+        text(&checked.0),
+        "items/stray.txt.bak: not a record: the record is malformed at line 1\n",
+        "store check stray stdout"
+    );
+}
+
+#[test]
+fn store_check_leftovers_sweep_takes_undeclared_records_and_declared_strays_and_keeps_declarations_traces_and_removals(
+) {
+    let _serial = support::serial();
+    let case = support::case("store-leftovers-sweep");
+    let (record_bytes, stray_bytes) = store_leftover_fixture(&case);
+    let total = record_bytes + stray_bytes;
+    let declaration = read_document(&case.root.join(".contexture/store/containers/items"));
+    let decl_record = read_document(&case.root.join(".contexture/store/_decl/items"));
+    let removal = read_document(&case.root.join(".contexture/store/_trace/items/a/removed"));
+    let dry = case.store("check", &["--leftovers", "--sweep", "--dry-run"]);
+    assert_eq!(dry.2, 0, "store sweep dry rc stderr: {}", text(&dry.1));
+    assert_eq!(text(&dry.1), "", "store sweep dry stderr");
+    assert_eq!(
+        text(&dry.0),
+        format!(
+            "root: records of no declared container: 1 ({record_bytes} bytes)\nroot: stray files under a declared container: 1 ({stray_bytes} bytes)\ndry run: would move 2 items ({total} bytes) and empty 0 folders; nothing written\n"
+        ),
+        "store sweep dry stdout"
+    );
+    let swept = case.store("check", &["--leftovers", "--sweep"]);
+    assert_eq!(swept.2, 0, "store sweep rc stderr: {}", text(&swept.1));
+    assert_eq!(text(&swept.1), "", "store sweep stderr");
+    assert_eq!(
+        text(&swept.0),
+        format!(
+            "root: records of no declared container: 1 ({record_bytes} bytes)\nroot: stray files under a declared container: 1 ({stray_bytes} bytes)\nswept: moved 2 items ({total} bytes) into the backup stamped 20260927-000000-4242 and emptied 0 folders\n"
+        ),
+        "store sweep stdout"
+    );
+    let backup = case
+        .root
+        .join(".contexture/backups/sweep-20260927-000000-4242/store/root");
+    assert_eq!(
+        read_document(&backup.join("ghosts/g1")),
+        "title: \"no container\"\n",
+        "the undeclared record did not reach the standard backup tree"
+    );
+    assert_eq!(
+        read_document(&backup.join("items/stray.txt.bak")),
+        "stray\n",
+        "the declared container's stray did not reach the standard backup tree"
+    );
+    assert!(
+        !case.root.join(".contexture/store/ghosts").exists(),
+        "the emptied container folder stays"
+    );
+    assert_eq!(
+        read_document(&case.root.join(".contexture/store/containers/items")),
+        declaration,
+        "the legacy declaration was touched"
+    );
+    assert_eq!(
+        read_document(&case.root.join(".contexture/store/_decl/items")),
+        decl_record,
+        "the declaration record was touched"
+    );
+    assert_eq!(
+        read_document(&case.root.join(".contexture/store/_trace/items/a/removed")),
+        removal,
+        "the removal record was touched"
+    );
+    let again = case.store("check", &["--leftovers"]);
+    assert_eq!(
+        (again.2, text(&again.0), text(&again.1)),
+        (0, String::new(), String::new()),
+        "the store is clean after the sweep"
+    );
+    let again_sweep = case.store("check", &["--leftovers", "--sweep"]);
+    assert_eq!(
+        (again_sweep.2, text(&again_sweep.0)),
+        (
+            0,
+            "swept: nothing beyond the records; nothing moved\n".to_string()
+        )
+    );
 }

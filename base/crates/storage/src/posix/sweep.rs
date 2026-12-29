@@ -303,9 +303,10 @@ struct Opts<'a> {
     loose: bool,
 }
 
-/// One root of the walk as its JSON object: absent, link, unreadable, or walked; Err(4) when
-/// the sweep's plan holds an item that is, or holds, a symbolic link at a document's key path.
-fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
+/// One root of the walk as its JSON object: absent, link, unreadable, or walked; Err carries a
+/// symbolic link's key path when the sweep's plan holds an item that is, or holds, one at a
+/// document's key path.
+fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, Vec<u8>> {
     let none = |s: &[u8]| Plan {
         json: s.to_vec(),
         walked: false,
@@ -466,11 +467,22 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
     let mut cn: HashMap<Vec<u8>, (u64, u64)> = HashMap::new();
     let mut ct: Vec<&[u8]> = Vec::new();
     let mut items: Vec<Item> = Vec::new();
-    let mut blocked = false;
+    let mut blocked: Option<Vec<u8>> = None;
     let mut item =
         |items: &mut Vec<Item>, kind: &'static str, n: u64, e: u64, w: u64, t: u8, p: &[u8]| {
-            if dp.contains(p) || hdp.contains(p) {
-                blocked = true;
+            if blocked.is_none() && (dp.contains(p) || hdp.contains(p)) {
+                let link = if dp.contains(p) {
+                    Some(p.to_vec())
+                } else {
+                    l.tp.iter()
+                        .find(|q| {
+                            let q = q.as_slice();
+                            dp.contains(q)
+                                && (q == p || (q.starts_with(p) && q.get(p.len()) == Some(&b'/')))
+                        })
+                        .cloned()
+                };
+                blocked = Some(link.unwrap_or_else(|| p.to_vec()));
             }
             items.push(Item {
                 kind,
@@ -570,8 +582,8 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
             p,
         );
     }
-    if blocked {
-        return Err(4);
+    if let Some(path) = blocked {
+        return Err(path);
     }
     // the items grouped by parent folder, the groups in the order their first item came
     let mut order: Vec<Vec<u8>> = Vec::new();
@@ -634,16 +646,16 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
 }
 
 impl Drv {
-    fn lo_fail(&self, rc: i32, code: &str) -> ! {
-        match rc {
-            3 => self.refuse(2, code, b"the walk's listing holds a line it cannot parse, so nothing is answered"),
-            4 => self.refuse(
-                2,
-                code,
-                b"an entry the sweep would take is, or holds, a symbolic link at a document's key path, which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first)",
-            ),
-            _ => self.refuse(2, code, SCRATCH_FAILED),
-        }
+    fn lo_fail(&self, path: Vec<u8>, code: &str) -> ! {
+        self.refuse(
+            2,
+            code,
+            &q(&[
+                b"an entry the sweep would take is, or holds, a symbolic link at a document's key path '",
+                &path,
+                b"', which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first)",
+            ]),
+        )
     }
 }
 
@@ -658,7 +670,7 @@ pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
         ctx: Vec::new(),
         loose: false,
     };
-    let r = lo_root(d, &d.root_dir(), &base_opts).unwrap_or_else(|rc| d.lo_fail(rc, READ));
+    let r = lo_root(d, &d.root_dir(), &base_opts).unwrap_or_else(|fail| d.lo_fail(fail, READ));
     let mut f = b"{\"state\":\"none\"}".to_vec();
     if !d.sd.fallback.is_empty() {
         let shadow: HashSet<Vec<u8>> = r.keys.iter().cloned().collect();
@@ -667,7 +679,7 @@ pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
             ..base_opts
         };
         f = lo_root(d, &d.fallback_dir(), &fo)
-            .unwrap_or_else(|rc| d.lo_fail(rc, READ))
+            .unwrap_or_else(|fail| d.lo_fail(fail, READ))
             .json;
     }
     let o = q(&[
@@ -1052,9 +1064,9 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     let rd = d.root_dir();
     let mut r = match lo_root(d, &rd, &ro) {
         Ok(p) => p,
-        Err(rc) => {
+        Err(fail) => {
             d.unlock();
-            d.lo_fail(rc, WRITE)
+            d.lo_fail(fail, WRITE)
         }
     };
     let shadow: HashSet<Vec<u8>> = r.keys.iter().cloned().collect();
@@ -1069,9 +1081,9 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         };
         match lo_root(d, &d.fallback_dir(), &fo) {
             Ok(p) => f = Some(p),
-            Err(rc) => {
+            Err(fail) => {
                 d.unlock();
-                d.lo_fail(rc, WRITE)
+                d.lo_fail(fail, WRITE)
             }
         }
     }

@@ -2,9 +2,8 @@
 //! leftovers nudge the day's first listing measures.
 
 use crate::stream::Output;
-use crate::views::{Flat, Inputs};
+use crate::views::{self, Inputs};
 use ctx_core::job::{Caller, Job, ListForm, Units};
-use ctx_record::store::Store;
 
 use super::wire::{self, line, out};
 
@@ -139,30 +138,9 @@ fn nudge(inputs: &crate::inputs::Inputs) -> Vec<u8> {
         return Vec::new();
     }
     let mut count: Vec<u8> = Vec::new();
-    if let Ok(ans) = Store::open(root, b"unit").leftovers() {
-        if let Ok(flat) = ctx_storage::json::flatten(&ans) {
-            let f = Flat::new(&flat);
-            let mut walked = 0u64;
-            let mut items = 0u64;
-            let mut bytes = 0u64;
-            for r in [b"root".as_slice(), b"fallback"] {
-                if f.field(&wire::cat(&[r, b".state"])) != b"walked" {
-                    continue;
-                }
-                walked += 1;
-                let prefix = wire::cat(&[r, b".kinds."]);
-                for (k, v) in f.entries(&prefix) {
-                    let n: u64 = String::from_utf8_lossy(&v).parse().unwrap_or(0);
-                    if k.ends_with(b".count") {
-                        items += n;
-                    } else if k.ends_with(b".bytes") {
-                        bytes += n;
-                    }
-                }
-            }
-            if walked > 0 {
-                count = format!("{} {}", items, bytes).into_bytes();
-            }
+    if let Ok((flat, _, _)) = super::migrate::merged_unit_leftovers(root) {
+        if let Some((items, bytes)) = views::leftovers_items(&flat) {
+            count = format!("{} {}", items, bytes).into_bytes();
         }
     }
     if std::fs::read(ctx_storage::sys::path_of(&stamp))
@@ -188,7 +166,7 @@ fn nudge(inputs: &crate::inputs::Inputs) -> Vec<u8> {
     }
     let word = if items == 1 { "item" } else { "items" };
     format!(
-        "NUDGE: the record's storage holds {} {} ({} bytes) beyond its documents; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n",
+        "NUDGE: the record's storage holds {} {} ({} bytes) beyond its records; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n",
         items, word, bytes
     )
     .into_bytes()

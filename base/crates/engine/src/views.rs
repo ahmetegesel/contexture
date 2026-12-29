@@ -1909,6 +1909,10 @@ const KINDS: &[(&[u8], &[u8])] = &[
     (b"refused_keys", b"keys the key rule refuses"),
     (b"newline_names", b"names holding a newline"),
     (b"record_leftovers", b"records of no declared container"),
+    (
+        b"declared_strays",
+        b"stray files under a declared container",
+    ),
 ];
 
 fn count(v: &[u8]) -> i64 {
@@ -1935,8 +1939,27 @@ fn root_state(f: &Flat, r: &[u8]) -> Vec<u8> {
     f.sv(&kid(r, b"state"))
 }
 
-/// store_leftovers_text summary: one line per root with its documents, entries, and every kind
-/// found beyond the documents.
+/// The items and bytes one probe's flat answer holds beyond its records, summed over its walked
+/// roots; None when neither root was walked.
+pub fn leftovers_items(flat: &[u8]) -> Option<(i64, i64)> {
+    let f = Flat::new(flat);
+    let mut walked = false;
+    let (mut items, mut bytes) = (0i64, 0i64);
+    for r in [&b"root"[..], &b"fallback"[..]] {
+        if root_state(&f, r) != b"walked" {
+            continue;
+        }
+        walked = true;
+        for (k, _) in KINDS {
+            items += count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".count")));
+            bytes += count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
+        }
+    }
+    walked.then_some((items, bytes))
+}
+
+/// store_leftovers_text summary: one line per root with its records, entries, and every kind
+/// found beyond the records.
 pub fn leftovers_summary(flat: &[u8]) -> Vec<u8> {
     let f = Flat::new(flat);
     let mut out = Vec::new();
@@ -1972,7 +1995,7 @@ pub fn leftovers_summary(flat: &[u8]) -> Vec<u8> {
                 label,
                 b": ",
                 count(&f.num(&kid(r, b"documents"))).to_string().as_bytes(),
-                b" documents in ",
+                b" records in ",
                 count(&f.num(&kid(r, b"entries"))).to_string().as_bytes(),
                 b" entries"
             ));
@@ -2251,25 +2274,30 @@ fn sweep_summary_word(flat: &[u8], beyond_word: &[u8]) -> Vec<u8> {
     out
 }
 
-/// One record-shaped sweep segment's flat answer with the records of no declared container added
-/// to its kinds and the folders their removal empties added to its emptied count. A writing run
-/// that moved record leftovers names its stamp even when the storage sweep moved nothing itself.
-pub fn with_record_leftovers(
+/// One record-shaped sweep or probe flat answer with extra leftover kinds merged into the root:
+/// each kind's existing lines replaced by its count and bytes, the folders their removal empties
+/// added to its emptied count, and a writing run's stamp named even when the storage sweep moved
+/// nothing itself.
+pub fn with_extra_leftovers(
     flat: &[u8],
-    count: i64,
-    bytes: i64,
+    extras: &[(&[u8], i64, i64)],
     folders: i64,
     stamp: Option<&[u8]>,
+    stamp_count: i64,
 ) -> Vec<u8> {
+    let prefixes: Vec<Vec<u8>> = extras
+        .iter()
+        .map(|(kind, _, _)| cat!(b"root.kinds.", kind, b"."))
+        .collect();
     let mut out = Vec::new();
     let mut emptied = false;
     let mut stamped = false;
     for line in ctx_storage::json::lines(flat) {
-        if line.starts_with(b"root.kinds.record_leftovers.") {
+        if prefixes.iter().any(|p| line.starts_with(p.as_slice())) {
             continue;
         }
         if line.starts_with(b"stamp:") || line.starts_with(b"stamp=") {
-            if let Some(s) = stamp.filter(|_| count > 0) {
+            if let Some(s) = stamp.filter(|_| stamp_count > 0) {
                 out.extend_from_slice(b"stamp=");
                 out.extend_from_slice(s);
                 out.push(b'\n');
@@ -2293,17 +2321,139 @@ pub fn with_record_leftovers(
         out.extend_from_slice(format!("root.emptied:{folders}\n").as_bytes());
     }
     if !stamped {
-        if let Some(s) = stamp.filter(|_| count > 0) {
+        if let Some(s) = stamp.filter(|_| stamp_count > 0) {
             out.extend_from_slice(b"stamp=");
             out.extend_from_slice(s);
             out.push(b'\n');
         }
     }
-    out.extend_from_slice(
-        format!("root.kinds.record_leftovers.count:{count}\nroot.kinds.record_leftovers.bytes:{bytes}\n")
-            .as_bytes(),
-    );
+    for (kind, count, bytes) in extras {
+        let kind = String::from_utf8_lossy(kind);
+        out.extend_from_slice(
+            format!("root.kinds.{kind}.count:{count}\nroot.kinds.{kind}.bytes:{bytes}\n")
+                .as_bytes(),
+        );
+    }
     out
+}
+
+/// One record-shaped sweep segment's flat answer with the records of no declared container added
+/// to its kinds and the folders their removal empties added to its emptied count.
+pub fn with_record_leftovers(
+    flat: &[u8],
+    count: i64,
+    bytes: i64,
+    folders: i64,
+    stamp: Option<&[u8]>,
+) -> Vec<u8> {
+    with_extra_leftovers(
+        flat,
+        &[(b"record_leftovers", count, bytes)],
+        folders,
+        stamp,
+        count,
+    )
+}
+
+/// The probe's JSON answer with the records of no declared container added to its root kinds
+/// when any stand.
+pub fn with_record_leftovers_json(json: &[u8], count: i64, bytes: i64) -> Vec<u8> {
+    if count <= 0 {
+        return json.to_vec();
+    }
+    let Some((root_open, _)) = json_member_object(json, 0, b"root") else {
+        return json.to_vec();
+    };
+    let Some((_, kinds_close)) = json_member_object(json, root_open, b"kinds") else {
+        return json.to_vec();
+    };
+    let mut out = json[..kinds_close].to_vec();
+    out.extend_from_slice(
+        format!(",\"record_leftovers\":{{\"count\":{count},\"bytes\":{bytes}}}").as_bytes(),
+    );
+    out.extend_from_slice(&json[kinds_close..]);
+    out
+}
+
+/// One member object's opening and closing brace offsets inside the object opened at `start`.
+fn json_member_object(json: &[u8], start: usize, key: &[u8]) -> Option<(usize, usize)> {
+    if json.get(start) != Some(&b'{') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut i = start;
+    while i < json.len() {
+        match json[i] {
+            b'"' => {
+                let open = i;
+                i += 1;
+                while i < json.len() {
+                    if json[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if json[i] == b'"' {
+                        break;
+                    }
+                    i += 1;
+                }
+                if depth == 1 && &json[open + 1..i] == key {
+                    let mut j = i + 1;
+                    while j < json.len() && json[j].is_ascii_whitespace() {
+                        j += 1;
+                    }
+                    if json.get(j) == Some(&b':') {
+                        j += 1;
+                        while j < json.len() && json[j].is_ascii_whitespace() {
+                            j += 1;
+                        }
+                        if json.get(j) == Some(&b'{') {
+                            let value_open = j;
+                            let mut d = 0usize;
+                            let mut k = j;
+                            while k < json.len() {
+                                match json[k] {
+                                    b'"' => {
+                                        k += 1;
+                                        while k < json.len() {
+                                            if json[k] == b'\\' {
+                                                k += 2;
+                                                continue;
+                                            }
+                                            if json[k] == b'"' {
+                                                break;
+                                            }
+                                            k += 1;
+                                        }
+                                    }
+                                    b'{' => d += 1,
+                                    b'}' => {
+                                        d -= 1;
+                                        if d == 0 {
+                                            return Some((value_open, k));
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                                k += 1;
+                            }
+                            return None;
+                        }
+                    }
+                }
+            }
+            b'{' => depth += 1,
+            b'}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
 }
 
 /// store_sweep_text items: the items one sweep answer swept over its walked roots.

@@ -13,7 +13,8 @@ use ctx_core::contract::{
 };
 use ctx_core::job::{Caller, Job, Mode, SweepCall, SweepGuard, SweepPlan};
 use ctx_core::sweep::{
-    record_leftover_keys, record_segment_targets, record_segments, unit_record_key, RecordSegment,
+    record_leftover_keys, record_leftover_totals, record_segment_folders, record_segment_targets,
+    record_segments, unit_record_key, RecordSegment,
 };
 
 fn plan_job(units: &[&[u8]], all: bool, declared: bool) -> Job {
@@ -887,4 +888,48 @@ fn record_segment_targets_reads_no_declaration_or_trace_and_defaults_a_missing_s
             folders: 1,
         }
     );
+}
+
+#[test]
+fn record_leftover_totals_counts_every_record_of_no_declared_container_once() {
+    let keys: Vec<Vec<u8>> = vec![
+        b"_decl/unit".to_vec(),
+        b"_trace/alpha/1".to_vec(),
+        b"alpha".to_vec(),
+        b"alpha/scope/s1".to_vec(),
+        b"alpha/notes".to_vec(),
+        b"alpha/lane/l1/journal/j1".to_vec(),
+        b"alpha/other/x".to_vec(),
+        b"beta/other/y".to_vec(),
+    ];
+    let sizes: Vec<usize> = vec![1, 2, 3, 4, 5, 6, 7, 8];
+    let (count, bytes) = record_leftover_totals(&keys, &sizes);
+    assert_eq!((count, bytes), (3, 20));
+    assert_eq!(
+        count,
+        record_leftover_keys(&keys, None).len(),
+        "the measure and the sweep's key list name the same records"
+    );
+    let folder_list = record_segment_folders(&keys, &SweepSegment::Unit(b"alpha".to_vec()));
+    assert_eq!(
+        folder_list,
+        vec![b"alpha/other".to_vec()],
+        "only a folder with no declared record beneath it is a candidate"
+    );
+}
+
+#[test]
+fn duplicate_unit_names_are_swept_and_counted_once_in_the_record_plan() {
+    let j = record_plan_job(&[b"a", b"a"], false);
+    let present = Data::with(vec![group(vec![key(b"a")], vec![Some(b"record".to_vec())])]);
+    let plan = match j.decide(&present) {
+        Decision::Planned(p) => p,
+        other => panic!("expected the unit's plan, got {other:?}"),
+    };
+    match j.answer(&present, &plan, &landing(None)) {
+        Some(Answer::SweepPlanned { segments }) => {
+            assert_eq!(segments, vec![SweepSegment::Unit(b"a".to_vec())])
+        }
+        other => panic!("expected one named segment, got {other:?}"),
+    }
 }

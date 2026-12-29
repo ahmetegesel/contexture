@@ -97,6 +97,21 @@ pub fn unit_record_key(key: &[u8]) -> bool {
     )
 }
 
+/// The measure of the records beyond the declared records in a listing: their count and their
+/// bytes from the parallel sizes, skipping the reserved areas. The same measure the sweep names.
+pub fn record_leftover_totals(keys: &[Vec<u8>], sizes: &[usize]) -> (usize, usize) {
+    let mut count = 0usize;
+    let mut bytes = 0usize;
+    for (i, key) in keys.iter().enumerate() {
+        if reserved_area(key).is_some() || unit_record_key(key) {
+            continue;
+        }
+        count += 1;
+        bytes += sizes.get(i).copied().unwrap_or(0);
+    }
+    (count, bytes)
+}
+
 /// The keys beyond the declared records in the unit namespace, in listing order, skipping the
 /// reserved areas; scoped to one unit when given, every unit otherwise.
 pub fn record_leftover_keys(keys: &[Vec<u8>], unit: Option<&[u8]>) -> Vec<Vec<u8>> {
@@ -168,25 +183,15 @@ fn segment_scope(segment: &SweepSegment, key: &[u8]) -> bool {
     }
 }
 
-/// The records of no declared container in one segment from a namespace listing: every admitted
-/// key whose shape names no declared record container, its bytes from the parallel sizes asked
-/// in listing order, and the count of folders their removal empties. A folder holding a declared
-/// record beneath it is never counted, and the reserved declaration and trace areas are skipped.
-pub fn record_segment_targets(
-    keys: &[Vec<u8>],
-    sizes: &[usize],
-    segment: &SweepSegment,
-) -> RecordSegment {
-    let size_at = |i: usize| sizes.get(i).copied().unwrap_or(0);
-    let mut out_keys = Vec::new();
-    let mut bytes = 0usize;
+/// The candidate folders a segment's records of no declared container could leave empty, in the
+/// order their keys are met: every proper segment prefix of a target key with no declared record
+/// beneath it.
+pub fn record_segment_folders(keys: &[Vec<u8>], segment: &SweepSegment) -> Vec<Vec<u8>> {
     let mut dirs: Vec<Vec<u8>> = Vec::new();
-    for (i, key) in keys.iter().enumerate() {
+    for key in keys {
         if reserved_area(key).is_some() || unit_record_key(key) || !segment_scope(segment, key) {
             continue;
         }
-        out_keys.push(key.clone());
-        bytes += size_at(i);
         // the directories of the record file <key>.md: every proper segment prefix of the key
         let mut at = 0usize;
         for seg in key.split(|&c| c == b'/') {
@@ -200,8 +205,7 @@ pub fn record_segment_targets(
             }
         }
     }
-    let folders = dirs
-        .iter()
+    dirs.into_iter()
         .filter(|dir| {
             !keys.iter().any(|key| {
                 unit_record_key(key)
@@ -209,12 +213,46 @@ pub fn record_segment_targets(
                     && key.get(dir.len()) == Some(&b'/')
             })
         })
-        .count();
+        .collect()
+}
+
+/// The records of no declared container in one segment from a namespace listing: every admitted
+/// key whose shape names no declared record container, its bytes from the parallel sizes asked
+/// in listing order, and the count of candidate folders their removal could empty. A folder
+/// holding a declared record beneath it is never a candidate, and the reserved declaration and
+/// trace areas are skipped.
+pub fn record_segment_targets(
+    keys: &[Vec<u8>],
+    sizes: &[usize],
+    segment: &SweepSegment,
+) -> RecordSegment {
+    let mut out_keys = Vec::new();
+    let mut bytes = 0usize;
+    for (i, key) in keys.iter().enumerate() {
+        if reserved_area(key).is_some() || unit_record_key(key) || !segment_scope(segment, key) {
+            continue;
+        }
+        out_keys.push(key.clone());
+        bytes += sizes.get(i).copied().unwrap_or(0);
+    }
+    let folders = record_segment_folders(keys, segment).len();
     RecordSegment {
         keys: out_keys,
         bytes,
         folders,
     }
+}
+
+/// The named units once each, in the order first named: a unit named twice is swept and counted
+/// once.
+fn unique_units(units: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for u in units {
+        if !out.iter().any(|v| v == u) {
+            out.push(u.clone());
+        }
+    }
+    out
 }
 
 /// The plan call's segments: the two listings' keys derive them, or the listing's own failure.
@@ -251,7 +289,7 @@ fn plan_segments(job: &SweepPlan, data: &Data) -> Result<Vec<SweepSegment>, Box<
         return Ok(segments_of(keys, &units_of(second)));
     }
     let mut segments = Vec::new();
-    for unit in &job.units {
+    for unit in &unique_units(&job.units) {
         let key = held_key(job, unit);
         match data.group(std::slice::from_ref(&key)) {
             Some(GroupAnswer::Keys(values)) => {
@@ -342,7 +380,7 @@ pub fn decide_sweep_plan(job: &SweepPlan, data: &Data) -> Decision {
             Err(r) => Decision::Refused(r),
         };
     }
-    for unit in &job.units {
+    for unit in &unique_units(&job.units) {
         if !ident_valid(unit) {
             return Decision::refused(Refusal::new(
                 Function::UnitSweep,

@@ -12,6 +12,7 @@ use ctx_core::contract::{
     Upkeep, UpkeepAnswer, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Caller, Job, Mode, StoreCheck, StoreCheckContainer};
+use ctx_core::store_check::classify_store_leftovers;
 use ctx_core::store_text::{StoreTextKind, StoreViolation};
 
 fn job(form: StoreCheckForm, args: &[&[u8]]) -> Job {
@@ -516,21 +517,51 @@ fn a_malformed_declaration_field_line_refuses_with_the_grammar_kind() {
 }
 
 #[test]
-fn a_malformed_record_refuses_with_the_grammar_kind_and_its_line() {
+fn store_leftovers_classify_undeclared_records_and_stray_files_under_declared_containers() {
+    let keys: Vec<Vec<u8>> = vec![
+        b"_decl/items".to_vec(),
+        b"_trace/items/a/removed".to_vec(),
+        b"containers/items".to_vec(),
+        b"items/a".to_vec(),
+        b"items/stray.txt.bak".to_vec(),
+        b"ghosts/g1".to_vec(),
+        b"top".to_vec(),
+    ];
+    let values: Vec<Option<Vec<u8>>> = vec![
+        Some(b"fields: what: optional line\n".to_vec()),
+        Some(b"why: \"gone\"\n".to_vec()),
+        Some(b"fields: what: required line\n".to_vec()),
+        Some(b"what: \"a\"\n".to_vec()),
+        Some(b"stray\n".to_vec()),
+        Some(b"title: \"no container\"\n".to_vec()),
+        Some(b"top\n".to_vec()),
+    ];
+    let declared = vec![b"items".to_vec()];
+    let left = classify_store_leftovers(&keys, &values, &declared);
+    assert_eq!(left.undeclared, vec![(b"ghosts/g1".to_vec(), 22)]);
+    assert_eq!(left.strays, vec![(b"items/stray.txt.bak".to_vec(), 6)]);
+    assert_eq!((left.record_count(), left.record_bytes()), (1, 22));
+    assert_eq!((left.stray_count(), left.stray_bytes()), (1, 6));
+    assert_eq!(
+        left.keys(),
+        vec![b"ghosts/g1".to_vec(), b"items/stray.txt.bak".to_vec()],
+        "the declaration container, a declaration, a trace, and a removal record are never leftovers"
+    );
+}
+
+#[test]
+fn a_malformed_record_is_passed_over_never_refused_whole() {
     let j = stored(Some(&ideas_decl()), None);
     let mut d = Data::default();
     d.add(listing(&[b"loose"]));
     d.add(group(&[b"loose"], vec![Some(b"loose\n".to_vec())]));
-    let r = refused(j.decide(&d));
-    assert_eq!(r.function, Function::StoreCheck);
-    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
-    assert_eq!(
-        r.kind,
-        RefusalKind::StoreGrammar {
-            kind: StoreTextKind::RecordMalformed { line: 1 },
-            line: 1,
-        }
-    );
+    let plan = planned(j.decide(&d));
+    assert!(plan.writes.is_empty());
+    assert_eq!(plan.upkeep, None);
+    match answer_of(&j, &d) {
+        Answer::StoreChecked { rows, .. } => assert!(rows.is_empty(), "a stray file is no row"),
+        other => panic!("expected the container check answer, got {other:?}"),
+    }
 }
 
 #[test]

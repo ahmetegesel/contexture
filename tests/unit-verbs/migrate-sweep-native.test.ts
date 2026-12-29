@@ -64,7 +64,7 @@ const MOVED_FALLBACK = ['.lock/', 'old-unit/', 'old-unit/x.txt=xy'];
 // the leftovers nudge of ctx unit list reports the leftovers, so it changes with them by
 // design: the views compare without it, and the nudges they printed land in the given list
 const NUDGE = /^NUDGE: .*\n/gm;
-const NUDGE_10 = "NUDGE: the record's storage holds 10 items (23 bytes) beyond its documents; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n";
+const NUDGE_10 = "NUDGE: the record's storage holds 10 items (23 bytes) beyond its records; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n";
 const dayMark = (sb: string): string => readFileSync(join(sb, LEFTOVERS_STAMP), 'utf8');
 
 // every view a unit verb answers over the record, the reads the sweep must leave byte equal
@@ -133,7 +133,7 @@ describe.concurrent('ctx unit migrate --sweep', () => {
     const again = await unit(sb, 'migrate', '--sweep', '--all');
     expect([again.code, again.stdout, again.stderr]).toEqual([0, [...CLEAN_LINES, 'swept: nothing beyond the documents; nothing moved', ''].join('\n'), '']);
     const probe = await unit(sb, 'diagnose', '--leftovers');
-    expect(probe.stdout).toMatch(/^ {4}root: \d+ documents in \d+ entries, nothing beyond them\n {4}fallback root: absent \(not made yet\)\n$/m);
+    expect(probe.stdout).toMatch(/^ {4}root: \d+ records in \d+ entries, nothing beyond them\n {4}fallback root: absent \(not made yet\)\n$/m);
   });
 
 });
@@ -235,7 +235,7 @@ describe.concurrent('ctx unit migrate --sweep on record format 2', () => {
     expect(readFileSync(join(root, '_trace/alpha/scope/s1/1'), 'utf8'), 'the trace untouched').toBe('old');
     const after = await unit(sb, 'diagnose', '--leftovers');
     expect([after.code, after.stderr]).toEqual([0, '']);
-    expect(after.stdout).toMatch(/root: \d+ documents in \d+ entries, nothing beyond them/);
+    expect(after.stdout).toMatch(/root: \d+ records in \d+ entries, nothing beyond them/);
     const listed = await unit(sb, 'list');
     expect([listed.code, listed.stdout]).toEqual([0, 'alpha\n  status: active\n  next: the unit > s1\n  objective: First unit\n\nbeta\n  status: active\n  next: no open scope\n  objective: Second unit\nclosed: 0\n']);
     expect((await unit(sb, 'get', 'alpha/scope/s1')).code).toBe(0);
@@ -257,7 +257,7 @@ describe.concurrent('ctx unit migrate --sweep on record format 2', () => {
       ['unit alpha: stray files 1 (5 bytes), records of no declared container 1 (2 bytes); 1 folder emptied', 'unit beta: nothing beyond the records', 'outside the units: nothing beyond the records', 'swept: deleted 2 items (7 bytes) with no backup kept and emptied 1 folder', ''].join('\n'), '']);
     expect(existsSync(join(del, BACKUPS)), 'delete keeps no backup').toBe(false);
     const clean = await unit(del, 'diagnose', '--leftovers');
-    expect(clean.stdout).toMatch(/root: \d+ documents in \d+ entries, nothing beyond them/);
+    expect(clean.stdout).toMatch(/root: \d+ records in \d+ entries, nothing beyond them/);
     expect((await unit(del, 'get', 'alpha/scope/s1')).code).toBe(0);
   });
 });

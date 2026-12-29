@@ -191,7 +191,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
   });
 
   it('[the-engine-r-swp01] a symbolic link at a document\'s key path, which a read follows as the document, is never taken, nor a folder holding one: the dry run and the run refuse rc 2 and nothing moves', async () => {
-    const line = "an entry the sweep would take is, or holds, a symbolic link at a document's key path, which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first)";
+    const line = (path: string): string => `an entry the sweep would take is, or holds, a symbolic link at a document's key path '${path}', which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first)`;
     const linked = stage('posix', 'sweep-docpath-link');
     answer(await store(linked, 'posix').put('unit', 'u1/state', 's\n'), 'store.put');
     plant(linked, 'elsewhere/journal.md', 'the journal\n');
@@ -202,10 +202,10 @@ describe('the sweep on posix', { concurrent: true }, () => {
     plant(held, 'elsewhere/state.md', 'the state\n');
     mkdirSync(join(held, RECORD_ROOT, 'u2'));
     symlinkSync(join(held, 'elsewhere/state.md'), join(held, RECORD_ROOT, 'u2/state.md'));
-    for (const sb of [linked, held]) {
+    for (const [sb, path] of [[linked, 'u1/journal.md'], [held, 'u2/state.md']] as const) {
       const before = tree(join(sb, RECORD_ROOT));
       for (const flags of [['--dry-run'], [], ['--delete']]) {
-        refused(await store(sb, 'posix').op('storage.sweep', ['unit', ...flags]), 'storage.sweep', 2, 'ERR_STORAGE_WRITE', line);
+        refused(await store(sb, 'posix').op('storage.sweep', ['unit', ...flags]), 'storage.sweep', 2, 'ERR_STORAGE_WRITE', line(path));
         expect(tree(join(sb, RECORD_ROOT)), flags.join(' ')).toEqual(before);
       }
     }

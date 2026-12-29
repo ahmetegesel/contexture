@@ -16,7 +16,7 @@ const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
 // answer, and the sweep run holding it back, over a sandbox record with and without leftovers
 
 const nudge = (items: string, bytes: number): string =>
-  `NUDGE: the record's storage holds ${items} (${bytes} bytes) beyond its documents; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n`;
+  `NUDGE: the record's storage holds ${items} (${bytes} bytes) beyond its records; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n`;
 
 function plant(sb: string, rel: string, bytes: string): void {
   mkdirSync(dirname(join(sb, rel)), { recursive: true });
