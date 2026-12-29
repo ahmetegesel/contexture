@@ -1278,6 +1278,7 @@ fn print_plan(p: &Plan, sink: &mut Output) {
         }
     }
     if let Some(rec) = &p.records {
+        records::print_standing_documents(rec, sink);
         records::print_kept_data(&rec.kept_data, sink);
     }
 }
@@ -2388,15 +2389,62 @@ impl Drop for Freeze {
     }
 }
 
-/// A resolver refusal's first line relayed under the migration's label, its code kept.
-fn relay_resolver(stderr: &[u8], what: &[u8], sink: &mut Output) -> i32 {
-    let line = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
-    let body = line
+/// The resolver's own error reason and its trailing code, read from its stderr: the line marked
+/// `driver-resolver: ERROR: `, else the first line that is not a `driver-resolver: notice: `
+/// line, else the first line. A leading notice line is never reported as the reason when a real
+/// failure line stands after it.
+fn resolver_error(stderr: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let lines: Vec<&[u8]> = stderr
+        .split(|&c| c == b'\n')
+        .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
+        .filter(|l| !l.is_empty())
+        .collect();
+    let chosen = lines
+        .iter()
+        .find(|l| l.starts_with(b"driver-resolver: ERROR: "))
+        .or_else(|| {
+            lines
+                .iter()
+                .find(|l| !l.starts_with(b"driver-resolver: notice: "))
+        })
+        .or_else(|| lines.first())
+        .copied()
+        .unwrap_or_default();
+    let body = chosen
         .strip_prefix(b"driver-resolver: ERROR: ")
-        .unwrap_or(line);
+        .or_else(|| chosen.strip_prefix(b"driver-resolver: notice: "))
+        .unwrap_or(chosen);
+    if body.last() == Some(&b')') {
+        if let Some(open) = body.iter().rposition(|&c| c == b'(') {
+            if open >= 2
+                && body[open - 1] == b' '
+                && body[open + 1..body.len() - 1].starts_with(b"ERR_")
+            {
+                return (
+                    body[..open - 1].to_vec(),
+                    body[open + 1..body.len() - 1].to_vec(),
+                );
+            }
+        }
+    }
+    (body.to_vec(), b"ERR_STORAGE_LOCKED".to_vec())
+}
+
+/// A resolver refusal's own error reason relayed under the migration's label, its code kept,
+/// with the instruction to run ctx migrate again.
+fn relay_resolver(stderr: &[u8], what: &[u8], sink: &mut Output) -> i32 {
+    let (reason, code) = resolver_error(stderr);
     sink.put(
         To::Err,
-        &q(&[b"ctx migrate: error: ", what, b": ", body, b"\n"]),
+        &q(&[
+            b"ctx migrate: error: ",
+            what,
+            b": ",
+            &reason,
+            b"; run ctx migrate again (",
+            &code,
+            b")\n",
+        ]),
     );
     2
 }
@@ -2740,6 +2788,9 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
         }
     };
     sink.put(To::Out, &q(&[b"ctx migrate: backup ", &backup_dir, b"\n"]));
+    if let Some(rec) = &p.records {
+        records::print_standing_documents(rec, sink);
+    }
     let mut done_now = 0;
     let format_zero_ran = p.steps.contains(&Step::FormatZero);
     for step in &p.steps {
@@ -2798,7 +2849,10 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             }
             Step::Cleanup => {
                 let token = freeze.as_ref().map(|f| f.token().to_vec());
-                records::cleanup_old(d, token.as_deref(), sink)
+                match &p.records {
+                    Some(rec) => records::cleanup_old(d, rec, &backup_dir, token.as_deref(), sink),
+                    None => 0,
+                }
             }
             Step::ExtensionFormats => {
                 let token = freeze.as_ref().map(|f| f.token().to_vec());
@@ -3757,8 +3811,9 @@ mod tests {
     use super::{
         configured_driver_extension, configured_driver_extension_refusal, driver_extension_refusal,
         extensions_promise, installed_module_undeclared_documents, line_value, official_source,
-        parse_header, path_source, record_payload, record_token, rewrite_text, source_at,
-        source_token, split_source, undeclared_container_refusal, Official, Step, USAGE,
+        parse_header, path_source, record_payload, record_token, relay_resolver, resolver_error,
+        rewrite_text, source_at, source_token, split_source, undeclared_container_refusal,
+        Official, Step, USAGE,
     };
 
     #[test]
@@ -4300,5 +4355,39 @@ mod tests {
         .expect("freeze state after release");
         assert_eq!(String::from_utf8_lossy(&free).trim(), "free");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_freeze_relay_prints_the_resolvers_own_error_reason_and_says_run_ctx_migrate_again() {
+        // A notice first line from the resolver is never the refusal: the ERROR line after it
+        // carries the reason and its code.
+        let stderr = b"driver-resolver: notice: a crashed move to driver 'posix' left its freeze, removed now; that move needs its recovery\ndriver-resolver: ERROR: storage is already being moved to driver 'posix'; one move at a time (ERR_STORAGE_LOCKED)\n";
+        let (reason, code) = resolver_error(stderr);
+        assert_eq!(
+            String::from_utf8(reason).expect("utf8"),
+            "storage is already being moved to driver 'posix'; one move at a time"
+        );
+        assert_eq!(String::from_utf8(code).expect("utf8"), "ERR_STORAGE_LOCKED");
+        let mut sink = crate::stream::Output::capture();
+        assert_eq!(
+            relay_resolver(stderr, b"the storage freeze cannot be taken", &mut sink),
+            2
+        );
+        assert_eq!(
+            String::from_utf8_lossy(sink.err_text()),
+            "ctx migrate: error: the storage freeze cannot be taken: storage is already being moved to driver 'posix'; one move at a time; run ctx migrate again (ERR_STORAGE_LOCKED)\n"
+        );
+        // Without an ERROR prefix the first non-notice line is the reason, its code still at
+        // the end of the relay line.
+        let plain = b"driver-resolver: notice: a crashed take left its freeze, removed now\nstorage write refused (ERR_STORAGE_WRITE)\n";
+        let mut sink2 = crate::stream::Output::capture();
+        assert_eq!(
+            relay_resolver(plain, b"the storage freeze cannot be taken", &mut sink2),
+            2
+        );
+        assert_eq!(
+            String::from_utf8_lossy(sink2.err_text()),
+            "ctx migrate: error: the storage freeze cannot be taken: storage write refused; run ctx migrate again (ERR_STORAGE_WRITE)\n"
+        );
     }
 }

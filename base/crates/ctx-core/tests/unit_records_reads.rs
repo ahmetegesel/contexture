@@ -2858,3 +2858,103 @@ fn events_times_say_they_are_universal_time() {
         "{out}"
     );
 }
+
+// ---------------------------------------------------------------- cleanup-owed drawer
+
+#[test]
+fn reads_answer_over_a_cleanup_owed_drawer_and_a_direct_old_address_names_ctx_migrate() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["Do the thing"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    // Old documents a cleanup still owes stand at their old keys beside the records.
+    f.put("u/state", b"@state\nold state document bytes\n");
+    f.put("u/backlog", b"old backlog document\n");
+    f.put("u/knowledge", b"old knowledge document\n");
+    f.put("u/journal", b"old journal document\n");
+    f.put("u/lanes/work/recipe", b"GOAL :: old recipe\n");
+    f.put("u/lanes/work/journal", b"old lane journal\n");
+    f.put("u/lanes/work/report", b"REPORT :: old report\n");
+    // check answers clean over the records, skipping the old documents
+    let (check, _) = job_of(Job::RecordCheck, &["u"], &[]);
+    assert_eq!(
+        text_answer(&f, &check),
+        "checked unit u against the declarations: 2 records, every one as declared\n"
+    );
+    // events answers without trying to parse the old documents as records
+    let (events, _) = job_of(Job::RecordEvents, &["u"], &[]);
+    assert_eq!(
+        text_answer(&f, &events),
+        "events of u in order of time:\n  2026-12-25 09:00 UTC unit begun: A unit\n  2026-12-25 09:01 UTC scope s begun: Do the thing\n"
+    );
+    // search and refers answer over the drawer
+    let (search, _) = job_of(Job::RecordSearch, &["thing"], &[("unit", Some("u"))]);
+    assert!(text_answer(&f, &search).contains("Do the thing"));
+    // a direct old-document address refuses naming the old document and ctx migrate
+    let (get, _) = job_of(Job::RecordGet, &["u/state"], &[]);
+    let (line, code) = refused(&f, &get);
+    assert_eq!(
+        line,
+        "refused: get: an old document stands at 'u/state' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_SCHEMA_VIOLATION");
+    let (prefixed, _) = job_of(Job::RecordGet, &["unit#u/lanes/work/recipe"], &[]);
+    let (line, _) = refused(&f, &prefixed);
+    assert_eq!(
+        line,
+        "refused: get: an old document stands at 'u/lanes/work/recipe' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)"
+    );
+    // an old-document address that names no old document still names nothing
+    let mut clean = Fake::new();
+    clean.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    let (absent, _) = job_of(Job::RecordGet, &["u/state"], &[]);
+    let (line, code) = refused(&clean, &absent);
+    assert_eq!(
+        line,
+        "refused: get: u/state names nothing; check the address"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    // history and refers answer the same refusal for a standing old document
+    let (hist, _) = job_of(Job::RecordHistory, &["unit#u/state"], &[]);
+    let (line, _) = refused(&f, &hist);
+    assert_eq!(
+        line,
+        "refused: history: an old document stands at 'u/state' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)"
+    );
+    let (refers, _) = job_of(Job::RecordRefers, &["unit#u/state"], &[]);
+    let (line, _) = refused(&f, &refers);
+    assert_eq!(
+        line,
+        "refused: refers: an old document stands at 'u/state' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)"
+    );
+}

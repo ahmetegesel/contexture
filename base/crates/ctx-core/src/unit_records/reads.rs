@@ -283,6 +283,31 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
     })
 }
 
+/// The old document key an address names, when the address has the shape of one of the old
+/// documents a cleanup still owes (`<unit>/state`, `<unit>/backlog`, `<unit>/knowledge`,
+/// `<unit>/journal`, `<unit>/lanes/<lane>/<recipe|journal|report>`). A unit-prefixed or bare
+/// path answers its canonical key; anything else names no old document.
+fn old_document_address(raw: &[u8]) -> Option<Vec<u8>> {
+    let body = match raw.strip_prefix(b"unit#") {
+        Some(rest) => {
+            if rest.is_empty() {
+                return None;
+            }
+            rest
+        }
+        None => {
+            if raw.contains(&b'#') {
+                return None;
+            }
+            raw
+        }
+    };
+    if body.split(|&c| c == b'/').any(<[u8]>::is_empty) {
+        return None;
+    }
+    crate::unit_records::old_document_key(body).then(|| body.to_vec())
+}
+
 fn target_container(kind: TargetKind) -> &'static [u8] {
     match kind {
         TargetKind::Unit => b"unit",
@@ -1040,6 +1065,15 @@ fn build_get(job: &RecordJob, data: &Data) -> Result<GetBuilt, Decision> {
     let mut items = Vec::new();
     for raw in &job.operands {
         let Some(target) = parse_target(raw) else {
+            if let Some(key) = old_document_address(raw) {
+                if need_value(data, &key)?.is_some() {
+                    return Err(refuse(
+                        GET,
+                        ERR_SCHEMA_VIOLATION,
+                        rt::old_document_stands(GET_ACT, &key),
+                    ));
+                }
+            }
             return Err(refuse(
                 GET,
                 ERR_ENTITY_NOT_FOUND,
@@ -1266,6 +1300,15 @@ fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision>
         ));
     }
     let Some(target) = parse_target(raw) else {
+        if let Some(key) = old_document_address(raw) {
+            if need_value(data, &key)?.is_some() {
+                return Err(refuse(
+                    HISTORY,
+                    ERR_SCHEMA_VIOLATION,
+                    rt::old_document_stands(HISTORY_ACT, &key),
+                ));
+            }
+        }
         return Err(refuse(
             HISTORY,
             ERR_ENTITY_NOT_FOUND,
@@ -1680,6 +1723,15 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
     if full.owner == b"unit" {
         let target = parse_target(raw);
         let Some(target) = target else {
+            if let Some(key) = old_document_address(raw) {
+                if need_value(data, &key)?.is_some() {
+                    return Err(refuse(
+                        REFERS,
+                        ERR_SCHEMA_VIOLATION,
+                        rt::old_document_stands(REFERS_ACT, &key),
+                    ));
+                }
+            }
             return Err(refuse(
                 REFERS,
                 ERR_ENTITY_NOT_FOUND,

@@ -4192,6 +4192,19 @@ pub mod reads_text {
         )
     }
 
+    /// `refused: <act>: an old document stands at '<key>' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)`.
+    pub fn old_document_stands(act: &[u8], key: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[
+                b"an old document stands at '",
+                key,
+                b"' beside the records; run ctx migrate to remove it",
+            ]),
+            b"check the unit's records (ctx unit diagnose)".to_vec(),
+        )
+    }
+
     /// `refused: history: <address> names nothing; check the address`.
     pub fn history_names_nothing(address: &[u8]) -> RefusalText {
         rt(

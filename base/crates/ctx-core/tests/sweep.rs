@@ -678,6 +678,36 @@ fn record_sweep_predicate_lists_leftovers_and_skips_records_and_reserved_areas()
     );
 }
 
+#[test]
+fn old_unit_documents_beside_their_records_are_counted_as_leftovers() {
+    let keys: Vec<Vec<u8>> = vec![
+        b"u".to_vec(),
+        b"u/state".to_vec(),
+        b"u/backlog".to_vec(),
+        b"u/knowledge".to_vec(),
+        b"u/journal".to_vec(),
+        b"u/lanes/work/recipe".to_vec(),
+        b"u/lanes/work/journal".to_vec(),
+        b"u/lanes/work/report".to_vec(),
+        b"u/scope/s".to_vec(),
+    ];
+    let old = vec![
+        b"u/state".to_vec(),
+        b"u/backlog".to_vec(),
+        b"u/knowledge".to_vec(),
+        b"u/journal".to_vec(),
+        b"u/lanes/work/recipe".to_vec(),
+        b"u/lanes/work/journal".to_vec(),
+        b"u/lanes/work/report".to_vec(),
+    ];
+    assert_eq!(record_leftover_keys(&keys, Some(b"u")), old);
+    let sizes = vec![1usize; keys.len()];
+    let segment = record_segment_targets(&keys, &sizes, &SweepSegment::Unit(b"u".to_vec()));
+    assert_eq!(segment.keys, old);
+    assert_eq!(segment.bytes, old.len());
+    assert_eq!(segment.folders, 2);
+}
+
 // --- record format 2: record-shaped plan and the records of no declared container ---
 
 fn record_listing(keys: &[&[u8]]) -> Ask {

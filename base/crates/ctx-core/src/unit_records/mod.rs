@@ -555,7 +555,35 @@ pub fn need_value(data: &Data, key: &[u8]) -> Result<Option<Vec<u8>>, Decision> 
     }
 }
 
-/// The keys a prefix listing answers, asking the loop when unanswered.
+/// Whether a unit key's rest names one of the old document artifacts the record migration
+/// leaves beside the records until its cleanup: the unit's state, backlog, knowledge, or
+/// journal document, or a lane's recipe, journal, or report document under `lanes/`.
+pub fn old_unit_document_rest(rest: &[u8]) -> bool {
+    matches!(rest, b"state" | b"backlog" | b"knowledge" | b"journal")
+        || (rest.starts_with(b"lanes/")
+            && (rest.ends_with(b"/recipe")
+                || rest.ends_with(b"/journal")
+                || rest.ends_with(b"/report")))
+}
+
+/// Whether a key in the unit namespace is an old document the record migration leaves in a
+/// drawer whose cleanup is owed. The old documents stand beside the new records at their own
+/// keys; the unit reads skip them so the load, get, list, events, search, and check answer over
+/// the drawer, while the sweep still counts them as leftovers.
+pub fn old_document_key(key: &[u8]) -> bool {
+    let Some(slash) = key.iter().position(|&c| c == b'/') else {
+        return false;
+    };
+    let unit = &key[..slash];
+    if unit.is_empty() || unit.first() == Some(&b'_') {
+        return false;
+    }
+    old_unit_document_rest(&key[slash + 1..])
+}
+
+/// The keys a prefix listing answers, asking the loop when unanswered. Old unit documents a
+/// cleanup still owes are filtered out of every unit read, so a drawer at record format 2 whose
+/// cleanup did not run answers its reads over the records that stand.
 ///
 /// # Errors
 ///
@@ -569,7 +597,11 @@ pub fn need_prefix(
     let k = Key::new(prefix.to_vec());
     match data.prefix(&k) {
         None => Err(Decision::Lacked(Lacked::Prefix { prefix: k })),
-        Some(ListAnswer::Keys(keys)) => Ok(keys.clone()),
+        Some(ListAnswer::Keys(keys)) => Ok(keys
+            .iter()
+            .filter(|key| !old_document_key(key))
+            .cloned()
+            .collect()),
         Some(ListAnswer::Failed(_)) => Err(refuse_text(
             function,
             ERR_STORAGE_READ,
