@@ -261,4 +261,13 @@ describe.concurrent('the module law fragments', () => {
     ]) expect(liveness[0]).toContain(part);
     expect(liveness[0]).not.toMatch(/ - |—|–|\.contexture\//);
   });
+
+  it('asks the handoff load only what the load shows: the open wait on the lane names it, the report reads at its address, and the journal time from its journal', () => {
+    const unit = readFileSync(UNIT_LAWS, 'utf8');
+    const handoff = unit.slice(unit.indexOf('@append @handoff\n'));
+    expect(handoff).toContain(
+      "every lane left in flight is named by the load's open wait on its lane with the wait it awaits; its report is read at its address and the time since its last journal entry is read from its journal; a lane without a report is unknown, never dead.",
+    );
+    expect(handoff).not.toContain("where its report is read, the report's address");
+  });
 });

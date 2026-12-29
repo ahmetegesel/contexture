@@ -4,7 +4,8 @@ import { expect } from 'vitest';
 import { LEFTOVERS_STAMP, RECORD_ROOT } from '../support/drawer';
 import { ROOT_USER } from '../support/plants';
 import { posixOnly } from '../support/posix';
-import { run, unit } from '../support/unit';
+import { lane, laneFlags, run, unit } from '../support/unit';
+import { plantUnitDeclarations } from '../unit-verbs/records-inputs';
 import { stage } from '../support/stage';
 
 const { describe, it } = posixOnly('modes');
@@ -226,6 +227,121 @@ describe('round five leftovers', () => {
       expect(help.stdout).toContain('stray files under a declared container');
       expect(help.stdout).toContain('swept: nothing beyond the records; nothing moved');
       expect(help.stdout).not.toContain('beyond the documents');
+    },
+  );
+});
+
+describe('round five lanes', () => {
+  it.skipIf(ROOT_USER)(
+    'an unwritten lane report refuses, an empty journal says so, JSON carries the lane parts, and an open wait names its lane',
+    async () => {
+      const sb = stage('posix', 'round-five-lanes');
+      plantUnitDeclarations(sb);
+      const ok = async (r: Promise<Awaited<ReturnType<typeof run>>>): Promise<string> => {
+        const done = await r;
+        expect([done.code, done.stderr]).toEqual([0, '']);
+        return done.stdout;
+      };
+      await ok(unit(sb, 'begin', 'garden', '--objective=Water the garden'));
+      await ok(unit(sb, 'scope', 'begin', 'garden', 'wire', '--objective=Wire the sensor'));
+      const flags = laneFlags(['--report=RESULT :: what it carries']);
+      const delegated = await unit(sb, 'lane', 'delegate', 'garden', 'silent-lane', ...flags);
+      expect([delegated.code, delegated.stderr]).toEqual([0, '']);
+      expect(delegated.stdout).toContain('delegated lane silent-lane, part of wire');
+      expect(delegated.stdout).toContain('a wait now stands: w1 on lane silent-lane, about wire');
+
+      // a report never written refuses rc 1 with the named report miss at its address, by the old
+      // path, in the machine form, through both lane views, and in history
+      const miss =
+        'refused: get: lane report unit#garden/lane/silent-lane/report is not written yet; write it (ctx unit lane report garden silent-lane)\n';
+      for (const call of [
+        () => unit(sb, 'get', 'unit#garden/lane/silent-lane/report'),
+        () => unit(sb, 'get', 'unit#garden/lane/silent-lane/report', '--json'),
+        () => unit(sb, 'get', 'garden/lane/silent-lane/report'),
+        () => lane(sb, 'show', 'garden', 'silent-lane', 'report'),
+        () => lane(sb, 'show', 'garden', 'silent-lane', 'report', '--json'),
+        () => lane(sb, 'report', 'garden', 'silent-lane'),
+        () => lane(sb, 'report', 'garden', 'silent-lane', '--json'),
+      ]) {
+        const r = await call();
+        expect([r.code, r.stdout, r.stderr]).toEqual([1, '', miss]);
+      }
+      const history = await unit(sb, 'history', 'unit#garden/lane/silent-lane/report');
+      expect([history.code, history.stdout, history.stderr]).toEqual([
+        1,
+        '',
+        'refused: history: lane report unit#garden/lane/silent-lane/report is not written yet; write it (ctx unit lane report garden silent-lane)\n',
+      ]);
+
+      // a lane journal with no entries answers one line and JSON entries empty
+      expect(await ok(lane(sb, 'show', 'garden', 'silent-lane', 'journal'))).toBe(
+        'unit#garden/lane/silent-lane/journal: no journal entries yet\n',
+      );
+      expect(await ok(unit(sb, 'get', 'unit#garden/lane/silent-lane/journal', '--json'))).toBe(
+        '{"address":"unit#garden/lane/silent-lane/journal","container":"journal","name":"silent-lane","entries":[]}\n',
+      );
+
+      // a report section and a journal entry: journal JSON carries its entries in stored field
+      // order and report section JSON is the section alone
+      const report = await run(sb, ['unit', 'lane', 'report', 'garden', 'silent-lane'], {
+        input: 'RESULT :: 3.3 V supply\n',
+      });
+      expect([report.code, report.stderr]).toEqual([0, '']);
+      expect(await ok(lane(sb, 'record', 'garden', 'silent-lane', '--what=Read page one', '--slug=first-read'))).toBe(
+        'recorded lane silent-lane journal entry first-read\n' +
+          '  journal address: unit#garden/lane/silent-lane/journal/first-read\n' +
+          'next: carry on\n',
+      );
+      const journalRaw = await ok(unit(sb, 'get', 'unit#garden/lane/silent-lane/journal', '--json'));
+      const journal = JSON.parse(journalRaw) as {
+        address: string;
+        container: string;
+        name: string;
+        entries: Record<string, string>[];
+      };
+      expect(Object.keys(journal)).toEqual(['address', 'container', 'name', 'entries']);
+      expect([journal.address, journal.container, journal.name]).toEqual([
+        'unit#garden/lane/silent-lane/journal',
+        'journal',
+        'silent-lane',
+      ]);
+      expect(journal.entries).toHaveLength(1);
+      expect(Object.keys(journal.entries[0] ?? {})).toEqual([
+        'address',
+        'container',
+        'name',
+        'what',
+        'date',
+        '_born',
+        '_changed',
+        '_change',
+        '_version',
+      ]);
+      expect(journal.entries[0]).toMatchObject({
+        address: 'unit#garden/lane/silent-lane/journal/first-read',
+        container: 'journal',
+        name: 'first-read',
+        what: 'Read page one',
+        _change: 'not_said',
+        _version: '1',
+      });
+      expect(journal.entries[0]?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(await ok(unit(sb, 'get', 'unit#garden/lane/silent-lane/report/RESULT', '--json'))).toBe(
+        '{"address":"unit#garden/lane/silent-lane/report/RESULT","container":"lane","name":"RESULT","text":"3.3 V supply"}\n',
+      );
+
+      // a wait on the lane names it in the unit load and in the lane's own load, under OPEN WAITS
+      // after HANDED FROM
+      const wait = await ok(
+        unit(sb, 'wait', 'on', 'garden', '--on=lane', '--for=Never reports', '--about=wire', '--child=silent-lane'),
+      );
+      expect(wait).toContain('waiting w2 on lane, for Never reports');
+      const loaded = await ok(unit(sb, 'load', 'garden'));
+      expect(loaded).toContain('OPEN WAITS\n  w2 on lane silent-lane, for Never reports (about wire)\n');
+      const laneLoaded = await ok(unit(sb, 'load', 'garden', '--lane=silent-lane'));
+      expect(laneLoaded).toContain(
+        'HANDED FROM wire: Wire the sensor\nOPEN WAITS\n  w2 on lane silent-lane, for Never reports (about wire)\n',
+      );
     },
   );
 });

@@ -69,7 +69,7 @@
 
 @append @handoff
   compaction or clearing near (any moment, mid-period):
-    every lane left in flight is named with the wait it awaits and where its report is read, the report's address and the time since its last journal entry; a lane without a report is unknown, never dead.
+    every lane left in flight is named by the load's open wait on its lane with the wait it awaits; its report is read at its address and the time since its last journal entry is read from its journal; a lane without a report is unknown, never dead.
     1. run the period-end check above if not done
     2. verify with the bounded cold read: run ctx unit load <unit> and read every page complete (the unit and its status, next:, the scopes in hand and waiting, the open waits, notes in front, findings, the lanes and their waits, old entries apart); ctx unit check <unit> exits clean; the load is the whole open list and the check proves each record against its declaration; the gaps close now, never after compaction, and while the context is still full improve the quality and fix what was missed
     3. the handoff writes the record, not working memory: no handoff entry is written; a fresh boot reads the record as it stands from ctx unit load, the rhythm in force with ctx rhythm current, and the open lanes named here

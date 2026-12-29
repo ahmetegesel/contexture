@@ -1,4 +1,4 @@
-# contexture v0.96.0: generated law layer; core cksum 1318010233-21950; sources 297754319-55735; never edit
+# contexture v0.96.0: generated law layer; core cksum 1318010233-21950; sources 1932711111-55780; never edit
 @laws
   source-of-truth: the record is the work's durable memory, what a fresh context resumes from: the state the work left, the scopes, notes, waits, and findings it holds, the decisions made, and the traces of every change, across compaction, tool change, and break; because the work's continuity depends on it, it holds whatever else that continuity needs, the reasons, the open threads, and the evidence behind them; the workspace and the commands' results show what is, and the loaded layer and its sequences say what to do.
   load-only-needed: load only what you need: the active unit's live surfaces (the scopes in hand and waiting, the notes in front, the open waits, the findings, and the lanes in flight); closed units untouched unless the task needs them.
@@ -198,7 +198,7 @@
 
 @handoff
   compaction or clearing near (any moment, mid-period):
-    every lane left in flight is named with the wait it awaits and where its report is read, the report's address and the time since its last journal entry; a lane without a report is unknown, never dead.
+    every lane left in flight is named by the load's open wait on its lane with the wait it awaits; its report is read at its address and the time since its last journal entry is read from its journal; a lane without a report is unknown, never dead.
     1. run the period-end check above if not done
     2. verify with the bounded cold read: run ctx unit load <unit> and read every page complete (the unit and its status, next:, the scopes in hand and waiting, the open waits, notes in front, findings, the lanes and their waits, old entries apart); ctx unit check <unit> exits clean; the load is the whole open list and the check proves each record against its declaration; the gaps close now, never after compaction, and while the context is still full improve the quality and fix what was missed
     3. the handoff writes the record, not working memory: no handoff entry is written; a fresh boot reads the record as it stands from ctx unit load, the rhythm in force with ctx rhythm current, and the open lanes named here
