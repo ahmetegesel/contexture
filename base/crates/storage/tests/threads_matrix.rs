@@ -103,7 +103,6 @@ fn short_waits(lock_ms: u64) -> Waits {
     waits.lock = Duration::from_millis(lock_ms);
     waits.poll = Duration::from_millis(5);
     waits.grace = 2;
-    waits.release_tries = 10;
     waits.release_step = Duration::from_millis(1);
     waits.test_stop_hold = Duration::from_millis(80);
     waits.sharing_budget = Duration::from_secs(2);

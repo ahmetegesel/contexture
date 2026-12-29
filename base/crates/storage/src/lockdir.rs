@@ -14,8 +14,7 @@ use crate::sys::{alive_lock, is_dir, own_start_token, path_of, q, remove_tree};
 const POLL_MS: u64 = 100;
 /// A lock made without its pid yet gets this many polls for its holder to write one.
 const GRACE: usize = 10;
-/// A release waits this long for the guard before leaving the lock to a takeover.
-const RELEASE_TRIES: usize = 100;
+/// A release retries the guard this far apart while its handed wait runs.
 const RELEASE_MS: u64 = 5;
 
 /// The lock's wait steps as values: poll spacing, pid-less grace, and the release guard retry.
@@ -23,17 +22,15 @@ const RELEASE_MS: u64 = 5;
 pub struct LockSteps {
     pub poll: Duration,
     pub grace: usize,
-    pub release_tries: usize,
     pub release_step: Duration,
 }
 
 impl LockSteps {
-    /// The product values: 100 ms polls, ten grace polls, and 100 release tries 5 ms apart.
+    /// The product values: 100 ms polls, ten grace polls, and a 5 ms release retry step.
     pub const fn product() -> LockSteps {
         LockSteps {
             poll: Duration::from_millis(POLL_MS),
             grace: GRACE,
-            release_tries: RELEASE_TRIES,
             release_step: Duration::from_millis(RELEASE_MS),
         }
     }
@@ -219,15 +216,26 @@ pub fn try_take_owned(lock: &[u8], pid: &[u8], start: Option<u64>, own_pid: Opti
 }
 
 /// The lock given back: removed under the guard only while its pid names the releaser, so a lock
-/// another writer took over stands. A guard another process holds is waited on briefly; left
-/// standing, the lock reads dead once this process exits and the next writer takes it over.
+/// another writer took over stands. The guard is waited on up to the product's lock wait; left
+/// standing past it, the lock is freed by this process's next change there or the next writer
+/// after this process exits.
 pub fn release(lock: &[u8], pid: &[u8]) {
-    release_steps(lock, pid, LockSteps::product());
+    release_steps(lock, pid, crate::LOCK_WAIT, LockSteps::product());
 }
 
-/// The lock given back with the release steps handed in as values.
-pub fn release_steps(lock: &[u8], pid: &[u8], steps: LockSteps) {
-    for _ in 0..steps.release_tries {
+/// The lock given back with the wait and the release steps handed in as values: while the lock
+/// folder stands the guard is retried at `release_step` spacing for up to `wait` (one attempt at
+/// least), and the lock is removed only while its pid names the releaser. A lock folder already
+/// gone returns at once; a guard still held past the wait leaves the lock standing for this
+/// process's next change there or the next writer after exit.
+pub fn release_steps(lock: &[u8], pid: &[u8], wait: Duration, steps: LockSteps) {
+    let release_step_ms = u64::try_from(steps.release_step.as_millis())
+        .unwrap_or(u64::MAX)
+        .max(1);
+    for _ in 0..crate::polls(wait, release_step_ms).max(1) {
+        if !is_dir(lock) {
+            return;
+        }
         let Some(_g) = guard(lock) else {
             std::thread::sleep(steps.release_step);
             continue;

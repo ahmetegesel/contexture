@@ -280,6 +280,7 @@ impl Drop for LibLock {
 pub struct FileTurn {
     lock: Vec<u8>,
     who: Vec<u8>,
+    wait: Duration,
     lease: Option<Lease>,
 }
 
@@ -304,6 +305,7 @@ impl FileTurn {
             Ok(l) => l,
             Err(_) => return Err(FileTurn::refusal(lockdir::Fail::Timeout)),
         };
+        let handed = wait;
         let remaining = lease.remaining();
         let wait = if remaining.is_zero() {
             lockdir::LockSteps::product().poll
@@ -324,6 +326,7 @@ impl FileTurn {
                 Ok(FileTurn {
                     lock,
                     who: pid.into_bytes(),
+                    wait: handed,
                     lease: Some(lease),
                 })
             }
@@ -349,7 +352,12 @@ impl FileTurn {
 
 impl Drop for FileTurn {
     fn drop(&mut self) {
-        lockdir::release(&self.lock, &self.who);
+        lockdir::release_steps(
+            &self.lock,
+            &self.who,
+            self.wait,
+            lockdir::LockSteps::product(),
+        );
         crate::clean::release(&self.lock);
         drop(self.lease.take());
     }

@@ -360,7 +360,7 @@ fn each_turn_drop_gives_the_disk_lock_back_before_the_lease() {
             .map(|(body, _)| body)
             .expect("the drop body");
         let disk_at = if name == "FileTurn" {
-            block.find("lockdir::release(").unwrap_or(usize::MAX)
+            block.find("lockdir::release_steps(").unwrap_or(usize::MAX)
         } else {
             block.find("remove_tree(").unwrap_or(usize::MAX)
         };

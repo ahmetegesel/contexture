@@ -20,7 +20,6 @@ pub struct Waits {
     pub lock: Duration,
     pub poll: Duration,
     pub grace: usize,
-    pub release_tries: usize,
     pub release_step: Duration,
     pub sweep_pause: Duration,
     pub test_stop_hold: Duration,
@@ -35,7 +34,6 @@ impl Waits {
             lock: crate::LOCK_WAIT,
             poll: Duration::from_millis(100),
             grace: 10,
-            release_tries: 100,
             release_step: Duration::from_millis(5),
             sweep_pause: Duration::from_millis(200),
             test_stop_hold: crate::TEST_STOP_HOLD,
@@ -48,7 +46,6 @@ impl Waits {
         crate::lockdir::LockSteps {
             poll: self.poll,
             grace: self.grace,
-            release_tries: self.release_tries,
             release_step: self.release_step,
         }
     }

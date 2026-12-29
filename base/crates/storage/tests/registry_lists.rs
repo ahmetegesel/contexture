@@ -10,14 +10,14 @@ use std::fs;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use ctx_storage::front::{self, Admission, EnvPaths, FrontCall, FrontWorkspace};
 use ctx_storage::lockdir::{self, LockSteps};
 use ctx_storage::posix::{call, Answer, Call, Nonce, Sink, Waits, Workspace};
 use ctx_storage::registry::{self, Floor, Occupancy};
-use ctx_storage::stop::Stop;
+use ctx_storage::stop::{Stop, StopPoint};
 use ctx_storage::sys::{alive, os_bytes, path_of, q};
 use ctx_storage::text::line_escape;
 
@@ -255,6 +255,82 @@ fn wait_until(mut cond: impl FnMut() -> bool, bound: Duration) -> bool {
     cond()
 }
 
+struct Gate {
+    entered: bool,
+    release: bool,
+}
+
+fn gate() -> Arc<(Mutex<Gate>, Condvar)> {
+    Arc::new((
+        Mutex::new(Gate {
+            entered: false,
+            release: false,
+        }),
+        Condvar::new(),
+    ))
+}
+
+fn paused_stop(target: StopPoint, gate: Arc<(Mutex<Gate>, Condvar)>) -> Stop {
+    Stop::callback(move |point| {
+        if point != target {
+            return;
+        }
+        let (lock, cv) = &*gate;
+        let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        g.entered = true;
+        cv.notify_all();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !g.release {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (next, _) = cv.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner());
+            g = next;
+        }
+    })
+}
+
+fn wait_entered(gate: &Arc<(Mutex<Gate>, Condvar)>) {
+    let (lock, cv) = &**gate;
+    let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !g.entered {
+        let left = deadline
+            .checked_duration_since(Instant::now())
+            .expect("the callback entered its point");
+        let (next, _) = cv.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner());
+        g = next;
+    }
+}
+
+fn release_gate(gate: &Arc<(Mutex<Gate>, Condvar)>) {
+    let (lock, cv) = &**gate;
+    let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    g.release = true;
+    cv.notify_all();
+}
+
+fn hold_take_guard(lock: &Path) -> fs::File {
+    let take = PathBuf::from(format!("{}.take", lock.display()));
+    let start = Instant::now();
+    loop {
+        let f = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&take)
+            .expect("the guard file");
+        if f.try_lock().is_ok() {
+            return f;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "the guard file is taken within a bound"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn fcfs_order_promotes_the_head_and_a_timeout_leaves_no_waiter() {
     let _serial = serial();
@@ -263,7 +339,7 @@ fn fcfs_order_promotes_the_head_and_a_timeout_leaves_no_waiter() {
         &os_bytes(root.as_os_str()),
         b"/.contexture/tmp/locks/store-a.lock",
     ]);
-    let order = std::sync::Arc::new(Mutex::new(Vec::<&'static str>::new()));
+    let order = Arc::new(Mutex::new(Vec::<&'static str>::new()));
     let first =
         registry::acquire(Floor::Driver, &lock, Duration::from_secs(2)).expect("the first lease");
     order.lock().unwrap_or_else(|e| e.into_inner()).push("1");
@@ -273,7 +349,7 @@ fn fcfs_order_promotes_the_head_and_a_timeout_leaves_no_waiter() {
     ));
 
     let path2 = lock.clone();
-    let order2 = std::sync::Arc::clone(&order);
+    let order2 = Arc::clone(&order);
     let t2 = std::thread::spawn(move || {
         let lease =
             registry::acquire(Floor::Driver, &path2, Duration::from_secs(2)).expect("second");
@@ -285,7 +361,7 @@ fn fcfs_order_promotes_the_head_and_a_timeout_leaves_no_waiter() {
         Duration::from_secs(2)
     ));
     let path3 = lock.clone();
-    let order3 = std::sync::Arc::clone(&order);
+    let order3 = Arc::clone(&order);
     let t3 = std::thread::spawn(move || {
         let lease =
             registry::acquire(Floor::Driver, &path3, Duration::from_secs(2)).expect("third");
@@ -931,7 +1007,7 @@ fn disk_forms_hold_and_an_old_stage_rolls_back() {
         b"123456\n",
         "the lock start form is unchanged"
     );
-    lockdir::release_steps(&lock, b"4242", LockSteps::product());
+    lockdir::release(&lock, b"4242");
     assert!(!path_of(&lock).is_dir());
 
     plant(&root, ".contexture/notes/c/a", b"new\n");
@@ -973,53 +1049,258 @@ fn the_lease_is_released_only_after_the_disk_lock_is_given_back() {
     let lock = lock_path(&root);
     let lock_bytes = lock_path_b(&root);
     let ws = workspace_value(&root);
-    let mut waits = short_waits(Duration::from_millis(500));
-    waits.test_stop_hold = Duration::from_millis(300);
+    let waits = short_waits(Duration::from_secs(10));
+    let g = gate();
+    let stop = paused_stop(StopPoint::Committed, Arc::clone(&g));
     let handle = std::thread::spawn(move || {
         direct_read(
             ws,
             &["store.batch", "notes"],
             &mut Cursor::new(b"action=put\nkey=a\nvalue_b64=YQ==\n".to_vec()),
-            Stop::hold_action(1),
+            stop,
             waits,
             &own_pid(),
             Nonce::fixed(1),
             None,
         )
     });
-    assert!(wait_until(|| lock.is_dir(), Duration::from_secs(2)));
-    let take = PathBuf::from(format!("{}.take", lock.display()));
-    let guard_file = loop {
-        let f = fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&take)
-            .expect("the guard file");
-        if f.try_lock().is_ok() {
-            break f;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    };
-    let start = Instant::now();
-    let mut early = 0usize;
-    while start.elapsed() < Duration::from_millis(600) {
-        if let Ok(lease) = registry::try_acquire(Floor::Driver, &lock_bytes) {
-            if lock.is_dir() {
-                early += 1;
-            }
-            drop(lease);
-        }
-        std::thread::sleep(Duration::from_millis(2));
+    wait_entered(&g);
+    assert!(
+        lock.is_dir(),
+        "the lock folder stands while the worker is paused at Committed"
+    );
+    let guard_file = hold_take_guard(&lock);
+    release_gate(&g);
+    match registry::acquire(Floor::Driver, &lock_bytes, Duration::from_millis(500)) {
+        Err(registry::Refused::Timeout) => {}
+        _ => panic!("the lease was free while the disk lock waited for the guard"),
     }
+    assert!(
+        lock.is_dir(),
+        "the disk lock folder stands while the guard is held"
+    );
     drop(guard_file);
     let answer = handle.join().expect("batch thread");
-    assert_eq!(answer.rc, 0);
     assert_eq!(
-        early, 0,
-        "the lease was never free while the disk lock folder stood"
+        answer,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"actions\":1}\n".to_vec(),
+            stderr: Vec::new(),
+        }
     );
-    assert!(wait_until(|| !lock.is_dir(), Duration::from_secs(2)));
+    assert!(
+        !lock.is_dir(),
+        "the lock folder is given back once the guard is free"
+    );
+    assert_eq!(fs::read(root.join(".contexture/notes/a")).expect("a"), b"a");
+    assert_eq!(registry::occupancy(), EMPTY);
+    let free = registry::try_acquire(Floor::Driver, &lock_bytes).expect("the lease is free");
+    drop(free);
+    let take = PathBuf::from(format!("{}.take", lock.display()));
+    assert!(take.is_file(), "the guard file stays on disk");
+}
+
+#[test]
+fn a_release_waits_the_call_lock_wait_and_a_second_program_takes_once_free() {
+    let _serial = serial();
+    let root = scratch("release-wait");
+    let lock = lock_path(&root);
+    let lock_bytes = lock_path_b(&root);
+    let ws = workspace_value(&root);
+    let mut waits = short_waits(Duration::from_secs(10));
+    waits.release_step = Duration::from_millis(1);
+    waits.test_stop_hold = Duration::from_millis(80);
+    let g = gate();
+    let stop = paused_stop(StopPoint::Committed, Arc::clone(&g));
+    let handle = std::thread::spawn(move || {
+        direct_read(
+            ws,
+            &["store.put", "notes", "a"],
+            &mut Cursor::new(b"a\n".to_vec()),
+            stop,
+            waits,
+            &own_pid(),
+            Nonce::fixed(1),
+            None,
+        )
+    });
+    wait_entered(&g);
+    assert!(
+        lock.is_dir(),
+        "the lock folder stands while the worker is paused at Committed"
+    );
+    let guard_file = hold_take_guard(&lock);
+    release_gate(&g);
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(
+        lock.is_dir(),
+        "the release still waits for the guard after 2 s, past the old fixed tries"
+    );
+    drop(guard_file);
+    let answer = handle.join().expect("put thread");
+    assert_eq!(
+        answer,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"a\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert!(
+        !lock.is_dir(),
+        "the first program's release removed the lock once the guard was free"
+    );
+    assert!(
+        stage_dirs(&root).is_empty(),
+        "no stage folder is left behind"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/a")).expect("a"),
+        b"a\n"
+    );
+    assert_eq!(
+        registry::occupancy(),
+        EMPTY,
+        "the lease is released after the disk lock is given back"
+    );
+    let take = PathBuf::from(format!("{}.take", lock.display()));
+    assert!(take.is_file(), "the guard file stays on disk");
+
+    // no further call of the first program stands before the second program's take
+    let second = lockdir::take_steps(
+        &lock_bytes,
+        b"7777",
+        Some(900001),
+        Duration::from_secs(1),
+        LockSteps::product(),
+    );
+    assert_eq!(
+        second,
+        Ok(()),
+        "the second program takes the freed lock within its wait"
+    );
+    assert_eq!(lockdir::holder(&lock_bytes), b"7777");
+    assert_eq!(
+        fs::read(lock.join("pid")).expect("the lock pid"),
+        b"7777\n",
+        "the second program's lock pid form is unchanged"
+    );
+    assert_eq!(
+        fs::read(lock.join("start")).expect("the lock start"),
+        b"900001\n",
+        "the second program's lock start form is unchanged"
+    );
+    lockdir::release_steps(
+        &lock_bytes,
+        b"7777",
+        Duration::from_secs(1),
+        LockSteps::product(),
+    );
+    assert!(
+        !lock.is_dir(),
+        "the second program's release removes the lock"
+    );
+    assert!(
+        take.is_file(),
+        "the guard file stays after the second release"
+    );
+}
+
+#[test]
+fn a_release_of_a_gone_lock_returns_at_once() {
+    let _serial = serial();
+    let root = scratch("release-gone");
+    let lock = lock_path_b(&root);
+    let start = Instant::now();
+    lockdir::release_steps(
+        &lock,
+        b"4242",
+        Duration::from_secs(10),
+        LockSteps::product(),
+    );
+    assert!(
+        start.elapsed() < Duration::from_millis(200),
+        "a lock folder already gone returns at once: {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn a_release_that_runs_out_leaves_the_lock_for_the_next_own_change() {
+    let _serial = serial();
+    let root = scratch("release-run-out");
+    let lock = lock_path(&root);
+    let ws = workspace_value(&root);
+    let waits = short_waits(Duration::from_millis(300));
+    let g = gate();
+    let stop = paused_stop(StopPoint::Committed, Arc::clone(&g));
+    let handle = std::thread::spawn(move || {
+        direct_read(
+            ws,
+            &["store.put", "notes", "a"],
+            &mut Cursor::new(b"a\n".to_vec()),
+            stop,
+            waits,
+            &own_pid(),
+            Nonce::fixed(1),
+            None,
+        )
+    });
+    wait_entered(&g);
+    assert!(lock.is_dir(), "the lock folder stands at Committed");
+    let guard_file = hold_take_guard(&lock);
+    release_gate(&g);
+    let answer = handle.join().expect("put thread");
+    assert_eq!(
+        answer,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"a\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert!(
+        lock.is_dir(),
+        "the release ran out while the guard stayed held and left the lock"
+    );
+    assert_eq!(
+        fs::read(lock.join("pid")).expect("the lock pid"),
+        q(&[&own_pid(), b"\n"])
+    );
+    assert_eq!(
+        registry::occupancy(),
+        EMPTY,
+        "the lease was released even though the lock stayed"
+    );
+    drop(guard_file);
+    let next = direct(
+        workspace_value(&root),
+        &["store.put", "notes", "b"],
+        b"b\n",
+        short_waits(Duration::from_millis(500)),
+        &own_pid(),
+    );
+    assert_eq!(
+        next,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"b\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert!(
+        !lock.is_dir(),
+        "the next own change freed the left lock and gave its own back"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/a")).expect("a"),
+        b"a\n"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/b")).expect("b"),
+        b"b\n"
+    );
     assert_eq!(registry::occupancy(), EMPTY);
 }
 

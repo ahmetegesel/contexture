@@ -23,6 +23,7 @@ use crate::fail::Fail;
 struct Held {
     lock: Option<Vec<u8>>,
     tmp: Option<Vec<u8>>,
+    wait: Duration,
     lease: Option<registry::Lease>,
 }
 
@@ -34,7 +35,12 @@ fn clean(h: &mut Held) {
         registry::release_path(PathKind::File, &t);
     }
     if let Some(l) = h.lock.take() {
-        ctx_storage::lockdir::release(&l, std::process::id().to_string().as_bytes());
+        ctx_storage::lockdir::release_steps(
+            &l,
+            std::process::id().to_string().as_bytes(),
+            h.wait,
+            ctx_storage::lockdir::LockSteps::product(),
+        );
         registry::release_path(PathKind::Folder, &l);
     }
     drop(h.lease.take());
@@ -293,6 +299,7 @@ fn locked(
         Ok(l) => l,
         Err(_) => return lock_refusal(Err(ctx_storage::lockdir::Fail::Timeout)),
     };
+    held.wait = wait;
     let remaining = lease.remaining();
     let wait = if remaining.is_zero() {
         ctx_storage::lockdir::LockSteps::product().poll

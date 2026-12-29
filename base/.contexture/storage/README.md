@@ -746,7 +746,10 @@ order for a set of units so two processes never wait on each other in a ring; th
 carried with the remaining wait budget handed in, and the mutex is a leaf held only for field
 updates and released while a ticket waits, so no disk work runs under it. The disk lock is taken
 after the memory turn and the disk forms stay unchanged (the lock folder with its pid and start
-file, the batch's `posix-batch 1` header, the scratch names). The freeze's check runs again after a
+file, the batch's `posix-batch 1` header, the scratch names). A disk lock's release waits the call's
+or turn's own lock wait for the guard file while the lock folder stands, retrying at the release
+step, instead of a fixed count of tries, and a guard still held past that wait leaves the lock for
+this process's next change there or the next writer after exit. The freeze's check runs again after a
 memory wait and before the lock on disk is taken, since a waiting change is invisible to the
 freeze's count of locks. A lock or batch whose pid is this process but which the registry does
 not know is freed as dead. A batch that cannot be rolled back keeps its lock and stage with the

@@ -36,7 +36,7 @@ type Allow = { kind: Kind; file: string; text: string; why: string };
 // scan, the configuration's schema and hook readers, the gates the verbs answer under, and the
 // configuration writer's lock and stage pids
 const ALLOW: readonly Allow[] = [
-  { kind: 'pid', file: 'base/crates/engine/src/config/writer.rs', text: 'ctx_storage::lockdir::release(&l, std::process::id().to_string().as_bytes());', why: 'the locked writer releases its lock under the holder pid, never an id or a slug; the configuration task owns the writer' },
+  { kind: 'pid', file: 'base/crates/engine/src/config/writer.rs', text: 'std::process::id().to_string().as_bytes(),', why: 'the locked writer releases its lock under the holder pid and the handed wait, never an id or a slug; the configuration task owns the writer' },
   { kind: 'pid', file: 'base/crates/engine/src/config/writer.rs', text: 'let pid = std::process::id().to_string();', why: 'the locked writer names its lock holder and stage with the pid, never an id or a slug; the configuration task owns the writer' },
   { kind: 'env', file: 'base/crates/engine/src/unit_verbs/search.rs', text: 'let fanout = std::env::var_os("CTX_SEARCH_FANOUT")', why: 'the search fan-out marker, a gate the verb answers under, not the read only flag' },
   { kind: 'env', file: 'base/crates/engine/src/store_verbs/search.rs', text: 'let fanout = !ctx_storage::sys::env_bytes("CTX_SEARCH_FANOUT").is_empty();', why: 'the search fan-out marker, a gate the verb answers under, not the read only flag' },

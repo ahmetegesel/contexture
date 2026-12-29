@@ -64,7 +64,7 @@ fn disk_unlock(st: &mut HeldState) {
     let Some(lock) = st.lock.take() else {
         return;
     };
-    crate::lockdir::release_steps(&lock, &st.pid, st.waits.lock_steps());
+    crate::lockdir::release_steps(&lock, &st.pid, st.waits.lock, st.waits.lock_steps());
     let base = super::lock_dir_of(&st.ws, &st.fallback_tmp);
     let mut p = crate::sys::dirname(&lock);
     while p != base && !crate::sys::is_root(&p) {
