@@ -715,16 +715,16 @@ finding details mark `details: present` without a command hint, a ride finding l
 appending `; details: present` after the statement when the finding carries details, the
 referenced-unit heading `REFERENCED <unit> (read only)`, finding update's `--part=details`
 in its three granular forms with standalone `--details` on settle and replace only, and the
-history read printing the old details body for all three forms), and on 2026-12-29 for round five task 3's sync of `commands.md` at branch head `45aca152` (the migrate row's one catalog route in the refusal over an old docs version, the kept data line's unconverted route in order and its `converted at data format 2; nothing owed` line, and the extension install, update, and catalog rows' one route with the official catalog pin moved first), and on 2026-12-29 for round five task 4's sync of `commands.md` (the migrate row's record-format loader replacement, backup `root/` folder, foreign staging, format 2 repair trigger, and the dry-run and run loader lines).
+history read printing the old details body for all three forms), and on 2026-12-29 for round five task 3's sync of `commands.md` at branch head `45aca152` (the migrate row's one catalog route in the refusal over an old docs version, the kept data line's unconverted route in order and its `converted at data format 2; nothing owed` line, and the extension install, update, and catalog rows' one route with the official catalog pin moved first), and on 2026-12-29 for round five task 4's sync of `commands.md` (the migrate row's record-format loader replacement, backup `root/` folder, foreign staging, format 2 repair trigger, and the dry-run and run loader lines), and on 2026-12-29 for round five task 5's sync of `commands.md` (the leftovers measure and stray files: the kept `ctx unit list`, `ctx unit diagnose`, and `ctx unit migrate` rows brought to the unified count across nudge, diagnose, and dry run with records of no declared container, the link path with per-unit continuation under `--all`, a duplicate unit counted once and a folder that stays not counted emptied; the store check and list rows' kind lines, stray-by-key answers, sweep taking record leftovers and strays without touching a declaration, trace, or removal record, and records wording; README hashes recomputed).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
 | `unit-containers.md` | 867 | 149,691 | `9eb8662084ec0a0286ddd1296e6c0d98aca69267eac7976c48a0cace4537a352` |
-| `commands.md` | 1,895 | 331,109 | `9477b132d42c566ac9b08e571a3f1b1cb342a7567eb1034f0a97499125414939` |
+| `commands.md` | 1,895 | 334,658 | `5675d14b73d40b2f20ba4a6934ab6971fd58e737e530cfb4c244628445ec881e` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,813** | **824,118** | |
+| **Total (five tables)** | **5,813** | **827,667** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.
