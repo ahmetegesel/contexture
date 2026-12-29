@@ -80,7 +80,7 @@
 
 @rule git/ship-breath
   directive: must
-  statement: "A ship is one act: audit onboarding and installation alongside docs sync, stage the payload, run the release gate green on the staged payload against the built native ctx (bun run test:prerelease from tests/; the tag names the Cargo workspace version, so the Cargo workspace manifest, its lock, the loader's header, the core law source's header, and the laws golden bump and stage together, and the build's rewritten lock stages again, while the official catalog's default address moves with the tag, as the binary's default and as the line ctx init writes), run the Windows target check on the same staged tree (rustup target add x86_64-pc-windows-msvc once, then from base/ cargo check --all-targets --target x86_64-pc-windows-msvc and cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings), commit, push, annotated tag vX.Y.Z, and write the CHANGELOG.md section together; every commit in the tag range appears in the section, and the tag starts the release workflow that builds each shipped platform's archive and its bare binary and publishes the Release with SHA256SUMS, 13 files (six archives, six bare binaries, one sums file); the machine smoke (bun run smoke:archive) installs the bare asset into a scratch bin, runs ctx init, and proves a unit's bootstrap, record and audit, a store put and get, the placed driver's batch, concurrent writers, an extension install and ctx run."
+  statement: "A ship is one act: audit onboarding and installation alongside docs sync, stage the payload, run the release gate green on the staged payload against the built native ctx (bun run test:prerelease from tests/; the tag names the Cargo workspace version, so the Cargo workspace manifest, its lock, the loader's header, the core law source's header, and the laws golden bump and stage together, and the build's rewritten lock stages again, while the official catalog's default address moves with the tag, as the binary's default and as the line ctx init writes), run the Windows target check on the same staged tree (rustup target add x86_64-pc-windows-msvc once, then from base/ cargo check --all-targets --target x86_64-pc-windows-msvc and cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings), commit, push, annotated tag vX.Y.Z, and write the CHANGELOG.md section together; every commit in the tag range appears in the section, and the tag starts the release workflow that builds each shipped platform's archive and its bare binary and publishes the Release with SHA256SUMS, 13 files (six archives, six bare binaries, one sums file); the machine smoke (bun run smoke:archive) installs the bare asset into a scratch bin, runs ctx init, and proves a unit's begin, note add, and check, a store put and get, the placed driver's batch, concurrent writers, an extension install and ctx run."
   status: followed
   prevalence: universal
   layer: workspace
@@ -161,7 +161,7 @@
   layer: repo
   provenance: extracted
   scope: "Every crate boundary in base/crates."
-  evidence: "record::views::Refusal"
+  evidence: "engine::views::Refusal"
 
 @rule rust/refusals
   directive: must
@@ -171,7 +171,7 @@
   layer: repo
   provenance: extracted
   scope: "Every refusal and every verb that prints one."
-  evidence: "record::views::Refusal, engine::package::Stop"
+  evidence: "engine::views::Refusal, engine::package::Stop"
 
 @rule rust/unsafe
   directive: must
@@ -191,7 +191,7 @@
   layer: repo
   provenance: extracted
   scope: "Every type a sibling crate names."
-  evidence: "record::engine::Engine"
+  evidence: "record::store::Fail"
 
 @rule rust/module-graph
   directive: must
@@ -211,7 +211,7 @@
   layer: repo
   provenance: extracted
   scope: "Every module and every file split."
-  evidence: "record::views"
+  evidence: "engine::views"
 
 @rule rust/size
   directive: must
@@ -412,7 +412,7 @@
   layer: workspace
   provenance: ratified
   scope: "Every dispatched lane and every task brief."
-  evidence: "ctx lane create"
+  evidence: "decide_lane_delegate"
 
 @rule install/runtime-shape
   directive: must
