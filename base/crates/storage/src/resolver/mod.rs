@@ -84,16 +84,6 @@ fn find_ctx_dir(pwd: &[u8]) -> Result<Vec<u8>, crate::drawer::LookupError> {
     crate::drawer::find(pwd)
 }
 
-/// Whether a driver file at the placed posix path is a shebang script rather than the shipped
-/// driver binary; such a replaced file runs as a child as before.
-fn starts_with_shebang(path: &[u8]) -> bool {
-    let Ok(mut f) = std::fs::File::open(path_of(path)) else {
-        return false;
-    };
-    let mut b = [0u8; 2];
-    f.read_exact(&mut b).is_ok() && &b == b"#!"
-}
-
 impl<'a> Front<'a> {
     /// A child started and marked among those in flight under one hold of the call's held state.
     fn start_child(&mut self, c: &mut Command) -> std::io::Result<std::process::Child> {
@@ -208,7 +198,7 @@ impl<'a> Front<'a> {
             });
             return (ans.rc, ans.stdout, ans.stderr);
         }
-        if self.target == b"posix" && !starts_with_shebang(path) {
+        if self.target == b"posix" {
             let owned: Vec<Vec<u8>> = args.iter().map(|a| a.to_vec()).collect();
             let mut slice: &[u8] = input.unwrap_or(&[]);
             let c = PosixCall {
@@ -291,7 +281,7 @@ impl<'a> Front<'a> {
             let _ = answer.write_all(&ans.stdout);
             return ans.rc;
         }
-        if self.target == b"posix" && !starts_with_shebang(src) {
+        if self.target == b"posix" {
             let mut owned = vec![b"storage.healths".to_vec()];
             owned.extend(names.iter().cloned());
             let mut slice: &[u8] = &[];
@@ -377,20 +367,15 @@ impl<'a> Front<'a> {
         card::strip_nl(name)
     }
 
-    /// find_driver_executable: posix in the storage core, then its base mirror copy; any other
-    /// name at the extension root, a folder's driver or a single file.
+    /// The core posix driver's nominal path: computed from the drawer, never read, opened, or
+    /// checked on disk.
+    fn posix_driver_path(&self) -> Vec<u8> {
+        placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"]))
+    }
+
+    /// find_driver_executable: any other name at the extension root, a folder's driver or a
+    /// single file.
     fn find_driver_executable(&self, name: &[u8]) -> Option<Vec<u8>> {
-        if name == b"posix" {
-            return [
-                placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])),
-                placed(&q(&[
-                    &self.ctx,
-                    b"/../base/.contexture/storage/drivers/posix/driver",
-                ])),
-            ]
-            .into_iter()
-            .find(|p| is_file(p) && searchable(p));
-        }
         let dir = q(&[&self.ctx, b"/extensions/storage/drivers/", name]);
         let inner = placed(&q(&[&dir, b"/driver"]));
         if searchable(&inner) {
@@ -399,8 +384,8 @@ impl<'a> Front<'a> {
         (is_file(&dir) && searchable(&dir)).then_some(dir)
     }
 
-    /// resolve_target_driver: the driver's path, the core posix driver's canonical path when it
-    /// is found nowhere; else the refusal printed and its rc.
+    /// resolve_target_driver: the core posix driver's nominal path by name; else an extension
+    /// driver's path; else the refusal printed and its rc.
     fn resolve_target_driver(&mut self, name: &[u8]) -> Result<Vec<u8>, End> {
         let name_ok = !name.is_empty()
             && name[0] != b'.'
@@ -412,11 +397,11 @@ impl<'a> Front<'a> {
             self.err_line(&line);
             return Err(End(1));
         }
+        if name == b"posix" {
+            return Ok(self.posix_driver_path());
+        }
         if let Some(p) = self.find_driver_executable(name).filter(|p| searchable(p)) {
             return Ok(p);
-        }
-        if name == b"posix" {
-            return Ok(placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])));
         }
         let line = q(&[b"driver-resolver: ERROR: storage driver '", name, b"' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)"]);
         self.err_line(&line);
@@ -443,13 +428,11 @@ impl<'a> Front<'a> {
         self.move_staged()?;
         let target = self.target.clone();
         let path = self.resolve_target_driver(&target)?;
-        if !searchable(&path) {
+        if target != b"posix" && !searchable(&path) {
             let line = q(&[
                 b"driver-resolver: ERROR: driver '",
-                &self.target,
-                b"' executable not found at ",
-                &path,
-                b" (ERR_DRIVER_NOT_FOUND)",
+                &target,
+                b"' executable not found or not executable (ERR_DRIVER_NOT_FOUND)",
             ]);
             self.err_line(&line);
             return Err(End(2));
@@ -497,7 +480,7 @@ impl<'a> Front<'a> {
                 Ok(())
             };
         }
-        if self.target == b"posix" && !starts_with_shebang(path) {
+        if self.target == b"posix" {
             let (out, err) = self.take_sinks();
             let mut slice: &[u8] = payload.as_deref().unwrap_or(&[]);
             let c = PosixCall {

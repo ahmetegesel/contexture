@@ -4,7 +4,7 @@
 
 use crate::front::Front;
 use crate::posix::End;
-use crate::sys::{find, is_file, mkdir_p, path_of, placed, q, searchable};
+use crate::sys::{find, is_file, mkdir_p, path_of, q, searchable};
 
 const STORE_FUNCTIONS: &[u8] = b"list get put delete batch scan";
 
@@ -301,6 +301,16 @@ fn verify_card(card: &[u8], name: &[u8]) -> Result<(), Vec<u8>> {
     Ok(())
 }
 
+/// The refusal line for an extension driver whose executable cannot be found or run: names the
+/// driver and no path.
+fn missing_executable_line(name: &[u8]) -> Vec<u8> {
+    q(&[
+        b"driver-resolver: ERROR: driver '",
+        name,
+        b"' executable not found or not executable (ERR_DRIVER_NOT_FOUND)",
+    ])
+}
+
 /// A path as one verdict file name: every slash an underscore.
 fn verdict_key(path: &[u8]) -> Vec<u8> {
     path.iter()
@@ -409,12 +419,8 @@ impl<'a> Front<'a> {
     /// Returns the refusal exit after the refusal line when the executable is missing or the
     /// card breaks the contract.
     pub fn verify_capabilities(&mut self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, End> {
-        if !searchable(path) {
-            let line = q(&[
-                b"driver-resolver: ERROR: driver executable '",
-                path,
-                b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
-            ]);
+        if name != b"posix" && !searchable(path) {
+            let line = missing_executable_line(name);
             self.err_line(&line);
             return Err(End(2));
         }
@@ -436,7 +442,7 @@ impl<'a> Front<'a> {
     ///
     /// Returns the refusal exit of [`Self::verify_capabilities`] when the driver's card refuses.
     pub fn handshake_at_dispatch(&mut self, path: &[u8], name: &[u8]) -> Result<(), End> {
-        if path == placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])) {
+        if name == b"posix" {
             return Ok(());
         }
         let file = q(&[&self.verdicts(), b"/", &verdict_key(path)]);
@@ -474,17 +480,16 @@ impl<'a> Front<'a> {
             b".require.",
             &tag,
         ]);
-        if !searchable(path) {
-            let line = q(&[
-                b"driver-resolver: ERROR: driver executable '",
-                path,
-                b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
-            ]);
-            self.err_line(&line);
-            return Err(End(2));
-        }
-        if self.verdict_fresh(&file, path) {
-            return Ok(true);
+        let posix = name == b"posix";
+        if !posix {
+            if !searchable(path) {
+                let line = missing_executable_line(name);
+                self.err_line(&line);
+                return Err(End(2));
+            }
+            if self.verdict_fresh(&file, path) {
+                return Ok(true);
+            }
         }
         let card = self.card(path, name)?;
         let have = driver_caps(&card);
@@ -505,7 +510,7 @@ impl<'a> Front<'a> {
             }
             return Ok(false);
         }
-        if !quiet {
+        if !quiet && !posix {
             self.cache(&file, &q(&[b"declares ", path, b": ", &tag, b"\n"]));
         }
         Ok(true)
@@ -560,6 +565,15 @@ mod tests {
         ] {
             assert_eq!(desc_modes(bad), None, "{}", String::from_utf8_lossy(bad));
         }
+    }
+
+    #[test]
+    fn the_missing_executable_line_names_the_driver_and_no_path() {
+        assert_eq!(
+            missing_executable_line(b"gone"),
+            b"driver-resolver: ERROR: driver 'gone' executable not found or not executable (ERR_DRIVER_NOT_FOUND)"
+        );
+        assert!(!missing_executable_line(b"gone").contains(&b'/'));
     }
 
     #[test]

@@ -17,6 +17,7 @@ const POSIX_WALK: &str = include_str!("../src/posix/walk.rs");
 const REGISTRY: &str = include_str!("../src/registry.rs");
 const STOP: &str = include_str!("../src/stop.rs");
 const RESOLVER_MOD_SRC: &str = include_str!("../src/resolver/mod.rs");
+const RESOLVER_CARD_SRC: &str = include_str!("../src/resolver/card.rs");
 const ENGINE_INPUTS: &str = include_str!("../../engine/src/inputs.rs");
 const RECORD_LIB: &str = include_str!("../../record/src/lib.rs");
 
@@ -421,6 +422,62 @@ fn the_stop_value_reads_no_environment_and_holds_no_static() {
             "{name} hands the stop value, not the old test stop field"
         );
     }
+}
+
+#[test]
+fn the_posix_driver_is_called_by_name_and_consulted_by_no_placed_file() {
+    let resolver = production(RESOLVER_MOD_SRC);
+    for forbidden in ["starts_with_shebang", "File::open", "base/.contexture"] {
+        assert!(
+            !resolver.contains(forbidden),
+            "resolver/mod.rs production code names {forbidden}"
+        );
+    }
+    assert_eq!(
+        resolver.matches("self.target == b\"posix\"").count(),
+        3,
+        "run_driver, probe, and exec call the posix driver in process by name alone"
+    );
+    let nominal = between(
+        resolver,
+        "fn posix_driver_path(",
+        "fn find_driver_executable(",
+    );
+    assert!(!nominal.is_empty(), "the posix nominal path slice is found");
+    for forbidden in ["is_file", "searchable", "File::open"] {
+        assert!(
+            !nominal.contains(forbidden),
+            "the posix nominal path consults {forbidden} on disk"
+        );
+    }
+    let card = production(RESOLVER_CARD_SRC);
+    for forbidden in ["path == placed", "driver executable '"] {
+        assert!(
+            !card.contains(forbidden),
+            "resolver/card.rs production code names {forbidden}"
+        );
+    }
+    assert!(card.contains("if name == b\"posix\" {"));
+    let verify = between(
+        card,
+        "pub fn verify_capabilities(",
+        "pub fn handshake_at_dispatch(",
+    );
+    assert!(!verify.is_empty());
+    assert!(verify.contains("if name != b\"posix\" && !searchable(path) {"));
+    assert!(verify.contains("missing_executable_line(name)"));
+    let require = between(card, "pub fn require_caps(", "#[cfg(test)]");
+    assert!(!require.is_empty());
+    assert!(require.contains("let posix = name == b\"posix\";"));
+    assert!(require.contains("if !quiet && !posix {"));
+    let handshake = between(
+        card,
+        "pub fn handshake_at_dispatch(",
+        "pub fn require_caps(",
+    );
+    assert!(!handshake.is_empty());
+    assert!(handshake.contains("if name == b\"posix\" {"));
+    assert!(!handshake.contains("placed("));
 }
 
 #[test]
