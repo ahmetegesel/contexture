@@ -715,16 +715,16 @@ finding details mark `details: present` without a command hint, a ride finding l
 appending `; details: present` after the statement when the finding carries details, the
 referenced-unit heading `REFERENCED <unit> (read only)`, finding update's `--part=details`
 in its three granular forms with standalone `--details` on settle and replace only, and the
-history read printing the old details body for all three forms).
+history read printing the old details body for all three forms), and on 2026-12-29 for round five task 3's sync of `commands.md` at branch head `45aca152` (the migrate row's one catalog route in the refusal over an old docs version, the kept data line's unconverted route in order and its `converted at data format 2; nothing owed` line, and the extension install, update, and catalog rows' one route with the official catalog pin moved first).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
 | `unit-containers.md` | 867 | 149,691 | `9eb8662084ec0a0286ddd1296e6c0d98aca69267eac7976c48a0cace4537a352` |
-| `commands.md` | 1,895 | 327,841 | `93f05a08d66cc0ce6a16a48735fc8ee6087ae28fb426a33dec0e4861ebc06808` |
+| `commands.md` | 1,895 | 330,064 | `d1c758f7510b99f53fba420093a5f939dc10d2a15e9b51a7251fb74c1e0a4c52` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,813** | **820,850** | |
+| **Total (five tables)** | **5,813** | **823,073** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

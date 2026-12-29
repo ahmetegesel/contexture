@@ -1073,25 +1073,80 @@ describe('ctx migrate: format 2 records step', () => {
     expect(rhythm.stdout).not.toContain('REFRESH');
   });
 
-  it('the guide record step 3 leads from the workspace root and names the preview, sources, and both new extension versions', () => {
+  it('the guide record step 3 names the one catalog route, the kept data lines, and the true machine and renormalize sentences', () => {
     const guide = readFileSync(join(ROOT, 'docs/adoption.md'), 'utf8');
     const start = guide.indexOf('3. **Bring the extensions');
     const end = guide.indexOf('\n4. **Plan**', start);
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
     const step = guide.slice(start, end);
-    expect(step).toContain('.contexture/tmp/<name>/extensions/docs-discipline');
-    expect(step).toContain('.contexture/tmp/<name>/extensions/starter-rhythms');
-    expect(step).not.toContain('ctx extension install ./extensions/docs-discipline');
+    // one route, the official catalog pin moved first (add then update), then the install by name in order
+    const catalogAdd = step.indexOf(
+      'ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>',
+    );
+    const catalogUpdate = step.indexOf('ctx extension catalog update official', catalogAdd);
+    const installDocs = step.indexOf('ctx extension install docs-discipline', catalogUpdate);
+    const installRhythms = step.indexOf('ctx extension install starter-rhythms', installDocs);
+    expect(catalogAdd).toBeGreaterThan(-1);
+    expect(catalogUpdate).toBeGreaterThan(catalogAdd);
+    expect(installDocs).toBeGreaterThan(catalogUpdate);
+    expect(installRhythms).toBeGreaterThan(installDocs);
+    // no source install from an unpacked archive, no GitHub source, no scratch folder source, no step 6 pointer
+    expect(step).not.toContain('.contexture/tmp/');
+    expect(step).not.toContain('The manual path');
+    expect(step).not.toContain('ctx extension install ahmetegesel/contexture/extensions/');
+    expect(step).not.toContain("from the new release's source at the new tag");
+    // the kept data lines as the binary prints them
+    expect(step).toContain('`kept data of an uninstalled extension:`');
+    expect(step).toContain(
+      "it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install <extension> by name (ctx extension install <extension>), then convert it with ctx migrate",
+    );
+    expect(step).toContain('`converted at data format 2; nothing owed`');
+    expect(step).not.toContain('On both routes');
     expect(step).toContain('`docs-discipline` 1.16.1');
     expect(step).toContain('`starter-rhythms` 1.1.4');
     expect(step).toContain('`containers: none`');
     expect(step).toContain('declaration records as `_decl` records');
     expect(step).toContain("new release's sources");
-    expect(step).toContain('Or move the official catalog pin first');
+    // the workspace module sentence and the one route in the refusal
     const plan = guide.slice(guide.indexOf('   A workspace module outside the four builtins'), guide.indexOf('### The machine migration'));
-    expect(plan).toContain('both routes that bring its new version');
-    expect(plan).toContain("after the official catalog pin moves to the new release's tag");
+    expect(plan).toContain('A workspace module outside the four builtins is kept untouched.');
+    expect(plan).not.toContain('kept and named in the plan');
+    expect(plan).toContain('the one route that brings its new version');
+    expect(plan).not.toContain('both routes that bring its new version');
+    const refusalAdd = plan.indexOf(
+      'ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>',
+    );
+    const refusalUpdate = plan.indexOf('ctx extension catalog update official', refusalAdd);
+    const refusalInstall = plan.indexOf('ctx extension install <extension>', refusalUpdate);
+    const refusalRetry = plan.indexOf('then a retry', refusalInstall);
+    expect(refusalAdd).toBeGreaterThan(-1);
+    expect(refusalUpdate).toBeGreaterThan(refusalAdd);
+    expect(refusalInstall).toBeGreaterThan(refusalUpdate);
+    expect(refusalRetry).toBeGreaterThan(refusalInstall);
+    // the machine migration lines agree: format 2, old documents in place, a second ctx migrate
+    const machine = guide.slice(guide.indexOf('### The machine migration'), guide.indexOf('### Verify and commit'));
+    expect(machine).toContain('writes `record.format: 2` and `record.written-by`');
+    expect(machine).not.toContain('stands at format 1');
+    const afterMachine = guide.slice(
+      guide.indexOf('The archive is the manual extraction artifact'),
+      guide.indexOf('### Updating to v0.96.0'),
+    );
+    expect(afterMachine).toContain(
+      'after it the drawer stands at record format 2 with its old documents still in place, and a second `ctx migrate` takes the record migration above',
+    );
+    // a format-0 migration prints the scoped renormalize command and a record migration prints none
+    const commit = guide.slice(
+      guide.indexOf('**Commit once**'),
+      guide.indexOf('The archive is the manual extraction artifact'),
+    );
+    expect(commit).toContain(
+      "a format-0 migration's closing lines print the scoped renormalize command for that commit; a record migration prints none",
+    );
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+    expect(readme).toContain(
+      "a format-0 migration's closing lines print the scoped renormalize command for that commit; a record migration prints none",
+    );
     const extensions = readFileSync(join(ROOT, 'docs/extensions.md'), 'utf8');
     expect(extensions).toContain(
       "The preview's `containers:` line lists only the store containers a manifest declares with a `# container:` line",
