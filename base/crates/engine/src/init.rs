@@ -14,8 +14,8 @@ mod payload;
 use std::ffi::OsString;
 
 use ctx_storage::sys::{
-    alive_since, copy_tree, dirname, enter, is_dir, is_file, is_reparse, long_path_refusal,
-    mkdir_p, names, os_bytes, path_of, q, remove_tree, searchable, writable,
+    alive_since, copy_tree, enter, is_dir, is_file, is_reparse, long_path_refusal, mkdir_p, names,
+    os_bytes, path_of, q, remove_tree, searchable, writable,
 };
 
 use crate::anchor;
@@ -300,10 +300,10 @@ fn engine_entry(dot: &[u8]) -> bool {
 }
 
 /// The nearest ancestor (never the target) holding the drawer's configuration file, below the
-/// ceiling, through the shared drawer walk.
+/// ceiling, through the shared drawer walk: a target that is itself a ceiling has no enclosing
+/// drawer.
 fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
-    let dir = ctx_storage::drawer::locate(&dirname(target))?;
-    Some(ctx_storage::drawer::workspace_root(&dir))
+    ctx_storage::drawer::enclosing_root(target)
 }
 
 /// The target's own state: a fresh folder, an initialized drawer, or a shell-era one whose fix is
@@ -1404,6 +1404,22 @@ mod tests {
         fs::write(dot.join("config"), b"record.format: 1\0\n").ok();
         let mut sink = crate::stream::Output::capture();
         assert_eq!(own_state(&os_bytes(dir.as_os_str()), &mut sink), Some(2));
+    }
+
+    #[test]
+    fn an_initialized_target_keeps_its_own_answer() {
+        let dir = dir_at("initialized");
+        let dot = dir.join(".contexture");
+        fs::create_dir_all(&dot).ok();
+        fs::write(dot.join("config"), b"record.format: 2\n").ok();
+        let mut sink = crate::stream::Output::capture();
+        assert_eq!(own_state(&os_bytes(dir.as_os_str()), &mut sink), Some(1));
+        let err = String::from_utf8_lossy(sink.err_text());
+        assert!(
+            err.contains("is already initialized (record format 2)"),
+            "{err}"
+        );
+        assert!(!err.contains("inside the contexture drawer"), "{err}");
     }
 
     #[test]
