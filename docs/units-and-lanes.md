@@ -1,6 +1,6 @@
 # Units and subagents
 
-Work does not live in the conversation. It lives in a unit of work: a record that opens when the work starts, closes when it ends, and outlives every working period and compaction that touches it. When work is handed to a subagent, the same shape repeats one level down, as a lane inside the unit.
+Work does not live in the conversation. It lives in a unit of work: a record that opens when the work starts, closes when it ends, and outlives every context and compaction that touches it. When work is handed to a subagent, the same shape repeats one level down, as a lane inside the unit.
 
 This page covers the container and the flow: what a unit is, what it holds, how its life is spent, how a boot finds it among several, and how delegated work is dispatched, traced, reported, and resumed. The field contracts themselves (the containers, their declarations, and the stored form) belong to the record page; this page cares about how the record is used.
 
@@ -8,7 +8,7 @@ This page covers the container and the flow: what a unit is, what it holds, how 
 
 Everything you do belongs to a unit of work. You never manage them: you name what you want, and the agent finds the matching unit or begins a new one, and tells you which.
 
-A unit is a record in the unit module's containers over the storage layer, read and written only through the `ctx unit` verbs. A fresh workspace starts at record format 2, which `ctx init` writes. A drawer still at record format 1 admits only `ctx migrate`, the extension commands `install`, `update`, and `list`, the extension catalog commands `add`, `update`, and `list`, `--version`, every help form, and the private hook reads; every other command refuses with one line naming `ctx migrate`. The unit opens when the work starts and closes when the work is done, not when a chat ends. Working periods come and go, context windows come and go, the unit stays.
+A unit is a record in the unit module's containers over the storage layer, read and written only through the `ctx unit` verbs. A fresh workspace starts at record format 2, which `ctx init` writes. A drawer still at record format 1 admits only `ctx migrate`, the extension commands `install`, `update`, and `list`, the extension catalog commands `add`, `update`, and `list`, `--version`, every help form, and the private hook reads; every other command refuses with one line naming `ctx migrate`. The unit opens when the work starts and closes when the work is done, not when a chat ends. Working contexts come and go, context windows come and go, the unit stays.
 
 The unit is the context boundary. When the agent works on it, it reads that unit's record and nothing else. No rule has to say "do not read the rest": the load is bounded by construction. The record is the index, and the unit's lifecycle bounds it.
 
@@ -53,7 +53,7 @@ Reads: `ctx unit get <address>...` reads one or several records whole, old path 
 
 ## The unit's life
 
-A unit lives through working periods, and three acts bracket them: boot opens a period, the record moves as the work moves inside one, close ends the unit, and handoff proves the record before the context goes. The unit's own life runs from active to closed. There is no separate sweep at period end: the record changes through the acts of the work itself, and every act that writes into the unit may carry the rhythm's stamp.
+A unit lives across contexts, and three acts bracket them: boot opens a context, the record moves as the work moves inside one, close ends the unit, and handoff proves the record before the context goes. The unit's own life runs from active to closed. There is no separate sweep before a context ends: the record changes through the acts of the work itself, and every act that writes into the unit may carry the rhythm's stamp.
 
 ### Boot
 
@@ -84,16 +84,16 @@ Startup check, first and short: confirm `ctx` runs (`ctx --version`), read the o
 
 New work begins a unit instead of joining one: run `ctx unit begin <slug> --objective="..."` (optionally with `--note`, `--part-of=<unit#<unit>/scope/<scope>>`, and `--rhythm`); the verb answers `begun unit <unit>: <objective>` and the next step, begin a scope. A unit's repos are set by `ctx unit update --part=repos --set="<repos>"`; `begin` takes no repos flag. Then begin the first scope.
 
-### Period end and close
+### Before a context ends and close
 
 Two distinct ends:
 
-- Period end covers a turn, a phase, or an intermediate milestone: the unit stays `active` and continues. No sweep runs at a period end: check the open waits and the record, with `ctx unit load <unit>` read back and `ctx unit check <unit>` exiting 0; a scope's conclusion answer is the last look and the plan is tidied before a context ends. Nothing waits for the unit's end to be recorded.
+- Before a context ends (a turn, a phase, or an intermediate milestone) the unit stays `active` and continues. No sweep runs before a context ends: check the open waits and the record, with `ctx unit load <unit>` read back and `ctx unit check <unit>` exiting 0; a scope's conclusion answer is the last look and the plan is tidied before a context ends. Nothing waits for the unit's end to be recorded.
 - Unit close is for the whole objective: every scope is concluded or dropped and every finding stands as the outcome rests on it, or the human ends the unit. Run every installed close gate (a red gate stops the close), then `ctx unit close <unit> --outcome="..."`, whose answer names the installed close gates in one line, or none when none is installed. Close requires its outcome and refuses while open scopes or open waits about no scope stand; conclude or drop each scope and let each wait arrive or let it go first. A closed unit reopens with `ctx unit reopen <unit>`, optionally with `--changed` or `--wrong`; its close stays in its history, and while the reopened unit is active its old outcome is unshown and prints again once it closes.
 
 ### Handoff
 
-The proof before context death. When a context is about to die (compaction, tool change, a long break): run the period-end check if it is not done, then run `ctx unit load <unit>` and read the map and the record back: the state and next move, the scopes in hand and waiting whole, what arrived on waits, the open waits, the notes about no scope, the findings, the old entries, and the rhythm line. `ctx unit check <unit>` exits 0. Resolve what this period resolved while the context is still full: notes let go, waits arrived or let go, findings settled, scopes concluded or dropped; leave open only what genuinely awaits an act outside the unit. Gaps close while the context is still full, never after compaction.
+The proof before context death. When a context is about to die (compaction, tool change, a long break): run the check before a context ends if it is not done, then run `ctx unit load <unit>` and read the map and the record back: the state and next move, the scopes in hand and waiting whole, what arrived on waits, the open waits, the notes about no scope, the findings, the old entries, and the rhythm line. `ctx unit check <unit>` exits 0. Resolve what this context resolved while the context is still full: notes let go, waits arrived or let go, findings settled, scopes concluded or dropped; leave open only what genuinely awaits an act outside the unit. Gaps close while the context is still full, never after compaction.
 
 Boot is the reader; handoff is the writer's proof. Both run against the same record, from opposite sides of the context boundary.
 
@@ -103,7 +103,7 @@ Several units can be active at once. The field is what a boot sees: `ctx unit li
 
 The opening message is the primary signal; the field is the cross-check. The agent reads the message against the candidates, proposes its pick (continue this one, or begin a new one), and waits for the human's word. A sweep of every unit before knowing the ask spends context on irrelevant text; matching the message first and verifying with one lookup is the boot's order.
 
-When no unit matches, the agent begins one and says so: `ctx unit begin <slug> --objective="..."` creates the unit `active`, and the first scope begins it. Units stay independent. Each keeps its own record; cross-references between units never merge their records, and a period that closes on one unit does not touch another. A later period simply boots on whichever unit the work points to.
+When no unit matches, the agent begins one and says so: `ctx unit begin <slug> --objective="..."` creates the unit `active`, and the first scope begins it. Units stay independent. Each keeps its own record; cross-references between units never merge their records, and a context that ends on one unit does not touch another. A later context simply boots on whichever unit the work points to.
 
 ## Lanes, the delegated work inside the unit
 
