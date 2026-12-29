@@ -619,9 +619,10 @@ fn signal_during_in_process_posix_write_cleans_lock_temp_and_stage() {
         cmd.pre_exec(block_signals_child);
     }
     let mut child = cmd.spawn().expect("the resolver child starts");
-    if let Some(mut stdin) = child.stdin.take() {
+    let mut stdin = child.stdin.take().expect("the child stdin pipe");
+    let feeder = std::thread::spawn(move || {
         let _ = stdin.write_all(payload.as_bytes());
-    }
+    });
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut staged = false;
     while Instant::now() < deadline {
@@ -637,11 +638,12 @@ fn signal_during_in_process_posix_write_cleans_lock_temp_and_stage() {
             staged = true;
             break;
         }
-        std::thread::sleep(Duration::from_millis(1));
+        std::thread::yield_now();
     }
     if !staged {
         let _ = child.kill();
         let _ = child.wait();
+        let _ = feeder.join();
         panic!("the posix put never staged its temp under the lock");
     }
     assert!(
@@ -657,10 +659,12 @@ fn signal_during_in_process_posix_write_cleans_lock_temp_and_stage() {
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
+            let _ = feeder.join();
             panic!("the signalled posix write did not end");
         }
         std::thread::sleep(Duration::from_millis(10));
     };
+    feeder.join().expect("the stdin feeder ends");
     assert_eq!(
         status.code(),
         Some(143),
