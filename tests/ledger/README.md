@@ -441,33 +441,27 @@ gated cost.
   through `tests/support/exec.ts`), and `storage_calls` sums `storage.length` over calls whose
   storage is a non-null array (an empty array adds 0 and counts null-storage); `storage` is the
   library counter's standing lines (`CTX_TEST_STORAGE_LOG`) for a covered call on every platform,
-  `storage_shim` is the POSIX shim's reference lines (or null where the shim was not placed), and
-  `children` counts the child starts the call made. `bun tests/support/counter-check.ts <log>`
-  proves the counter reads what the shim reads, printing `counter: ok (<N> calls, <C> calls with
-  shim, <M> storage entries equal, <H> child starts, <K> killed shim-only calls, <L> killed
-  shim-only lines)` rc 0 only when every shim-covered call has every line of `storage_shim` in
-  `storage` in the same order (ordered subsequence: extra `storage` lines are calls the shim could
-  not front, such as diagnose's direct resolver spawn) or, when the call was killed (non-null
-  `signal`), its unmatched shim lines are a trailing suffix after the matched prefix and none of
-  them appears anywhere in `storage` outside the matched positions, counted in
-  `killed_shim_only_calls` and `killed_shim_only_lines` and not in `mismatch_calls` or
-  `storage_entries_equal`; at least one such call exists, and their
-  matched shim entries total more than zero; an unmatched shim line on a non-killed call, a
-  non-trailing unmatched line on a killed call, or a missing or reordered normal shim line is a
-  mismatch naming the worker line and both arrays rc 1, a blind counter rc 1, and a missing,
-  unreadable, or malformed log rc 2. The step-one census `storage-wave` tools apply the same rule,
-  validate `raw/trial.json` as tracked (top-level `ties` objects with `id`, `file`, `symbol`,
+  and `children` counts the child starts the call made. `bun tests/support/counter-check.ts <log>`
+  proves the counter is non-blind and well formed, printing `counter: ok (<N> calls, <C> covered
+  calls, <E> storage entries, <H> child starts)` rc 0 only when every call line carries a string
+  array or null `storage` and a non-negative integer `children`, and at least one call carries a
+  nonempty `storage` array; a blind counter (no nonempty storage array, or no call lines) exits 1,
+  and usage, a missing or unreadable log folder, no worker file, a malformed line, a missing
+  field, or no call lines exit 2. `tests/harness/storage-counter.test.ts` pins the exact library
+  lines and the child count on the in-process path as the counter's positive control, and the
+  step-one frozen `storage-wave/results/before.json` keeps the historical shim parity
+  (`check-before` exiting 0). The step-one census `storage-wave` tools validate `raw/trial.json` as tracked (top-level `ties` objects with `id`, `file`, `symbol`,
   `cases`, `observed`, plus `hidden_ties`, `withdrawn`, `added`, and `get`/`batch` legs with
   `exit_code: 0`, `returned: false`, BEFORE present and AFTER absent markers, stdout/stderr, and
   control), and take `storage-wave/results/raw/machine-case.json` as the machine-case raw role
   (`storage-wave/results/machine-case.json` may stay as a copy). A log whose every call carries null
-  storage prints a notice and the POSIX ceiling governs. The live rows were first set at the cut with `lowest=ceiling` and reason `-`; four
-  everyday rows were then hand-raised for PR #39's RS5c docs nudge test (three ctx launches in
-  `extensions/docs-discipline/tests/integration/read-verbs.test.ts`): everyday (all) ceiling 7,771
-  product calls and 5,179 storage calls with floor 7768 and 5176, docs-discipline ceiling 860
-  product calls and 1,087 storage calls with floor 857 and 1084, the reason sentence on those four
-  rows; release (all) stands at `lowest=ceiling` 3,717 product calls and 883 storage calls with
-  reason `-`. Each project row's ceiling sums to its (all) row's ceiling.
+  storage prints a notice that storage calls read zero and the ceiling still governs. At the storage
+  wave's step seven the stale cut ceiling was reconciled: 33 over-ceiling rows (25 everyday, 8
+  release) were hand-raised to their measured count with a sentence reason, then both sets were
+  lowered by command to `lowest=ceiling=measured` with reason `-`, so all 46 live rows now stand
+  at `lowest=ceiling=measured` reason `-`: everyday (all) 9,172 product calls and 16,678 storage
+  calls, release (all) 3,661 product calls and 10,899 storage calls; each project row's lowest sums
+  to its (all) row's lowest.
 - Reason and raising: `lowest` is the floor recorded for the row; `ceiling` is the current limit;
   both are non-negative integers with `ceiling >= lowest`. `reason` is `-` when the ceiling equals
   the floor (floor-locked), and otherwise a non-placeholder one-line sentence (the closed list's
@@ -537,9 +531,9 @@ gated cost.
   logging is an overlay. Limits: the launch log covers only `tests/support/exec.ts` launch calls,
   not direct child processes in tests or the cargo and extension crates (the closed list covers
   static starts separately); the storage channel rides the library counter on every platform for
-  covered calls, `storage_shim` is the POSIX shim reference, `children` counts child starts, and
-  an uncovered call carries null storage and storage_shim (a log whose every call carries null
-  storage prints the notice, the POSIX ceiling governing); project mapping assumes call files
+  covered calls and `children` counts child starts, an uncovered call carries null storage (a log
+  whose every call carries null storage prints the notice that storage calls read zero, the ceiling
+  still governing); project mapping assumes call files
   sit under `tests/<project>/`, `extensions/<ext>/tests/`, or the worked-package fixture; the
   new-case diff needs git and falls back to naming every current row; and `tests/ledger/baseline.tsv`
   stays frozen at cut `de8ffb61` (sha256
@@ -573,10 +567,11 @@ fallback is claimed or expected for any verb: all record door functions are publ
 in process without a product change, so no verb keeps a per-verb outside case at the data
 program's door by fallback. The only kept `door`/`data-program` rows are the three above; the
 three retired `door`/`data-program` rows in `lanes-and-rhythms.tsv` are the lane verbs' per-verb
-door cases retired under the data-door rule. The in-process door tests reach storage through the
-real built `ctx` binary as resolver via `CTX_STORE_RESOLVER` plus the real posix driver, not a
-stand-in and not the drawer's placed resolver path, and they still start storage programs; that
-grounding stands as the master's answer records, with the test support not moved.
+door cases retired under the data-door rule. The in-process door tests open the record crate's
+`Store` over the opened storage values and reach the real posix file driver in process, with no
+resolver program started and no `CTX_STORE_RESOLVER`; the scratch drawer links the built `ctx`
+binary at the posix driver path for resolution, and only the no-hook positive control starts the
+built `ctx` `_hooks` runner.
 
 The private `ctx _data` doorway is not the unit module's data program door: the
 store-verbs-and-configuration ledger has zero `door=data-program` rows, and its 18 `ctx _data`

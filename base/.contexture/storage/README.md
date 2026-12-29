@@ -2,15 +2,17 @@
 
 The storage core sits beside the engine at `.contexture/storage/`. It is not a module:
 the engine does not discover it, `ctx help` does not list it, and a package never writes
-it. It owns the driver resolver, the generic storage layer contract, the move engine, and
-the posix driver; a module's own programs reach their data through the engine's private
-`ctx _data` doorway, which lands at this resolver with the caller's own namespace.
+it. It owns the storage library and its front door, the thin resolver shell, the generic
+storage layer contract, the move engine, and the posix file driver; a module's own programs
+reach their data through the engine's private `ctx _data` doorway, which lands at the storage
+front door with the caller's own namespace.
 
 ```text
 storage/
-  scripts/driver-resolver   the resolver: selection, the capability handshake, dispatch, and
-                            the storage moving freeze (move-freeze, move-release, move-state):
-                            the native ctx binary, placed here by the build (see The native build)
+  scripts/driver-resolver   the thin resolver shell over the storage front door: selection, the
+                            capability handshake, dispatch, and the storage moving freeze
+                            (move-freeze, move-release, move-state): the native ctx binary, placed
+                            here by the build (see The native build)
   scripts/driver-behavior   the private differential behavior test a driver meets: posix and the
                             candidate in two scratch workspaces, one step set compared: the
                             native ctx binary, placed here by the build (see The native build)
@@ -18,13 +20,13 @@ storage/
                             listings (every declaration, the kept data ones among them): the
                             native ctx binary, placed here by the build (see The native build)
   scripts/store-clear       the private counter and deleter of one named namespace's keys,
-                            through the resolver in bounded batches (the uninstall's delete):
+                            calling the resolver shell in bounded batches (the uninstall's delete):
                             the native ctx binary, placed here by the build (see The native build)
   scripts/store-move        the private move engine: every namespace from one driver to another
-                            (preflight, copy and verify, check, unwind, retire), through the
-                            resolver: the native ctx binary, placed here by the build (see The
-                            native build), the one key rule in process (as in the resolver's
-                            dispatch gate)
+                            (preflight, copy and verify, check, unwind, retire), calling the
+                            resolver shell: the native ctx binary, placed here by the build (see
+                            The native build), the one key rule in process (as in the storage
+                            front door's dispatch gate)
   config                    the core storage configuration schema (driver: optional string default posix)
   drivers/posix/driver      the zero-dependency baseline driver: the native ctx binary, placed here
                             by the build (see The native build), keeping bytes under keys, the
@@ -39,9 +41,11 @@ The storage core and the engine above it are the native ctx: one Rust binary tha
 each replaced shell file by the name it is invoked under, its calling convention kept byte
 for byte (arguments, answers, refusal lines, exit codes). Its sources sit beside the
 payload in the repository, `base/Cargo.toml` (the Cargo workspace) and `base/crates/`
-(`storage`, the storage core's code and unit tests; `engine`, the engine: discovery, help,
-dispatch, the run engine, the hook runner, the search, the configuration owner, the package
-verbs and installer, and the composer; `ctx`, the binary dispatching on its name), and never ship: the test stage and the payload censuses leave them out, and
+(`ctx-core`, the pure core deciding every rule; `ctx-loop`, the shared loop carrying decisions
+out; `record`, the record data door; `storage`, the storage core's code and unit tests; `engine`,
+the engine: discovery, help, dispatch, the run engine, the hook runner, the search, the
+configuration owner, the package verbs and installer, and the composer; `ctx`, the binary
+dispatching on its name), and never ship: the test stage and the payload censuses leave them out, and
 a workspace receives only `.contexture/` and `AGENTS.md` from `ctx init`. The build writes its
 output to `target/` at the repository root, outside `base/` (cargo run inside `base/` without
 `CARGO_TARGET_DIR` writes `base/target/`, which git ignores and the stage leaves out too),
@@ -54,8 +58,8 @@ every one of those paths carries `.exe` (the engine entry, `scripts/driver-resol
 `drivers/posix/driver.exe`, and the rest), every lookup builds the name with the suffix, and an
 invoked name is matched past it, so `ctx.exe` answers `ctx` and `driver-resolver.exe` answers
 `driver-resolver`. The binary
-answers the posix driver's functions by the name `driver`, and the resolver's commands by the
-name `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of
+answers the posix driver's functions by the name `driver`, and the storage front door's own
+commands by the name `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of
 its own). The product file driver's entry takes the name `posix` and no place and reads no
 environment value: never a user setting, a config key, or a CLI flag, and its printed and
 stored bytes are unchanged. A starter that runs the product file driver under another name
@@ -64,28 +68,34 @@ function as internal name and place arguments; the test suite's thin second driv
 such starter, a small Rust program that validates its own place and calls that function in
 its own process with the suite's switches and hooks (The test suite's thin second driver,
 below). The contract 6 card and its descriptor version `6.0.0` stay unchanged by these
-values. The resolver runs the driver it resolves, the core posix path included, by an exec of
-that path, so the driver keeps its own process, signals, and answers; on Windows a driver that
-is no MZ binary runs by its own first line: a `#!` line through its interpreter (`/usr/bin/env
-prog` takes prog, one trailing CR stripped, so a CRLF checkout resolves), a file with no `#!`
-through sh, and an interpreter found nowhere answers rc 127 with `ctx: <file>: interpreter
-<name> not found (Git for Windows provides sh, bash, and awk)`; sh, bash, awk, gawk, sed, and
-env come from the Git for Windows root first, then PATH with PATHEXT, never System32's
-`bash.exe`, and a driver started through that root gets its `usr/bin` first on PATH. Every entry starts in
-the state its caller left it, as the shell file it replaces did: the binary records it
-before the Rust runtime's start would change it (a standard descriptor the caller closed, a
-SIGPIPE the caller ignored, the blocked signals), so a closed stdout refuses the answer rc 2,
-a closed stdin refuses a put or a batch rc 2 (`cannot stage the payload`), and the program
-a tool starts sees that descriptor closed again; an ignored SIGPIPE stays ignored, a write
-into a broken pipe then refusing rc 2 as the shell's did; a signal blocked on entry is never
-trapped, nor unblocked to end a tool on a broken pipe, whose write then fails as the shell's did; and a child it starts gets the caller's signal mask and SIGPIPE action, whatever
-the resolver blocks for its own cleanup. The binary's own threads
-(the signal waiter of each tool, the behavior test's two sides) name their stack size, so
-`RUST_MIN_STACK` in the environment never stops a call. On Windows a rename onto a file a
-sharing process holds is retried on errors 5, 32, and 33 with a doubling wait from 1 ms within
-2 s, every data path removal retries alike, a cross volume rename answers error 17 rather than
-unix's 18, and the staged payload becomes the process's standard input handle (`SetStdHandle`),
-the file removed after the child ends. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
+values. The storage front door calls the core posix file driver in process, so a store call through the
+file driver starts no program for the driver; only an extension driver is a started child on every
+system, its payload written to the child's stdin pipe and never replacing the host's standard
+input, its streams inherited for a live shell and piped for a capture caller, the children in
+flight kept as a set and stopped together on a signal, and the shell fallback and the child's
+inherited environment the one place the started path still reads the environment. On Windows an
+extension driver that is no MZ binary runs by its own first line: a `#!` line through its
+interpreter (`/usr/bin/env prog` takes prog, one trailing CR stripped, so a CRLF checkout
+resolves), a file with no `#!` through sh, and an interpreter found nowhere answers rc 127 with
+`ctx: <file>: interpreter <name> not found (Git for Windows provides sh, bash, and awk)`; sh,
+bash, awk, gawk, sed, and env come from the Git for Windows root first, then PATH with PATHEXT,
+never System32's `bash.exe`, and a driver started through that root gets its `usr/bin` first on
+PATH. The `ctx` binary records its entry state before the Rust runtime's start would change it (a
+standard descriptor the caller closed, a SIGPIPE the caller ignored, the blocked signals), so a
+closed stdout refuses the answer rc 2, a closed stdin refuses a put or a batch rc 2 (`cannot stage
+the payload`), and the program a tool starts sees that descriptor closed again; an ignored SIGPIPE
+stays ignored, a write into a broken pipe then refusing rc 2 as the shell's did; a signal blocked
+on entry is never trapped, nor unblocked to end a tool on a broken pipe, whose write then fails as
+the shell's did; and a child it starts gets the caller's signal mask and SIGPIPE action. The
+storage library itself arms no signal handler and installs no constructor before main; the app
+declares its handler before its first thread, the shell arms the one process registry handler,
+and the registry drains every hold under its guard through the exit; the library's broken-pipe
+guard is counted for the process so the host's SIGPIPE action returns only when the last guard
+drops. The binary's own threads (the signal waiter of each tool, the behavior test's two sides)
+name their stack size, so `RUST_MIN_STACK` in the environment never stops a call. On Windows a
+rename onto a file a sharing process holds is retried on errors 5, 32, and 33 with a doubling
+wait from 1 ms within 2 s, every data path removal retries alike, and a cross volume rename
+answers error 17 rather than unix's 18. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
 places the binary, and the suite's global setup does the same before any test, refusing
 with that command when cargo is missing or the build fails. It needs Rust stable and no
@@ -127,7 +137,7 @@ verdict unchanged. `storage.place` answers one compact JSON line
 `{"namespace":"<namespace>","root":"<folder relative to workspace or empty>"}`: a file
 driver answers the declared root in effect (an alias namespace's own name), a driver
 keeping no files answers an empty root, the core and engine pass the bytes unread, and an
-unknown or missing driver refuses rc 2 with the resolver's own line. A driver keeps only
+unknown or missing driver refuses rc 2 with the storage front door's own line. A driver keeps only
 what is its nature: bytes under keys, an atomic put and an all-or-none batch, listing raw
 keys and scanning raw values, its own namespace lock and wait, reporting the plain facts of
 its store (single and multi-namespace), and answering the place of its namespace's data; it
@@ -135,7 +145,7 @@ never checks a key against the namespace pattern, validates a declaration, runs 
 search engine, or decides a store's health.
 
 Those four rules live above the driver, once, in the pure core (`ctx_core::store_rule`) and
-are applied at the resolver's front door, the one checkpoint every caller crosses, the
+are applied at the storage front door, the one checkpoint every caller crosses, the
 private doorway and direct callers included. The front door reads and validates the named
 namespace's module declaration through the pure core once for every dispatched call (a
 malformed declaration or malformed field line refuses rc 1 `ERR_INVALID_ARGUMENT`, an
@@ -154,7 +164,7 @@ action, or a condition line outside an action refuses `ERR_INVALID_ARGUMENT` in 
 action's line before the wire reaches the driver, while the driver checks every condition's
 value under its namespace lock.
 
-The health probe asks the named namespace's store. The resolver validates the declaration and
+The health probe asks the named namespace's store. The storage front door validates the declaration and
 arguments first (a missing, extra, or malformed argument refuses rc 1 `ERR_INVALID_ARGUMENT`,
 an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a declaration the core cannot read rc 2
 `ERR_STORAGE_READ`), then asks the driver for the plain facts of that store, one compact
@@ -170,16 +180,16 @@ present, and the detail names no folder; the probe prints no fallback notice. Wh
 is locked stays the driver's own answer from its own lock.
 
 `storage.healths <namespace>...` is the multi-namespace form of the same probe, used by the
-freeze's drain. The resolver validates the arguments and every asked namespace's declaration
+freeze's drain. The storage front door validates the arguments and every asked namespace's declaration
 first (no namespace refuses rc 1 `ERR_INVALID_ARGUMENT` with `storage.healths: error:
 storage.healths takes the namespaces (ERR_INVALID_ARGUMENT)`; each declaration error keeps
 its exact line under the `storage.healths` label), then asks the driver once for all asked
 namespaces, which answers one compact JSON plain-facts line per namespace in the asked
-order, each the shape above, and the resolver passes the driver's bytes unread. The drain
+order, each the shape above, and the storage front door passes the driver's bytes unread. The drain
 reads only each answer's `locked` fact; the single `storage.health <namespace>` probe and its
 verdict bytes are unchanged.
 
-The resolver holds every driver but the bundled posix one to the card at dispatch: contract
+The storage front door holds every driver but the bundled posix one to the card at dispatch: contract
 `6`, the six store names in the fixed order (`list get put delete batch scan`), the search
 mode registry with `exact` first and any valid driver-registered faster modes after it as
 unique name and description objects, and the optional tokens `store`, `store.promote`, and
@@ -189,8 +199,8 @@ family `contract 6 serves the store family alone`, modes without `exact` first `
 mode first`, a repeated mode `declares search mode '<m>' twice`); the version is never
 checked. Its verdict is cached under the drawer's scratch, one file per driver path, and
 stands only while it is newer than the driver, the workspace configuration, and the
-resolver itself, so a core update (a copy stamps the resolver anew) verifies every driver
-against the contract it brings at its next call.
+running program, so a core update (a copy stamps the running program anew) verifies every
+driver against the contract it brings at its next call.
 
 `store.cond <namespace> <put|delete> <key> <fingerprint|absent>` is the optional conditional
 write, declared by the `store.cond` token: a driver that serves it makes the read, the
@@ -315,7 +325,7 @@ unknown function line rc 2. Its callers are `ctx unit migrate --sweep`
 (per unit under its unit lock, `--prefix=<unit>/`, then `--loose` under `--all`) and
 `ctx store check --leftovers --sweep` (the store namespace whole).
 
-Six data functions, the optional promotion, the optional condition, and the contract 6 healths and place answers, called through the resolver:
+Six data functions, the optional promotion, the optional condition, and the contract 6 healths and place answers, called through the storage front door (the resolver shell or a linked caller):
 
 | function | argv | stdin | answer |
 |---|---|---|---|
@@ -328,15 +338,15 @@ Six data functions, the optional promotion, the optional condition, and the cont
 | `store.search` | `<namespace> <mode> [<limit>]` | `query=<escaped>` | `{"namespace","query","mode","total_matches","results":[{key,entity_type,entity_id,section,snippet,score}]}`; limit 0 answers every result; `exact` is answered by the core over the driver's scan values, and further registered faster modes are forwarded to the driver; the section clash keeps its double-framed line and a fallback scan's notice reads `store.search` |
 | `store.promote` | `<namespace> <prefix>` | none | `{"namespace","prefix","state"}`: optional (the `store.promote` token); moves the prefix (whole key segments ending in a slash) from the fallback root to the root; `moved`, or `none` when the fallback holds nothing for it or none is declared; a move that empties the fallback root, or a `none` answer over an empty one, removes that root; the root already holding it refuses rc 1 `ERR_ENTITY_EXISTS` |
 | `store.cond` | `<namespace> <put\|delete> <key> <fingerprint\|absent>` | the raw bytes for a put | `{"namespace","key"}` as the put or delete it stands in for: optional (the `store.cond` token); the read, the compare, and the write in one call under the namespace lock; `ERR_CONFLICT` for a changed value, `ERR_ENTITY_EXISTS` for `absent` meeting a stored key, `ERR_STORAGE_READ` for a stored key the driver cannot read, `ERR_ENTITY_NOT_FOUND` for a delete of an absent key, nothing written |
-| `storage.healths` | `<namespace>...` | none | one compact JSON plain-facts line `{"driver","namespace","made","readable","writable","present","locked"}` per asked namespace, in asked order: a contract 6 method beside `storage.health` and `storage.place`, not a card function or optional token; the resolver validates every asked namespace's argument and declaration first, asks the driver once, and passes the driver's bytes unread; single `storage.health <namespace>` unchanged |
-| `storage.place` | `<namespace>` | none | `{"namespace","root"}`: a contract 6 method beside `storage.health` and `storage.healths`, not a card function or optional token; the folder the namespace's data resolves to relative to the workspace, or empty when the driver keeps no files; the resolver validates the argument and declaration first and passes the driver's bytes unread |
+| `storage.healths` | `<namespace>...` | none | one compact JSON plain-facts line `{"driver","namespace","made","readable","writable","present","locked"}` per asked namespace, in asked order: a contract 6 method beside `storage.health` and `storage.place`, not a card function or optional token; the storage front door validates every asked namespace's argument and declaration first, asks the driver once, and passes the driver's bytes unread; single `storage.health <namespace>` unchanged |
+| `storage.place` | `<namespace>` | none | `{"namespace","root"}`: a contract 6 method beside `storage.health` and `storage.healths`, not a card function or optional token; the folder the namespace's data resolves to relative to the workspace, or empty when the driver keeps no files; the storage front door validates the argument and declaration first and passes the driver's bytes unread |
 
 Every answer above is the front door's answer over the driver's raw store: the driver lists
 the keys it stores and scans their raw values in base64 under the root, fallback root,
 suffix, and namespace facts it reads from the declaration, and the door filters those keys
 through the key rule and the namespace's pattern (list, scan, batched get, and search alike)
 before it answers. A caller's argument checks, declaration validation, key rules, exact
-search, and health verdict all happen above the driver, at the resolver's front door, for
+search, and health verdict all happen above the driver, at the storage front door, for
 every caller; the driver is handed only keys and prefixes already checked, and keeps its
 bytes, namespace lock and wait, batch atomicity and recovery, conditional write, fallback
 promotion, posix-only leftovers and sweep, its plain health facts (single and multi-namespace), and its `storage.place` answer.
@@ -359,7 +369,7 @@ across many units never walks the namespace.
 
 Keys are exact and meet one key and value rule, held once in the pure core
 (`ctx_core::store_rule`, re-exported by the storage core's `keyrule.rs` for the reserved-name
-and fold rules that stay there) and applied in the resolver's dispatch gate, with the move
+and fold rules that stay there) and applied in the storage front door's dispatch gate, with the move
 engine carrying it in process, so every key any caller can write is one every driver, posix
 included, can hold on any volume. A key is one or more segments joined by a slash; each
 segment opens with a letter or a digit and holds only letters, digits, dot, underscore, and
@@ -368,7 +378,7 @@ dash, at most 200 bytes; the whole key is at most 512 bytes (so a posix path sta
 placeholder no segment but the last ends with the namespace's suffix (`u/a` beside `u/a.md/x`
 under `.md` would make one key's folder another key's file). A value is any bytes, empty
 allowed, at most 16 MiB (16777216 bytes).
-The resolver checks the declaration, the key rule, and the namespace's key pattern at its
+The storage front door checks the declaration, the key rule, and the namespace's key pattern at its
 dispatch, one function (`kv_gate`) in the `exec` and the dotted arm, before it resolves or
 runs any driver: it reads the named namespace's declaration once per call through the pure
 core, using its suffix and pattern facts best effort when it parses for the checks that run
@@ -408,7 +418,7 @@ parses and the empty default when it does not; a driver's own argument-shape ref
 count, unknown argument, malformed flag) still comes before the declaration refusal where the
 driver refused that shape first, and a valid argv shape then meets the declaration gate before
 the namespace pattern is applied, so a malformed argv answers the same first refusal on every
-driver. The resolver's front door is the one checkpoint every caller crosses, the
+driver. The storage front door is the one checkpoint every caller crosses, the
 private doorway and direct callers included; the driver is handed keys already checked against
 the rule and pattern, lists and scans raw keys, and never decides whether a key belongs to a
 module pattern. Contract 6 moves both key checks the file driver kept into the pure core
@@ -461,8 +471,8 @@ function (get, delete, list, scan, promote, the leftovers probe, the sweep, and 
 preflight) reads keys by the plain key rule alone (`key_ok`), so a stored reserved key stays readable, listable,
 deletable, and movable. The storage move's own calls skip the test: a put or batch carrying
 `CTX_STORAGE_MOVE` equal to the live holder pid of the freeze marker beside the namespace
-locks, the marker naming this driver as the move's target (the token the resolver's exec
-hands on), passes, so a move copies a stored reserved key into the target and back. The resolver's dispatch gate
+locks, the marker naming this driver as the move's target (the token the storage front door
+hands on), passes, so a move copies a stored reserved key into the target and back. The storage front door's dispatch gate
 does not check this rule, so a driver package outside the core holds it only by running
 the same test in its own twin pass; the test suite's thin second driver runs the product file
 driver under another name and place and carries no twin pass of its own. The twin and
@@ -610,7 +620,7 @@ driver: a small Rust program that runs the product file driver under another nam
 place (The test suite's thin second driver, below), so its batch and its dead writer's
 recovery are the posix driver's, the one implementation.
 
-A storage move stops every writer at once through the resolver's own marker,
+A storage move stops every writer at once through the storage front door's own marker (the resolver shell's `driver-resolver move-freeze` command name kept),
 `.contexture/tmp/locks/storage-moving`, a folder beside the lock families named to meet
 none of them, and never in the system temp. `driver-resolver move-freeze <pid> <target>`
 takes it for the holder pid (mkdir, exclusive), writing the target, the source (the driver
@@ -648,9 +658,9 @@ target, or with the resolved driver its source for a `store.batch` whose staged 
 are deletes alone. A marker whose holder pid is gone freezes nothing (a writer passes it
 and leaves it for the next take, which could otherwise remove a new move's marker); a
 pid-less one counts as held. The probe is the lock's own (`kill -0`, or the Windows rule
-above). With no marker a put and a batch pay two `[ -d ]` tests
-(before the key gate and after its staging), every other write one, and a read nothing; a
-marker is read with the `read` and `kill` builtins alone. A HUP, INT, or TERM
+above), read and probed in process with no program started. With no marker a put and a batch
+test twice (before the key gate and after its staging), every other write once, and a read
+nothing. A HUP, INT, or TERM
 to a draining take stops its probe, removes its marker, and exits 129, 130, or 143. A
 caller that runs the take in the background from a non-interactive shell hands it INT
 ignored on entry, which no shell can trap or reset, so that caller stops it with HUP or
@@ -713,15 +723,48 @@ registry is the driver's card's `search_modes`, never declared by a module: a li
 `{name, description}` objects whose first entry is always `exact` and which may carry
 further driver-registered faster modes after it, each a unique lowercase name and a one-line
 description; `driver-resolver modes` prints the registry one `name<TAB>description` line
-per mode, and the engine reads it in process for `ctx _data search` and the store verbs.
-`exact` is always answered by the storage core at the resolver's front door over the raw
+per mode through the resolver shell, and the engine reads it in process for `ctx _data search`
+and the store verbs. `exact` is always answered by the storage core at the storage front door over the raw
 scan values the driver returns, filtered by the pure key rule and the namespace's pattern
 and using the declared search schema; the driver never holds the exact engine or document
 rules. Any other registered faster mode is checked against the driver's card and forwarded
 to the driver's `store.search`, while a mode the registry lacks refuses rc 1
 `ERR_CAPABILITY_UNSUPPORTED` naming the registered modes. Posix declares the optional
-tokens `store`, `store.promote`, and `store.cond`; the resolver refuses any optional token
+tokens `store`, `store.promote`, and `store.cond`; the storage front door refuses any optional token
 outside `store`, `store.promote`, and `store.cond`.
+
+### Turns in memory, the stop value, and the caller
+
+The storage library keeps one process registry: one process-wide state behind a mutex and
+condition variable, holding the file driver's two in-memory lists, the turn floor's queues, and
+the cleanup holds a signal handler drains. The two lists are the driver's locks keyed by the
+canonical lock folder identity (the temporary fallback is one folder for every workspace on the
+machine) and the batches in flight keyed by the stage identity and claimed before the stage is
+made, read by every caller of the dead-writer test, reads included. A change waits its turn in
+memory first, first come first served for the unit, library, and configuration locks, with name
+order for a set of units so two processes never wait on each other in a ring; the wait is a lease
+carried with the remaining wait budget handed in, and the mutex is a leaf held only for field
+updates and released while a ticket waits, so no disk work runs under it. The disk lock is taken
+after the memory turn and the disk forms stay unchanged (the lock folder with its pid and start
+file, the batch's `posix-batch 1` header, the scratch names). The freeze's check runs again after a
+memory wait and before the lock on disk is taken, since a waiting change is invisible to the
+freeze's count of locks. A lock or batch whose pid is this process but which the registry does
+not know is freed as dead. A batch that cannot be rolled back keeps its lock and stage with the
+pinned naming line, and the next change there retries. The app declares its signal handler before
+its first thread and drains the registry's holds under its guard through the exit; the library
+arms no signal handler, installs no constructor before main, and its broken-pipe guard is counted
+for the process so the host's SIGPIPE action returns only when the last guard drops.
+
+The stop handed in with a change is a value: `Stop::None` in production, `Stop::HoldAction { action }`
+for the shell selector `action:<n>` parsed by `Stop::from_edge`, or `Stop::Callback` called on the
+change's own thread at each named `StopPoint` (`Locked`, `Staged`, `BatchAction(usize)`,
+`BeforeCommit`, `Committed`) with the change's locks held and the registry mutex free. `Stop::hit`
+holds a matching action by the handed wall-clock hold (`TEST_STOP_HOLD`, 120 s, in production and
+short in tests); production `None` takes no branch and changes no byte. The caller on the trace is
+an opaque kind and id pair, rendered `kind:id` only when both are non-empty and omitted otherwise:
+our harness hands in `harness:<id>`, a module data program's private-door write says
+`module:<installed name>` (the alias under `--as`), and ctx's own verbs say nothing; the trace
+keeps the caller line after the part and before the unit.
 
 ## Errors
 
@@ -730,7 +773,7 @@ caller's input or the module's rules) or rc 2 (storage or driver failure), nothi
 stdout, and exactly one stderr line `<function>: error: <message> (<CODE>)` over the
 existing core codes. The batch names its 1-based failing action:
 `store.batch: error: action <n> (<op> '<key>'): <message> (<CODE>)`; only the first failure
-prints, and nothing is written. The resolver's key and value gate refuses in that same
+prints, and nothing is written. The storage front door's key and value gate refuses in that same
 shape, under the dispatched function's own name, before any driver runs, and so does the
 storage moving freeze, rc 2 at once: `<function>: error: storage is being moved to another
 driver; retry after the move ends (ERR_STORAGE_LOCKED)`; each module re-frames it under its
@@ -745,18 +788,18 @@ module data layer owns, outside the core code table: its field validator answers
 breaks a container's declaration, and the docs module for a write its grammar refuses (a
 field its edit engine checks, or a result that fails its grammar audit), rc 1 and nothing
 written. A module may still mint its own tier 1 code; core codes are
-never redefined. The resolver's `driver-resolver: ERROR: ...` line is the one shape exception,
-its own commands' refusals among them (`move-freeze`, `move-release`, `move-state`), and the
-doorway passes it through unchanged.
+never redefined. The storage front door keeps the resolver shell's `driver-resolver: ERROR: ...` line as the one
+shape exception, its own commands' refusals among them (`move-freeze`, `move-release`,
+`move-state`), and the doorway passes it through unchanged.
 
 Help mode writes nothing: while `CTX_HELP=1` (the engine sets it for a verb's help hook and its
-whole process tree), the resolver refuses `store.put`, `store.delete`, `store.batch`,
+whole process tree), the storage front door refuses `store.put`, `store.delete`, `store.batch`,
 `store.promote`, `store.cond`, and `storage.sweep`, in the direct and the `exec` form, rc 1 with its one
 line `driver-resolver: ERROR: <function> refused in help mode: help writes nothing
 (ERR_INVALID_ARGUMENT)`, before the driver runs; every read passes. It refuses ahead of the
 storage moving freeze and the override rule, so a help mode write meets this line even while a
 move holds the freeze, one carrying the move's token or an override included. A write that never reaches
-the resolver, a direct file write or a configuration write through `ctx store config set` or
+the storage front door, a direct file write or a configuration write through `ctx store config set` or
 `unset` and the other configuration verbs, is bound by the help mode contract alone.
 
 The interrupt rule: rc 0 means the write landed; after an interrupt any other exit means
@@ -895,7 +938,8 @@ count [--driver=<name>] <namespace>` prints the number of keys the namespace lis
 `store-clear namespace [--driver=<name>] <namespace>` deletes every key it lists, and
 `store-clear keys [--driver=<name>] <namespace> <key file>` deletes each key the file names
 (one per line, in the payload escape a listing answers) that the namespace still lists,
-each printing the number deleted. Every call goes through the resolver from the workspace
+each printing the number deleted. Every call goes through the workspace's resolver shell program (`driver-resolver`, the thin shell
+over the storage front door, which runs the file driver in its own process) from the workspace
 root (`CTX_ROOT`, else the nearest drawer above the working folder) with `CTX_DIR` unset
 and the caller's environment otherwise passed through (a move's token among it, never
 demanded), the driver the one `--driver` names or the configured one; the deletes go in
@@ -906,7 +950,7 @@ way finishes when run again. A refusal is one line, `store-clear <command>: erro
 (<CODE>)`: rc 1 a bad argument, a failed listing or batch keeping its own rc and code with
 the message naming the namespace and, for a batch, the keys deleted before it; its scratch
 is one folder under the per verb scratch root, else the drawer's scratch, removed on exit,
-and a hangup, interrupt, or termination stops the resolver call in flight (129, 130, 143).
+and a hangup, interrupt, or termination stops the resolver child call in flight (129, 130, 143).
 The package uninstaller counts and deletes a package's namespaces through it.
 
 ## Moving the records to another driver
@@ -915,7 +959,8 @@ The package uninstaller counts and deletes a package's namespaces through it.
 driver changes (no summary line, so never a verb; the installer's whole run, its answers,
 hooks, unwind, and crash recovery, is docs/the-engine.md's Moving a record between backends). It moves every namespace
 `store-data --list` names, the kept ones included, from one driver to another through the
-resolver, the driver named by `--driver=<name>` on every call and the namespace as the
+resolver shell program (the thin shell over the storage front door), the driver named by
+`--driver=<name>` on every call and the namespace as the
 store function's argument, from the workspace root with `CTX_DIR` unset, so the key and
 value gate, the storage moving freeze, and the write rule all apply. The installer runs it
 under the freeze it holds and exports the freeze token (`CTX_STORAGE_MOVE`) into each
@@ -1012,7 +1057,7 @@ the payload escape), `copied.<namespace>` (the batch answers' sum), `checked.<na
 (the check's verified source dump), and `checked` (the source a passed check named). Each
 command works in one `work.XXXXXX` folder inside it, exported as `CTX_SCRATCH_ROOT` to every
 call so a driver's staged scan goes with it, removed on exit; a hangup, interrupt, or
-termination stops the resolver call in flight (TERM to the background child) and exits 129,
+termination stops the resolver child call in flight (TERM to the child) and exits 129,
 130, or 143, the written keys kept for the unwind. A run folder that cannot be written
 refuses rc 2 `ERR_STORAGE_WRITE`; the system temp is never used. The scratch peaks near four
 times the largest namespace's bytes (the two base64 dumps and the driver's staged scan), and
@@ -1068,17 +1113,18 @@ The reference keeps the core posix
 driver; the candidate holds the part at `.contexture/extensions/storage/drivers/<name>` with
 `storage.driver: <name>`, its configured driver, never an override or a path, and a
 candidate that does not resolve there (a core driver of its name shadowing it) answers
-cannot run. Every call runs that workspace's own `driver-resolver` from its root under a
+cannot run. Every call runs that workspace's own `driver-resolver` thin shell (over the storage front door,
+with the file driver in process and an extension driver started as a child) from its root under a
 cleared environment holding only `PATH`, `HOME`, `USER`, `TZ`, `LC_ALL=C`, `TMPDIR` and `CTX_SCRATCH_ROOT`
 inside the root, and `CTX_ROOT` the root, so an exported `CTX_ROOT`, a `CTX_DIR`, a
 `CTX_STORAGE_DRIVER` override, and any other `CTX_STORAGE_` variable never reach it. The
-two sides run at once over the same steps, every one through the resolver's
+two sides run at once over the same steps, every one through the storage front door's
 dispatch (the handshake and the key and value gate before the driver) and none sending an
 input the gate refuses, since that compares the core with itself.
 
 | ids | group |
 |---|---|
-| `k01` | the card through the resolver's `check`, first |
+| `k01` | the card through the storage front door's `check` in the resolver shell, first |
 | `l01` `c00` `g00` | the empty store: list, scan, an absent get |
 | `p01` to `g06` | values by put and get: one, an overwrite without a final newline, empty, NUL bytes, invalid UTF-8, every byte value |
 | `p07` to `p10` | every allowed key character and a leading digit |
@@ -1097,8 +1143,8 @@ input the gate refuses, since that compares the core with itself.
 
 The comparison: the exit code, the stdout bytes compared byte for byte on captured files,
 and the stderr shape, nothing on rc 0 and on a refusal one line on
-both sides with the same function before `: error: ` (the resolver's `driver-resolver:
-ERROR:` line counting as its function) and the same code in its last parentheses, the
+both sides with the same function before `: error: ` (the resolver shell's
+`driver-resolver: ERROR:` line counting as its function) and the same code in its last parentheses, the
 message free. `k01` compares the exit code and the stderr shape alone. posix is the
 reference, so no answer is kept here: each step carries its intent alone, hold or refuse,
 and a reference that refuses a step it must hold, holds one it must refuse, writes to stderr
@@ -1166,7 +1212,7 @@ move described above). The setting is the installer's: `ctx store config set dri
 `unset driver` refuse naming `ctx extension install` and `ctx extension uninstall` (an unset
 lands only while the configured driver resolves nothing, so nothing is reachable through it),
 and an installed driver extension's own settings refuse a change while its driver holds data.
-The baseline is `posix`. `driver-resolver` reads the configuration through the native
+The baseline is `posix`. The storage front door reads the configuration through the native
 configuration reader it shares with the engine's configuration owner (unified `:` / `=`
 grammar, exact key matching, quote unwrapping, inline `#` comment stripping, first non-empty
 value wins), with no shell library in the drawer; a file holding a NUL byte or
@@ -1174,11 +1220,11 @@ invalid UTF-8 reads as holding no value, and a malformed quoted value skips its 
 next one, where the configuration owner refuses each with its own line. The legacy `.contexture/storage.conf` and the `session.storage.driver` key stay readable as
 transitional compatibility.
 
-The one off overrides, `--driver=<name>` or `-d <name>` on the resolver and
+The one off overrides, `--driver=<name>` or `-d <name>` on the resolver shell and
 `CTX_STORAGE_DRIVER`, read only: they select the driver for every read (`store.list`,
 `store.get`, `store.scan`, `store.search`, `storage.health`, `storage.healths`, `storage.leftovers`,
 `storage.place`, `capability`, and `storage.sweep` with `--dry-run`, the freeze's read list) and for the
-resolver's own commands, while every other dispatched function is a write, and a write
+storage front door's own commands, while every other dispatched function is a write, and a write
 through an override whose driver differs from the configured one refuses rc 1
 `ERR_INVALID_ARGUMENT` with `<function>: error: the driver override '<name>' reads only;
 writes go through the configured driver '<configured>' (ERR_INVALID_ARGUMENT)`, nothing
@@ -1188,7 +1234,7 @@ write that carries an override, and passes the move's own writes through the fre
 rule (`move_own`, and the holder's delete only batch to the move's source that
 `move_staged` checks), so a token outside a live freeze passes nothing.
 
-The resolver finds a driver in two places alone, after the installer's driver name rule
+The storage front door finds a driver in two places alone, after the installer's driver name rule
 (letters, digits, dot, underscore, hyphen; not empty; not opening with a dot) refuses any
 other name rc 1 `ERR_INVALID_ARGUMENT` before any path is built:
 
@@ -1201,7 +1247,7 @@ other name rc 1 `ERR_INVALID_ARGUMENT` before any path is built:
    read (an installed driver package's driver lands there; the behavior test and the test
    harness stage candidates there).
 
-A name found in neither refuses rc 2 `ERR_DRIVER_NOT_FOUND` with the resolver's own line
+A name found in neither refuses rc 2 `ERR_DRIVER_NOT_FOUND` with the storage front door's own line
 naming the core posix driver and the installed driver packages. The workspace custom drivers
 (`.contexture/drivers/`), the storage core's other names, the module owned drivers, the
 base mirror's other names and places, `ctx-storage-<name>` executables on PATH, and a driver
@@ -1214,7 +1260,7 @@ A module's own programs reach its data through `ctx _data`, the private doorway 
 answers before discovery and names in no help, law, or list. The caller is the module ctx
 started the program for: `CTX_MODULE` names it and `CTX_MODULE_DIR` its folder, and a program
 ctx did not start, or one whose folder names another module, is refused rc 1. The namespace is
-the caller's own, and every call lands here at the resolver with that namespace, so every gate,
+the caller's own, and every call lands here at the storage front door with that namespace, so every gate,
 the uninstall keep or delete answer, and the storage move cover the drawer unchanged. The
 doorway's operations are `get` (the raw bytes; `--raw` one key with its fingerprint header;
 `--fingerprint` one JSON line per key), `put`, `list`, `delete`, `batch`, `scan`, `search`,
@@ -1225,7 +1271,7 @@ condition and the write in one driver call under the namespace lock, and a batch
 invariant across keys reads them, writes one conditioned batch, and re-reads and re-applies on
 `ERR_CONFLICT` with a bounded retry. The data file beside the module manifest declares the key
 pattern, the optional root, fallback root, suffix, search schema, and `field` lines; the
-resolver's front door reads and validates the declaration through the pure core once for every
+storage front door reads and validates the declaration through the pure core once for every
 call before any driver runs, the field lines are checked at every read, and the record verbs
 apply the same validator to a write; a driver reads only the root, fallback root, suffix, and
 namespace facts its nature needs. The place of the data is answered by the configured
@@ -1235,13 +1281,13 @@ files). The module never names the driver; the configured driver alone holds the
 installing or uninstalling a driver package moves exactly the store's namespaces, the
 doorway's among them. The agent facing
 contract is docs/modules.md (The doorway to a module's own data); docs/the-engine.md states
-the same operations beside the resolver's gates.
+the same operations beside the storage front door's gates.
 
 ## Errors
 
-A store call passes the driver's answer and refusal through unchanged, save the resolver front
+A store call passes the driver's answer and refusal through unchanged, save the storage front
 door's list and scan filtering, exact search answer, and health verdict, which answer in the
-resolver's own bytes; the resolver's own `driver-resolver: ERROR: ...` line is the one shape
+front door's own bytes; the resolver shell's `driver-resolver: ERROR: ...` line is the one shape
 exception. The doorway's refusal and its own checks use the one-line shape `<function>: error:
 <message> (<CODE>)`.
 
@@ -1252,5 +1298,5 @@ reads another module's entity through that module's `ctx` verbs.
 ## The retirements
 
 The session module's `scripts/driver-resolver` compatibility wrapper retired with the
-unit module: the unit and lane verbs and the docs module reach this resolver directly. The storage module's `module` file and its `ctx help` listing retired
+unit module: the unit and lane verbs and the docs module reach the storage front door through the resolver shell. The storage module's `module` file and its `ctx help` listing retired
 with the core move; the core is not a module.
