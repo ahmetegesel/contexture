@@ -649,6 +649,98 @@ fn release_gate(gate: &Arc<(Mutex<Gate>, Condvar)>) {
     cv.notify_all();
 }
 
+type PidCapture = Option<(Option<Vec<u8>>, bool)>;
+
+fn stop_capturing_pid(
+    target: StopPoint,
+    gate: Arc<(Mutex<Gate>, Condvar)>,
+    lock: PathBuf,
+    seen: Arc<Mutex<PidCapture>>,
+) -> Stop {
+    Stop::callback(move |point| {
+        if point != target {
+            return;
+        }
+        let pid = fs::read(lock.join("pid")).ok();
+        let held = lock.is_dir();
+        *seen.lock().unwrap_or_else(|e| e.into_inner()) = Some((pid, held));
+        let (lock_gate, cv) = &*gate;
+        let mut g = lock_gate.lock().unwrap_or_else(|e| e.into_inner());
+        g.entered = true;
+        cv.notify_all();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !g.release {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (next, _) = cv.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner());
+            g = next;
+        }
+    })
+}
+
+#[test]
+fn lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands() {
+    let _serial = serial();
+    let root = scratch("lock-pid");
+    let lock = lock_path(&root);
+    let g = gate();
+    let seen = Arc::new(Mutex::new(None));
+    let stop = stop_capturing_pid(
+        StopPoint::Locked,
+        Arc::clone(&g),
+        lock.clone(),
+        Arc::clone(&seen),
+    );
+    let root_thread = root.clone();
+    let handle = std::thread::spawn(move || {
+        direct(
+            &root_thread,
+            &["store.put", "notes", "k"],
+            b"new\n",
+            stop,
+            short_waits(),
+        )
+    });
+    wait_entered(&g);
+    assert!(lock.is_dir(), "the lock folder stands while paused");
+    let pid = fs::read(lock.join("pid")).expect("the lock pid file");
+    assert_eq!(
+        pid, b"4242\n",
+        "the lock pid file carries the handed pid bytes"
+    );
+    assert_ne!(
+        String::from_utf8_lossy(&pid).trim(),
+        std::process::id().to_string(),
+        "the real process id is not the pid written"
+    );
+    let captured = seen
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .expect("the callback saw the point");
+    assert_eq!(captured.0.as_deref(), Some(&b"4242\n"[..]));
+    assert!(captured.1, "the callback saw the lock folder standing");
+    release_gate(&g);
+    let answer = handle.join().expect("the paused change thread");
+    assert_eq!(
+        answer.rc,
+        0,
+        "{:?}",
+        String::from_utf8_lossy(&answer.stderr)
+    );
+    assert!(
+        !lock.exists(),
+        "the lock folder is gone after the change returns"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/k")).expect("the key"),
+        b"new\n"
+    );
+    clean_after(&root);
+    let _ = fs::remove_dir_all(&root);
+}
+
 enum PausedOp {
     Put,
     Delete,

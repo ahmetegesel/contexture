@@ -13,7 +13,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard, Once};
+use std::sync::{Mutex, MutexGuard};
 
 use ctx_engine::inputs::{Config, ConfigText, Inputs};
 use ctx_engine::listing::Drawer;
@@ -21,7 +21,6 @@ use ctx_engine::stream::Output;
 use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
 use ctx_storage::sys::{os_bytes, q};
 
-static ONCE: Once = Once::new();
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 static SERIAL: Mutex<()> = Mutex::new(());
 
@@ -84,54 +83,6 @@ fn panic_unless_binary(p: &Path, why: &str) {
     }
 }
 
-/// One entry named `driver-resolver`, so the engine store's resolver call reaches the same
-/// binary with the entry name its dispatch reads.
-fn resolver() -> PathBuf {
-    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    PATH.get_or_init(|| {
-        let src = ctx_binary();
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("command-line-resolver-{}", std::process::id()));
-        fs::create_dir_all(&dir).expect("the resolver folder");
-        let name = if cfg!(windows) {
-            "driver-resolver.exe"
-        } else {
-            "driver-resolver"
-        };
-        let dest = dir.join(name);
-        // The mode set below covers both the hard link and the copy, so the fresh check is
-        // evaluated once and both steps key off it (the Windows target drops the mode block,
-        // so a nested form would read as a collapsible_if there).
-        let fresh = !dest.is_file();
-        if fresh && fs::hard_link(&src, &dest).is_err() {
-            fs::copy(&src, &dest).expect("the resolver copy");
-        }
-        #[cfg(unix)]
-        if fresh {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))
-                .expect("the resolver mode");
-        }
-        // The declaration reader stands beside the resolver, as an installed drawer places it.
-        let store_data = dir.join(if cfg!(windows) {
-            "store-data.exe"
-        } else {
-            "store-data"
-        });
-        link_file(&src, &store_data);
-        dest
-    })
-    .clone()
-}
-
-/// The process-wide resolver seam: one value, set before any engine call. The roots a case
-/// makes stay per case, so the shared value carries no case state.
-pub fn wire() {
-    ONCE.call_once(|| {
-        std::env::set_var("CTX_STORE_RESOLVER", resolver());
-    });
-}
-
 /// The record format the minimal drawer writes: the current format 2.
 const RECORD_FORMAT: u64 = 2;
 
@@ -152,7 +103,6 @@ pub struct Case {
 /// scratch folder, the current record format, the built binary placed as the drawer's ctx entry,
 /// and the posix driver entry. Every case owns its root and never shares one.
 pub fn case(label: &str) -> Case {
-    wire();
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("command-line-{label}-{}-{n}", std::process::id()));
@@ -1123,7 +1073,6 @@ pub fn data_door_child(
         .env("CTX_MODULE", module)
         .env("CTX_MODULE_DIR", &dir_text)
         .env("CTX_ENGINE_DATA_ARGS", args.join("\n"))
-        .env("CTX_STORE_RESOLVER", resolver())
         .env("TZ", "UTC")
         .env("LC_ALL", "C")
         .env("CTX_CEILING_DIRECTORIES", &case.root)

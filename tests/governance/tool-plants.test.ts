@@ -1,7 +1,9 @@
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
 import { coversStorage } from '../support/exec';
+import { ROOT } from '../support/root';
 import {
   applyEdit,
   buildPlant,
@@ -182,9 +184,9 @@ const migrateChangedCase = (): Plant =>
     [worker([{ pid: 12345, stderr: migrateLine(12345, 271) }], { root: '/run/one' })],
   );
 
-// the data helper's named pair: the drawer's own resolver under the sandbox, exactly as
-// tests/support/data.ts names them and as the launch log tokenizes them
-const DATA_HELPER_ENV = { CTX_STORE_ROOT: '<sandbox>', CTX_STORE_RESOLVER: '<sandbox>/.contexture/storage/scripts/driver-resolver' };
+// the data helper's named root: the sandbox, exactly as tests/support/data.ts names it and as the
+// launch log tokenizes it
+const DATA_HELPER_ENV = { CTX_STORE_ROOT: '<sandbox>' };
 
 const checkA = [
   'pass live install',
@@ -435,23 +437,20 @@ const CASES: readonly PlantCase[] = [
     removed: 'clean',
   },
   {
-    // the data helper names the drawer's own resolver and the sandbox as its root, so its calls are
-    // covered like a plain call's: a planted extra store.get on one of them reads red, while the
-    // two excluded edges, a call naming a resolver and one naming a root of another kind, carry no
-    // storage line on either side and add no difference
+    // the data helper names the sandbox as its root, so its calls are covered like a plain call's:
+    // a planted extra store.get on one of them reads red, while the excluded edge, a call naming
+    // a root of another kind, carries no storage line on either side and adds no difference
     name: 'rule: the storage channel compares a data-helper call\'s lines',
     plant: plant(
       [
         worker([
           { args: ['unit', 'list', '--data'], env: DATA_HELPER_ENV, stdout: 'same\n', storage: ['store.get', 'store.batch 1'] },
-          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
           { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
         ]),
       ],
       [
         worker([
           { args: ['unit', 'list', '--data'], env: DATA_HELPER_ENV, stdout: 'same\n', storage: ['store.get', 'store.get', 'store.batch 1'] },
-          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
           { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
         ]),
       ],
@@ -510,23 +509,13 @@ const CASES: readonly PlantCase[] = [
     removed: 'different',
   },
   {
-    // the null check of the excluded edges alone: a call that names a resolver and one that names
-    // a root of another kind are left out of the channel, both sides read <not covered>, and the
-    // pair is clean; the launch log's own exclusion is counted by the twin, not by this row
-    name: 'rule: a call naming a resolver or a root of another kind pairs as not covered',
+    // the null check of the excluded edge alone: a call that names a root of another kind is left
+    // out of the channel, both sides read <not covered>, and the pair is clean; the launch log's
+    // own exclusion is counted by the twin, not by this row
+    name: 'rule: a call naming a root of another kind pairs as not covered',
     plant: plant(
-      [
-        worker([
-          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
-          { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
-        ]),
-      ],
-      [
-        worker([
-          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
-          { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
-        ]),
-      ],
+      [worker([{ args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null }])],
+      [worker([{ args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null }])],
     ),
     real: 'clean',
   },
@@ -890,33 +879,36 @@ describe('the compare tool\'s own plants', () => {
   });
 });
 
-// The launch log's coverage rule as the master stated it: a call is covered when its named resolver
-// is the drawer's own and its named root is its sandbox, or when it names neither and the drawer's
-// resolver stands under its folder; a resolver or a root of another kind stays out. The predicate
-// is exported and read here at its edges, so a reversed or widened rule fails this case instead of
-// only moving the live count; the live count and the twin still read the integration.
+// The launch log's coverage rule: a call is covered when its named root is its sandbox and the
+// drawer's resolver stands under that root, or when it names no root and the drawer's resolver
+// stands under its folder; a root of another kind stays out. The predicate is exported and read
+// here at its edges, so a reversed or widened rule fails this case instead of only moving the live
+// count; the live count and the twin still read the integration.
 describe('the launch log\'s coverage predicate', () => {
   const sandbox = resolve('/run/sandbox');
   const own = resolve(sandbox, '.contexture', 'storage', 'scripts', 'driver-resolver');
-  const other = resolve(sandbox, 'own-resolver');
   const elsewhere = resolve('/run/elsewhere');
 
   it('covers a plain call only when the drawer resolver stands under its folder', () => {
-    expect(coversStorage(undefined, undefined, own, sandbox, own)).toBe(true);
-    expect(coversStorage(undefined, undefined, null, sandbox, null)).toBe(false);
+    expect(coversStorage(undefined, own, sandbox, own)).toBe(true);
+    expect(coversStorage(undefined, null, sandbox, null)).toBe(false);
   });
 
-  it('covers the data helper\'s pair and its two halves under the drawer', () => {
-    expect(coversStorage(sandbox, own, own, sandbox, own)).toBe(true);
-    expect(coversStorage(sandbox, undefined, own, sandbox, own)).toBe(true);
-    expect(coversStorage(undefined, own, own, sandbox, own)).toBe(true);
+  it('covers the data helper\'s root under the drawer', () => {
+    expect(coversStorage(sandbox, own, sandbox, own)).toBe(true);
   });
 
-  it('leaves another resolver, another root, and a folder outside a sandbox out of the channel', () => {
-    expect(coversStorage(elsewhere, own, own, sandbox, own)).toBe(false);
-    expect(coversStorage(sandbox, other, own, sandbox, own)).toBe(false);
-    expect(coversStorage(undefined, other, own, sandbox, own)).toBe(false);
-    expect(coversStorage(sandbox, own, own, undefined, null)).toBe(false);
-    expect(coversStorage(sandbox, own, null, sandbox, null)).toBe(false);
+  it('leaves another root and a folder outside a sandbox out of the channel', () => {
+    expect(coversStorage(elsewhere, own, sandbox, own)).toBe(false);
+    expect(coversStorage(sandbox, own, undefined, null)).toBe(false);
+    expect(coversStorage(sandbox, null, sandbox, null)).toBe(false);
+  });
+});
+
+describe('the data helper\'s environment pin', () => {
+  it('tests/support/data.ts names the sandbox as CTX_STORE_ROOT and no obsolete resolver variable', () => {
+    const source = readFileSync(join(ROOT, 'tests/support/data.ts'), 'utf8');
+    expect(source).toContain('env: { CTX_STORE_ROOT: sb, ...env }');
+    expect(source).not.toContain('CTX_STORE_RESOLVER');
   });
 });
