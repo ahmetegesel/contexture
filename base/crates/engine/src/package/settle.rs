@@ -456,6 +456,7 @@ fn swept_before_note(stage: &[u8], pid: &[u8], label: &[u8], sink: &mut Output) 
 /// and a stage that cannot be settled refuses rc 2 naming the state and the rerun.
 pub(crate) fn settle(
     ws: &[u8],
+    app: &crate::inputs::App,
     state: &[u8],
     pkg: &[u8],
     label: &[u8],
@@ -549,7 +550,7 @@ pub(crate) fn settle(
              sink));
         }
         let done = if forward {
-            forward_note(ws, state, pkg, &stage, &read.head, &note, label, sink)
+            forward_note(ws, app, state, pkg, &stage, &read.head, &note, label, sink)
                 .map_err(|why| (true, why))
         } else {
             rollback_note(ws, state, pkg, &stage, &note)
@@ -703,6 +704,7 @@ pub(crate) fn discard(stage: &[u8]) {
 )]
 fn forward_note(
     ws: &[u8],
+    app: &crate::inputs::App,
     state: &[u8],
     pkg: &[u8],
     stage: &[u8],
@@ -792,7 +794,11 @@ fn forward_note(
                     }
                 }
                 Act::DropCons { name } => {
-                    let store = ctx_record::store::Store::open(ws, crate::store_verbs::wire::NS);
+                    let store = ctx_record::store::Store::open(
+                        &app.opened,
+                        &app.edge,
+                        crate::store_verbs::wire::NS,
+                    );
                     if crate::store_verbs::declaration::drop_owned(&store, name, pkg, label, sink)
                         .is_err()
                     {

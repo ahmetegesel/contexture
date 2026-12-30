@@ -13,8 +13,6 @@ use std::process::Command;
 use ctx_core::contract::Landed;
 use ctx_core::job::{Add, Caller, Job};
 use ctx_loop::run::{Loop, Outcome};
-use ctx_loop::store::Store;
-use ctx_storage::sys::os_bytes;
 
 const U: &str = "dp";
 const HOOK_MODULE: &str = "zz-scope-hook";
@@ -35,7 +33,7 @@ fn a_door_run_tells_no_hook() {
             ("attention", "door policy test"),
         ],
     );
-    let store = Store::open(&os_bytes(sb.as_os_str()), b"unit");
+    let store = support::store(&sb, b"unit");
     let job = Job::Add(Add {
         caller: Caller::default(),
         unit: U.as_bytes().to_vec(),
@@ -162,18 +160,20 @@ fn install_scope_in_hand_hook(root: &Path) {
     }
 }
 
-/// The workspace's built ctx under its dispatch name, from the resolver hard link support placed
-/// beside the drawer: the same binary serves as the real `_hooks` runner.
+/// The workspace's built ctx under its dispatch name: the same binary serves as the real `_hooks`
+/// runner.
 fn ctx_entry() -> PathBuf {
-    let resolver =
-        PathBuf::from(std::env::var_os("CTX_STORE_RESOLVER").expect("support wired the resolver"));
+    let src = support::ctx_binary();
     let name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
-    let dest = resolver.with_file_name(name);
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("door-policy-ctx-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("the ctx entry folder");
+    let dest = dir.join("ctx").with_file_name(name);
     if dest.is_file() {
         return dest;
     }
-    if fs::hard_link(&resolver, &dest).is_err() {
-        fs::copy(&resolver, &dest).expect("the ctx entry copy");
+    if fs::hard_link(&src, &dest).is_err() {
+        fs::copy(&src, &dest).expect("the ctx entry copy");
     }
     #[cfg(unix)]
     {

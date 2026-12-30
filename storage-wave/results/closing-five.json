@@ -1,0 +1,1873 @@
+{
+  "schema": "storage-wave-closing-five/1",
+  "unit": "storage-inside-the-process",
+  "task": "hold-the-ceiling-to-what-still-starts-a-program",
+  "lane": "t5-build-ceiling",
+  "date": "2026-12-30",
+  "cut": "624f5d85",
+  "merged_main": "a3bf6b29",
+  "merge_commit": "c14e2d5d",
+  "measurement_head": "9b2de1ba",
+  "measurement_head_full": "9b2de1ba109f6fd0a54c2654b8890ab68a9f13b0",
+  "worktree": ".",
+  "binary": {
+    "path": "target/release/ctx",
+    "sha256": "6f38ddf8f9e611105a3b372963a8773c6df33b5782e27a94cbdb07e9d6b3ed79"
+  },
+  "logs": {
+    "fast": {
+      "dir": ".contexture/tmp/storage-inside-the-process/closing-five/log-fast",
+      "run_rc": 0,
+      "wall_s": 478.97,
+      "workers": 252,
+      "call_files": 252,
+      "worker_manifest_sha256": "b46a092b5a79cc5d934eb8cdc66779c59e291734c36dc8f6a07cf3c548f1447e",
+      "wall_txt_sha256": "a27e050b2697a3d380f6bccb239c26f72b0b67a696d8e2cc242d17683d9a0bbe",
+      "raw_run_out": {
+        "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/fast-run.out",
+        "sha256": "1618ec46baefb0657616586a279fdd0c91f21752450185aa75d3e7319fbcd41f"
+      },
+      "counter_check": {
+        "exit_code": 0,
+        "line": "counter: ok (9345 calls, 8724 covered calls, 17759 storage entries, 4709 child starts)"
+      },
+      "count_log": {
+        "product_calls": 9345,
+        "storage_calls": 17759,
+        "child_starts": 4709,
+        "total_program_starts": 14054,
+        "per_project": {
+          "ast-doc-graph": {
+            "product_calls": 237,
+            "storage_calls": 845,
+            "child_starts": 151,
+            "files": 14
+          },
+          "base": {
+            "product_calls": 150,
+            "storage_calls": 225,
+            "child_starts": 3,
+            "files": 6
+          },
+          "docs-discipline": {
+            "product_calls": 922,
+            "storage_calls": 2905,
+            "child_starts": 619,
+            "files": 22
+          },
+          "drivers": {
+            "product_calls": 1479,
+            "storage_calls": 787,
+            "child_starts": 1413,
+            "files": 28
+          },
+          "engine": {
+            "product_calls": 1531,
+            "storage_calls": 3087,
+            "child_starts": 813,
+            "files": 41
+          },
+          "filters": {
+            "product_calls": 15,
+            "storage_calls": 0,
+            "child_starts": 7,
+            "files": 3
+          },
+          "governance": {
+            "product_calls": 1721,
+            "storage_calls": 107,
+            "child_starts": 8,
+            "files": 9
+          },
+          "harness": {
+            "product_calls": 260,
+            "storage_calls": 498,
+            "child_starts": 364,
+            "files": 12
+          },
+          "hooks": {
+            "product_calls": 105,
+            "storage_calls": 493,
+            "child_starts": 180,
+            "files": 5
+          },
+          "integration": {
+            "product_calls": 61,
+            "storage_calls": 155,
+            "child_starts": 20,
+            "files": 2
+          },
+          "laws": {
+            "product_calls": 78,
+            "storage_calls": 3,
+            "child_starts": 0,
+            "files": 10
+          },
+          "packages": {
+            "product_calls": 1162,
+            "storage_calls": 1401,
+            "child_starts": 999,
+            "files": 36
+          },
+          "store-module": {
+            "product_calls": 130,
+            "storage_calls": 339,
+            "child_starts": 23,
+            "files": 10
+          },
+          "toolchain-filters": {
+            "product_calls": 14,
+            "storage_calls": 0,
+            "child_starts": 14,
+            "files": 2
+          },
+          "unit-record": {
+            "product_calls": 102,
+            "storage_calls": 274,
+            "child_starts": 1,
+            "files": 9
+          },
+          "unit-verbs": {
+            "product_calls": 1378,
+            "storage_calls": 6640,
+            "child_starts": 94,
+            "files": 43
+          }
+        }
+      },
+      "ceiling_check": {
+        "exit_code": 0,
+        "stdout": "ceiling: ok (everyday: 9345 product calls, 17759 storage calls, 4709 child starts, 252 files; within 69 row ceilings)\ntime: 478.97 s (printed, gates nothing)"
+      }
+    },
+    "fast_2": {
+      "dir": ".contexture/tmp/storage-inside-the-process/closing-five/log-fast-2",
+      "run_rc": 0,
+      "wall_s": 454.83,
+      "workers": 252,
+      "call_files": 252,
+      "worker_manifest_sha256": "a0fdf2b9fb314adb0992fcd8db0df73c1de2c1a74b3a8f273be1472261403f85",
+      "wall_txt_sha256": "72ab8188713a0be2d8ea716ec7b8bca226ad973ffa8e4b30b793de8a6a90d00f",
+      "raw_run_out": {
+        "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/fast-2-run.out",
+        "sha256": "e60edbc3e1e92b51e69c32a931fea259f211cf520a1847cdfbba0ed9b7694ec9"
+      },
+      "counter_check": {
+        "exit_code": 0,
+        "line": "counter: ok (9345 calls, 8724 covered calls, 17749 storage entries, 4728 child starts)"
+      },
+      "count_log": {
+        "product_calls": 9345,
+        "storage_calls": 17749,
+        "child_starts": 4728,
+        "total_program_starts": 14073,
+        "per_project": {
+          "ast-doc-graph": {
+            "product_calls": 237,
+            "storage_calls": 845,
+            "child_starts": 155,
+            "files": 14
+          },
+          "base": {
+            "product_calls": 150,
+            "storage_calls": 225,
+            "child_starts": 3,
+            "files": 6
+          },
+          "docs-discipline": {
+            "product_calls": 922,
+            "storage_calls": 2905,
+            "child_starts": 619,
+            "files": 22
+          },
+          "drivers": {
+            "product_calls": 1479,
+            "storage_calls": 787,
+            "child_starts": 1431,
+            "files": 28
+          },
+          "engine": {
+            "product_calls": 1531,
+            "storage_calls": 3077,
+            "child_starts": 812,
+            "files": 41
+          },
+          "filters": {
+            "product_calls": 15,
+            "storage_calls": 0,
+            "child_starts": 7,
+            "files": 3
+          },
+          "governance": {
+            "product_calls": 1721,
+            "storage_calls": 107,
+            "child_starts": 8,
+            "files": 9
+          },
+          "harness": {
+            "product_calls": 260,
+            "storage_calls": 498,
+            "child_starts": 364,
+            "files": 12
+          },
+          "hooks": {
+            "product_calls": 105,
+            "storage_calls": 493,
+            "child_starts": 180,
+            "files": 5
+          },
+          "integration": {
+            "product_calls": 61,
+            "storage_calls": 155,
+            "child_starts": 18,
+            "files": 2
+          },
+          "laws": {
+            "product_calls": 78,
+            "storage_calls": 3,
+            "child_starts": 0,
+            "files": 10
+          },
+          "packages": {
+            "product_calls": 1162,
+            "storage_calls": 1401,
+            "child_starts": 999,
+            "files": 36
+          },
+          "store-module": {
+            "product_calls": 130,
+            "storage_calls": 339,
+            "child_starts": 23,
+            "files": 10
+          },
+          "toolchain-filters": {
+            "product_calls": 14,
+            "storage_calls": 0,
+            "child_starts": 14,
+            "files": 2
+          },
+          "unit-record": {
+            "product_calls": 102,
+            "storage_calls": 274,
+            "child_starts": 1,
+            "files": 9
+          },
+          "unit-verbs": {
+            "product_calls": 1378,
+            "storage_calls": 6640,
+            "child_starts": 94,
+            "files": 43
+          }
+        }
+      },
+      "ceiling_check": null
+    },
+    "heavy": {
+      "dir": ".contexture/tmp/storage-inside-the-process/closing-five/log-heavy",
+      "run_rc": 0,
+      "wall_s": 986.64,
+      "workers": 24,
+      "call_files": 24,
+      "worker_manifest_sha256": "a85764e73a84f433f71cc6f987b84e5af2ed33f8a8c755080656f2d72e312d63",
+      "wall_txt_sha256": "ddd1b36024025897beeacce5d600cefef86c88c7ae1bcb44a5f4454872ee81f9",
+      "raw_run_out": {
+        "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/heavy-run.out",
+        "sha256": "021115941388acfc6bae9ddf089b952009ba199cf481ccb972517e35f9f31d6e"
+      },
+      "counter_check": {
+        "exit_code": 0,
+        "line": "counter: ok (3455 calls, 3445 covered calls, 10613 storage entries, 6617 child starts)"
+      },
+      "count_log": {
+        "product_calls": 3455,
+        "storage_calls": 10613,
+        "child_starts": 6617,
+        "total_program_starts": 10072,
+        "per_project": {
+          "driver-smoke": {
+            "product_calls": 80,
+            "storage_calls": 311,
+            "child_starts": 348,
+            "files": 2
+          },
+          "drivers": {
+            "product_calls": 726,
+            "storage_calls": 1703,
+            "child_starts": 5686,
+            "files": 6
+          },
+          "engine": {
+            "product_calls": 2239,
+            "storage_calls": 1714,
+            "child_starts": 235,
+            "files": 2
+          },
+          "packages": {
+            "product_calls": 375,
+            "storage_calls": 6727,
+            "child_starts": 339,
+            "files": 11
+          },
+          "unit-verbs": {
+            "product_calls": 35,
+            "storage_calls": 158,
+            "child_starts": 9,
+            "files": 3
+          }
+        }
+      },
+      "ceiling_check": {
+        "exit_code": 0,
+        "stdout": "ceiling: ok (release: 3455 product calls, 10613 storage calls, 6617 child starts, 24 files; within 69 row ceilings)\ntime: 986.64 s (printed, gates nothing)"
+      }
+    }
+  },
+  "note": "Fresh logged fast base, fresh logged fast-2 variance run and fresh logged heavy base all at measurement head 9b2de1ba; host load was high (load average 33 to 48), walls are printed and gate nothing. Earlier invalid attempts discarded: two fresh fast attempts failed the known store-faults TERM staging transient under load (rc 1; 261.59 s and 339.90 s) and one relative CTX_TEST_CALL_LOG attempt blinded the counter; none is kept.",
+  "repeats": {
+    "log_root": ".contexture/tmp/storage-inside-the-process/closing-five/repeats",
+    "entries": [
+      {
+        "group": "smoke1",
+        "pattern": "driver-smoke/",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-smoke1-driver-smoke/",
+        "rc": 0,
+        "wall_s": 8.67,
+        "workers": 2,
+        "worker_manifest_sha256": "2d09e8aa5ba1438788197a3774d1a1bf2062bc3b5a7bbff392df1e27c07df347",
+        "totals": {
+          "product_calls": 80,
+          "storage_calls": 311,
+          "child_starts": 346
+        },
+        "per_project": {
+          "driver-smoke": {
+            "product_calls": 80,
+            "storage_calls": 311,
+            "child_starts": 346,
+            "files": 2
+          }
+        }
+      },
+      {
+        "group": "smoke2",
+        "pattern": "driver-smoke/",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-smoke2-driver-smoke/",
+        "rc": 0,
+        "wall_s": 5.26,
+        "workers": 2,
+        "worker_manifest_sha256": "d363477c5378b2929600b3c2b739c21b65d96b6a9de023548ce449574fbb4da0",
+        "totals": {
+          "product_calls": 80,
+          "storage_calls": 311,
+          "child_starts": 363
+        },
+        "per_project": {
+          "driver-smoke": {
+            "product_calls": 80,
+            "storage_calls": 311,
+            "child_starts": 363,
+            "files": 2
+          }
+        }
+      },
+      {
+        "group": "driversq1",
+        "pattern": "storage-freeze",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq1-storage-freeze",
+        "rc": 0,
+        "wall_s": 19.94,
+        "workers": 1,
+        "worker_manifest_sha256": "2d5d15e8f07a141ee7c83c06e4c7f66d2865271a5826aa651ac6750f705cf9ff",
+        "totals": {
+          "product_calls": 194,
+          "storage_calls": 194,
+          "child_starts": 33
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 194,
+            "storage_calls": 194,
+            "child_starts": 33,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq1",
+        "pattern": "store-move",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq1-store-move",
+        "rc": 0,
+        "wall_s": 14.77,
+        "workers": 1,
+        "worker_manifest_sha256": "63c8a8e2f9ba9d4889b16efb30b973371a0ff224e43f2f606e14fa3f46d0a9bb",
+        "totals": {
+          "product_calls": 169,
+          "storage_calls": 1398,
+          "child_starts": 2379
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 169,
+            "storage_calls": 1398,
+            "child_starts": 2379,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq1",
+        "pattern": "store-posix-native",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq1-store-posix-native",
+        "rc": 0,
+        "wall_s": 6.16,
+        "workers": 1,
+        "worker_manifest_sha256": "4a588f50181cd876a23a47cea0a614fa7bd5cc900547c6e323ff3d08fa03ed2a",
+        "totals": {
+          "product_calls": 66,
+          "storage_calls": 16,
+          "child_starts": 0
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 66,
+            "storage_calls": 16,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq1",
+        "pattern": "store-sweep-native",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq1-store-sweep-native",
+        "rc": 0,
+        "wall_s": 21.17,
+        "workers": 1,
+        "worker_manifest_sha256": "52b129bca8e3535c1ec803fc492a002436feb39fb5d1f00adf4fe847d6de550a",
+        "totals": {
+          "product_calls": 60,
+          "storage_calls": 1,
+          "child_starts": 0
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 60,
+            "storage_calls": 1,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq1",
+        "pattern": "driver-behavior",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq1-driver-behavior",
+        "rc": 0,
+        "wall_s": 21.74,
+        "workers": 1,
+        "worker_manifest_sha256": "f840fbc8715144611fa8480431eadddbc47b5fdb665800c8847dc3f1a1f1351b",
+        "totals": {
+          "product_calls": 44,
+          "storage_calls": 2,
+          "child_starts": 3097
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 44,
+            "storage_calls": 2,
+            "child_starts": 3097,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq2",
+        "pattern": "storage-freeze",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq2-storage-freeze",
+        "rc": 0,
+        "wall_s": 21.23,
+        "workers": 1,
+        "worker_manifest_sha256": "2f6fd35135b143312bcf6e616358aadcd936190c88ec16da36594ca817cb0146",
+        "totals": {
+          "product_calls": 194,
+          "storage_calls": 194,
+          "child_starts": 34
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 194,
+            "storage_calls": 194,
+            "child_starts": 34,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq2",
+        "pattern": "store-move",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq2-store-move",
+        "rc": 0,
+        "wall_s": 15.09,
+        "workers": 1,
+        "worker_manifest_sha256": "31b2da2197906b871ba43d2fe8b44bef03a3a39a38b75dfc89bd33a293dc3cbf",
+        "totals": {
+          "product_calls": 169,
+          "storage_calls": 1398,
+          "child_starts": 2408
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 169,
+            "storage_calls": 1398,
+            "child_starts": 2408,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq2",
+        "pattern": "store-posix-native",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq2-store-posix-native",
+        "rc": 0,
+        "wall_s": 6.44,
+        "workers": 1,
+        "worker_manifest_sha256": "9a9216b7dbb58f2c3cf031821eb5621543382a20db26be94c0b08a8f425ef4ed",
+        "totals": {
+          "product_calls": 66,
+          "storage_calls": 16,
+          "child_starts": 0
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 66,
+            "storage_calls": 16,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq2",
+        "pattern": "store-sweep-native",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq2-store-sweep-native",
+        "rc": 0,
+        "wall_s": 21.66,
+        "workers": 1,
+        "worker_manifest_sha256": "15e3c63516c960baf1d76e05acf3a2148e58d1ed251fdb4ac4742b7db0bd7cbe",
+        "totals": {
+          "product_calls": 60,
+          "storage_calls": 1,
+          "child_starts": 0
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 60,
+            "storage_calls": 1,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "driversq2",
+        "pattern": "driver-behavior",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-driversq2-driver-behavior",
+        "rc": 0,
+        "wall_s": 21.32,
+        "workers": 1,
+        "worker_manifest_sha256": "eea66480dbad3791ab2c516f068a8a13f59885e8aeb499cbf5dd29b18b954cd3",
+        "totals": {
+          "product_calls": 45,
+          "storage_calls": 2,
+          "child_starts": 3097
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 45,
+            "storage_calls": 2,
+            "child_starts": 3097,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "installer-settle",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-installer-settle",
+        "rc": 0,
+        "wall_s": 6.89,
+        "workers": 1,
+        "worker_manifest_sha256": "3bd538ea0f0a05e1813fd044bc35fad184836bf073f3e2e0b3a231f6ab6b2693",
+        "totals": {
+          "product_calls": 37,
+          "storage_calls": 423,
+          "child_starts": 13
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 37,
+            "storage_calls": 423,
+            "child_starts": 13,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "installer-signals",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-installer-signals",
+        "rc": 0,
+        "wall_s": 14.86,
+        "workers": 1,
+        "worker_manifest_sha256": "cf394b2a07da8a85f03432ebcd7fcc9ee3594609f067505cf0027ac397d00153",
+        "totals": {
+          "product_calls": 15,
+          "storage_calls": 39,
+          "child_starts": 38
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 15,
+            "storage_calls": 39,
+            "child_starts": 38,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "held-groups",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-held-groups",
+        "rc": 0,
+        "wall_s": 5.84,
+        "workers": 1,
+        "worker_manifest_sha256": "0c35bdde15e959323adf0d74ad48ec86caedd7eaf3afa13afdd2d2727deb0975",
+        "totals": {
+          "product_calls": 3,
+          "storage_calls": 3,
+          "child_starts": 2
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 3,
+            "storage_calls": 3,
+            "child_starts": 2,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "driver-lifecycle",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-driver-lifecycle",
+        "rc": 0,
+        "wall_s": 1.58,
+        "workers": 1,
+        "worker_manifest_sha256": "bb580b707809078a405bddcf230e51a7eeef5a0902e67b0cc6b64a468aa47455",
+        "totals": {
+          "product_calls": 6,
+          "storage_calls": 5,
+          "child_starts": 0
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 6,
+            "storage_calls": 5,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "driver-fixture",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-driver-fixture",
+        "rc": 0,
+        "wall_s": 2.06,
+        "workers": 1,
+        "worker_manifest_sha256": "38960276fb67023eeed96027cbaef9c0578fdfc8698e60a12e9e8556acad0929",
+        "totals": {
+          "product_calls": 14,
+          "storage_calls": 4,
+          "child_starts": 0
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 14,
+            "storage_calls": 4,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "part-hooks",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-part-hooks",
+        "rc": 0,
+        "wall_s": 1.97,
+        "workers": 1,
+        "worker_manifest_sha256": "c5e45874df4b22ea5fb275b75e516609bb832c3f498da12a7878a66ef7e6593d",
+        "totals": {
+          "product_calls": 13,
+          "storage_calls": 18,
+          "child_starts": 9
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 13,
+            "storage_calls": 18,
+            "child_starts": 9,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "hook-identity",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-hook-identity",
+        "rc": 0,
+        "wall_s": 1.96,
+        "workers": 1,
+        "worker_manifest_sha256": "13943e7a2ebd6334243614d760c8da160b2bc699bbab079674e62cd0d477ca81",
+        "totals": {
+          "product_calls": 8,
+          "storage_calls": 9,
+          "child_starts": 16
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 8,
+            "storage_calls": 9,
+            "child_starts": 16,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "into-discovery",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-into-discovery",
+        "rc": 0,
+        "wall_s": 1.54,
+        "workers": 1,
+        "worker_manifest_sha256": "8a8c3d1ef7d243141dfc7a85420a5492379f7221b20af44c0a1af38ec13f5fd3",
+        "totals": {
+          "product_calls": 6,
+          "storage_calls": 0,
+          "child_starts": 2
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 6,
+            "storage_calls": 0,
+            "child_starts": 2,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "install-refusals",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-install-refusals",
+        "rc": 0,
+        "wall_s": 2.33,
+        "workers": 1,
+        "worker_manifest_sha256": "5fe3ec78cfbb2208df2d0d63d8641c90a82c838d2e829ce2a88f5a46ba578bae",
+        "totals": {
+          "product_calls": 24,
+          "storage_calls": 0,
+          "child_starts": 7
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 24,
+            "storage_calls": 0,
+            "child_starts": 7,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq1",
+        "pattern": "install-overlay",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq1-install-overlay",
+        "rc": 0,
+        "wall_s": 2,
+        "workers": 1,
+        "worker_manifest_sha256": "709596685e74d12a993fcdd7c880e0071560db50c8520e5b053030c3fa8bc756",
+        "totals": {
+          "product_calls": 11,
+          "storage_calls": 11,
+          "child_starts": 0
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 11,
+            "storage_calls": 11,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "installer-settle",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-installer-settle",
+        "rc": 0,
+        "wall_s": 6.26,
+        "workers": 1,
+        "worker_manifest_sha256": "593132c8256085af902b3b10e65157ee19df8146be243af6196097b251736dcb",
+        "totals": {
+          "product_calls": 37,
+          "storage_calls": 414,
+          "child_starts": 13
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 37,
+            "storage_calls": 414,
+            "child_starts": 13,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "installer-signals",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-installer-signals",
+        "rc": 0,
+        "wall_s": 14.84,
+        "workers": 1,
+        "worker_manifest_sha256": "9aa0007ce0a029bbba7daa9cdaba3291cbf14badefc5feca820a0ed7a1b5531a",
+        "totals": {
+          "product_calls": 15,
+          "storage_calls": 39,
+          "child_starts": 36
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 15,
+            "storage_calls": 39,
+            "child_starts": 36,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "held-groups",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-held-groups",
+        "rc": 0,
+        "wall_s": 5.71,
+        "workers": 1,
+        "worker_manifest_sha256": "224dca0823d5847ff88967426b7bbb9273cba463271c1c4c6e5c1163f25c370a",
+        "totals": {
+          "product_calls": 3,
+          "storage_calls": 3,
+          "child_starts": 2
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 3,
+            "storage_calls": 3,
+            "child_starts": 2,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "driver-lifecycle",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-driver-lifecycle",
+        "rc": 0,
+        "wall_s": 1.83,
+        "workers": 1,
+        "worker_manifest_sha256": "b2ab2b8f7068a2cee4414bc4e9c0ae7e5bd11bc5908eae6002d85039e75027e2",
+        "totals": {
+          "product_calls": 6,
+          "storage_calls": 5,
+          "child_starts": 0
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 6,
+            "storage_calls": 5,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "driver-fixture",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-driver-fixture",
+        "rc": 0,
+        "wall_s": 2.13,
+        "workers": 1,
+        "worker_manifest_sha256": "893da52b03cd72166da27c542f701ce3dc60bde05e3051c62124d2e64343e01a",
+        "totals": {
+          "product_calls": 14,
+          "storage_calls": 4,
+          "child_starts": 0
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 14,
+            "storage_calls": 4,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "part-hooks",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-part-hooks",
+        "rc": 0,
+        "wall_s": 1.99,
+        "workers": 1,
+        "worker_manifest_sha256": "29b78ae40823467a24383528214771bd2658b309ed37f803ae9f7fd5e2c8e85f",
+        "totals": {
+          "product_calls": 13,
+          "storage_calls": 18,
+          "child_starts": 9
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 13,
+            "storage_calls": 18,
+            "child_starts": 9,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "hook-identity",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-hook-identity",
+        "rc": 0,
+        "wall_s": 1.8,
+        "workers": 1,
+        "worker_manifest_sha256": "b0cfd1f9256d8f76a0eaf3df53c8672aa30518b8c55c9ee125c179dcf9aef114",
+        "totals": {
+          "product_calls": 8,
+          "storage_calls": 9,
+          "child_starts": 16
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 8,
+            "storage_calls": 9,
+            "child_starts": 16,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "into-discovery",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-into-discovery",
+        "rc": 0,
+        "wall_s": 1.61,
+        "workers": 1,
+        "worker_manifest_sha256": "5413ffe2a9e44cad2fddb907aa5ce918ee222c691fcb12b1879780382d817c00",
+        "totals": {
+          "product_calls": 6,
+          "storage_calls": 0,
+          "child_starts": 2
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 6,
+            "storage_calls": 0,
+            "child_starts": 2,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "install-refusals",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-install-refusals",
+        "rc": 0,
+        "wall_s": 2.39,
+        "workers": 1,
+        "worker_manifest_sha256": "424c4e684737e18edc108551ca402690dfa9341cb8a2e71fc50e803082982140",
+        "totals": {
+          "product_calls": 24,
+          "storage_calls": 0,
+          "child_starts": 7
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 24,
+            "storage_calls": 0,
+            "child_starts": 7,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "pkgq2",
+        "pattern": "install-overlay",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-pkgq2-install-overlay",
+        "rc": 0,
+        "wall_s": 1.98,
+        "workers": 1,
+        "worker_manifest_sha256": "c89eca4d023a82d15ac918ef897189ab1df4ccdb10e5db7784d43bc80eac96cc",
+        "totals": {
+          "product_calls": 11,
+          "storage_calls": 11,
+          "child_starts": 0
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 11,
+            "storage_calls": 11,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "uvq1",
+        "pattern": "migrate-sweep",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-uvq1-migrate-sweep",
+        "rc": 0,
+        "wall_s": 13.29,
+        "workers": 1,
+        "worker_manifest_sha256": "88964447dd7ad85a75374e8de6ee1be71d3d430630a58f8f54584ce1d57152fe",
+        "totals": {
+          "product_calls": 23,
+          "storage_calls": 99,
+          "child_starts": 6
+        },
+        "per_project": {
+          "unit-verbs": {
+            "product_calls": 23,
+            "storage_calls": 99,
+            "child_starts": 6,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "uvq1",
+        "pattern": "list-nudge",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-uvq1-list-nudge",
+        "rc": 0,
+        "wall_s": 3.23,
+        "workers": 1,
+        "worker_manifest_sha256": "6cdc6c339e6540011cdd7e602a53457fd85581b2d1344c9e0168904502a0ec8a",
+        "totals": {
+          "product_calls": 5,
+          "storage_calls": 31,
+          "child_starts": 2
+        },
+        "per_project": {
+          "unit-verbs": {
+            "product_calls": 5,
+            "storage_calls": 31,
+            "child_starts": 2,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "uvq2",
+        "pattern": "migrate-sweep",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-uvq2-migrate-sweep",
+        "rc": 0,
+        "wall_s": 12.24,
+        "workers": 1,
+        "worker_manifest_sha256": "dbaa02d332e42da4ae85fe047add411b0036eda6a362333f059d754207c27ae3",
+        "totals": {
+          "product_calls": 23,
+          "storage_calls": 99,
+          "child_starts": 6
+        },
+        "per_project": {
+          "unit-verbs": {
+            "product_calls": 23,
+            "storage_calls": 99,
+            "child_starts": 6,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "uvq2",
+        "pattern": "list-nudge",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-uvq2-list-nudge",
+        "rc": 0,
+        "wall_s": 3.14,
+        "workers": 1,
+        "worker_manifest_sha256": "e589aa9b7247a58b8dc865f168a6c0cdd29fca293deea724f3254106f02c76c2",
+        "totals": {
+          "product_calls": 5,
+          "storage_calls": 31,
+          "child_starts": 2
+        },
+        "per_project": {
+          "unit-verbs": {
+            "product_calls": 5,
+            "storage_calls": 31,
+            "child_starts": 2,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "uvfault1",
+        "pattern": "storage-faults-native",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-uvfault1-storage-faults-native",
+        "rc": 0,
+        "wall_s": 61.83,
+        "workers": 1,
+        "worker_manifest_sha256": "81de59034426a874f4702e57dec2ed047f0e6b330d63e89474720434964f0ffa",
+        "totals": {
+          "product_calls": 7,
+          "storage_calls": 28,
+          "child_starts": 1
+        },
+        "per_project": {
+          "unit-verbs": {
+            "product_calls": 7,
+            "storage_calls": 28,
+            "child_starts": 1,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "heavycore",
+        "pattern": "installer-crash",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-heavycore-installer-crash",
+        "rc": 0,
+        "wall_s": 184.11,
+        "workers": 1,
+        "worker_manifest_sha256": "7b27db653944354a69e92deb13e89d76273fc31050721f126848b4e7f617b0ea",
+        "totals": {
+          "product_calls": 238,
+          "storage_calls": 6376,
+          "child_starts": 256
+        },
+        "per_project": {
+          "packages": {
+            "product_calls": 238,
+            "storage_calls": 6376,
+            "child_starts": 256,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "heavycore",
+        "pattern": "data-lock-race",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-heavycore-data-lock-race",
+        "rc": 0,
+        "wall_s": 66.16,
+        "workers": 1,
+        "worker_manifest_sha256": "ccc939b58c68d77dfd9173dfd241abb769759d04b918579b9ea9da9eb996cf92",
+        "totals": {
+          "product_calls": 2026,
+          "storage_calls": 1026,
+          "child_starts": 0
+        },
+        "per_project": {
+          "engine": {
+            "product_calls": 2026,
+            "storage_calls": 1026,
+            "child_starts": 0,
+            "files": 1
+          }
+        }
+      },
+      {
+        "group": "heavycore",
+        "pattern": "engine/migrate",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-heavycore-engine/migrate",
+        "rc": 0,
+        "wall_s": 75.44,
+        "workers": 1,
+        "worker_manifest_sha256": "bfe52b7eca0d2142a7ebd76b9ba6d56bc7d3132df1bc6eafcf7c5b01430a4543",
+        "totals": {
+          "product_calls": 213,
+          "storage_calls": 688,
+          "child_starts": 235
+        },
+        "per_project": {
+          "engine": {
+            "product_calls": 213,
+            "storage_calls": 688,
+            "child_starts": 235,
+            "files": 1
+          }
+        }
+      }
+    ],
+    "failures": [
+      {
+        "group": "batch1",
+        "pattern": "batch-crash",
+        "log_dir": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/log-batch1-batch-crash",
+        "rc": 1,
+        "wall_s": 667.3,
+        "workers": 1,
+        "worker_manifest_sha256": "528ca01874193708cfc8f7e7db5fc6aab9a0534931a0b23281671372243e7d1b",
+        "totals": {
+          "product_calls": 139,
+          "storage_calls": 92,
+          "child_starts": 158
+        },
+        "per_project": {
+          "drivers": {
+            "product_calls": 139,
+            "storage_calls": 92,
+            "child_starts": 158,
+            "files": 1
+          }
+        },
+        "note": "rerun of drivers/batch-crash.test.ts under host load timed out: four SIGKILL-through-commit cases hit the 600000 ms test timeout in 667.30 s total; the log is incomplete (139 of 189 product calls) and is not used in any observed range; fresh heavy base batch-crash passed 11 tests in 258.005 s"
+      }
+    ],
+    "observed_ranges": {
+      "everyday": {
+        "product_calls": {
+          "note": "identical in both fresh fast runs (9345 total; every project equal)",
+          "runs": [
+            9345,
+            9345
+          ]
+        },
+        "storage_calls": {
+          "engine": [
+            3087,
+            3077
+          ],
+          "all": [
+            17759,
+            17749
+          ],
+          "note": "ideas.test.ts concurrent pick/drop race and data-doorway-native; all other project rows equal in both fresh fast runs"
+        },
+        "child_starts": {
+          "ast-doc-graph": [
+            151,
+            155
+          ],
+          "drivers": [
+            1413,
+            1431
+          ],
+          "engine": [
+            813,
+            812
+          ],
+          "integration": [
+            20,
+            18
+          ],
+          "harness": [
+            364,
+            364
+          ],
+          "docs-discipline": [
+            619,
+            619
+          ],
+          "all": [
+            4709,
+            4728
+          ],
+          "note": "fresh log-fast and log-fast-2; harness stage/picture per-test spread and docs-discipline write-race prior evidence justify their headroom; other project rows equal"
+        }
+      },
+      "release": {
+        "product_calls": {
+          "driver-smoke": [
+            80,
+            80,
+            80
+          ],
+          "drivers": [
+            726,
+            722,
+            723
+          ],
+          "engine": [
+            2239,
+            2239,
+            2239
+          ],
+          "packages": [
+            375,
+            375,
+            375,
+            375
+          ],
+          "unit-verbs": [
+            35,
+            35,
+            35,
+            35,
+            35
+          ]
+        },
+        "storage_calls": {
+          "driver-smoke": [
+            311,
+            311,
+            311
+          ],
+          "drivers": [
+            1703,
+            1703,
+            1703
+          ],
+          "engine": [
+            1714,
+            1714,
+            1714
+          ],
+          "packages": [
+            6727,
+            6734,
+            6725,
+            6881
+          ],
+          "unit-verbs": [
+            158,
+            158,
+            158,
+            158,
+            158
+          ]
+        },
+        "child_starts": {
+          "driver-smoke": [
+            348,
+            346,
+            363
+          ],
+          "drivers": [
+            5686,
+            5667,
+            5697
+          ],
+          "engine": [
+            235,
+            235,
+            235
+          ],
+          "packages": [
+            339,
+            340,
+            338,
+            342
+          ],
+          "unit-verbs": [
+            9,
+            9,
+            9,
+            9,
+            9
+          ]
+        },
+        "note": "release values are the fresh heavy base total followed by values reconstructed from the targeted repeats of that project entries; packages component maxima sum to storage 6888 and child starts 343; drivers product/child and driver-smoke child vary, engine and unit-verbs repeats were exact, drivers storage constant across targeted repeats and kept timing-sensitive by construction"
+      }
+    },
+    "note": "Every repeat ran through ctx run with absolute CTX_TEST_CALL_LOG; batch1 rerun failed by 600000 ms test timeouts in four batch-crash cases and is recorded verbatim, not used in ranges."
+  },
+  "ceiling_table": {
+    "path": "tests/ledger/ceiling.tsv",
+    "sha256": "c206eab33c67d1af25a879912b24c5e8b54a97f3d045e29bd3cf69e4985f76ef",
+    "rows": 69,
+    "floor_locked": 49,
+    "headroom": 20,
+    "headroom_rows": [
+      {
+        "set": "everyday",
+        "project": "(all)",
+        "metric": "storage_calls",
+        "lowest": 17759,
+        "ceiling": 17769
+      },
+      {
+        "set": "everyday",
+        "project": "(all)",
+        "metric": "child_starts",
+        "lowest": 4709,
+        "ceiling": 4796
+      },
+      {
+        "set": "everyday",
+        "project": "ast-doc-graph",
+        "metric": "child_starts",
+        "lowest": 151,
+        "ceiling": 160
+      },
+      {
+        "set": "everyday",
+        "project": "docs-discipline",
+        "metric": "child_starts",
+        "lowest": 619,
+        "ceiling": 649
+      },
+      {
+        "set": "everyday",
+        "project": "drivers",
+        "metric": "child_starts",
+        "lowest": 1413,
+        "ceiling": 1441
+      },
+      {
+        "set": "everyday",
+        "project": "engine",
+        "metric": "storage_calls",
+        "lowest": 3087,
+        "ceiling": 3097
+      },
+      {
+        "set": "everyday",
+        "project": "engine",
+        "metric": "child_starts",
+        "lowest": 813,
+        "ceiling": 818
+      },
+      {
+        "set": "everyday",
+        "project": "harness",
+        "metric": "child_starts",
+        "lowest": 364,
+        "ceiling": 374
+      },
+      {
+        "set": "everyday",
+        "project": "integration",
+        "metric": "child_starts",
+        "lowest": 20,
+        "ceiling": 25
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "product_calls",
+        "lowest": 3455,
+        "ceiling": 3460
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "storage_calls",
+        "lowest": 10613,
+        "ceiling": 10884
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "child_starts",
+        "lowest": 6617,
+        "ceiling": 6677
+      },
+      {
+        "set": "release",
+        "project": "driver-smoke",
+        "metric": "child_starts",
+        "lowest": 348,
+        "ceiling": 373
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "product_calls",
+        "lowest": 726,
+        "ceiling": 731
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "storage_calls",
+        "lowest": 1703,
+        "ceiling": 1733
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "child_starts",
+        "lowest": 5686,
+        "ceiling": 5707
+      },
+      {
+        "set": "release",
+        "project": "engine",
+        "metric": "storage_calls",
+        "lowest": 1714,
+        "ceiling": 1744
+      },
+      {
+        "set": "release",
+        "project": "packages",
+        "metric": "storage_calls",
+        "lowest": 6727,
+        "ceiling": 6928
+      },
+      {
+        "set": "release",
+        "project": "packages",
+        "metric": "child_starts",
+        "lowest": 339,
+        "ceiling": 353
+      },
+      {
+        "set": "release",
+        "project": "unit-verbs",
+        "metric": "storage_calls",
+        "lowest": 158,
+        "ceiling": 168
+      }
+    ]
+  },
+  "readme_figures": {
+    "path": "tests/ledger/README.md",
+    "anchor": "The two bases of the table, in one place",
+    "rows": 69,
+    "floor_locked": 49,
+    "headroom": 20,
+    "all": {
+      "everyday": {
+        "product_calls": {
+          "lowest": 9345,
+          "ceiling": 9345
+        },
+        "storage_calls": {
+          "lowest": 17759,
+          "ceiling": 17769
+        },
+        "child_starts": {
+          "lowest": 4709,
+          "ceiling": 4796
+        }
+      },
+      "release": {
+        "product_calls": {
+          "lowest": 3455,
+          "ceiling": 3460
+        },
+        "storage_calls": {
+          "lowest": 10613,
+          "ceiling": 10884
+        },
+        "child_starts": {
+          "lowest": 6617,
+          "ceiling": 6677
+        }
+      }
+    },
+    "headroom_rows": [
+      {
+        "set": "everyday",
+        "project": "(all)",
+        "metric": "storage_calls",
+        "lowest": 17759,
+        "ceiling": 17769
+      },
+      {
+        "set": "everyday",
+        "project": "(all)",
+        "metric": "child_starts",
+        "lowest": 4709,
+        "ceiling": 4796
+      },
+      {
+        "set": "everyday",
+        "project": "ast-doc-graph",
+        "metric": "child_starts",
+        "lowest": 151,
+        "ceiling": 160
+      },
+      {
+        "set": "everyday",
+        "project": "docs-discipline",
+        "metric": "child_starts",
+        "lowest": 619,
+        "ceiling": 649
+      },
+      {
+        "set": "everyday",
+        "project": "drivers",
+        "metric": "child_starts",
+        "lowest": 1413,
+        "ceiling": 1441
+      },
+      {
+        "set": "everyday",
+        "project": "engine",
+        "metric": "storage_calls",
+        "lowest": 3087,
+        "ceiling": 3097
+      },
+      {
+        "set": "everyday",
+        "project": "engine",
+        "metric": "child_starts",
+        "lowest": 813,
+        "ceiling": 818
+      },
+      {
+        "set": "everyday",
+        "project": "harness",
+        "metric": "child_starts",
+        "lowest": 364,
+        "ceiling": 374
+      },
+      {
+        "set": "everyday",
+        "project": "integration",
+        "metric": "child_starts",
+        "lowest": 20,
+        "ceiling": 25
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "product_calls",
+        "lowest": 3455,
+        "ceiling": 3460
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "storage_calls",
+        "lowest": 10613,
+        "ceiling": 10884
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "child_starts",
+        "lowest": 6617,
+        "ceiling": 6677
+      },
+      {
+        "set": "release",
+        "project": "driver-smoke",
+        "metric": "child_starts",
+        "lowest": 348,
+        "ceiling": 373
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "product_calls",
+        "lowest": 726,
+        "ceiling": 731
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "storage_calls",
+        "lowest": 1703,
+        "ceiling": 1733
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "child_starts",
+        "lowest": 5686,
+        "ceiling": 5707
+      },
+      {
+        "set": "release",
+        "project": "engine",
+        "metric": "storage_calls",
+        "lowest": 1714,
+        "ceiling": 1744
+      },
+      {
+        "set": "release",
+        "project": "packages",
+        "metric": "storage_calls",
+        "lowest": 6727,
+        "ceiling": 6928
+      },
+      {
+        "set": "release",
+        "project": "packages",
+        "metric": "child_starts",
+        "lowest": 339,
+        "ceiling": 353
+      },
+      {
+        "set": "release",
+        "project": "unit-verbs",
+        "metric": "storage_calls",
+        "lowest": 158,
+        "ceiling": 168
+      }
+    ],
+    "equal_to_table": true
+  },
+  "checks": {
+    "ceiling_fast": {
+      "exit_code": 0,
+      "line": "ceiling: ok (everyday: 9345 product calls, 17759 storage calls, 4709 child starts, 252 files; within 69 row ceilings)\ntime: 478.97 s (printed, gates nothing)"
+    },
+    "ceiling_heavy": {
+      "exit_code": 0,
+      "line": "ceiling: ok (release: 3455 product calls, 10613 storage calls, 6617 child starts, 24 files; within 69 row ceilings)\ntime: 986.64 s (printed, gates nothing)"
+    },
+    "counter_fast": "counter: ok (9345 calls, 8724 covered calls, 17759 storage entries, 4709 child starts)",
+    "counter_fast_2": "counter: ok (9345 calls, 8724 covered calls, 17749 storage entries, 4728 child starts)",
+    "counter_heavy": "counter: ok (3455 calls, 3445 covered calls, 10613 storage entries, 6617 child starts)"
+  },
+  "reconciliation": {
+    "step_one": {
+      "fast": {
+        "product_calls": 9179,
+        "storage_calls": 16723,
+        "child_starts": 37552,
+        "wall_s": 231.44
+      },
+      "heavy": {
+        "product_calls": 3581,
+        "storage_calls": 10227,
+        "child_starts": 23147,
+        "wall_s": 658.79
+      }
+    },
+    "step_seven": {
+      "fast": {
+        "product_calls": 9172,
+        "storage_calls": 16678,
+        "child_starts": 4784,
+        "wall_s": 95.74
+      },
+      "heavy": {
+        "product_calls": 3661,
+        "storage_calls": 10899,
+        "child_starts": 6638,
+        "wall_s": 569.82
+      }
+    },
+    "closing_five": {
+      "fast": {
+        "product_calls": 9345,
+        "storage_calls": 17759,
+        "child_starts": 4709,
+        "wall_s": 478.97
+      },
+      "fast_2": {
+        "product_calls": 9345,
+        "storage_calls": 17749,
+        "child_starts": 4728,
+        "wall_s": 454.83
+      },
+      "heavy": {
+        "product_calls": 3455,
+        "storage_calls": 10613,
+        "child_starts": 6617,
+        "wall_s": 986.64
+      }
+    },
+    "child_starts_note": "child starts fell from step one fast 37552 and heavy 23147 to step seven 4784 and 6638 because the storage resolver and driver children left the count when storage is called in process; closing-five counts every call line's children as the third ceiling metric.",
+    "fast_note": "closing-five fast product 9345 is above step-seven 9172 (+173 on the merged tree from main rounds three and four, anchor-record and the storage-faults alignment); storage 17759 above 16678 (+1081) and child starts 4709 below 4784 (-75 from timing-sensitive moves); wall 478.97 s was measured under host load 33 to 48.",
+    "heavy_note": "closing-five heavy 3455/10613/6617 is below step-seven 3661/10899/6638 (suite changes and closing fixes reduced repeated reads and retries; measured honestly); wall 986.64 s under host load."
+  },
+  "raw_sources": [
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/ceiling-check-fast.out",
+      "sha256": "5fa2a5c0b90fcb46014a47f286f23ea6acfd5fb07f2c1fda71c248d6b3407407"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/ceiling-check-heavy.out",
+      "sha256": "96b16463b9d22d6716a63fda03a017f9af9d4189f4b2a86c2bb7a6c585e401dd"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/count-fast-2.json",
+      "sha256": "f72ca0088b0a7b9f3c4139a3df7e2c7375bcb6c044410e10b96bc062636234cc"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/count-fast.json",
+      "sha256": "d7968c7db350a94837f168f66ec3cd98b5dd1e8458f1dbd74dce6d18fa2d5031"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/count-heavy.json",
+      "sha256": "6ce2bce22a7a463a321ddf395a17f1e0b180a24431bf8abf54f620b1750bba47"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/counter-fast-2.out",
+      "sha256": "05b9b313a743d53f1451f5d112ec2412eb05845f5daf00f895796e17676abeb5"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/counter-fast.out",
+      "sha256": "40631eb2e10bcdb4a2dc7f2c5f0a906258c828cee24531520dff1cad538695a4"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/counter-heavy.out",
+      "sha256": "78d973720ca37442b53b5829e50fe66f7e048cee35d4b03d0c886a1672a98b7d"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/fast-2-run.out",
+      "sha256": "e60edbc3e1e92b51e69c32a931fea259f211cf520a1847cdfbba0ed9b7694ec9"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/fast-run.out",
+      "sha256": "1618ec46baefb0657616586a279fdd0c91f21752450185aa75d3e7319fbcd41f"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/raw/heavy-run.out",
+      "sha256": "021115941388acfc6bae9ddf089b952009ba199cf481ccb972517e35f9f31d6e"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/batch1.out",
+      "sha256": "a331de8858c29beb9011e03cee0ef81ddc9dc1e412ee9ec7e3afa2f21bbff9c6"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/driversq1.out",
+      "sha256": "a1ba6b49e234d90dc7cb613a3c83d3b20469feebf5c418199c56b246dea38bd6"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/driversq2.out",
+      "sha256": "4aa64294166368d50f712fe388def7a2c89cc75c8b92fd594efd2f7f6c6279c3"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/heavycore.out",
+      "sha256": "d7f1bd6c166a4dea394eaa00ffe9e57e32e898e38bec9b212cb40be68d3f4744"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/pkgq1.out",
+      "sha256": "fbb8d0fe8435e5d536ce56c99275e0ec9f0d44617fb59a8be78a50a78426e405"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/pkgq2.out",
+      "sha256": "2c5b66202a58e26bb11fd054bc0b238e3adb3b27daaf3771a3592e626c8c8437"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/smoke1.out",
+      "sha256": "64841ee38e99eae9977862e853582cb595b09c429ea80aa8600a55bc82d042c7"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/smoke2.out",
+      "sha256": "03e2df8a3eaa93d6f1e5e93ab6bcfe81be26ab6728763c4794061f296958ac1f"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/uvfault1.out",
+      "sha256": "3222276cd1565d02ce4ab71d94fa045dec2180bc21be494888d8b209d88bb502"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/uvq1.out",
+      "sha256": "b8885edbfced8253aec35ef4c517eea6c08eed31398504a480ac896d000e4f6e"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/closing-five/repeats/uvq2.out",
+      "sha256": "dc3baf6ae91a1cdbe2769c79bf10ce0a4663f954d5a0fe2f45ef7e965f829dd7"
+    }
+  ],
+  "plant": {
+    "lane": "t5-proof-plant",
+    "run_by_this_lane": false,
+    "note": "the load-pre child_start plant proof belongs to the separate lane t5-proof-plant and is not run or claimed by this lane"
+  }
+}

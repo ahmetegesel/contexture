@@ -109,6 +109,7 @@ fn plan_repair(job: &RecordJob, name: &[u8], draft: RhythmDraft, old_bytes: &[u8
         );
     };
     let old_fp = fingerprint(old_bytes);
+    let caller = job.caller.line();
     let trace_bytes = build_trace(&TraceSpec {
         module: b"rhythm",
         record_name: name,
@@ -117,7 +118,7 @@ fn plan_repair(job: &RecordJob, name: &[u8], draft: RhythmDraft, old_bytes: &[u8
         change: Change::NotSaid,
         why: None,
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: None,
         scope: None,
         old_bytes,
@@ -183,7 +184,7 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
             );
         }
     };
-    let old = match need_value(data, name) {
+    let old = match need_value(data, name, function) {
         Ok(v) => v,
         Err(d) => return d,
     };
@@ -206,6 +207,7 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
         Some(r) => VersionCondition::Version(r.version),
         None => VersionCondition::Absent,
     };
+    let caller = job.caller.line();
     let w = RecordWrite {
         module: b"rhythm",
         record_name: name,
@@ -220,7 +222,7 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
         how: None,
         why: None,
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: None,
         scope: None,
         now: job.now.as_slice(),
@@ -286,7 +288,7 @@ pub fn decide_rhythm_remove(job: &RecordJob, data: &Data) -> Decision {
             unit_text::rhythm_remove_no_copy(name),
         );
     }
-    let old = match need_value(data, name) {
+    let old = match need_value(data, name, function) {
         Ok(v) => v,
         Err(d) => return d,
     };
@@ -315,6 +317,7 @@ pub fn decide_rhythm_remove(job: &RecordJob, data: &Data) -> Decision {
         );
     };
     let actions = vec![Action::Set(b"status".to_vec(), b"out_of_use".to_vec())];
+    let caller = job.caller.line();
     let w = RecordWrite {
         module: b"rhythm",
         record_name: name,
@@ -329,7 +332,7 @@ pub fn decide_rhythm_remove(job: &RecordJob, data: &Data) -> Decision {
         how: None,
         why: None,
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: None,
         scope: None,
         now: job.now.as_slice(),

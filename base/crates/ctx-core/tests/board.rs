@@ -49,7 +49,7 @@ fn rhythm_answer() -> ctx_core::contract::RhythmInForce {
 fn rhythm_ask() -> Ask {
     Ask::RhythmInForce {
         name: Some(b"probe".to_vec()),
-        answer: rhythm_answer(),
+        answer: Ok(rhythm_answer()),
     }
 }
 
@@ -264,51 +264,32 @@ fn an_empty_unit_and_a_malformed_one_refuse_before_any_read() {
 }
 
 #[test]
-fn a_failed_group_falls_back_to_the_state_and_then_each_part_alone() {
-    let singles = vec![
-        (vec![Key::unit_part(&unit(), &Part::state())], Some(state())),
-        (
-            vec![Key::unit_part(&unit(), &Part::backlog())],
-            Some(BACKLOG.as_bytes().to_vec()),
-        ),
-        (
-            vec![Key::unit_part(&unit(), &Part::journal())],
-            Some(JOURNAL.as_bytes().to_vec()),
-        ),
-    ];
-    let mut asks = vec![Ask::Group {
+fn a_failed_group_refuses_with_the_storage_line_and_asks_no_smaller_group() {
+    let failed = ReadFailed {
+        code: 2,
+        line: b"store.get: error: the storage layer read failed (ERR_STORAGE_READ)\n".to_vec(),
+    };
+    let d = Data::with(vec![Ask::Group {
         keys: parts(),
-        answer: GroupAnswer::Failed(ReadFailed {
-            code: 2,
-            line: b"store.get: error: the storage layer read failed (ERR_STORAGE_READ)\n".to_vec(),
-        }),
-    }];
-    for (keys, value) in singles {
-        asks.push(Ask::Group {
-            keys,
-            answer: GroupAnswer::Keys(vec![value]),
-        });
-    }
-    asks.push(rhythm_ask());
-    let d = Data::with(asks);
-    let p = planned(ctx_core::board::decide_board(&board(), &d));
-    assert!(p.writes.is_empty());
-    // the group, the state alone, the backlog alone, the journal alone: today's calls, in order
-    let asked: Vec<Vec<Key>> = d
+        answer: GroupAnswer::Failed(failed.clone()),
+    }]);
+    let r = refused(ctx_core::board::decide_board(&board(), &d));
+    assert_eq!(r.function, Function::SessionBoard);
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: failed.code,
+            line: failed.line.clone(),
+        }
+    );
+    let asked = d
         .asks()
         .iter()
-        .filter_map(|a| match a {
-            Ask::Group { keys, .. } => Some(keys.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(asked.len(), 4, "the group and the three smaller asks");
-    assert_eq!(asked[1].len(), 1, "the state alone");
-    assert_eq!(
-        asked[1][0],
-        Key::unit_part(&unit(), &Part::state()),
-        "the state is asked first, before an unreadable part"
-    );
+        .filter(|a| matches!(a, Ask::Group { .. }))
+        .count();
+    assert_eq!(asked, 1, "the failed group is the only ask");
 }
 
 #[test]
@@ -383,7 +364,7 @@ fn plain_data(backlog: &str, journal: &str) -> Data {
         },
         Ask::RhythmInForce {
             name: None,
-            answer: ctx_core::contract::RhythmInForce::Absent,
+            answer: Ok(ctx_core::contract::RhythmInForce::Absent),
         },
     ])
 }
@@ -591,7 +572,7 @@ fn the_board_answers_completed_none_and_absent_rhythms() {
                 },
                 Ask::RhythmInForce {
                     name: name.map(|n| n.to_vec()),
-                    answer,
+                    answer: Ok(answer),
                 },
             ])
         };

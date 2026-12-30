@@ -7,11 +7,10 @@
 
 use std::time::Duration;
 
-use super::{arm, bail, err_line, held, out, Res, INVALID, LOCKED, READ, WRITE};
+use crate::front::Front;
+use crate::posix::End;
 use crate::store_data;
-use crate::sys::{
-    alive, alive_since, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, writable,
-};
+use crate::sys::{alive, alive_since, is_dir, mkdir_p, path_of, q, remove_tree, writable};
 
 /// A freeze drain refusal: the exit code, the contract code, and the message the resolver's
 /// one stderr line carries.
@@ -45,11 +44,12 @@ impl DrainFail {
 ///
 /// Returns the resolver's READ refusal when the declaration listing cannot be read whole.
 pub fn declared_namespaces(ws: &[u8]) -> Result<Vec<Vec<u8>>, DrainFail> {
-    let (rc, listing, _) = store_data::call(ws, &[b"--list"]);
+    let ans = store_data::list(ws);
+    let (rc, listing) = (ans.rc, ans.stdout);
     if rc != 0 {
         return Err(DrainFail {
             rc: 2,
-            code: READ,
+            code: super::READ,
             message: b"the module declarations cannot be listed whole, so the writes in flight cannot be drained".to_vec(),
         });
     }
@@ -69,7 +69,7 @@ pub fn declared_namespaces(ws: &[u8]) -> Result<Vec<Vec<u8>>, DrainFail> {
 fn health_fail(target: &[u8], ns: &[u8]) -> DrainFail {
     DrainFail {
         rc: 2,
-        code: READ,
+        code: super::READ,
         message: q(&[
             b"the health of namespace '",
             ns,
@@ -83,7 +83,7 @@ fn health_fail(target: &[u8], ns: &[u8]) -> DrainFail {
 fn timeout_fail(ns: &[u8]) -> DrainFail {
     DrainFail {
         rc: 2,
-        code: LOCKED,
+        code: super::LOCKED,
         message: q(&[
             b"the storage layer's namespace '",
             ns,
@@ -216,6 +216,30 @@ fn first_line(p: &[u8]) -> Vec<u8> {
     l
 }
 
+/// The freeze checked again after an in-memory wait and before the namespace lock is taken on
+/// disk: no marker or a dead holder passes, the move holder's own call to the move target
+/// passes, and the holder's delete only source batch passes as the front door accepted it;
+/// every other call refuses.
+pub(crate) fn recheck_passes(gate: &crate::posix::FreezeGate) -> bool {
+    if !is_dir(&gate.marker) {
+        return true;
+    }
+    let pid = first_line(&q(&[&gate.marker, b"/pid"]));
+    let target = first_line(&q(&[&gate.marker, b"/target"]));
+    let source = first_line(&q(&[&gate.marker, b"/source"]));
+    if digits(&pid) && !alive_since(&pid, &q(&[&gate.marker, b"/pid"])) {
+        return true;
+    }
+    if digits(&pid) && gate.token == pid && gate.target == target {
+        return true;
+    }
+    digits(&pid)
+        && gate.token == pid
+        && gate.method == b"store.batch"
+        && gate.target == source
+        && gate.source_batch
+}
+
 /// The take's absolute form of a path, as given beside the working folder.
 fn absolute(pwd: &[u8], p: &[u8]) -> Vec<u8> {
     if crate::sys::root_len(p) > 0 {
@@ -235,12 +259,12 @@ fn take_root(pwd: &[u8], ctx: &[u8]) -> Vec<u8> {
 /// The marker as read: its holder pid, its target driver, and its source driver.
 #[derive(Default)]
 pub struct Marker {
-    pid: Vec<u8>,
-    target: Vec<u8>,
-    source: Vec<u8>,
+    pub(crate) pid: Vec<u8>,
+    pub(crate) target: Vec<u8>,
+    pub(crate) source: Vec<u8>,
 }
 
-impl Res {
+impl<'a> Front<'a> {
     /// move_read: the dispatched function only reads (the reads listed, a sweep's dry run); a
     /// function a later contract adds is a write until it is listed here.
     fn move_read(&self, a: &[Vec<u8>]) -> bool {
@@ -279,7 +303,7 @@ impl Res {
 
     /// move_holder: the call carries the token of the marker read.
     fn move_holder(&self) -> bool {
-        digits(&self.mv.pid) && env_bytes("CTX_STORAGE_MOVE") == self.mv.pid
+        digits(&self.mv.pid) && self.move_token == self.mv.pid
     }
 
     /// move_own: a held marker stands, the call carries its token, and the call's driver is
@@ -291,65 +315,71 @@ impl Res {
             && self.target == self.mv.target
     }
 
-    fn move_refuse(&self) -> ! {
-        err_line(&q(&[&self.method, b": error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)"]));
-        bail(2)
+    fn move_refuse(&mut self) -> End {
+        let line = q(&[
+            &self.method,
+            b": error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)",
+        ]);
+        self.err_line(&line);
+        End(2)
     }
 
     /// move_pass: the move's own call or a holder that is gone passes; the holder's batch to
     /// the move's source waits for its payload check; every other call refuses.
-    fn move_pass(&mut self) {
+    fn move_pass(&mut self) -> Result<(), End> {
         if self.move_own() || !self.move_live() {
-            return;
+            return Ok(());
         }
         if !(self.move_holder() && self.method == b"store.batch" && self.target == self.mv.source) {
-            self.move_refuse();
+            return Err(self.move_refuse());
         }
         self.source_pass = true;
+        Ok(())
     }
 
     /// move_check: the freeze at dispatch, before the gate reads any stdin.
-    pub fn move_check(&mut self, a: &[Vec<u8>]) {
+    pub fn move_check(&mut self, a: &[Vec<u8>]) -> Result<(), End> {
         if self.move_read(a) || !is_dir(&self.mark) {
-            return;
+            return Ok(());
         }
-        self.move_pass();
+        self.move_pass()
     }
 
     /// move_override: a one off override reads only: a write whose driver differs from the
     /// configured one refuses rc 1 before the gate reads any stdin, unless it is the move's own.
-    pub fn move_override(&mut self, a: &[Vec<u8>]) {
-        if self.cli.is_empty() && env_bytes("CTX_STORAGE_DRIVER").is_empty() {
-            return;
+    pub fn move_override(&mut self, a: &[Vec<u8>]) -> Result<(), End> {
+        if self.cli.is_empty() && self.env_driver.is_empty() {
+            return Ok(());
         }
         if self.move_read(a) || self.source_pass || self.move_own() {
-            return;
+            return Ok(());
         }
         let conf = crate::conf::driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec());
         if self.target == conf {
-            return;
+            return Ok(());
         }
-        err_line(&q(&[
+        let line = q(&[
             &self.method,
             b": error: the driver override '",
             &self.target,
             b"' reads only; writes go through the configured driver '",
             &conf,
             b"' (ERR_INVALID_ARGUMENT)",
-        ]));
-        bail(1)
+        ]);
+        self.err_line(&line);
+        Err(End(1))
     }
 
     /// move_staged: once a put's or a batch's stdin is staged, the marker is tested again; the
     /// holder's batch to the move's source passes only when its staged actions are all deletes.
-    pub fn move_staged(&mut self) {
+    pub fn move_staged(&mut self) -> Result<(), End> {
         if !self.source_pass {
             if self.staged.file.is_none() || !is_dir(&self.mark) {
-                return;
+                return Ok(());
             }
-            self.move_pass();
+            self.move_pass()?;
             if !self.source_pass {
-                return;
+                return Ok(());
             }
         }
         let ok = self.staged.file.is_some()
@@ -359,19 +389,21 @@ impl Res {
                 .as_deref()
                 .is_some_and(super::gate::deletes_only);
         if !ok {
-            self.move_refuse();
+            return Err(self.move_refuse());
         }
+        Ok(())
     }
 
-    fn move_fail(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
-        err_line(&q(&[
+    fn move_fail(&mut self, rc: i32, code: &str, msg: &[u8]) -> End {
+        let line = q(&[
             b"driver-resolver: ERROR: ",
             msg,
             b" (",
             code.as_bytes(),
             b")",
-        ]));
-        bail(rc)
+        ]);
+        self.err_line(&line);
+        End(rc)
     }
 
     /// The take's absolute form of a path, as given beside the working folder.
@@ -381,77 +413,85 @@ impl Res {
 
     /// move-freeze <pid> <target>: the freeze taken for the holder, then the writes in flight
     /// drained; success leaves the marker.
-    pub fn move_take(&mut self, a: &[Vec<u8>]) -> ! {
+    pub fn move_take(&mut self, a: &[Vec<u8>]) -> Result<(), End> {
         if a.len() != 2 {
-            self.move_fail(
+            return Err(self.move_fail(
                 1,
-                INVALID,
+                super::INVALID,
                 b"move-freeze takes the holder pid and the target driver",
-            );
+            ));
         }
         let (pid, target) = (&a[0], &a[1]);
         if !digits(pid) || pid[0] == b'0' {
-            self.move_fail(1, INVALID, &q(&[b"malformed holder pid '", pid, b"'"]));
+            let msg = q(&[b"malformed holder pid '", pid, b"'"]);
+            return Err(self.move_fail(1, super::INVALID, &msg));
         }
         if !alive(pid) {
-            self.move_fail(
-                1,
-                INVALID,
-                &q(&[b"the holder pid '", pid, b"' names no live process"]),
-            );
+            let msg = q(&[b"the holder pid '", pid, b"' names no live process"]);
+            return Err(self.move_fail(1, super::INVALID, &msg));
         }
-        if let Err(rc) = self.resolve_target_driver(target) {
-            bail(rc);
-        }
-        let src = match self.resolve_target_driver(&self.target.clone()) {
-            Ok(p) => p,
-            Err(rc) => bail(rc),
-        };
+        let _ = self.resolve_target_driver(target)?;
+        let target_source = self.target.clone();
+        let src = self.resolve_target_driver(&target_source)?;
         let ws = take_root(&self.pwd, &self.ctx);
         let src = self.abs(&src);
-        self.mark = self.abs(&self.mark.clone());
+        let mark = self.abs(&self.mark.clone());
+        self.mark = mark;
         let locks = self.mark[..self.mark.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
         if !((is_dir(&locks) || mkdir_p(&locks)) && writable(&locks)) {
-            self.move_fail(
+            return Err(self.move_fail(
                 2,
-                WRITE,
+                super::WRITE,
                 b"the drawer's lock folder cannot hold the storage moving marker",
-            );
+            ));
         }
-        if std::env::set_current_dir(path_of(&ws)).is_err() {
-            self.move_fail(2, READ, b"the workspace root cannot be entered");
+        if !is_dir(&ws) {
+            return Err(self.move_fail(2, super::READ, b"the workspace root cannot be entered"));
         }
+        self.cwd = Some(ws.clone());
         self.env.push((b"CTX_STORE_WORKSPACE".to_vec(), ws.clone()));
         self.env.push((b"PWD".to_vec(), super::logical(&ws)));
-        arm();
+        self.arm();
         let mut miss = 0;
         loop {
-            let mut h = held();
-            if std::fs::create_dir(path_of(&self.mark)).is_ok() {
-                h.marker = Some(self.mark.clone());
-                let wrote =
-                    std::fs::write(path_of(&q(&[&self.mark, b"/target"])), q(&[target, b"\n"]))
-                        .is_ok()
-                        && std::fs::write(
-                            path_of(&q(&[&self.mark, b"/source"])),
-                            q(&[&self.target, b"\n"]),
-                        )
-                        .is_ok()
-                        && std::fs::write(path_of(&q(&[&self.mark, b"/pid"])), q(&[pid, b"\n"]))
+            let created = {
+                let mut h = self.held();
+                if std::fs::create_dir(path_of(&self.mark)).is_ok() {
+                    h.marker = Some(self.mark.clone());
+                    let wrote =
+                        std::fs::write(path_of(&q(&[&self.mark, b"/target"])), q(&[target, b"\n"]))
+                            .is_ok()
+                            && std::fs::write(
+                                path_of(&q(&[&self.mark, b"/source"])),
+                                q(&[&self.target, b"\n"]),
+                            )
+                            .is_ok()
+                            && std::fs::write(
+                                path_of(&q(&[&self.mark, b"/pid"])),
+                                q(&[pid, b"\n"]),
+                            )
                             .is_ok();
-                drop(h);
+                    Some(wrote)
+                } else {
+                    None
+                }
+            };
+            if let Some(wrote) = created {
                 if !wrote {
-                    self.move_fail(2, WRITE, b"the storage moving marker cannot be written");
+                    return Err(self.move_fail(
+                        2,
+                        super::WRITE,
+                        b"the storage moving marker cannot be written",
+                    ));
                 }
                 break;
             }
-            drop(h);
             if !is_dir(&self.mark) {
-                self.move_fail(
+                return Err(self.move_fail(
                     2,
-                    WRITE,
+                    super::WRITE,
                     b"the drawer's lock folder cannot hold the storage moving marker",
-                );
+                ));
             }
             self.move_marker();
             if !digits(&self.mv.pid) {
@@ -462,58 +502,63 @@ impl Res {
                 }
                 miss = 0;
             } else if alive_since(&self.mv.pid, &q(&[&self.mark, b"/pid"])) {
-                self.move_fail(
-                    2,
-                    LOCKED,
-                    &q(&[
-                        b"storage is already being moved to driver '",
-                        &self.mv.target,
-                        b"'; one move at a time",
-                    ]),
-                );
+                let msg = q(&[
+                    b"storage is already being moved to driver '",
+                    &self.mv.target,
+                    b"'; one move at a time",
+                ]);
+                return Err(self.move_fail(2, super::LOCKED, &msg));
             }
             if self.mv.target.is_empty() {
-                err_line(b"driver-resolver: notice: a crashed take left its freeze before naming its target, removed now");
+                self.err_line(b"driver-resolver: notice: a crashed take left its freeze before naming its target, removed now");
             } else {
-                err_line(&q(&[
+                let line = q(&[
                     b"driver-resolver: notice: a crashed move to driver '",
                     &self.mv.target,
                     b"' left its freeze, removed now; that move needs its recovery",
-                ]));
+                ]);
+                self.err_line(&line);
             }
             if !remove_tree(&self.mark) {
-                self.move_fail(2, WRITE, b"the freeze of a crashed move cannot be removed");
+                return Err(self.move_fail(
+                    2,
+                    super::WRITE,
+                    b"the freeze of a crashed move cannot be removed",
+                ));
             }
         }
-        self.move_drain(&ws, &src);
+        self.move_drain(&ws, &src)?;
         {
-            let mut h = held();
+            let mut h = self.held();
             let _ = std::fs::remove_file(path_of(&q(&[&self.mark, b"/probe"])));
             h.marker = None;
             h.armed = false;
         }
-        std::process::exit(0)
+        Ok(())
     }
 
     /// move_drain: every namespace the workspace's declaration listing names, asked in one
     /// `storage.healths` call per round through the source driver until none reads locked for
     /// the quiet rounds handed in, the poll step apart; one still locked past the wait handed in
     /// refuses the take. A namespace found locked is asked first from then on.
-    fn move_drain(&self, ws: &[u8], src: &[u8]) {
+    fn move_drain(&mut self, ws: &[u8], src: &[u8]) -> Result<(), End> {
         let probe = q(&[&self.mark, b"/probe"]);
+        let wait = self.wait;
+        let target = self.target.clone();
+        let mark = self.mark.clone();
         let result = freeze_drain(
-            self.wait,
+            wait,
             crate::FREEZE_QUIET_ROUNDS,
             crate::FREEZE_POLL_MS,
-            &self.target,
-            &self.mark,
+            &target,
+            &mark,
             || declared_namespaces(ws),
             |names| {
                 if names.is_empty() {
                     return Ok(Vec::new());
                 }
                 let created = {
-                    let _h = held();
+                    let _h = self.held();
                     std::fs::File::create(path_of(&probe))
                 };
                 let Ok(f) = created else {
@@ -526,43 +571,46 @@ impl Res {
                 super::door::parse_healths(&answer, names)
             },
         );
-        if let Err(f) = result {
-            self.move_fail(f.rc, f.code, &f.message);
+        match result {
+            Ok(()) => Ok(()),
+            Err(f) => Err(self.move_fail(f.rc, f.code, &f.message)),
         }
     }
 
     /// move-release <pid>: the marker removed when the named holder holds it.
-    pub fn move_release(&mut self, a: &[Vec<u8>]) -> ! {
+    pub fn move_release(&mut self, a: &[Vec<u8>]) -> Result<(), End> {
         if a.len() != 1 {
-            self.move_fail(1, INVALID, b"move-release takes the holder pid");
+            return Err(self.move_fail(1, super::INVALID, b"move-release takes the holder pid"));
         }
         if !digits(&a[0]) || a[0][0] == b'0' {
-            self.move_fail(1, INVALID, &q(&[b"malformed holder pid '", &a[0], b"'"]));
+            let msg = q(&[b"malformed holder pid '", &a[0], b"'"]);
+            return Err(self.move_fail(1, super::INVALID, &msg));
         }
         if !self.move_marker() {
-            std::process::exit(0);
+            return Ok(());
         }
         if self.mv.pid != a[0] {
-            self.move_fail(
-                1,
-                INVALID,
-                &q(&[
-                    b"the storage moving freeze is not held by pid '",
-                    &a[0],
-                    b"'",
-                ]),
-            );
+            let msg = q(&[
+                b"the storage moving freeze is not held by pid '",
+                &a[0],
+                b"'",
+            ]);
+            return Err(self.move_fail(1, super::INVALID, &msg));
         }
         if !remove_tree(&self.mark) {
-            self.move_fail(2, WRITE, b"the storage moving marker cannot be removed");
+            return Err(self.move_fail(
+                2,
+                super::WRITE,
+                b"the storage moving marker cannot be removed",
+            ));
         }
-        std::process::exit(0)
+        Ok(())
     }
 
     /// move-state: free, held <target>, or stale <target> (a holder pid that is gone).
-    pub fn move_state(&mut self, a: &[Vec<u8>]) -> ! {
+    pub fn move_state(&mut self, a: &[Vec<u8>]) -> Result<(), End> {
         if !a.is_empty() {
-            self.move_fail(1, INVALID, b"move-state takes no argument");
+            return Err(self.move_fail(1, super::INVALID, b"move-state takes no argument"));
         }
         let line = if !self.move_marker() {
             b"free\n".to_vec()
@@ -575,8 +623,8 @@ impl Res {
         } else {
             q(&[b"stale ", &self.mv.target, b"\n"])
         };
-        out(&line);
-        std::process::exit(0)
+        self.own_out(&line)?;
+        Ok(())
     }
 }
 

@@ -508,6 +508,7 @@ fn declaration_change_refuses_the_never_fields_and_traces_the_other_four() {
             b"2026-12-25T10:05:44.006117Z",
             Change::Changed,
             Some(b"reworded"),
+            &ctx_core::job::Caller::none(),
         )
         .unwrap_err();
         assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
@@ -527,7 +528,8 @@ fn declaration_change_refuses_the_never_fields_and_traces_the_other_four() {
             &old,
             b"2026-12-25T10:05:44.006117Z",
             Change::NotSaid,
-            None
+            None,
+            &ctx_core::job::Caller::none()
         ),
         Ok(None)
     );
@@ -560,9 +562,16 @@ fn declaration_change_refuses_the_never_fields_and_traces_the_other_four() {
     let old_fp = ctx_core::sha256::hex(IDEA_DECL);
     for (field, changed) in accepted {
         let new = parse(changed.as_bytes());
-        let ended = check_declaration_change(&old, &new, at, Change::Changed, Some(b"reworded"))
-            .expect("accepted declaration change")
-            .expect("a trace for the change");
+        let ended = check_declaration_change(
+            &old,
+            &new,
+            at,
+            Change::Changed,
+            Some(b"reworded"),
+            &ctx_core::job::Caller::none(),
+        )
+        .expect("accepted declaration change")
+        .expect("a trace for the change");
         assert_eq!(ended.version, 1);
         assert_eq!(ended.trace_key, declaration_trace_key(b"_decl/idea", 1));
         assert_eq!(ended.trace_key, b"_trace/_decl/idea/1".to_vec());

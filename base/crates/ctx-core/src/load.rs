@@ -292,28 +292,13 @@ fn part_keys(unit: &Unit, parts: &[Part]) -> Vec<Key> {
     parts.iter().map(|p| Key::unit_part(unit, p)).collect()
 }
 
-/// How many times a decision has asked for exactly this group.
-fn asked(data: &Data, keys: &[Key]) -> usize {
-    data.asks()
-        .iter()
-        .filter(|a| matches!(a, crate::contract::Ask::Group { keys: k, .. } if k == keys))
-        .count()
-}
-
-/// One group's answer, asked until the decision has its `need`th answer for it: a lack while the
-/// group is unanswered, the values in the asked order, or the storage's refusal as values. Today's
-/// fallback reads a group it already asked once more, so a decision names that repeat with `need`.
+/// One group's answer: a lack while the group is unanswered, the values in the asked order, or
+/// the storage's refusal as values. A failed group is refused at once, never read as absent.
 fn ask_group(
     data: &Data,
     keys: &[Key],
     function: Function,
-    need: usize,
 ) -> Result<Vec<Option<Bytes>>, Decision> {
-    if asked(data, keys) < need {
-        return Err(Decision::Lacked(Lacked::Group {
-            keys: keys.to_vec(),
-        }));
-    }
     match data.group(keys) {
         Some(GroupAnswer::Keys(v)) => Ok(v.clone()),
         Some(GroupAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
@@ -347,29 +332,17 @@ fn unit_not_found(function: Function, unit: &[u8]) -> Decision {
     ))
 }
 
-/// The main load's state, asked as one group; a failed call is read once more, as today's
-/// `fetch_unit` fallback did before its unit-not-found check.
+/// The main load's state, asked as one group.
 fn main_state(data: &Data, unit: &Unit, function: Function) -> Result<Option<Bytes>, Decision> {
     let keys = vec![Key::unit_part(unit, &Part::state())];
-    let vals = match ask_group(data, &keys, function, 1) {
-        Ok(v) => v,
-        Err(Decision::Refused(_)) => ask_group(data, &keys, function, 2)?,
-        Err(d) => return Err(d),
-    };
+    let vals = ask_group(data, &keys, function)?;
     Ok(vals.first().cloned().flatten())
 }
 
 /// One state, asked once, as a reference unit's first read and a bootstrap's join check read it.
 fn one_state(data: &Data, unit: &Unit, function: Function) -> Result<Option<Bytes>, Decision> {
     let keys = vec![Key::unit_part(unit, &Part::state())];
-    let vals = ask_group(data, &keys, function, 1)?;
-    Ok(vals.first().cloned().flatten())
-}
-
-/// The state read once more, as today's `fetch_unit` fallback read it after a failed parts group.
-fn state_again(data: &Data, unit: &Unit, function: Function) -> Result<Option<Bytes>, Decision> {
-    let keys = vec![Key::unit_part(unit, &Part::state())];
-    let vals = ask_group(data, &keys, function, 2)?;
+    let vals = ask_group(data, &keys, function)?;
     Ok(vals.first().cloned().flatten())
 }
 
@@ -381,7 +354,7 @@ fn parts_group(
     function: Function,
 ) -> Result<Vec<Option<Bytes>>, Decision> {
     let keys = part_keys(unit, parts);
-    ask_group(data, &keys, function, 1)
+    ask_group(data, &keys, function)
 }
 
 /// The four keys of a reference unit's read and fallback.
@@ -403,8 +376,8 @@ struct RefValues {
     journal: Option<Bytes>,
 }
 
-/// A reference unit's parts after its state read: the four-key group first, then, when that call
-/// failed, the state and each part alone, as today's `fetch_unit` fallback read them.
+/// A reference unit's parts after its state read: the four-key group, a failed call refused with
+/// the storage's line.
 fn ref_arts_after_group(
     data: &Data,
     unit: &Unit,
@@ -419,18 +392,11 @@ fn ref_arts_after_group(
             knowledge: v.get(2).cloned().flatten(),
             journal: v.get(3).cloned().flatten(),
         }),
-        Some(GroupAnswer::Failed(_)) => {
-            let state = state_again(data, unit, function)?;
-            let backlog = parts_group(data, unit, &[Part::backlog()], function)?;
-            let knowledge = parts_group(data, unit, &[Part::knowledge()], function)?;
-            let journal = parts_group(data, unit, &[Part::journal()], function)?;
-            Ok(RefValues {
-                state,
-                backlog: backlog.first().cloned().flatten(),
-                knowledge: knowledge.first().cloned().flatten(),
-                journal: journal.first().cloned().flatten(),
-            })
-        }
+        Some(GroupAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            ReadCall::Get,
+            f.clone(),
+        ))),
         None => Err(Decision::Lacked(Lacked::Group { keys })),
     }
 }

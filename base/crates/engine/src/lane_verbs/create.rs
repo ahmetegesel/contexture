@@ -61,7 +61,6 @@ fn usage(sink: &mut Output) -> i32 {
 }
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let lbl = b"lane create".to_vec();
     if args.len() < 2 {
         return usage(sink);
@@ -270,7 +269,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     }
 
     for r in &b.refs {
-        if let Some(rc) = refs_wire::ok(root, &lbl, r, &unit, sink) {
+        if let Some(rc) = refs_wire::ok(inputs, &lbl, r, &unit, sink) {
             return rc;
         }
     }

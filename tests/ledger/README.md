@@ -32,9 +32,9 @@ family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 - `full_title`: the case's full title as the vitest JSON reporter names it (`assertionResult.fullName`, the ancestor titles and title joined as the reporter emits them).
 - `kind`: one of the six kinds: `logic`, `door`, `command-line-own` (the command line's own), `process`, `setup`, `shared`. `shared` means logic shared by every family; `setup` means a verb used only to prepare another subject. A mixed case is split per assertion into rows that share `file` and `full_title`.
 - `door`: `command-line`, `data-program`, `other`, or `private`.
-- `disposition`: `kept` or `retired`. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared row is kept untouched. A `command-line-own` row retires only to a direct test of the command line's functions in the engine crate: its `staying_tests` names at least one `rust:` test under `base/crates/engine/tests/` and its `plants` names at least one plant. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on every platform, with one outside case staying for each verb at the command line; process, setup, and shared rows stay non-retirable. Under provisional Q1, the full-wait rows of task hand-in-every-wait-and-keep-one-full-wait were reclassified from process to logic retired with their short-wait code tests and plants (a wait for a lock or a turn is logic proven once: the product hands the one constant `ctx_storage::LOCK_WAIT` of 60 s at every wait call, tests of the code hand milliseconds, and every refusal line keeps the literal `(60 s timeout)`); the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts`, kept process, and the checker is unchanged. A kept row writes `-` for either column except a recorded note of a trimmed part (`tests/engine/config.test.ts` row 29 carries its trimmed live config.lock wait part's staying tests and plant).
+- `disposition`: `kept` or `retired`. Only `logic`, `door`, `command-line-own`, and `process` rows retire; a setup or shared row is kept untouched. A `command-line-own` row retires only to a direct test of the command line's functions in the engine crate: its `staying_tests` names at least one `rust:` test under `base/crates/engine/tests/` and its `plants` names at least one plant. A `process` row retires only to the Rust in-process proof of the signal, lock, or stop path it leaves: its `staying_tests` names at least one `rust:` test under `base/crates/` and its `plants` names at least one plant. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on every platform, with one outside case staying for each verb at the command line; setup and shared rows stay non-retirable. Under provisional Q1, the full-wait rows of task hand-in-every-wait-and-keep-one-full-wait were reclassified from process to logic retired with their short-wait code tests and plants (a wait for a lock or a turn is logic proven once: the product hands the one constant `ctx_storage::LOCK_WAIT` of 60 s at every wait call, tests of the code hand milliseconds, and every refusal line keeps the literal `(60 s timeout)`); the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts`, kept process, and the checker is unchanged. A kept row writes `-` for either column except a recorded note of a trimmed part (`tests/engine/config.test.ts` row 29 carries its trimmed live config.lock wait part's staying tests and plant).
 - `owner_family`: `-` on every row under the reconciled one-owner convention: all eight families are taken, no `shared` row remains, and each case belongs to exactly one family ledger, whose `family` column names its owner (see "One owner for every case"). While a family is untaken, a `shared` row names the family that owns its logic, one of the eight family slugs: `task-verbs`, `unit-writing-verbs`, `entries-and-findings`, `reading-verbs`, `transfer-and-sweeps`, `lanes-and-rhythms`, `store-verbs-and-configuration`, `reference-check-and-turns`, and is sorted into that family's ledger as logic, a door's proof, or the command line's own when the family is taken; the checker still validates that form in its fixture.
-- `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `command-line-own` row names at least one `rust:` entry under `base/crates/engine/tests/` (the direct engine-crate test that calls the command line's function and reads its text and exit code). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
+- `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `command-line-own` row names at least one `rust:` entry under `base/crates/engine/tests/` (the direct engine-crate test that calls the command line's function and reads its text and exit code). A retired `process` row names at least one `rust:` entry under `base/crates/` (the in-process Rust proof of the signal, lock, or stop path it leaves). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
 - `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane); a retired `command-line-own` row names at least one. A kept row writes `-` unless it carries a pending gap note in `plants`, as the three kept door-wide rows do for the no-hook-told rule. A retired `data-program` door row whose cited in-process wiring test only refuses before the job is built, or whose planned in-process wiring test is missing at the cut, carries a `pending-positive:` entry in `plants` naming the verb and the positive round-trip wiring test still needed.
 
 Every field escapes backslash, tab, newline, and carriage return as `\\`, `\t`, `\n`, and `\r`.
@@ -264,13 +264,22 @@ The reference-check-and-turns family ledger is retired and green:
 `tests/ledger/reference-check-and-turns.tsv` carries 193 rows over 193 distinct cases in 15
 files, one row per case with `owner_family` `-`. The evidence lane flipped the 47
 `command-line-own` rows (lines 67 to 106, 127, 143 and 190 to 194) to retired, citing the direct
-engine tests in `base/crates/engine/tests/command_line.rs` and their plants. After the flips the
-ledger holds 54 kept rows over 54 distinct cases (1 door command-line line 107, 50 process, 3
-setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 logic and 47
-command-line-own; rows 2, 10, 39 and 43 reclassified from process kept to logic retired under
+engine tests in `base/crates/engine/tests/command_line.rs` and their plants. After those flips
+the ledger then held 54 kept rows over 54 distinct cases (1 door command-line line 107, 50
+process, 3 setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 logic
+and 47 command-line-own; rows 2, 10, 39 and 43 reclassified from process kept to logic retired under
 provisional Q1 with their short-wait tests and plants); doors command-line 135, data-program
 19, other 39; kinds logic 92, command-line-own 47, process 50, setup 3, door 1, shared 0; zero
-pending-positive entries and zero fallback markers. Rows 5 and 47 to 55 cite the positive wire test
+pending-positive entries and zero fallback markers. At the storage wave's step seven, rows 185
+(K3, the held read outside case) and 189 (the outside lock-pid case) retired to the Rust
+in-process proofs
+`base/crates/storage/tests/front_driver_child.rs::signal_during_in_process_posix_write_cleans_lock_temp_and_stage`,
+`base/crates/ctx-loop/tests/signal_hold.rs::signal_cleanup_holds_the_registry_through_the_exit_seam`,
+and
+`base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands`
+with their plants and their closed-list rows removed; the ledger now holds 52 kept rows over 52
+distinct cases (1 door command-line, 48 process, 3 setup) and 141 retired rows over 141 distinct
+cases (92 logic, 47 command-line-own, 2 process); kinds process 50, setup 3, door 1, shared 0. Rows 5 and 47 to 55 cite the positive wire test
 `base/crates/record/tests/wire.rs::task_add_builds_the_add_job_and_puts_its_answer_back` and
 rows 56 to 60 cite `base/crates/record/tests/wire.rs::lane_create_builds_the_create_job_and_puts_its_answer_back`.
 Each retired logic row cites the applicable core tests in
@@ -415,10 +424,11 @@ The checker reads a named vitest JSON report (`tests/.reports/last.json` is the 
 and one ledger file. It exits 0 only when the ledger's header, escapes, kinds, doors,
 dispositions, owner families, and order are valid, every kept case is present and passed in the report, every
 case whose rows are all retired is absent from the report, and every staying test is present and
-passed (vitest entries) or declared (rust entries). Only `logic`, `door`, and `command-line-own`
-rows may retire; a retired `command-line-own` row must name at least one `rust:` staying test
-under `base/crates/engine/tests/` and at least one plant, and process, setup, and shared rows
-stay non-retirable. With `--complete`, every test the report
+passed (vitest entries) or declared (rust entries). Only `logic`, `door`, `command-line-own`,
+and `process` rows may retire; a retired `command-line-own` row must name at least one `rust:`
+staying test under `base/crates/engine/tests/` and at least one plant, a retired `process` row
+must name at least one `rust:` staying test under `base/crates/` and at least one plant, and
+setup and shared rows stay non-retirable. With `--complete`, every test the report
 carries must be named by a ledger row, so a row deleted from a clean ledger reads red. Exit 1
 names each finding on stderr; exit 2 is a usage, read, or parse failure.
 
@@ -432,22 +442,57 @@ gated cost.
 - File and schema: the header row is exact, tab-separated:
   `set	project	metric	lowest	ceiling	reason`. Every field escapes backslash, tab, newline, and
   carriage return as `\\`, `\t`, `\n`, and `\r`. Rows sort by `set` (`everyday` then `release`),
-  then `project` (`(all)` first, then project name ascending), then `metric` (`product_calls` then
-  `storage_calls`), with no blank rows, no duplicates, and every set, project and metric row
-  required. `set` is `everyday` (the fast set's 16 projects, `FAST_PROJECTS` in `tests/sets.ts`)
-  or `release` (the heavy set's five projects: `driver-smoke`, `drivers`, `engine`, `packages`,
-  `unit-verbs`); each set has `(all)` plus one row per project of the set, two metrics each, 46
-  rows live. The metrics: `product_calls` counts every launch-log call line (one program start
-  through `tests/support/exec.ts`), and `storage_calls` sums `storage.length` over calls whose
-  storage is a non-null array (an empty array adds 0 and counts null-storage); the storage shim is
-  POSIX only, so a log whose every call carries null storage prints a notice and the POSIX ceiling
-  governs. The live rows were first set at the cut with `lowest=ceiling` and reason `-`; four
-  everyday rows were then hand-raised for PR #39's RS5c docs nudge test (three ctx launches in
-  `extensions/docs-discipline/tests/integration/read-verbs.test.ts`): everyday (all) ceiling 7,771
-  product calls and 5,179 storage calls with floor 7768 and 5176, docs-discipline ceiling 860
-  product calls and 1,087 storage calls with floor 857 and 1084, the reason sentence on those four
-  rows; release (all) stands at `lowest=ceiling` 3,717 product calls and 883 storage calls with
-  reason `-`. Each project row's ceiling sums to its (all) row's ceiling.
+  then `project` (`(all)` first, then project name ascending), then `metric` (`product_calls`,
+  then `storage_calls`, then `child_starts`), with no blank rows, no duplicates, and every set,
+  project and metric row required. `set` is `everyday` (the fast set's 16 projects,
+  `FAST_PROJECTS` in `tests/sets.ts`) or `release` (the heavy set's five projects: `driver-smoke`,
+  `drivers`, `engine`, `packages`, `unit-verbs`); each set has `(all)` plus one row per project
+  of the set, three metrics each, 69 rows live. The metrics: `product_calls` counts every
+  launch-log call line (one program start through `tests/support/exec.ts`); `storage_calls` sums
+  `storage.length` over calls whose storage is a non-null array (an empty array adds 0 and counts
+  null-storage); `storage` is the library counter's standing lines (`CTX_TEST_STORAGE_LOG`) for a
+  covered call on every platform; `children` counts the child starts the call made
+  (`CTX_TEST_CHILD_LOG`), and `child_starts` sums it over every call line, counted whether or not
+  the call carries storage. Every call line must carry `children` as a non-negative safe integer:
+  a missing, negative or non-integer `children` makes the log malformed and the check exits 1
+  naming `malformed JSONL (call line children must be a non-negative integer)`. `bun
+  tests/support/counter-check.ts <log>` proves the counter is non-blind and well formed,
+  printing `counter: ok (<N> calls, <C> covered calls, <E> storage entries, <H> child starts)` rc
+  0 only when every call line carries a string array or null `storage` and a non-negative integer
+  `children`, and at least one call carries a nonempty `storage` array; a blind counter (no
+  nonempty storage array) exits 1, and usage, a missing or unreadable log folder, no worker file,
+  a malformed line, a missing field, or no call lines exit 2. `tests/harness/storage-counter.test.ts`
+  pins the exact library lines and the child count on the in-process path as the counter's positive
+  control, and the step-one frozen `storage-wave/results/before.json` keeps the historical shim
+  parity (`check-before` exiting 0). The step-one census `storage-wave` tools validate
+  `raw/trial.json` as tracked (top-level `ties` objects with `id`, `file`, `symbol`, `cases`,
+  `observed`, plus `hidden_ties`, `withdrawn`, `added`, and `get`/`batch` legs with `exit_code: 0`,
+  `returned: false`, BEFORE present and AFTER absent markers, stdout/stderr, and control), and take
+  `storage-wave/results/raw/machine-case.json` as the machine-case raw role
+  (`storage-wave/results/machine-case.json` may stay as a copy). A log whose every call carries
+  null storage prints a notice that storage calls read zero and the ceiling still governs.
+- The two bases of the table, in one place: at the storage wave's step seven the ceiling was based
+  again at the change of what a storage call costs, a storage call no longer starting a program
+  and `child_starts` counting the children the product still starts while step one's children
+  included the storage resolver processes; the rows the one wave's new cases had breached are part
+  of that base (the cut ceiling's 7,776 product calls against the re-based 9,172 floor is the
+  recorded example), 33 over-ceiling rows were hand-raised to measured with their sentence reasons
+  and then both sets were lowered to `lowest=ceiling=measured`. At closing task five the ceiling
+  was based again on the merged tree of closing task one at head 9b2de1ba from the fresh logged
+  fast and heavy runs: 69 rows, 49 floor-locked (lowest=ceiling=measured, reason `-`), 20 headroom
+  rows, everyday (all) product_calls 9345/9345, storage_calls 17759/17769, child_starts 4709/4796,
+  release (all) product_calls 3455/3460, storage_calls 10613/10884, child_starts 6617/6677;
+  headroom rows: everyday engine storage_calls 3087/3097, everyday (all) storage_calls
+  17759/17769, everyday ast-doc-graph child_starts 151/160, everyday docs-discipline child_starts
+  619/649, everyday drivers child_starts 1413/1441, everyday engine child_starts 813/818, everyday
+  harness child_starts 364/374, everyday integration child_starts 20/25, everyday (all)
+  child_starts 4709/4796, release drivers product_calls 726/731, release (all) product_calls
+  3455/3460, release drivers storage_calls 1703/1733, release engine storage_calls 1714/1744,
+  release packages storage_calls 6727/6928, release unit-verbs storage_calls 158/168, release
+  (all) storage_calls 10613/10884, release driver-smoke child_starts 348/373, release drivers
+  child_starts 5686/5707, release packages child_starts 339/353, release (all) child_starts
+  6617/6677; each project row's lowest sums to its (all) row's lowest and each project row's
+  ceiling sums to its (all) row's ceiling.
 - Reason and raising: `lowest` is the floor recorded for the row; `ceiling` is the current limit;
   both are non-negative integers with `ceiling >= lowest`. `reason` is `-` when the ceiling equals
   the floor (floor-locked), and otherwise a non-placeholder one-line sentence (the closed list's
@@ -464,19 +509,25 @@ gated cost.
   [--ceiling-file=<path> --closed-list=<path> --previous-closed-list=<path>]`. It reads a logged
   run folder's `worker-*.jsonl` files, counts every `kind` `call` line, maps each call's file to
   its project (`tests/<project>/...` to that project, `extensions/<ext>/tests/...` to `<ext>`,
-  `tests/fixtures/worked-package/tests/...` to `packages`), and compares `(all)` and every project
-  row of the named set against the measured counts. A missing or empty log folder, a missing
-  ceiling or closed-list file, or bad usage exits 2; a malformed JSONL line, a call file mapping
-  to no known project or to a project outside the set, a missing ceiling row, a refused upward
-  lowering, or static validation errors exit 1. A count above the ceiling exits 1 with one line
-  per breach: `ABOVE ceiling: <set> <project> <metric> <count> > <ceiling>` (both the project row
-  and the `(all)` row when both are over). Clean exits 0 printing `ceiling: ok (<set>: <N> product
-  calls, <M> storage calls, <F> files; within 46 row ceilings)`. The live table's validity and
-  the check's behavior are held by `tests/governance/ceiling.test.ts` in the governance project
-  (50 files, 966 tests at this change), including two kept plants: a case that adds starts reads
-  red naming the project and metric and the new closed-list case; a raise without a reason is
-  refused for empty, `-` and every placeholder, the same row with a sentence is green, a ceiling
-  below lowest is refused, and `--lower` rewrites downward and refuses upward.
+  `tests/fixtures/worked-package/tests/...` to `packages`), requires `children` as a non-negative
+  safe integer on every call line, and compares `(all)` and every project row of the named set
+  against the measured counts for all three metrics. A missing or empty log folder, a missing
+  ceiling or closed-list file, or bad usage exits 2; a malformed JSONL line, a missing or bad
+  `children`, a call file mapping to no known project or to a project outside the set, a missing
+  ceiling row, a refused upward lowering, or static validation errors exit 1. A count above the
+  ceiling exits 1 with one line per breach: `ABOVE ceiling: <set> <project> <metric> <count> >
+  <ceiling>` (both the project row and the `(all)` row when both are over). Clean exits 0
+  printing `ceiling: ok (<set>: <N> product calls, <M> storage calls, <C> child starts, <F>
+  files; within 69 row ceilings)`. The live table's validity and the check's behavior are held by
+  `tests/governance/ceiling.test.ts` in the governance project (50 files, 1027 tests at this
+  change), including the ceiling plants: a case that adds product starts reads red naming the
+  project and metric and the new closed-list case, a storage-only over-ceiling log reads red
+  naming `storage_calls`, a child-only over-ceiling log reads red naming `child_starts`, a
+  missing, negative, fractional or string `children` exits 1, a raise without a reason is refused
+  for empty, `-` and every placeholder, the same row with a sentence is green, a ceiling below
+  lowest is refused, and `--lower` rewrites all three metrics downward and refuses upward. A
+  governance test parses the two-bases paragraph above and compares its row counts, `(all)`
+  lowest and ceiling figures and headroom row list to the live table.
 - New closed-list cases: on a breach, the checker names every case new on the closed list for the
   over-ceiling projects (or for every project of the set when only `(all)` is over). It takes the
   current `tests/ledger/closed-list.tsv` and diffs its rows of those projects against the closed
@@ -503,7 +554,7 @@ gated cost.
   every vitest run's walls. The ceiling check prints `time: <s> s (printed, gates nothing)` when
   `wall.txt` is present and never validates or gates on it: missing, zero or huge wall values
   leave the exit code unchanged (a clean run stays 0 and a red run stays 1 with no time line).
-- Gates wiring and limits: the static validity and the two kept plants run in every task gate's
+- Gates wiring and limits: the static validity and the kept plants run in every task gate's
   governance project and in the release gate's full vitest run. Every later task's logged fast
   proof run adds `bun tests/support/ceiling.ts --check --set=everyday --log=<dir>`. The release
   gate (`bun run test:prerelease`) chains the harness-plugins bun suite, the base cargo tests,
@@ -516,8 +567,10 @@ gated cost.
   Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no slowdown, since
   logging is an overlay. Limits: the launch log covers only `tests/support/exec.ts` launch calls,
   not direct child processes in tests or the cargo and extension crates (the closed list covers
-  static starts separately); the storage channel is POSIX only (on Windows all calls carry null
-  storage and the notice prints, the POSIX ceiling governing); project mapping assumes call files
+  static starts separately); the storage channel rides the library counter on every platform for
+  covered calls and `children` counts child starts, an uncovered call carries null storage (a log
+  whose every call carries null storage prints the notice that storage calls read zero, the ceiling
+  still governing); project mapping assumes call files
   sit under `tests/<project>/`, `extensions/<ext>/tests/`, or the worked-package fixture; the
   new-case diff needs git and falls back to naming every current row; and `tests/ledger/baseline.tsv`
   stays frozen at cut `de8ffb61` (sha256
@@ -551,10 +604,11 @@ fallback is claimed or expected for any verb: all record door functions are publ
 in process without a product change, so no verb keeps a per-verb outside case at the data
 program's door by fallback. The only kept `door`/`data-program` rows are the three above; the
 three retired `door`/`data-program` rows in `lanes-and-rhythms.tsv` are the lane verbs' per-verb
-door cases retired under the data-door rule. The in-process door tests reach storage through the
-real built `ctx` binary as resolver via `CTX_STORE_RESOLVER` plus the real posix driver, not a
-stand-in and not the drawer's placed resolver path, and they still start storage programs; that
-grounding stands as the master's answer records, with the test support not moved.
+door cases retired under the data-door rule. The in-process door tests open the record crate's
+`Store` over the opened storage values and reach the real posix file driver in process, with no
+resolver program started and no `CTX_STORE_RESOLVER`; the core posix driver is called by name
+with no placed file consulted, and only the no-hook positive control starts the built `ctx`
+`_hooks` runner.
 
 The private `ctx _data` doorway is not the unit module's data program door: the
 store-verbs-and-configuration ledger has zero `door=data-program` rows, and its 18 `ctx _data`
@@ -836,9 +890,9 @@ task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-an
 lanes-and-rhythms, and store-verbs-and-configuration families have retired their cases and added
 their wiring tests where the data program's door requires them, so their fresh family-scoped
 checks exit 0 with zero findings. The reference-check-and-turns ledger is retired and green:
-its fresh family-scoped check over the kept-only report reads exit 0 with 54 kept rows over 54
-distinct cases and 139 retired rows over 139 distinct cases (92 logic and 47 command-line-own),
-zero absent staying rust lines, and zero pending wiring tests:
+its fresh family-scoped check over the kept-only report reads exit 0 with 52 kept rows over 52
+distinct cases and 141 retired rows over 141 distinct cases (92 logic, 47 command-line-own, 2
+process), zero absent staying rust lines, and zero pending wiring tests:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |

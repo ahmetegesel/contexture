@@ -151,6 +151,7 @@ pub fn pipe_kills() -> bool {
 /// placeholders of closed descriptors close at the exec by themselves. Async signal safe.
 #[cfg(unix)]
 pub fn child(c: &mut std::process::Command) {
+    crate::count::child_start();
     use std::os::unix::process::CommandExt;
     let s = mask();
     let ignore = PIPE_IGNORED.load(Relaxed);
@@ -173,7 +174,9 @@ fn child_signals(ignore: bool, s: crate::sys::SigSet) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The off-unix child setup: the Windows child path carries the entry state, so nothing is
-/// added before the spawn.
+/// The off-unix child setup: the Windows child path carries the entry state; only the
+/// child-start record is taken before the spawn.
 #[cfg(not(unix))]
-pub fn child(_c: &mut std::process::Command) {}
+pub fn child(_c: &mut std::process::Command) {
+    crate::count::child_start();
+}

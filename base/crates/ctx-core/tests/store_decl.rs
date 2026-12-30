@@ -135,11 +135,6 @@ fn delete_names_the_namespace_turn_and_asks_the_declaration_then_the_record() {
         vec![record(b"items", b"one")],
         vec![Some(b"what: \"one\"\n".to_vec())],
     ));
-    match lacked(job.decide(&d)) {
-        Lacked::Group { keys } => assert_eq!(keys, vec![decl_key(b"items")]),
-        other => panic!("expected the declaration's second read, got {other:?}"),
-    }
-    d.add(group(vec![decl_key(b"items")], vec![Some(declaration())]));
     let plan = planned(job.decide(&d));
     assert_eq!(
         plan.writes,

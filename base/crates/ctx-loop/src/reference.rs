@@ -21,7 +21,7 @@ use crate::store::Store;
 pub fn answer(store: &Store, bin: &[u8], value: &[u8]) -> Ask {
     Ask::RefFull {
         value: value.to_vec(),
-        answer: full(&store.root, bin, value),
+        answer: full(store.root(), bin, value),
     }
 }
 

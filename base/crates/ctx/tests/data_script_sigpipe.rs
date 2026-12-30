@@ -68,10 +68,6 @@ fn data_script(w: &Path) -> Command {
         .env("PWD", w)
         .env("CTX_ROOT", w)
         .env("CTX_STORE_ROOT", w)
-        .env(
-            "CTX_STORE_RESOLVER",
-            w.join(".contexture/storage/scripts/driver-resolver"),
-        )
         .env("TMPDIR", w.join(".contexture/tmp"));
     c.stdin(Stdio::null()).stderr(Stdio::piped());
     c

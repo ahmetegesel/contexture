@@ -1,0 +1,47 @@
+{
+  "set": "release",
+  "wall_s": 658.79,
+  "ceiling_summary_line": null,
+  "counter_summary_line": null,
+  "product_calls": 3581,
+  "storage_calls": 10227,
+  "child_starts": 23147,
+  "total_program_starts": 26728,
+  "calls_with_shim": 3571,
+  "storage_entries_equal": 7178,
+  "mismatch_calls": 0,
+  "killed_shim_only_calls": 17,
+  "killed_shim_only_lines": 17,
+  "per_project": {
+    "driver-smoke": {
+      "product_calls": 80,
+      "storage_calls": 307,
+      "child_starts": 635,
+      "files": 2
+    },
+    "drivers": {
+      "product_calls": 727,
+      "storage_calls": 1703,
+      "child_starts": 6654,
+      "files": 6
+    },
+    "engine": {
+      "product_calls": 2239,
+      "storage_calls": 1714,
+      "child_starts": 2691,
+      "files": 2
+    },
+    "packages": {
+      "product_calls": 500,
+      "storage_calls": 6345,
+      "child_starts": 12834,
+      "files": 11
+    },
+    "unit-verbs": {
+      "product_calls": 35,
+      "storage_calls": 158,
+      "child_starts": 333,
+      "files": 3
+    }
+  }
+}

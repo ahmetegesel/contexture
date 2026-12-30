@@ -267,7 +267,7 @@ fn stamp_refuses_todays_lines() {
 }
 
 #[test]
-fn stamp_asks_the_state_alone_and_then_the_journal_when_the_group_fails() {
+fn stamp_refuses_a_failed_group_at_once_with_its_storage_line() {
     let failed = Data::with(vec![Ask::Group {
         keys: stamp_keys(),
         answer: GroupAnswer::Failed(ReadFailed {
@@ -275,27 +275,19 @@ fn stamp_asks_the_state_alone_and_then_the_journal_when_the_group_fails() {
             line: b"store.get: error: x\n".to_vec(),
         }),
     }]);
-    let d = Job::Stamp(stamp_job()).decide(&failed);
-    let Decision::Lacked(Lacked::Group { keys }) = d else {
-        panic!("expected the state's own group");
-    };
-    assert_eq!(keys, vec![stamp_keys()[0].clone()]);
-    let mut data = failed;
-    data.add(Ask::Group {
-        keys: vec![stamp_keys()[0].clone()],
-        answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE", "a unit", "A2"))]),
-    });
-    let d = Job::Stamp(stamp_job()).decide(&data);
-    let Decision::Lacked(Lacked::Group { keys }) = d else {
-        panic!("expected the journal's own group");
-    };
-    assert_eq!(keys, vec![stamp_keys()[1].clone()]);
-    data.add(Ask::Group {
-        keys: vec![stamp_keys()[1].clone()],
-        answer: GroupAnswer::Keys(vec![Some(JOURNAL.as_bytes().to_vec())]),
-    });
-    let plan = planned(Job::Stamp(stamp_job()).decide(&data));
-    assert_eq!(plan.writes.len(), 2);
+    let r = refused(Job::Stamp(stamp_job()).decide(&failed));
+    assert_eq!(
+        (r.function, r.code),
+        (Function::SessionStamp, ERR_STORAGE_READ)
+    );
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line: b"store.get: error: x\n".to_vec(),
+        }
+    );
 }
 
 #[test]
@@ -946,11 +938,19 @@ fn close_asks_state_backlog_and_journal_as_one_group() {
             line: b"store.get: error: x\n".to_vec(),
         }),
     }]);
-    let d = close_job().decide(&failed);
-    let Decision::Lacked(Lacked::Group { keys }) = d else {
-        panic!("expected the state's own group");
-    };
-    assert_eq!(keys, vec![close_keys()[0].clone()]);
+    let r = refused(close_job().decide(&failed));
+    assert_eq!(
+        (r.function, r.code),
+        (Function::SessionClose, ERR_STORAGE_READ)
+    );
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line: b"store.get: error: x\n".to_vec(),
+        }
+    );
 }
 
 #[test]

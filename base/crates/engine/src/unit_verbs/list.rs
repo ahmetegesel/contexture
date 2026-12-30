@@ -139,7 +139,7 @@ fn nudge(inputs: &crate::inputs::Inputs) -> Vec<u8> {
         return Vec::new();
     }
     let mut count: Vec<u8> = Vec::new();
-    if let Ok(ans) = Store::open(root, b"unit").leftovers() {
+    if let Ok(ans) = Store::open(&inputs.opened, &inputs.edge, b"unit").leftovers() {
         if let Ok(flat) = ctx_storage::json::flatten(&ans) {
             let f = Flat::new(&flat);
             let mut walked = 0u64;

@@ -4,10 +4,11 @@
 
 #![cfg(test)]
 
+pub mod common;
+
 use std::time::{Duration, Instant};
 
 use ctx_core::contract::{TurnSet, Unit};
-use ctx_loop::store::Store;
 use ctx_loop::turn::{LibLock, Turn, Turns};
 use ctx_storage::sys::{is_dir, mkdir_p, path_of, q, remove_tree};
 
@@ -39,7 +40,7 @@ fn library(root: &[u8], name: &[u8]) -> Vec<u8> {
 #[test]
 fn the_turn_contract_takes_two_units_in_name_order_and_gives_them_back() {
     let root = scratch("two-units");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let set = TurnSet::Units(vec![unit(b"zeta"), unit(b"alpha"), unit(b"zeta")]);
     let held = Turns::take(&store, &set, 4242, ctx_storage::LOCK_WAIT).expect("the set");
     assert_eq!(
@@ -68,7 +69,7 @@ fn the_turn_contract_takes_two_units_in_name_order_and_gives_them_back() {
 #[test]
 fn an_empty_set_takes_nothing() {
     let root = scratch("empty");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let held =
         Turns::take(&store, &TurnSet::none(), 4242, ctx_storage::LOCK_WAIT).expect("the empty set");
     assert!(held.units().is_empty());
@@ -79,7 +80,7 @@ fn an_empty_set_takes_nothing() {
 #[test]
 fn the_namespace_set_takes_the_library_lock_with_the_holder_handed_in() {
     let root = scratch("namespace");
-    let store = Store::open(&root, b"store");
+    let store = common::store(&root, b"store");
     let held = Turns::take(
         &store,
         &TurnSet::Namespace(b"store".to_vec()),
@@ -107,7 +108,7 @@ fn a_dead_library_holder_is_taken_over_at_once() {
     let at = q(&[&dir, b"/store.lock"]);
     std::fs::create_dir(path_of(&at)).expect("the lock folder");
     std::fs::write(path_of(&q(&[&at, b"/pid"])), b"999999999\n").expect("the dead holder");
-    let store = Store::open(&root, b"store");
+    let store = common::store(&root, b"store");
     let held = Turns::take(
         &store,
         &TurnSet::Namespace(b"store".to_vec()),
@@ -131,7 +132,7 @@ fn a_dead_unit_holder_is_taken_over_at_once() {
     let at = q(&[&dir, b"/u.lock"]);
     std::fs::create_dir(path_of(&at)).expect("the lock folder");
     std::fs::write(path_of(&q(&[&at, b"/pid"])), b"999999999\n").expect("the dead holder");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let held = Turns::take(
         &store,
         &TurnSet::Units(vec![unit(b"u")]),
@@ -166,7 +167,7 @@ fn the_public_turn_holds_the_default_sixty_second_wait_constant() {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
         let waiting = scope.spawn(move || {
-            let store = Store::open(&thread_root, b"unit");
+            let store = common::store(&thread_root, b"unit");
             let result = Turns::take(
                 &store,
                 &TurnSet::Units(vec![unit(b"u")]),
@@ -237,7 +238,7 @@ fn a_waiting_public_turn_takes_the_unit_turn_once_a_live_holder_gives_it_back() 
         std::thread::sleep(Duration::from_millis(150));
         remove_tree(&release);
     });
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let held = Turns::take(
         &store,
         &TurnSet::Units(vec![unit(b"u")]),
@@ -259,7 +260,7 @@ fn a_waiting_public_turn_takes_the_unit_turn_once_a_live_holder_gives_it_back() 
 #[test]
 fn a_namespace_the_store_does_not_answer_for_is_the_loops_own_refusal() {
     let root = scratch("namespace-other");
-    let store = Store::open(&root, b"store");
+    let store = common::store(&root, b"store");
     let err = Turns::take(
         &store,
         &TurnSet::Namespace(b"unit".to_vec()),
@@ -354,7 +355,7 @@ fn the_store_lock_refuses_a_live_library_holder_at_the_short_wait_with_the_exact
     std::fs::create_dir(path_of(&at)).expect("the library lock folder");
     let holder = format!("{}\n", std::process::id()).into_bytes();
     std::fs::write(path_of(&q(&[&at, b"/pid"])), &holder).expect("the holder");
-    let store = Store::open(&root, b"store");
+    let store = common::store(&root, b"store");
     let started = Instant::now();
     let err = store
         .lock(4242, Duration::from_millis(150))
@@ -390,7 +391,7 @@ fn the_namespace_turn_refuses_a_live_library_holder_at_the_short_wait_with_the_e
     std::fs::create_dir(path_of(&at)).expect("the library lock folder");
     let holder = format!("{}\n", std::process::id()).into_bytes();
     std::fs::write(path_of(&q(&[&at, b"/pid"])), &holder).expect("the holder");
-    let store = Store::open(&root, b"store");
+    let store = common::store(&root, b"store");
     let started = Instant::now();
     let err = Turns::take(
         &store,
@@ -571,7 +572,7 @@ fn turns_give_the_first_units_lock_back_when_the_second_units_lock_is_held_live(
     std::fs::create_dir(path_of(&held)).expect("the second unit's lock folder");
     let holder = format!("{}\n", std::process::id()).into_bytes();
     std::fs::write(path_of(&q(&[&held, b"/pid"])), &holder).expect("the holder");
-    let store = Store::open(&root, b"unit");
+    let store = common::store(&root, b"unit");
     let started = Instant::now();
     let err = Turns::take(
         &store,

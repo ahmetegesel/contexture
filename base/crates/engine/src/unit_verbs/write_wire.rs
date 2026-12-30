@@ -1,12 +1,9 @@
 //! The wire the unit module's write verbs share: the payload a record function takes with the
-//! shell's UTF-8 and one-line checks, the field an answer prints, and the point hooks a write
-//! fires.
+//! shell's UTF-8 and one-line checks and the field an answer prints.
 
 use std::collections::HashMap;
-use std::process::{Command, Stdio};
 
 use crate::views::Flat;
-use ctx_storage::sys::path_of;
 
 use super::wire::{self, cat, line};
 use crate::stream::Output;
@@ -118,21 +115,6 @@ pub fn field(answer: &[u8], path: &[u8]) -> Vec<u8> {
         Ok(flat) => Flat::new(&flat).field(path),
         Err(_) => Vec::new(),
     }
-}
-
-/// vb_hook: the point's hooks through the drawer's own ctx, when it is at hand; false on a failing
-/// block hook.
-pub fn point(root: &[u8], name: &[u8], pairs: &[(&[u8], &[u8])]) -> bool {
-    let bin = ctx_storage::drawer::engine_bin(&cat(&[root, b"/.contexture"]));
-    let mut c = Command::new(path_of(&bin));
-    ctx_storage::entry::child(&mut c);
-    c.arg("_hooks").arg(String::from_utf8_lossy(name).as_ref());
-    for (k, v) in pairs {
-        c.arg(String::from_utf8_lossy(k).as_ref())
-            .arg(String::from_utf8_lossy(v).as_ref());
-    }
-    let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
-    matches!(status, Ok(s) if s.success())
 }
 
 /// vb_want_objective: one line, neither empty nor blank; a defect refuses rc 1 naming it.

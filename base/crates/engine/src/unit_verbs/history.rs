@@ -36,7 +36,7 @@ fn store_history(inputs: &crate::inputs::Inputs, raw: &[u8], sink: &mut Output) 
     let valid = !path.is_empty()
         && path.split(|&c| c == b'/').count() == 2
         && path.split(|&c| c == b'/').all(|s| !s.is_empty());
-    let store = Store::open(&inputs.root, b"store");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"store");
     let current = if valid {
         match store.record_get(path) {
             Ok(v) => v,

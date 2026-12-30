@@ -331,16 +331,16 @@ fn rhythm_declared(ws: &[u8]) -> bool {
 /// (`remove_stale`) delete every record under the extension's prefix that the payload no longer
 /// ships. An unchanged rhythm keeps its stored bytes; a changed one replaces them untraced.
 pub(crate) fn write_extension_rhythms(
-    ws: &[u8],
+    app: &crate::inputs::App,
     pkg: &[u8],
     rhythms: &[(Vec<u8>, Rhythm)],
     remove_stale: bool,
     now: &[u8],
 ) -> Result<(), Fail> {
-    if !rhythm_declared(ws) {
+    if !rhythm_declared(&app.opened.root) {
         return Ok(());
     }
-    let store = Store::open(ws, RHYTHM_NS);
+    let store = Store::open(&app.opened, &app.edge, RHYTHM_NS);
     let prefix = q(&[pkg, b"/"]);
     let mut wanted: Vec<Vec<u8>> = Vec::with_capacity(rhythms.len());
     for (name, r) in rhythms {
@@ -362,11 +362,11 @@ pub(crate) fn write_extension_rhythms(
 
 /// Remove every rhythm record under the extension's prefix, untraced, whatever the uninstall's
 /// keep or delete answer for its data.
-pub(crate) fn remove_extension_rhythms(ws: &[u8], pkg: &[u8]) -> Result<(), Fail> {
-    if !rhythm_declared(ws) {
+pub(crate) fn remove_extension_rhythms(app: &crate::inputs::App, pkg: &[u8]) -> Result<(), Fail> {
+    if !rhythm_declared(&app.opened.root) {
         return Ok(());
     }
-    let store = Store::open(ws, RHYTHM_NS);
+    let store = Store::open(&app.opened, &app.edge, RHYTHM_NS);
     let prefix = q(&[pkg, b"/"]);
     let existing = store.list_checked(&prefix)?;
     for key in existing {

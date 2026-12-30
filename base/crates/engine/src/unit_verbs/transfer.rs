@@ -167,8 +167,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         extra: Vec::new(),
     });
     crate::signals::arm();
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(&job) {
         Outcome::Answered {
             answer, landing, ..

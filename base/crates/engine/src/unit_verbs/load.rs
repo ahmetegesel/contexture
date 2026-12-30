@@ -3,18 +3,15 @@
 //! which finding is left out, which receipt is short, and the counts the footers need; the views
 //! make today's text from that answer, and this file prints it.
 
-use std::process::{Command, Stdio};
-
 use crate::stream::Output;
 use crate::views::{Flat, Inputs};
-use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
+use ctx_core::contract::{Answer, Ask, GroupAnswer, Key, Notice, Refusal, RefusalKind};
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
 use ctx_core::load::{paginate, PagePlan};
 use ctx_core::unit_records::load::{refs_tagged, section_key};
 use ctx_core::wire::load_text as lt;
 use ctx_loop::store::Store;
 use ctx_record::refusal::{self, Form};
-use ctx_storage::sys::path_of;
 
 use super::records_wire;
 use super::wire::{self, line, out};
@@ -30,16 +27,36 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         .iter()
         .any(|a| a == b"--lane" || a.starts_with(b"--lane=") || a == b"--json");
     let word = records_wire::first_word(args).unwrap_or(b"");
-    if !record_flag && !records_wire::unit_takes_records(inputs, word) {
+    let unit_bytes = match records_wire::read_unit_record(inputs, word) {
+        Ok(Some(bytes)) => Some(bytes),
+        _ => None,
+    };
+    if unit_bytes.is_none() && !record_flag && !records_wire::unit_takes_records(inputs, word) {
         return legacy_main_form(inputs, args, sink);
     }
-    record_main(inputs, args, sink)
+    record_main(inputs, args, sink, unit_bytes)
+}
+
+/// The record-shaped load over the unit's raw record bytes when the caller already read them:
+/// the board's one read hands them in so its page reads the unit record once.
+pub fn run_record(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+    unit_bytes: Option<Vec<u8>>,
+) -> i32 {
+    record_main(inputs, args, sink, unit_bytes)
 }
 
 /// The record-shaped load: the core decides the load view (or its JSON data form) over the unit's
 /// records; this runner parses the flags, pages the tagged view with the shared paginator, and
 /// prints the banners, map, page lines, hooks, and bound refusals.
-fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+fn record_main(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+    unit_bytes: Option<Vec<u8>>,
+) -> i32 {
     const FLAGS: &[ctx_storage::flags::Flag] =
         &[records_wire::value(b"lane"), records_wire::word(b"json")];
     let parsed = match records_wire::parse(args, FLAGS, b"load", b"load", sink) {
@@ -93,7 +110,14 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
         None => 1,
     };
     let job = Job::RecordLoad(records_wire::job(inputs, parsed, lane.clone(), json));
-    let run = records_wire::run(inputs, &job);
+    let seed = match unit_bytes.as_deref() {
+        Some(bytes) => vec![Ask::Group {
+            keys: vec![Key::new(unit.clone())],
+            answer: GroupAnswer::Keys(vec![Some(bytes.to_vec())]),
+        }],
+        None => Vec::new(),
+    };
+    let run = records_wire::run_seeded(inputs, &job, seed);
     match run {
         records_wire::Run::Refused(r) => {
             sink.err(&refusal::line(&r, Form::Refused));
@@ -125,8 +149,8 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
                 line(b"ERROR: nothing to load", sink);
                 return 1;
             }
-            let repos = unit_repos(inputs, &unit);
-            let ref_units = unit_ref_units(inputs, &unit);
+            let repos = unit_repos(inputs, &unit, unit_bytes.as_deref());
+            let ref_units = unit_ref_units(inputs, &unit, unit_bytes.as_deref());
             let rc = pages_record(
                 &plan,
                 &unit,
@@ -134,7 +158,7 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
                 page,
                 &repos,
                 &ref_units,
-                &inputs.root,
+                inputs,
                 sink,
             );
             if !err.is_empty() {
@@ -148,11 +172,19 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
     }
 }
 
-/// The unit record's repos field joined by commas, empty when the record holds none.
-fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Vec<u8> {
-    let store = Store::open(&inputs.root, b"unit");
-    let Ok(Some(raw)) = store.record_get(unit) else {
-        return Vec::new();
+/// The unit record's repos field joined by commas, empty when the record holds none: the record
+/// bytes the page already read are reused, and only a path that arrived without them reads the
+/// record again.
+fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8], unit_bytes: Option<&[u8]>) -> Vec<u8> {
+    let raw = match unit_bytes {
+        Some(raw) => raw.to_vec(),
+        None => {
+            let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+            let Ok(Some(raw)) = store.record_get(unit) else {
+                return Vec::new();
+            };
+            raw
+        }
     };
     let Ok(rec) = ctx_core::store_text::parse(&raw) else {
         return Vec::new();
@@ -169,10 +201,20 @@ fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Vec<u8> {
 
 /// The unit's referenced units from its ref_units field, normalized to bare unit names in the
 /// field's order, each once, the unit itself left out, as the core load reads them.
-fn unit_ref_units(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Vec<Vec<u8>> {
-    let store = Store::open(&inputs.root, b"unit");
-    let Ok(Some(raw)) = store.record_get(unit) else {
-        return Vec::new();
+fn unit_ref_units(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+    unit_bytes: Option<&[u8]>,
+) -> Vec<Vec<u8>> {
+    let raw = match unit_bytes {
+        Some(raw) => raw.to_vec(),
+        None => {
+            let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+            let Ok(Some(raw)) = store.record_get(unit) else {
+                return Vec::new();
+            };
+            raw
+        }
     };
     let Ok(rec) = ctx_core::store_text::parse(&raw) else {
         return Vec::new();
@@ -241,7 +283,7 @@ fn record_header(out: &mut Vec<u8>, plan: &PagePlan, unit: &[u8], page: usize) {
 /// error line and ends the run, as today.
 #[expect(
     clippy::too_many_arguments,
-    reason = "the page printer takes the plan, unit, lane, page, repos, referenced units, root, and sink it prints"
+    reason = "the page printer takes the plan, unit, lane, page, repos, referenced units, inputs, and sink it prints"
 )]
 fn pages_record(
     plan: &PagePlan,
@@ -250,14 +292,14 @@ fn pages_record(
     page: usize,
     repos: &[u8],
     ref_units: &[Vec<u8>],
-    root: &[u8],
+    inputs: &crate::inputs::Inputs,
     sink: &mut Output,
 ) -> i32 {
     let npages = plan.count();
     if page > npages {
         return range_error(page, npages, sink);
     }
-    if !hook(root, unit, b"load-pre", page) {
+    if !hook(inputs, unit, b"load-pre", page, sink) {
         line(b"ERROR: load-pre point failed (block hook)", sink);
         return 1;
     }
@@ -270,7 +312,7 @@ fn pages_record(
         o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
-    if !hook(root, unit, b"load-post", page) {
+    if !hook(inputs, unit, b"load-post", page, sink) {
         line(b"ERROR: load-post point failed (block hook)", sink);
         return 1;
     }
@@ -318,7 +360,7 @@ fn pages_record(
     o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
     o.push(b'\n');
     out(&o, sink);
-    if !hook(root, unit, b"load-end", page) {
+    if !hook(inputs, unit, b"load-end", page, sink) {
         line(b"ERROR: load-end point failed (block hook)", sink);
         return 1;
     }
@@ -564,7 +606,7 @@ fn legacy_main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut
         Err(_) => 0,
     };
     let plan = paginate(&r.out);
-    let rc = pages_main(&plan, &slug, page, &selection.repos, &inputs.root, sink);
+    let rc = pages_main(&plan, &slug, page, &selection.repos, inputs, sink);
     sink.err(&r.err);
     if rc == 0 && old > 0 {
         line(
@@ -826,7 +868,7 @@ fn pages_main(
     slug: &[u8],
     page: usize,
     repos: &[u8],
-    root: &[u8],
+    inputs: &crate::inputs::Inputs,
     sink: &mut Output,
 ) -> i32 {
     if plan.is_empty() {
@@ -837,7 +879,7 @@ fn pages_main(
     if page > npages {
         return range_error(page, npages, sink);
     }
-    if !hook(root, slug, b"load-pre", page) {
+    if !hook(inputs, slug, b"load-pre", page, sink) {
         line(b"ERROR: load-pre point failed (block hook)", sink);
         return 1;
     }
@@ -850,7 +892,7 @@ fn pages_main(
         o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
-    if !hook(root, slug, b"load-post", page) {
+    if !hook(inputs, slug, b"load-post", page, sink) {
         line(b"ERROR: load-post point failed (block hook)", sink);
         return 1;
     }
@@ -898,7 +940,7 @@ fn pages_main(
     o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
     o.push(b'\n');
     out(&o, sink);
-    if !hook(root, slug, b"load-end", page) {
+    if !hook(inputs, slug, b"load-end", page, sink) {
         line(b"ERROR: load-end point failed (block hook)", sink);
         return 1;
     }
@@ -958,25 +1000,29 @@ fn pages_refs(plan: &PagePlan, refstr: &[u8], page: usize, sink: &mut Output) ->
     0
 }
 
-/// The point's hooks through the drawer's own ctx, when it is at hand; false on a failing block
-/// hook.
-fn hook(root: &[u8], slug: &[u8], point: &[u8], page: usize) -> bool {
-    let bin = ctx_storage::drawer::engine_bin(&wire::cat(&[root, b"/.contexture"]));
-    let mut c = Command::new(path_of(&bin));
-    ctx_storage::entry::child(&mut c);
-    let status = c
-        .arg("_hooks")
-        .arg(String::from_utf8_lossy(point).as_ref())
-        .arg("CTX_UNIT")
-        .arg(String::from_utf8_lossy(slug).as_ref())
-        .arg("CTX_LOAD_FORM")
-        .arg("main")
-        .arg("CTX_LOAD_PAGE")
-        .arg(page.to_string())
-        .current_dir(path_of(root))
-        .stdin(Stdio::null())
-        .status();
-    matches!(status, Ok(s) if s.success())
+/// The point's hooks in this process; false on a failing block hook.
+fn hook(
+    inputs: &crate::inputs::Inputs,
+    slug: &[u8],
+    point: &[u8],
+    page: usize,
+    sink: &mut Output,
+) -> bool {
+    let d = crate::listing::Drawer {
+        dir: inputs.drawer.clone(),
+        root: inputs.root.clone(),
+    };
+    let page = page.to_string();
+    crate::hooks::run_point(
+        &d,
+        point,
+        &[
+            (b"CTX_UNIT", slug),
+            (b"CTX_LOAD_FORM", b"main"),
+            (b"CTX_LOAD_PAGE", page.as_bytes()),
+        ],
+        sink,
+    ) == 0
 }
 
 fn text(b: &[u8]) -> &str {

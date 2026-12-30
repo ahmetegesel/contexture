@@ -125,13 +125,25 @@ fn fake_posix_helper() -> PathBuf {
     out
 }
 
-/// A fake posix driver answering the methods under test from files beside it; the resolver
-/// skips the handshake for the core posix path so dispatch reaches it directly.
+/// A fake extension driver answering the methods under test from files beside it, configured as
+/// the workspace's driver so the resolver starts it as a child after its handshake.
 fn fake_posix(sb: &Path, files: &[(&str, &[u8])]) {
-    let dir = sb.join(".contexture/storage/drivers/posix");
-    let data = sb.join(".contexture/storage/drivers/posix/driver.d");
+    let dir = sb.join(".contexture/extensions/storage/drivers/fake");
+    let data = sb.join(".contexture/extensions/storage/drivers/fake/driver.d");
     std::fs::create_dir_all(&dir).expect("test setup or child");
     std::fs::create_dir_all(&data).expect("test setup or child");
+    std::fs::write(
+        sb.join(".contexture/config"),
+        "record.format: 1\nstorage.driver: fake\n",
+    )
+    .expect("test setup or child");
+    if !files.iter().any(|(name, _)| *name == "capability.out") {
+        std::fs::write(
+            data.join("capability.out"),
+            b"{\"driver\":\"fake\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n",
+        )
+        .expect("test setup or child");
+    }
     for (name, bytes) in files {
         std::fs::write(data.join(name), bytes).expect("test setup or child");
     }
@@ -514,7 +526,7 @@ fn health_turns_plain_facts_into_the_exact_verdict() {
     );
     let locked = b"{\"driver\":\"posix\",\"namespace\":\"docs\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":true,\"locked\":true}\n";
     std::fs::write(
-        sb.join(".contexture/storage/drivers/posix/driver.d/storage.health.out"),
+        sb.join(".contexture/extensions/storage/drivers/fake/driver.d/storage.health.out"),
         locked,
     )
     .expect("test setup or child");

@@ -97,7 +97,6 @@ fn on_signal(code: i32) -> ! {
         let s = state();
         (s.root.clone(), s.stamp.clone(), s.dry, s.del, s.after)
     };
-    ctx_loop::clean::stop_child();
     if !dry {
         mark_clear(&root);
     }
@@ -241,10 +240,10 @@ fn record_sweep_root(root: &[u8]) -> Option<Vec<u8>> {
 /// The record-shaped sweep's read context, read once through the store's own record listing and
 /// batched get of the keys beyond the declared records.
 fn record_sweep_context(
-    root: &[u8],
+    inputs: &crate::inputs::Inputs,
     root_rel: Vec<u8>,
 ) -> Result<RecordSweep, ctx_loop::store::Fail> {
-    let store = ctx_loop::store::Store::open(root, b"unit");
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
     let keys = store.list_checked(b"")?;
     let leftovers = record_leftover_keys(&keys, None);
     let refs: Vec<&[u8]> = leftovers.iter().map(Vec::as_slice).collect();
@@ -405,11 +404,16 @@ fn bad_forward(value: &[u8], why: &[u8], sink: &mut Output) -> i32 {
 
 /// mg_prefix_ok: a side of a forward is a full address prefix, names no retired short form, holds
 /// no placeholder, and ends in a slash or a hash.
-fn prefix_ok(root: &[u8], value: &[u8], side: &[u8], sink: &mut Output) -> Option<i32> {
+fn prefix_ok(
+    inputs: &crate::inputs::Inputs,
+    value: &[u8],
+    side: &[u8],
+    sink: &mut Output,
+) -> Option<i32> {
     if !ctx_record::engine::ref_shape_ok(&cat(&[side, b"x"])) {
         return Some(bad_forward(value, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes", sink));
     }
-    if super::refs_wire::suggest(root, &cat(&[side, b"x"]), b"<unit>").is_some() {
+    if super::refs_wire::suggest(inputs, &cat(&[side, b"x"]), b"<unit>").is_some() {
         return Some(bad_forward(
             value,
             &cat(&[
@@ -512,10 +516,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 if fwd_old.is_empty() || fwd_new.is_empty() {
                     return bad_forward(v, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes", sink);
                 }
-                if let Some(rc) = prefix_ok(root, v, &fwd_old, sink) {
+                if let Some(rc) = prefix_ok(inputs, v, &fwd_old, sink) {
                     return rc;
                 }
-                if let Some(rc) = prefix_ok(root, v, &fwd_new, sink) {
+                if let Some(rc) = prefix_ok(inputs, v, &fwd_new, sink) {
                     return rc;
                 }
                 if let Some(rc) = new_inside(root, v, &fwd_new, sink) {
@@ -611,7 +615,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return 2;
     }
     // the declaration guard's read stays at the edge, once, as the data program read it
-    let store = ctx_loop::store::Store::open(root, b"unit");
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
     let declared = match store.data_reader(b"unit", b"--with-unsearched") {
         Ok(d) => declares_unsearched(&d),
         Err(_) => {
@@ -625,7 +629,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     let record = record_root.is_some() && !declared;
     let declared = declared || record;
     let record_ctx = if record {
-        match record_sweep_context(root, record_root.unwrap_or_default()) {
+        match record_sweep_context(inputs, record_root.unwrap_or_default()) {
             Ok(ctx) => Some(ctx),
             Err(f) => {
                 settle(root, dry);

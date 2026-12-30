@@ -5,7 +5,7 @@ export function data(sb: string, fn: string, args: readonly string[] = [], paylo
   return exec(join(sb, '.contexture/modules/unit/scripts/data'), [fn, ...args], {
     cwd: sb,
     input: payload,
-    env: { CTX_STORE_ROOT: sb, CTX_STORE_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'), ...env },
+    env: { CTX_STORE_ROOT: sb, ...env },
     ...(timeout === undefined ? {} : { timeout }),
   });
 }

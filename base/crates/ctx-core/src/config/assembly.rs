@@ -6,7 +6,9 @@
 
 use std::collections::HashSet;
 
-use crate::contract::{Bytes, Data, FileAnswer, Lacked, ResolverAnswer};
+use crate::contract::{
+    Bytes, Data, FileAnswer, Lacked, ReadCall, ReadFailed, Refusal, ResolverAnswer,
+};
 use crate::job::{ConfigGet, ConfigLoad, ConfigSchema, ConfigWrite};
 use crate::text::is_space;
 
@@ -21,6 +23,7 @@ use super::{
 pub enum Stop {
     Lack(Lacked),
     Refuse(Box<ConfigKind>),
+    Refused(Box<Refusal>),
 }
 
 impl Stop {
@@ -907,10 +910,14 @@ fn storage_hook(
         }
         let keys = driver_keys(data, &drv, ns)?;
         if keys.code != 0 {
-            return Err(Stop::refuse(ConfigKind::HookNamespaceFailed {
-                namespace: ns.to_vec(),
-                driver: drv,
-            }));
+            return Err(Stop::Refused(Box::new(Refusal::unreadable(
+                crate::config::write_function(job),
+                ReadCall::List,
+                ReadFailed {
+                    code: keys.code,
+                    line: keys.err.clone(),
+                },
+            ))));
         }
         if holds(&keys.out, br#""keys":[]"#) {
             continue;

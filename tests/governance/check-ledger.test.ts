@@ -189,8 +189,8 @@ describe.concurrent('the outside-case ledger checker: staying present, retired a
     expect(r.errors.some((e) => e.includes('a retired command-line-own row names a direct engine test under base/crates/engine/tests/'))).toBe(true);
   });
 
-  it('a retired process, setup, or shared row reads red', () => {
-    for (const kind of ['process', 'setup', 'shared']) {
+  it('a retired setup or shared row reads red', () => {
+    for (const kind of ['setup', 'shared']) {
       const owner = kind === 'shared' ? 'reading-verbs' : '-';
       const content = cliOwn().replace(
         'the demo keeps the staying renderer golden\tcommand-line-own\tcommand-line\tkept\t-\t-\t-',
@@ -199,8 +199,44 @@ describe.concurrent('the outside-case ledger checker: staying present, retired a
       expect(content).not.toBe(cliOwn());
       const r = checkLedger(report(), content, 'cli-own', { complete: false });
       expect(r.ok).toBe(false);
-      expect(r.errors.some((e) => e.includes(`only a logic, door, or command-line-own row may retire, not kind '${kind}'`))).toBe(true);
+      expect(r.errors.some((e) => e.includes(`only a logic, door, command-line-own, or process row may retire, not kind '${kind}'`))).toBe(true);
     }
+  });
+
+  it('a retired process row with a rust staying test under base/crates reads green, and without one reads red', () => {
+    const processRow = [
+      'cli-own',
+      'tests/unit-verbs/zz-absent-process.test.ts',
+      'the demo retired process case',
+      'process',
+      'command-line',
+      'retired',
+      '-',
+      'rust:base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands',
+      'plant:demo process lock pid',
+    ].join('\t');
+    const content = cliOwn().replace(
+      'cli-own\ttests/unit-verbs/demo.test.ts\tthe demo keeps the staying renderer golden\tcommand-line-own\tcommand-line\tkept\t-\t-\t-',
+      processRow,
+    );
+    expect(content).not.toBe(cliOwn());
+    const green = checkLedger(report(), content, 'cli-own', { complete: false });
+    expect(green.errors).toEqual([]);
+    expect(green.ok).toBe(true);
+    const vitestOnly = content.replace(
+      'rust:base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands',
+      'vitest:tests/unit-verbs/demo.test.ts::the demo keeps the staying renderer golden',
+    );
+    const red = checkLedger(report(), vitestOnly, 'cli-own', { complete: false });
+    expect(red.ok).toBe(false);
+    expect(red.errors.some((e) => e.includes('a retired process row names a rust: staying test under base/crates/'))).toBe(true);
+    const wrongTree = content.replace(
+      'rust:base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands',
+      'rust:tests/ledger/fixtures/demo.rs::core_case',
+    );
+    const redTree = checkLedger(report(), wrongTree, 'cli-own', { complete: false });
+    expect(redTree.ok).toBe(false);
+    expect(redTree.errors.some((e) => e.includes('a retired process row names a rust: staying test under base/crates/'))).toBe(true);
   });
 
   it('an exact duplicate row reads red, naming the duplicate', () => {

@@ -7,10 +7,103 @@ use std::fs;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use ctx_loop::store::Store;
+use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
+use ctx_storage::posix::Waits;
 use ctx_storage::sys::{mkdir_p, path_of, q};
 
 /// Makes each placed program's temporary names unique within the process.
 static NEXT_TMP: AtomicUsize = AtomicUsize::new(0);
+
+/// A fixed clock for opened call edges.
+pub fn fixed_time(_format: &str) -> Vec<u8> {
+    b"20260101-000000".to_vec()
+}
+
+fn append(a: &[u8], b: &[u8]) -> Vec<u8> {
+    let mut v = a.to_vec();
+    v.extend_from_slice(b);
+    v
+}
+
+/// The storage opened for one test workspace root and the edge values an app reads once.
+pub fn opened(root: &[u8]) -> (Opened, FrontEdge) {
+    let drawer = append(root, b"/.contexture");
+    let tmp = append(root, b"/.contexture/tmp");
+    let opened = Opened::new(
+        root.to_vec(),
+        drawer,
+        tmp.clone(),
+        Waits::product(),
+        Vec::new(),
+    );
+    let edge = FrontEdge {
+        pwd: root.to_vec(),
+        me: append(root, b"/me"),
+        help: false,
+        env_driver: Vec::new(),
+        scratch_root: tmp,
+        stop: ctx_storage::stop::Stop::none(),
+        move_token: Vec::new(),
+        pid: b"4242".to_vec(),
+        start_token: None,
+        local_time: fixed_time,
+        env_paths: EnvPaths::default(),
+        nonce_seed: 4242,
+        driver: None,
+    };
+    (opened, edge)
+}
+
+/// One store opened over a test workspace root for the namespace.
+pub fn store(root: &[u8], ns: &[u8]) -> Store {
+    let (o, e) = opened(root);
+    Store::open(&o, &e, ns)
+}
+
+/// Make the drawer folders, format 2, and the placeable core driver for a soft workspace.
+pub fn init_workspace(root: &[u8]) {
+    mkdir_p(&q(&[root, b"/.contexture/tmp"]));
+    mkdir_p(&q(&[root, b"/.contexture/storage/drivers/posix"]));
+    fs::write(
+        path_of(&q(&[root, b"/.contexture/config"])),
+        b"record.format: 2\n",
+    )
+    .expect("the config");
+    let driver = q(&[
+        root,
+        b"/.contexture/storage/drivers/posix/driver",
+        std::env::consts::EXE_SUFFIX.as_bytes(),
+    ]);
+    fs::write(path_of(&driver), b"").expect("the driver file");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path_of(&driver), fs::Permissions::from_mode(0o755))
+            .expect("the driver mode");
+    }
+}
+
+/// Declare one module namespace and its data file.
+pub fn declare(root: &[u8], ns: &str, data: &str) {
+    let dir = q(&[root, b"/.contexture/modules/", ns.as_bytes()]);
+    mkdir_p(&dir);
+    fs::write(
+        path_of(&q(&[&dir, b"/module"])),
+        format!("# summary: {ns}\n# data-format: 1\n"),
+    )
+    .expect("the module manifest");
+    fs::write(path_of(&q(&[&dir, b"/data"])), data).expect("the data file");
+}
+
+/// Plant one file under a workspace root, making its parent folders.
+pub fn plant(root: &[u8], rel: &[u8], bytes: &[u8]) {
+    let at = q(&[root, b"/", rel]);
+    if let Some(slash) = at.iter().rposition(|&c| c == b'/') {
+        mkdir_p(&at[..slash]);
+    }
+    fs::write(path_of(&at), bytes).expect("the plant");
+}
 
 /// Place one labeled resolver source in the drawer where the store finds the scripts entry: the
 /// compiled program is placed at `driver-resolver` (with the host's `.exe` suffix on Windows), a

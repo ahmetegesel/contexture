@@ -16,29 +16,39 @@ use crate::unit_verbs::wire::cat;
 /// vb_ref_ok: the app's shape and suggestion check for one value, before the hand-in. The loop
 /// answers the core's full-address question and the owner walk it asks; a refusal is today's
 /// line and its exit class.
-pub fn ok(root: &[u8], label: &[u8], value: &[u8], unit: &[u8], sink: &mut Output) -> Option<i32> {
-    check(root, label, unit, &[value.to_vec()], true, false, sink)
+pub fn ok<V: crate::inputs::EdgeValues>(
+    values: &V,
+    label: &[u8],
+    value: &[u8],
+    unit: &[u8],
+    sink: &mut Output,
+) -> Option<i32> {
+    check(values, label, unit, &[value.to_vec()], true, false, sink)
 }
 
 /// vb_refs_exist: each full address names something that exists, checked before any lock, a ref
 /// given twice checked once; the loop's address walk answers the core's question.
-pub fn exist(root: &[u8], label: &[u8], refs: &[Vec<u8>], sink: &mut Output) -> Option<i32> {
-    check(root, label, b"<unit>", refs, false, true, sink)
+pub fn exist<V: crate::inputs::EdgeValues>(
+    values: &V,
+    label: &[u8],
+    refs: &[Vec<u8>],
+    sink: &mut Output,
+) -> Option<i32> {
+    check(values, label, b"<unit>", refs, false, true, sink)
 }
 
 /// The full address a retired form is written as, for the migration's rewrites and the forward
 /// prefix check: the owner's answer through the loop, then the table's own classes.
-pub fn suggest(root: &[u8], t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
-    let bin = ctx_storage::drawer::engine_bin(&cat(&[root, b"/.contexture"]));
+pub fn suggest<V: crate::inputs::EdgeValues>(values: &V, t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
     let token = ctx_core::refs::suggestion_value(t);
-    let answer = ctx_loop::reference::full(root, &bin, token);
+    let answer = ctx_loop::reference::full(&values.workspace().root, values.ctx_bin(), token);
     ctx_core::refs::suggest(t, unit, &answer)
 }
 
 /// One check job through the shared loop: the check is a read, so it takes no turn; a refusal is
 /// the renderer's line, and the loop's own failure keeps its bytes and code.
-fn check(
-    root: &[u8],
+fn check<V: crate::inputs::EdgeValues>(
+    app: &V,
     label: &[u8],
     unit: &[u8],
     values: &[Vec<u8>],
@@ -53,8 +63,8 @@ fn check(
         shape,
         walk,
     });
-    let store = Store::open(root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&cat(&[root, b"/.contexture"]));
+    let store = Store::open(app.workspace(), app.edge(), b"unit");
+    let bin = app.ctx_bin().to_vec();
     match Loop::new(store, 0, bin, ctx_storage::LOCK_WAIT).run(&job) {
         Outcome::Answered { answer, .. } => {
             debug_assert!(matches!(&answer, Answer::RefsChecked));

@@ -24,6 +24,9 @@
 # the one-wave build's tracked step results and probes
 !one-wave/
 !one-wave/**
+# the storage wave's tracked census tools and step results
+!storage-wave/
+!storage-wave/**
 # the harness plugins: the OpenCode plugin and its sandbox
 !harness-plugins/
 !harness-plugins/**

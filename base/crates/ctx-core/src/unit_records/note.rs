@@ -140,7 +140,7 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
             }
             Err(d) => return d,
         };
-        let Some(bytes) = (match need_value(data, &key) {
+        let Some(bytes) = (match need_value(data, &key, function) {
             Ok(v) => v,
             Err(d) => return d,
         }) else {
@@ -207,6 +207,7 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&note_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &nb, &actions, refs, None, None, None) {
@@ -231,13 +232,22 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&old_key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields(data, &ob, &old_actions, old_refs, None, None, None) {
             Ok(p) => plans.push(p),
             Err(d) => return d,
         }
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -297,7 +307,13 @@ pub fn answer_note_add(
     let n = crate::unit_records::max_generated(&keys, b'n');
     let mut id = b"n".to_vec();
     id.extend_from_slice(n.to_string().as_bytes());
-    let gate = crate::unit_records::scope::stamp_gate(job, data, unit_text::ACT_NOTE_ADD);
+    let gate = crate::unit_records::scope::stamp_gate(
+        job,
+        data,
+        Function::RecordNoteAdd,
+        unit_text::ACT_NOTE_ADD,
+    )
+    .ok()?;
     let out = unit_text::note_add_answer(
         &id,
         &labels(&about),
@@ -350,7 +366,7 @@ fn resolve_note_operand(
         raw.to_vec()
     };
     let key = record_name(&[unit, b"note", &id]);
-    match need_value(data, &key)? {
+    match need_value(data, &key, function)? {
         Some(_) => Ok(Some((key, id))),
         None => {
             let _ = (function, act);
@@ -398,7 +414,7 @@ fn resolve_target(
     }
     if let Some(id) = note_id {
         let key = record_name(&[unit, b"note", &id]);
-        if let Some(bytes) = need_value(data, &key)? {
+        if let Some(bytes) = need_value(data, &key, function)? {
             let rec = parsed(&bytes, function, act)?;
             return Ok(Some(Target {
                 is_entry: false,
@@ -410,7 +426,7 @@ fn resolve_target(
         }
         if entry_slug.is_none() && !raw.starts_with(b"unit#") {
             let key = record_name(&[unit, b"entry", &id]);
-            if let Some(bytes) = need_value(data, &key)? {
+            if let Some(bytes) = need_value(data, &key, function)? {
                 let rec = parsed(&bytes, function, act)?;
                 return Ok(Some(Target {
                     is_entry: true,
@@ -425,7 +441,7 @@ fn resolve_target(
     }
     if let Some(slug) = entry_slug {
         let key = record_name(&[unit, b"entry", &slug]);
-        if let Some(bytes) = need_value(data, &key)? {
+        if let Some(bytes) = need_value(data, &key, function)? {
             let rec = parsed(&bytes, function, act)?;
             return Ok(Some(Target {
                 is_entry: true,
@@ -523,13 +539,22 @@ pub fn decide_note_let_go(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&target.key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &b, &actions, refs, None, Some(why), None) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -558,7 +583,13 @@ pub fn answer_note_let_go(
         unit_text::ACT_NOTE_LET_GO,
     )
     .ok()??;
-    let gate = crate::unit_records::scope::stamp_gate(job, data, unit_text::ACT_NOTE_LET_GO);
+    let gate = crate::unit_records::scope::stamp_gate(
+        job,
+        data,
+        Function::RecordNoteLetGo,
+        unit_text::ACT_NOTE_LET_GO,
+    )
+    .ok()?;
     let out = unit_text::note_let_go_answer(target.is_entry, &target.label, why, gate.as_deref());
     Some(record_answer(Function::RecordNoteLetGo, out, Vec::new()))
 }
@@ -682,7 +713,7 @@ pub fn decide_note_update(job: &RecordJob, data: &Data) -> Decision {
             unit_text::update_closed(act, &unit),
         );
     }
-    let Some(bytes) = (match need_value(data, &key) {
+    let Some(bytes) = (match need_value(data, &key, function) {
         Ok(v) => v,
         Err(d) => return d,
     }) else {
@@ -741,6 +772,7 @@ pub fn decide_note_update(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(
@@ -755,7 +787,15 @@ pub fn decide_note_update(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -798,7 +838,8 @@ pub fn answer_note_update(
     let before = about_display(&old_rec);
     let after = about_display(&new_rec);
     let refs = referrers(data, &note_address(&unit, &id));
-    let gate = crate::unit_records::scope::stamp_gate(job, data, act);
+    let gate =
+        crate::unit_records::scope::stamp_gate(job, data, Function::RecordNoteUpdate, act).ok()?;
     let out = unit_text::note_update_answer(
         &note_address(&unit, &id),
         &id,

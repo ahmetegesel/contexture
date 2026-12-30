@@ -5,8 +5,8 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Landing, Part, Plan, Refusal,
-    RefusalKind, TurnSet, Unit,
+    Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Landing, Part, Plan, ReadCall,
+    Refusal, RefusalKind, TurnSet, Unit,
 };
 use ctx_core::job::{
     Caller, FindingAdd, FindingDrop, FindingSupersede, FindingUpdate, Job, Listed, Refs,
@@ -611,7 +611,7 @@ fn the_finding_wire_equals_the_models_bytes_for_every_item() {
 }
 
 /// One group answer for a unit with no state: the state's absence is the unit's, before the
-/// knowledge is looked at.
+/// knowledge is looked at; a failed group is carried as the storage's line.
 #[test]
 fn a_unit_with_no_state_is_not_found_even_when_its_knowledge_is_present() {
     let d = Data::with(vec![group(None, Some(KNOWLEDGE.as_bytes().to_vec()))]);
@@ -621,7 +621,7 @@ fn a_unit_with_no_state_is_not_found_even_when_its_knowledge_is_present() {
             unit: b"u".to_vec()
         }
     );
-    // today's grouped read failed, and its fallback asked the state alone first: absent
+    // a failed group is carried at once under the job's function
     let mut d2 = Data::new();
     d2.add(Ask::Group {
         keys: vec![
@@ -633,14 +633,13 @@ fn a_unit_with_no_state_is_not_found_even_when_its_knowledge_is_present() {
             line: b"store.get: error: gone (ERR_STORAGE_READ)\n".to_vec(),
         }),
     });
-    d2.add(Ask::Group {
-        keys: vec![Key::unit_part(&unit(), &Part::state())],
-        answer: GroupAnswer::Keys(vec![None]),
-    });
+    let r = refused(Job::FindingDrop(drop()).decide(&d2));
     assert_eq!(
-        refused(Job::FindingDrop(drop()).decide(&d2)).kind,
-        RefusalKind::UnitNotFound {
-            unit: b"u".to_vec()
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line: b"store.get: error: gone (ERR_STORAGE_READ)\n".to_vec(),
         }
     );
 }

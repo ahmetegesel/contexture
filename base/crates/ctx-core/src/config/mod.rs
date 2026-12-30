@@ -209,11 +209,6 @@ pub enum ConfigKind {
         driver: Bytes,
         pkg: Bytes,
     },
-    /// One namespace's listing through the driver failed.
-    HookNamespaceFailed {
-        namespace: Bytes,
-        driver: Bytes,
-    },
     /// One namespace's listing through the driver answered no key list.
     HookNamespaceNoKeys {
         namespace: Bytes,
@@ -259,7 +254,6 @@ impl ConfigKind {
             | ConfigKind::ConfigNul
             | ConfigKind::ConfigNotUtf8
             | ConfigKind::HookListingFailed { .. }
-            | ConfigKind::HookNamespaceFailed { .. }
             | ConfigKind::HookNamespaceNoKeys { .. } => ERR_STORAGE_READ,
             ConfigKind::HookMoveHeld => storage_locked_code(),
             ConfigKind::GetUnknownKey { .. }
@@ -330,6 +324,7 @@ pub fn decide_load(job: &ConfigLoad, data: &Data) -> Decision {
         Ok(_) => Decision::Planned(Plan::read()),
         Err(Stop::Lack(lack)) => Decision::Lacked(lack),
         Err(Stop::Refuse(kind)) => refused(crate::contract::Function::ConfigLoad, *kind),
+        Err(Stop::Refused(r)) => Decision::Refused(r),
     }
 }
 
@@ -344,6 +339,7 @@ pub fn decide_get(job: &ConfigGet, data: &Data) -> Decision {
         Ok(_) => Decision::Planned(Plan::read()),
         Err(Stop::Lack(lack)) => Decision::Lacked(lack),
         Err(Stop::Refuse(kind)) => refused(crate::contract::Function::ConfigGet, *kind),
+        Err(Stop::Refused(r)) => Decision::Refused(r),
     }
 }
 
@@ -359,6 +355,7 @@ pub fn decide_schema(job: &ConfigSchema, data: &Data) -> Decision {
         Ok(_) => Decision::Planned(Plan::read()),
         Err(Stop::Lack(lack)) => Decision::Lacked(lack),
         Err(Stop::Refuse(kind)) => refused(crate::contract::Function::ConfigSchema, *kind),
+        Err(Stop::Refused(r)) => Decision::Refused(r),
     }
 }
 
@@ -384,6 +381,7 @@ pub fn decide_write(job: &ConfigWrite, data: &Data) -> Decision {
         Ok(w) => Decision::Planned(w.plan),
         Err(Stop::Lack(lack)) => Decision::Lacked(lack),
         Err(Stop::Refuse(kind)) => refused(write_function(job), *kind),
+        Err(Stop::Refused(r)) => Decision::Refused(r),
     }
 }
 

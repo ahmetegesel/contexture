@@ -131,19 +131,19 @@ fn rich_data() -> Data {
     let mut d = fetched(&[("state", STATE)]);
     d.add(Ask::Rhythm {
         name: b"work".to_vec(),
-        answer: RhythmAnswer::Steps {
+        answer: Ok(RhythmAnswer::Steps {
             declared: b"work".to_vec(),
             steps: vec![RhythmStep {
                 step: 1,
                 gate: b"GO".to_vec(),
                 outcome: b"go".to_vec(),
             }],
-        },
+        }),
     });
     for address in ["file#./README.md", "unit#u1/task/t1", "unit#u1/entry/e1"] {
         d.add(Ask::Address {
             address: Ref::new(address.as_bytes()).expect("the address"),
-            outcome: AddressOutcome::Seen,
+            answer: Ok(AddressOutcome::Seen),
         });
     }
     d
@@ -262,7 +262,7 @@ fn lacked(d: Decision) -> Lacked {
 fn address(d: &mut Data, r: &str, outcome: AddressOutcome) {
     d.add(Ask::Address {
         address: Ref::new(r.as_bytes()).expect("the address"),
-        outcome,
+        answer: Ok(outcome),
     });
 }
 
@@ -372,14 +372,14 @@ fn create_refuses_a_rhythm_that_declares_another_name() {
     let mut d = Data::new();
     d.add(Ask::Rhythm {
         name: b"probe".to_vec(),
-        answer: RhythmAnswer::Steps {
+        answer: Ok(RhythmAnswer::Steps {
             declared: b"other".to_vec(),
             steps: vec![RhythmStep {
                 step: 1,
                 gate: b"GO".to_vec(),
                 outcome: b"go".to_vec(),
             }],
-        },
+        }),
     });
     let r = refused(decide_lane_create(&job, &d));
     assert_eq!(r.function, Function::LaneCreate);
@@ -403,7 +403,7 @@ fn create_asks_each_reference_before_any_storage_read() {
     let mut d = Data::new();
     d.add(Ask::Address {
         address: Ref::new(b"unit#u1/task/t1").expect("the address"),
-        outcome: AddressOutcome::Missing,
+        answer: Ok(AddressOutcome::Missing),
     });
     let r = refused(decide_lane_create(&job, &d));
     assert_eq!(r.function, Function::LaneCreate);

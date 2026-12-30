@@ -23,11 +23,11 @@ fn label(verb: &[u8]) -> Vec<u8> {
 /// byte for byte as the storage or the one renderer worded it.
 fn run(c: &Call, op: DataOp, sink: &mut Output) -> Result<DataAnswer, i32> {
     let job = Job::Data(DataJob {
-        caller: Caller::given(c.ns.clone()),
+        caller: Caller::module(c.ns.clone()),
         namespace: c.ns.clone(),
         op,
     });
-    let store = Store::open(&c.inputs.root, &c.ns);
+    let store = Store::open(&c.inputs.opened, &c.inputs.edge, &c.ns);
     match data_door::run(store, c.inputs.who, &[], &job) {
         Ok(done) => match done.answer {
             Answer::Data(data) => Ok(data),

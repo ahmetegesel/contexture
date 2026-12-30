@@ -79,11 +79,11 @@ describe('the posix-name census: no answer is decided by the driver name posix a
 
   it('names the six exact allowed core lines and their reasons, and the explicit boundary', () => {
     expect(ALLOWED.map((a) => `${a.file}:${a.at}: ${a.text}`)).toEqual([
-      `${ASSEMBLY}:235: let mut drivers = vec![b"posix".to_vec()];`,
-      `${ASSEMBLY}:239: .filter(|d| d.as_slice() != b"posix"),`,
-      `${ASSEMBLY}:247: let p = if drv.as_slice() == b"posix" {`,
-      `${ASSEMBLY}:794: Ok(driver_from_texts(config, legacy).unwrap_or_else(|| b"posix".to_vec()))`,
-      `${ASSEMBLY}:801: if drv.as_slice() == b"posix" {`,
+      `${ASSEMBLY}:238: let mut drivers = vec![b"posix".to_vec()];`,
+      `${ASSEMBLY}:242: .filter(|d| d.as_slice() != b"posix"),`,
+      `${ASSEMBLY}:250: let p = if drv.as_slice() == b"posix" {`,
+      `${ASSEMBLY}:797: Ok(driver_from_texts(config, legacy).unwrap_or_else(|| b"posix".to_vec()))`,
+      `${ASSEMBLY}:804: if drv.as_slice() == b"posix" {`,
       `${DIAGNOSE}:26: (b"posix".to_vec(), DriverSource::Default)`,
     ]);
     expect(ALLOWED.filter((a) => a.file === ASSEMBLY)).toHaveLength(5);
@@ -130,7 +130,7 @@ describe('the posix-name census: no answer is decided by the driver name posix a
     expect(r.remainder).toEqual([]);
     expect(r.hits).toHaveLength(assemblyRows - 1);
     expect(r.matched).toBe(assemblyRows - 1);
-    expect(r.dead).toEqual([`${ASSEMBLY}:794: posix-literal (1): ${before}`]);
+    expect(r.dead).toEqual([`${ASSEMBLY}:797: posix-literal (1): ${before}`]);
   });
 
   it.each([

@@ -18,6 +18,43 @@ export const HOMES = [`${CORE}/model.rs`, `${CORE}/entry_text.rs`, WIRE];
 // two word characters with a space or a tab between them: a literal that holds two words
 export const RULE = /[A-Za-z0-9][ \t]+[A-Za-z0-9]/;
 
+// The lack-description grammar beside the Lacked enum names one answered lack in the loop's own
+// words for the repeated-lack refusal; its machine-token lines are the only two-word text
+// allowed outside the homes, each pinned by its exact line text. A row no line matches is dead.
+export type Allowed = { file: string; text: string; reason: string };
+export const ALLOWED: readonly Allowed[] = [
+  {
+    file: CONTRACT,
+    text: 'out.extend_from_slice(b"data get ");',
+    reason: 'the lack description grammar names a data get call in the loop\'s own words',
+  },
+  {
+    file: CONTRACT,
+    text: 'out.extend_from_slice(b"data list ");',
+    reason: 'the lack description grammar names a data list call in the loop\'s own words',
+  },
+  {
+    file: CONTRACT,
+    text: 'DataCall::Scan => out.extend_from_slice(b"data scan"),',
+    reason: 'the lack description grammar names a data scan call in the loop\'s own words',
+  },
+  {
+    file: CONTRACT,
+    text: 'out.extend_from_slice(b"data search ");',
+    reason: 'the lack description grammar names a data search call in the loop\'s own words',
+  },
+  {
+    file: CONTRACT,
+    text: 'DataCall::Place => out.extend_from_slice(b"data place"),',
+    reason: 'the lack description grammar names a data place call in the loop\'s own words',
+  },
+];
+
+function allowedLine(file: string, text: string): boolean {
+  const trimmed = text.trim();
+  return ALLOWED.some((a) => a.file === file && a.text === trimmed);
+}
+
 // every text literal's contents on one line: a raw string first, then the plain and byte strings
 export function literals(line: string): string[] {
   const out: string[] = [];
@@ -55,6 +92,7 @@ export function scan(root: string): Scan {
       }
       for (const lit of literals(l.text)) {
         if (!RULE.test(lit)) continue;
+        if (allowedLine(file, l.text)) break;
         hits.push({ file: l.file, at: l.at, text: l.text, literal: lit });
         break;
       }

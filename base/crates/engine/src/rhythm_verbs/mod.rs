@@ -45,8 +45,12 @@ pub(crate) fn show_missing(name: &[u8], sink: &mut Output) -> i32 {
 /// or the loop's failure.
 pub(crate) fn run_record_job(inputs: &crate::inputs::Inputs, job: &Job, sink: &mut Output) -> i32 {
     crate::signals::arm();
-    let store = Store::open(&inputs.root, ctx_core::rhythm_records::RHYTHM_NS);
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(
+        &inputs.opened,
+        &inputs.edge,
+        ctx_core::rhythm_records::RHYTHM_NS,
+    );
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered {
             answer, landing, ..

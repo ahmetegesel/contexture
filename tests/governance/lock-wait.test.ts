@@ -237,6 +237,8 @@ type Waiter = { api: string; re: RegExp; arg: number; bare: boolean };
 
 const WAITERS: readonly Waiter[] = [
   { api: 'lockdir::take', re: /\blockdir::take\s*\(/g, arg: 2, bare: false },
+  { api: 'lockdir::take_steps_owned', re: /\blockdir::take_steps_owned\s*\(/g, arg: 3, bare: false },
+  { api: 'registry::acquire', re: /\bregistry::acquire\s*\(/g, arg: 2, bare: false },
   { api: 'Turn::take_waiting', re: /\bTurn::take_waiting\s*\(/g, arg: 3, bare: false },
   { api: 'LibLock::take_waiting', re: /\bLibLock::take_waiting\s*\(/g, arg: 3, bare: false },
   { api: 'FileTurn::take', re: /\bFileTurn::take\s*\(/g, arg: 3, bare: false },
@@ -254,7 +256,7 @@ const WAITERS: readonly Waiter[] = [
 ];
 
 // a wait value the product may hand in: the one constant or a named wait parameter
-const ALLOWED_WAIT = /^(?:ctx_storage::LOCK_WAIT|crate::LOCK_WAIT|LOCK_WAIT|self\.wait|wait)$/;
+const ALLOWED_WAIT = /^(?:ctx_storage::LOCK_WAIT|crate::LOCK_WAIT|LOCK_WAIT|self\.wait|disk_wait|wait)$/;
 
 type WaitCall = { api: string; file: string; at: number; arg: string | null; text: string };
 
@@ -423,7 +425,8 @@ describe('the lock wait census: one constant, every caller handed it, no second 
     expect(r.calls.length).toBeGreaterThanOrEqual(50);
     const apis = new Set(r.calls.map((c) => c.api));
     for (const api of [
-      'lockdir::take',
+      'lockdir::take_steps_owned',
+      'registry::acquire',
       'Turn::take_waiting',
       'LibLock::take_waiting',
       'FileTurn::take',
@@ -437,8 +440,10 @@ describe('the lock wait census: one constant, every caller handed it, no second 
     ]) {
       expect(apis).toContain(api);
     }
-    expect(r.calls.some((c) => c.file === TURN && c.api === 'lockdir::take' && c.arg?.replace(/\s+/g, '') === 'wait')).toBe(true);
-    expect(r.calls.some((c) => c.file === 'base/crates/engine/src/config/writer.rs' && c.api === 'lockdir::take' && c.arg?.replace(/\s+/g, '') === 'wait')).toBe(true);
+    expect(r.calls.some((c) => c.file === TURN && c.api === 'lockdir::take_steps_owned' && c.arg?.replace(/\s+/g, '') === 'wait')).toBe(true);
+    expect(r.calls.some((c) => c.file === TURN && c.api === 'registry::acquire' && c.arg?.replace(/\s+/g, '') === 'wait')).toBe(true);
+    expect(r.calls.some((c) => c.file === 'base/crates/engine/src/config/writer.rs' && c.api === 'lockdir::take_steps_owned' && c.arg?.replace(/\s+/g, '') === 'wait')).toBe(true);
+    expect(r.calls.some((c) => c.file === 'base/crates/engine/src/config/writer.rs' && c.api === 'registry::acquire' && c.arg?.replace(/\s+/g, '') === 'wait')).toBe(true);
     expect(r.calls.some((c) => c.file === STORAGE_LIB || c.file === 'base/crates/storage/src/posix/mod.rs' || c.file === 'base/crates/storage/src/resolver/mod.rs')).toBe(true);
     expect(r.remainder).toEqual([]);
   });

@@ -3,7 +3,7 @@
 //! asked for.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, HookTell, Landing, Plan, Unit, ERR_ENTITY_EXISTS,
+    Answer, Data, Decision, Function, HookTell, Landing, Plan, Refusal, Unit, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
 use crate::job::RecordJob;
@@ -70,14 +70,28 @@ fn prefix_keys(data: &Data, prefix: &[u8]) -> Vec<Vec<u8>> {
     }
 }
 
-fn stamp_gate(job: &RecordJob, data: &Data, act: &[u8]) -> Option<Vec<u8>> {
-    let raw = job.flag(b"rhythm")?;
-    let stamp = crate::unit_records::stamp::parse_stamp_flag(raw)?;
+fn stamp_gate(
+    job: &RecordJob,
+    data: &Data,
+    function: Function,
+    act: &[u8],
+) -> Result<Option<Vec<u8>>, Decision> {
+    let Some(raw) = job.flag(b"rhythm") else {
+        return Ok(None);
+    };
+    let Some(stamp) = crate::unit_records::stamp::parse_stamp_flag(raw) else {
+        return Ok(None);
+    };
     match data.rhythm_in_force(Some(&stamp.name)) {
-        Some(crate::contract::RhythmInForce::Steps { steps, .. }) => {
-            crate::unit_records::stamp::check_stamp_against(&stamp, steps, act).ok()
+        Some(Err(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            f.call,
+            f.failed.clone(),
+        ))),
+        Some(Ok(crate::contract::RhythmInForce::Steps { steps, .. })) => {
+            Ok(crate::unit_records::stamp::check_stamp_against(&stamp, steps, act).ok())
         }
-        _ => None,
+        _ => Ok(None),
     }
 }
 
@@ -129,7 +143,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
         None => None,
     };
     // The unit must not exist yet.
-    match need_value(data, &unit) {
+    match need_value(data, &unit, function) {
         Err(d) => return d,
         Ok(Some(_)) => {
             return refuse_text(function, ERR_ENTITY_EXISTS, unit_text::begin_exists(&unit));
@@ -202,6 +216,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &base, &unit_actions, Vec::new(), None, None, None) {
         Ok(p) => plans.push(p),
@@ -248,6 +263,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&wait_key),
             now,
             today,
+            caller: &job.caller,
         };
         match crate::unit_records::plan_fields_unwalked(data, &wb, &wait_actions, Vec::new()) {
             Ok(p) => plans.push(p),
@@ -292,6 +308,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&note_key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields(data, &nb, &note_actions, Vec::new(), None, None, None) {
             Ok(p) => plans.push(p),
@@ -315,7 +332,7 @@ pub fn answer_unit_begin(
     let act: &[u8] = unit_text::ACT_BEGIN;
     let unit = unit_slug(job.operand(0)?)?;
     let objective = job.flag(b"objective")?;
-    let gate = stamp_gate(job, data, act);
+    let gate = stamp_gate(job, data, Function::RecordUnitBegin, act).ok()?;
     let mut part_line: Option<(Vec<u8>, Vec<u8>, Vec<u8>)> = None;
     if let Some(addr) = job.flag(b"part-of") {
         let (master, _scope) = parse_scope_ref(addr)?;
@@ -472,6 +489,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &ub, &unit_actions, old_refs, None, None, None) {
         Ok(p) => plans.push(p),
@@ -516,6 +534,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(data, &wb, &wait_actions, Vec::new(), None, None, None) {
                 Ok(p) => plans.push(p),
@@ -539,7 +558,7 @@ pub fn answer_unit_close(
     let act: &[u8] = unit_text::ACT_CLOSE;
     let unit = unit_slug(job.operand(0)?)?;
     let outcome: &[u8] = job.flag(b"outcome").filter(|v| !v.is_empty())?;
-    let gate = stamp_gate(job, data, act);
+    let gate = stamp_gate(job, data, Function::RecordUnitClose, act).ok()?;
     let prefix = {
         let mut p = unit.clone();
         p.extend_from_slice(b"/finding/");
@@ -689,6 +708,7 @@ pub fn decide_unit_reopen(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &ub, &actions, old_refs, Some(how), Some(&why), None) {
         Ok(p) => done(vec![p], Vec::new()),
@@ -707,7 +727,7 @@ pub fn answer_unit_reopen(
         return None;
     }
     let unit = unit_slug(job.operand(0)?)?;
-    let gate = stamp_gate(job, data, b"reopen");
+    let gate = stamp_gate(job, data, Function::RecordUnitReopen, b"reopen").ok()?;
     let changed = job.flag(b"changed").filter(|v| !v.is_empty());
     let wrong = job.flag(b"wrong").filter(|v| !v.is_empty());
     let out = if changed.is_none() && wrong.is_none() {
@@ -978,6 +998,7 @@ pub fn decide_unit_update(job: &RecordJob, data: &Data) -> Decision {
         scope: None,
         now,
         today,
+        caller: &job.caller,
     };
     let plans = if matches!(spec.part, b"repos" | b"part_of" | b"ref_units") {
         match plan_fields(
@@ -1046,7 +1067,7 @@ pub fn answer_unit_update(
         )
     };
     let refs = referrers(data, &unit_address(&unit));
-    let gate = stamp_gate(job, data, act);
+    let gate = stamp_gate(job, data, Function::RecordUnitUpdate, act).ok()?;
     let out = if unchanged {
         unit_text::update_answer_unchanged(
             &unit_address(&unit),

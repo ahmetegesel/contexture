@@ -29,6 +29,10 @@ fn one(data: &mut Data, key: Key, value: Option<Vec<u8>>) {
     });
 }
 
+fn answered(data: &Data, key: &Key) -> bool {
+    data.group(std::slice::from_ref(key)).is_some()
+}
+
 fn state(status: &str, refs: &str) -> Vec<u8> {
     format!("status: {status}\ncurrent_anchor: A1\nobjective: \"a unit\"\nrepos: []\nref_sessions: {refs}\n")
         .into_bytes()
@@ -107,16 +111,21 @@ fn ready(j: &RefsTo, all: bool) -> Data {
         };
         let refs: Vec<&str> = keys.iter().map(|k| k.as_str()).collect();
         prefix(&mut d, p, &refs);
+        let missing: Vec<Vec<Key>> = refs
+            .iter()
+            .map(|k| Key::new(k.as_bytes().to_vec()))
+            .filter(|k| !answered(&d, k))
+            .map(|k| vec![k])
+            .collect();
         assert_eq!(
             lacked(decide_refs_to(j, &d)),
-            Lacked::Groups {
-                groups: refs
-                    .iter()
-                    .map(|k| vec![Key::new(k.as_bytes().to_vec())])
-                    .collect()
-            }
+            Lacked::Groups { groups: missing }
         );
         for k in refs {
+            let key = Key::new(k.as_bytes().to_vec());
+            if answered(&d, &key) {
+                continue;
+            }
             let value = if k.ends_with("/state") {
                 Some(state(
                     if u == "u-b" && all {
@@ -131,7 +140,7 @@ fn ready(j: &RefsTo, all: bool) -> Data {
             } else {
                 None
             };
-            one(&mut d, Key::new(k.as_bytes().to_vec()), value);
+            one(&mut d, key, value);
         }
     }
     d
@@ -195,9 +204,9 @@ fn the_decision_runs_once_for_each_set_and_never_once_for_each_key() {
         }
     }
     let (d, rounds, calls) = drive(&j, &listing, &values);
-    // The listing, the three states, and for each unit its prefix and its state, three parts,
-    // and thirty lane artifacts: today's single calls, one for each key.
-    assert_eq!(calls, 1 + 3 + 3 * (1 + 1 + 3 + 30));
+    // The listing, the three states, and for each unit its prefix and its three parts and thirty
+    // lane artifacts: the state already answered is reused, one call for each remaining key.
+    assert_eq!(calls, 1 + 3 + 3 * (1 + 3 + 30));
     // The listing, the states as one set, each unit's prefix and its artifacts as one set, then
     // the plan: never a run of the decision for each key.
     assert_eq!(rounds, 1 + 1 + 3 * 2 + 1);

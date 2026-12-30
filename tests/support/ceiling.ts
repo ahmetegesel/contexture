@@ -1,13 +1,14 @@
 // The ceiling on program starts: the tracked tests/ledger/ceiling.tsv states, for the everyday
 // set (the fast set's 16 projects) and the release set (the heavy set's five projects), the
-// highest product_calls (every launch-log call line, one program start) and storage_calls (the
-// sum of a call's storage entries) a logged run may make for (all) and for each project. lowest is
-// the floor recorded; ceiling is the current limit; reason is '-' when the ceiling equals the
-// floor and a non-placeholder sentence when it stands above it, so raising a ceiling above its
-// floor is a visible tracked edit that is refused without a reason. A logged run is a folder of
-// worker-*.jsonl files written by tests/support/exec.ts. A count above the ceiling exits 1 naming
-// every breach and the closed-list cases new for the over-ceiling projects; lowering to a measured
-// run is one command, --lower, which never raises. Time printed with a run gates nothing.
+// highest product_calls (every launch-log call line, one program start), storage_calls (the sum
+// of a call's storage entries) and child_starts (the sum of a call's child starts) a logged run
+// may make for (all) and for each project. lowest is the floor recorded; ceiling is the current
+// limit; reason is '-' when the ceiling equals the floor and a non-placeholder sentence when it
+// stands above it, so raising a ceiling above its floor is a visible tracked edit that is refused
+// without a reason. A logged run is a folder of worker-*.jsonl files written by
+// tests/support/exec.ts. A count above the ceiling exits 1 naming every breach and the
+// closed-list cases new for the over-ceiling projects; lowering to a measured run is one command,
+// --lower, which never raises. Time printed with a run gates nothing.
 //
 //   bun tests/support/ceiling.ts --check --set=<everyday|release> --log=<dir>
 //       [--ceiling-file=<path>] [--closed-list=<path>] [--previous-closed-list=<path>]
@@ -17,11 +18,14 @@
 // The table's header is exact, tab-separated: set project metric lowest ceiling reason. Every cell
 // escapes backslash, tab, newline, and carriage return as \\, \t, \n, and \r. Rows sort by set
 // (everyday then release), project ((all) first then ascending), metric (product_calls then
-// storage_calls), and every set, project and metric row is required with no extra or duplicate
-// row. Product calls count every launch call line; storage calls add storage.length over calls
-// whose storage is a non-null array (an empty array adds 0 and counts as null-storage); the
-// storage channel is POSIX only, so a log whose every call carries null storage prints a notice
-// and the POSIX ceiling governs. Call files map tests/<project>/... to that project,
+// storage_calls then child_starts), and every set, project and metric row is required with no
+// extra or duplicate row: 69 rows live. Product calls count every launch call line; storage calls
+// add storage.length over calls whose storage is a non-null array (an empty array adds 0 and
+// counts as null-storage); child starts add the call line's children, a non-negative safe integer
+// required on every call line, whether or not the call carries storage, and a missing, negative
+// or non-integer children is a malformed log (exit 1). The library counter runs on every platform,
+// so a log whose every call carries null storage prints a notice that storage calls read zero,
+// and the ceiling still governs. Call files map tests/<project>/... to that project,
 // extensions/<ext>/tests/... to <ext>, and tests/fixtures/worked-package/tests/... to packages;
 // any other file or a project outside the set's rows fails naming the file and project. The
 // previous closed list is injected as text for pure checks; the command line reads the closed list
@@ -46,7 +50,7 @@ export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/
 export const HEADER = ['set', 'project', 'metric', 'lowest', 'ceiling', 'reason'] as const;
 export const SETS = ['everyday', 'release'] as const;
 export type CeilingSetName = (typeof SETS)[number];
-export const METRICS = ['product_calls', 'storage_calls'] as const;
+export const METRICS = ['product_calls', 'storage_calls', 'child_starts'] as const;
 export type CeilingMetricName = (typeof METRICS)[number];
 export const ALL = '(all)';
 
@@ -87,7 +91,8 @@ const isPlaceholderReason = (text: string): boolean => {
 
 const setRank = (set: string): number => (set === 'everyday' ? 0 : set === 'release' ? 1 : 2);
 const projectRank = (project: string): number => (project === ALL ? 0 : 1);
-const metricRank = (metric: string): number => (metric === 'product_calls' ? 0 : metric === 'storage_calls' ? 1 : 2);
+const metricRank = (metric: string): number =>
+  metric === 'product_calls' ? 0 : metric === 'storage_calls' ? 1 : metric === 'child_starts' ? 2 : 3;
 
 const compareRows = (
   a: { set: string; project: string; metric: string },
@@ -191,6 +196,7 @@ export const ceilingErrors = (text: string): string[] => [...parseCeiling(text).
 export interface ProjectCount {
   product_calls: number;
   storage_calls: number;
+  child_starts: number;
   null_storage: number;
 }
 
@@ -222,7 +228,7 @@ export const projectOfCallFile = (file: string): string | null => {
 };
 
 export const countLoggedRun = (logDir: string, set: CeilingSetName): LogCount => {
-  const zero = (): ProjectCount => ({ product_calls: 0, storage_calls: 0, null_storage: 0 });
+  const zero = (): ProjectCount => ({ product_calls: 0, storage_calls: 0, child_starts: 0, null_storage: 0 });
   const base = {
     logDir,
     set,
@@ -283,8 +289,13 @@ export const countLoggedRun = (logDir: string, set: CeilingSetName): LogCount =>
         errors.push(`${name}:${i + 1}: malformed JSONL (call line has no file)`);
         continue;
       }
+      if (typeof line.children !== 'number' || !Number.isSafeInteger(line.children) || line.children < 0) {
+        errors.push(`${name}:${i + 1}: malformed JSONL (call line children must be a non-negative integer)`);
+        continue;
+      }
       calls += 1;
       totals.product_calls += 1;
+      totals.child_starts += line.children;
       const file = line.file;
       const project = projectOfCallFile(file);
       if (project === null) {
@@ -298,6 +309,7 @@ export const countLoggedRun = (logDir: string, set: CeilingSetName): LogCount =>
       callFiles.add(file);
       const entry = projects[project] ?? (projects[project] = zero());
       entry.product_calls += 1;
+      entry.child_starts += line.children;
       const storage = line.storage;
       if (Array.isArray(storage)) {
         const added = storage.length;
@@ -429,10 +441,10 @@ export const checkCeiling = (options: CheckCeilingOptions): CheckCeilingResult =
     };
   }
 
-  const summary = `ceiling: ok (${set}: ${run.totals.product_calls} product calls, ${run.totals.storage_calls} storage calls, ${run.callFiles.length} files; within ${parsed.rows.length} row ceilings)`;
+  const summary = `ceiling: ok (${set}: ${run.totals.product_calls} product calls, ${run.totals.storage_calls} storage calls, ${run.totals.child_starts} child starts, ${run.callFiles.length} files; within ${parsed.rows.length} row ceilings)`;
   const out: string[] = [summary];
   if (run.calls > 0 && run.totals.null_storage === run.calls) {
-    out.push('notice: no call carries storage data (the storage channel is POSIX only); the POSIX ceiling governs');
+    out.push('notice: no call carries storage data (every call carries null storage); storage calls read zero');
   }
   let timeLine: string | null = null;
   if (options.wallText !== undefined && options.wallText !== null) {
@@ -638,7 +650,12 @@ const snapshotFromGit = (): { text: string; label: string } | null => {
   const log = spawnSync('git', ['log', '-1', '--format=%H', '--', 'tests/ledger/ceiling.tsv'], { cwd: repo, encoding: 'utf8' });
   const sha = (log.stdout ?? '').trim();
   if (log.error || log.status !== 0 || !/^[0-9a-f]{7,40}$/.test(sha)) return null;
-  const show = spawnSync('git', ['show', `${sha}:tests/ledger/closed-list.tsv`], { cwd: repo, encoding: 'utf8' });
+  // the closed list is over 1 MiB, so the default 1 MiB spawn buffer fails ENOBUFS on a breach
+  const show = spawnSync('git', ['show', `${sha}:tests/ledger/closed-list.tsv`], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
   if (show.error || show.status !== 0) return null;
   return { text: show.stdout, label: `commit ${sha}` };
 };

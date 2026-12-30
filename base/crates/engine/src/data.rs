@@ -82,7 +82,8 @@ fn identity(sink: &mut Output) -> Result<(Vec<u8>, Vec<u8>), i32> {
 /// The caller's data file read through the storage core's reader, with the field lines its
 /// declaration carries.
 fn declaration(root: &[u8], ns: &[u8], sink: &mut Output) -> Result<Vec<Vec<u8>>, i32> {
-    let (rc, answer, stderr) = ctx_storage::store_data::call(root, &[ns, b"--with-fields"]);
+    let answer = ctx_storage::store_data::answer(Some(root), b"", &[ns, b"--with-fields"]);
+    let (rc, answer, stderr) = (answer.rc, answer.stdout, answer.stderr);
     if rc != 0 {
         let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
         let line = first.strip_prefix(b"store-data: ").unwrap_or(first);
@@ -124,7 +125,7 @@ fn declaration(root: &[u8], ns: &[u8], sink: &mut Output) -> Result<Vec<Vec<u8>>
     Ok(fields)
 }
 
-pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
+pub fn main(d: &Drawer, app: &crate::inputs::App, args: &[OsString], sink: &mut Output) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let (ns, _dir) = match identity(sink) {
         Ok(v) => v,
@@ -134,7 +135,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let inputs = crate::inputs::gather(&d.root, &d.dir);
+    let inputs = crate::inputs::gather(app);
     let c = Call { inputs, ns, fields };
     let Some((op, rest)) = a.split_first() else {
         return usage(sink);
@@ -146,7 +147,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         b"search" => ops::search(&c, rest, sink),
         b"root" => ops::root(&c, rest, sink),
         b"record-get" => record::get(&c, rest, sink),
-        b"record-write" => record_write::write(&c, &d.dir, rest, sink),
+        b"record-write" => record_write::write(&c, rest, sink),
         b"--help" | b"-h" => {
             out(&q(&[USAGE, b"\n"]), sink);
             0

@@ -107,19 +107,28 @@ pub fn decide_ref_check(job: &RefCheck, data: &Data) -> Decision {
             };
             let owner = r.owner().to_vec();
             let kind = match data.address(&r) {
-                Some(crate::contract::AddressOutcome::Seen) => continue,
-                Some(crate::contract::AddressOutcome::Missing) => RefusalKind::RefCheckMissing {
-                    label: job.label.clone(),
-                    reference: value.to_vec(),
-                },
-                Some(crate::contract::AddressOutcome::NoSuchOwner) => {
+                Some(Ok(crate::contract::AddressOutcome::Seen)) => continue,
+                Some(Err(f)) => {
+                    return Decision::refused(Refusal::unreadable(
+                        function,
+                        f.call,
+                        f.failed.clone(),
+                    ))
+                }
+                Some(Ok(crate::contract::AddressOutcome::Missing)) => {
+                    RefusalKind::RefCheckMissing {
+                        label: job.label.clone(),
+                        reference: value.to_vec(),
+                    }
+                }
+                Some(Ok(crate::contract::AddressOutcome::NoSuchOwner)) => {
                     RefusalKind::RefCheckOwnerNotInstalled {
                         label: job.label.clone(),
                         reference: value.to_vec(),
                         owner,
                     }
                 }
-                Some(crate::contract::AddressOutcome::NoGetVerb) => {
+                Some(Ok(crate::contract::AddressOutcome::NoGetVerb)) => {
                     RefusalKind::RefCheckOwnerNoGetVerb {
                         label: job.label.clone(),
                         reference: value.to_vec(),
@@ -822,7 +831,7 @@ mod tests {
         let mut data = crate::contract::Data::new();
         data.add(Ask::Address {
             address: r.clone(),
-            outcome: AddressOutcome::Seen,
+            answer: Ok(AddressOutcome::Seen),
         });
         // the second address is still unanswered: the walk lacks it
         assert_eq!(
@@ -833,7 +842,7 @@ mod tests {
         );
         data.add(Ask::Address {
             address: Ref::new(b"memos#x/y").expect("a full address"),
-            outcome: AddressOutcome::NoSuchOwner,
+            answer: Ok(AddressOutcome::NoSuchOwner),
         });
         match decide_ref_check(&job, &data) {
             Decision::Refused(r) => assert_eq!(

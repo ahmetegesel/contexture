@@ -696,6 +696,7 @@ fn decide_migrated_set(job: &StoreSet, raw: &[u8], data: &Data) -> Decision {
             let old_ver = mechanical::version_of(&old_rec);
             let record_name = join(&[&job.container, b"/", &job.id]);
             let tkey = trace_key(&record_name, old_ver);
+            let caller = job.caller.line();
             let trace_bytes = build_trace(&TraceSpec {
                 module: b"store",
                 record_name: &record_name,
@@ -704,7 +705,7 @@ fn decide_migrated_set(job: &StoreSet, raw: &[u8], data: &Data) -> Decision {
                 change: Change::NotSaid,
                 why: None,
                 part: None,
-                caller: None,
+                caller: caller.as_deref(),
                 unit: None,
                 scope: None,
                 old_bytes: &old_bytes,

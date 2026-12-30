@@ -287,9 +287,11 @@ pub fn link_shaped(drawer: &[u8]) -> bool {
 }
 
 /// The refusal line ctx migrate prints when a current drawer's runtime anchor names no runnable
-/// binary while the seven entries are the product's own: only the anchor is wrong, so the one
-/// re-point is the whole fix. None in every other state (a working anchor, or entries that are
-/// not the product's).
+/// binary while the seven entries are the product's own: record reads and writes need no anchor,
+/// since the core file driver is called in process, but the tools, moves, and hooks started
+/// through the entries do, so ctx migrate refuses before the plan naming the one re-point that is
+/// the whole fix. None in every other state (a working anchor, or entries that are not the
+/// product's).
 pub fn repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
     #[cfg(unix)]
     {
@@ -309,7 +311,7 @@ pub fn repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
         if usable {
             return None;
         }
-        Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are links through it, so nothing reads the drawer until it names one: re-point it at this ctx (ln -sfn \"$(command -v ctx)\" .contexture/runtime), then retry".to_vec())
+        Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are links through it, so the tools, moves, and hooks started through them cannot run until it names one (a driver extension's tools, the move, and a hook's way back among them): re-point it at this ctx (ln -sfn \"$(command -v ctx)\" .contexture/runtime), then retry".to_vec())
     }
     #[cfg(not(unix))]
     {
@@ -326,7 +328,7 @@ pub fn repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
         if usable {
             return None;
         }
-        Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are files through it, so nothing reads the drawer until it names one: copy the machine ctx.exe over the anchor (or reinstall the machine ctx), then retry".to_vec())
+        Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are files through it, so the tools, moves, and hooks started through them cannot run until it names one (a driver extension's tools, the move, and a hook's way back among them): copy the machine ctx.exe over the anchor (or reinstall the machine ctx), then retry".to_vec())
     }
 }
 
@@ -421,9 +423,13 @@ mod tests {
         fs::remove_file(path_of(&anchor_at(&drawer))).expect("the anchor is removable");
         assert!(!anchored(&drawer));
         #[cfg(unix)]
-        assert!(
-            repair_line(&drawer).is_some_and(|l| String::from_utf8_lossy(&l).contains("re-point"))
-        );
+        {
+            let line = repair_line(&drawer).expect("a dangling anchor names the one re-point");
+            let text = String::from_utf8_lossy(&line);
+            assert!(text.contains("re-point"));
+            assert!(text.contains("the tools, moves, and hooks started through them cannot run"));
+            assert!(!text.contains("nothing reads"));
+        }
         let _ = fs::remove_dir_all(&root);
     }
 

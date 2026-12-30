@@ -1,10 +1,9 @@
 //! The front-door gate at dispatch: every key, prefix, value, and module declaration a store
 //! function takes meets the storage core's key rule, its namespace pattern, and its declaration
 //! rule before any driver runs. A put's and a batch's stdin are staged in a scratch file (a
-//! batch's without its NUL bytes), checked there, and handed to the driver as its stdin, the file
-//! unlinked before the exec.
+//! batch's without its NUL bytes), checked there, and handed to the driver as its input.
 
-use std::io::{Read, Write};
+use std::io::Write;
 
 use ctx_core::store_rule::key::{key_admits_for, reserved_area};
 use ctx_core::store_rule::{
@@ -12,25 +11,14 @@ use ctx_core::store_rule::{
     KeyFacts, KeyPatternRefusal, SearchRefusal,
 };
 
-use super::{arm, err_line, held, Res, INVALID, NOT_FOUND, READ, WRITE};
-use crate::drawer::under;
-use crate::posix::unescape;
+use crate::front::Front;
+use crate::posix::{unescape, End};
 use crate::store_data;
-use crate::sys::{
-    dirname, env_bytes, is_dir, is_root, mkdir_p, mktemp, path_of, q, readable, writable,
-};
+use crate::sys::{is_dir, mkdir_p, path_of, q, readable, writable};
+
+pub use crate::front::Admission;
 
 pub const CAP: u64 = 16_777_216;
-
-/// Which front-door admission a call carries: the module data program and plain store paths keep
-/// the strict key rule and namespace pattern, while the shared logic's record path admits valid
-/// keys under storage's reserved `_decl` and `_trace` areas ahead of both.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Admission {
-    #[default]
-    Module,
-    RecordPath,
-}
 
 fn reserved_key(key: &[u8], admission: Admission) -> bool {
     admission == Admission::RecordPath && reserved_area(key).is_some()
@@ -74,44 +62,27 @@ impl Decl {
     }
 }
 
-/// What the gate staged: the file, and a batch's bytes kept for the freeze's second check.
+/// What the gate staged: the file, a batch's wire bytes kept for the freeze's second check, and
+/// the payload bytes handed to the driver.
 #[derive(Default)]
 pub struct Staged {
     pub file: Option<Vec<u8>>,
     pub wire: Option<Vec<u8>>,
+    pub payload: Option<Vec<u8>>,
 }
 
-/// The workspace root the resolver finds for a declaration: the walk up from the working folder
-/// to the nearest folder holding `.contexture`, its root tested before the walk stops, else the
-/// working folder.
-fn workspace_root(pwd: &[u8]) -> Vec<u8> {
-    let mut ws = pwd.to_vec();
-    loop {
-        if !ws.is_empty() && is_dir(&under(&ws, b".contexture")) {
-            return ws;
-        }
-        if ws.is_empty() || is_root(&ws) {
-            return pwd.to_vec();
-        }
-        let up = dirname(&ws);
-        if up == ws || up.is_empty() {
-            return pwd.to_vec();
-        }
-        ws = up;
-    }
-}
-
-impl Res {
-    fn kv_fail(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
-        err_line(&q(&[
+impl<'a> Front<'a> {
+    fn kv_fail(&mut self, rc: i32, code: &str, msg: &[u8]) -> End {
+        let line = q(&[
             &self.method,
             b": error: ",
             msg,
             b" (",
             code.as_bytes(),
             b")",
-        ]));
-        super::bail(rc)
+        ]);
+        self.err_line(&line);
+        End(rc)
     }
 
     /// The one namespace declaration read at the front door, best effort: a valid declaration
@@ -122,7 +93,7 @@ impl Res {
             return;
         }
         self.decl.read = true;
-        let ws = workspace_root(&self.pwd);
+        let ws = self.ws.root.clone();
         match store_data::read_declaration(&ws, ns) {
             Ok((decl, _path)) => {
                 self.decl.ns = ns.to_vec();
@@ -133,9 +104,9 @@ impl Res {
             }
             Err((code, msg)) => {
                 let (rc, c): (i32, &'static str) = match code {
-                    3 => (1, NOT_FOUND),
-                    2 => (2, READ),
-                    _ => (1, INVALID),
+                    3 => (1, super::NOT_FOUND),
+                    2 => (2, super::READ),
+                    _ => (1, super::INVALID),
                 };
                 self.decl.refusal = Some((rc, c, msg));
             }
@@ -146,125 +117,125 @@ impl Res {
     /// today's codes and lines under the dispatched function's label. A malformed declaration
     /// and a malformed field line refuse rc 1 ERR_INVALID_ARGUMENT, an undeclared namespace rc 1
     /// ERR_ENTITY_NOT_FOUND, and an unreadable declaration rc 2 ERR_STORAGE_READ.
-    pub fn ensure_decl(&mut self, ns: &[u8]) {
+    pub fn ensure_decl(&mut self, ns: &[u8]) -> Result<(), End> {
         self.read_best(ns);
         if let Some((rc, code, msg)) = self.decl.refusal.clone() {
-            self.kv_fail(rc, code, &msg);
+            return Err(self.kv_fail(rc, code, &msg));
         }
+        Ok(())
     }
 
-    fn kv_malformed(&self, key: &[u8]) -> ! {
-        self.kv_fail(1, INVALID, &q(&[b"malformed key '", &kr_esc(key), b"'"]))
+    fn kv_malformed(&mut self, key: &[u8]) -> End {
+        let msg = q(&[b"malformed key '", &kr_esc(key), b"'"]);
+        self.kv_fail(1, super::INVALID, &msg)
     }
 
-    fn kv_pattern_refuse(&self, key: &[u8], pattern: &[u8]) -> ! {
-        self.kv_fail(
-            1,
-            INVALID,
-            &q(&[
-                b"key '",
-                &kr_esc(key),
-                b"' does not match the namespace pattern '",
-                pattern,
-                b"'",
-            ]),
-        )
+    fn kv_pattern_refuse(&mut self, key: &[u8], pattern: &[u8]) -> End {
+        let msg = q(&[
+            b"key '",
+            &kr_esc(key),
+            b"' does not match the namespace pattern '",
+            pattern,
+            b"'",
+        ]);
+        self.kv_fail(1, super::INVALID, &msg)
     }
 
     /// The gate's key rule pass before the declaration gate, with the declaration's suffix and
     /// multi facts when it parses and the empty default when it does not; every malformed key
     /// refuses in order before the first pattern refusal across a batched get.
-    fn kv_key_rules(&self, keys: &[Vec<u8>], admission: Admission) {
+    fn kv_key_rules(&mut self, keys: &[Vec<u8>], admission: Admission) -> Result<(), End> {
         for key in keys {
-            self.kv_key_rule(key, admission);
+            self.kv_key_rule(key, admission)?;
         }
+        Ok(())
     }
 
     /// One key's key rule before the declaration gate; a reserved key on the record path passes
     /// ahead of the strict key rule while keeping its 512-byte cap and non-empty segments.
-    fn kv_key_rule(&self, key: &[u8], admission: Admission) {
+    fn kv_key_rule(&mut self, key: &[u8], admission: Admission) -> Result<(), End> {
         if reserved_key(key, admission) {
             if key_admits_for(&self.decl.facts(), key, true).is_err() {
-                self.kv_malformed(key);
+                return Err(self.kv_malformed(key));
             }
-            return;
+            return Ok(());
         }
         if !key_ok(key, &self.decl.suffix, self.decl.multi) {
-            self.kv_malformed(key);
+            return Err(self.kv_malformed(key));
         }
+        Ok(())
     }
 
     /// The namespace pattern after the declaration gate, over a key the key rule passed; a
     /// reserved key on the record path passes ahead of the module pattern.
-    fn kv_pattern(&self, key: &[u8], admission: Admission) {
+    fn kv_pattern(&mut self, key: &[u8], admission: Admission) -> Result<(), End> {
         if reserved_key(key, admission) {
             if key_admits_for(&self.decl.facts(), key, true).is_err() {
-                self.kv_malformed(key);
+                return Err(self.kv_malformed(key));
             }
-            return;
+            return Ok(());
         }
         let facts = self.decl.facts();
         match key_admits(&facts, key) {
-            Err(KeyPatternRefusal::Malformed) => self.kv_malformed(key),
-            Err(KeyPatternRefusal::Pattern { pattern }) => self.kv_pattern_refuse(key, &pattern),
-            Ok(()) => {}
+            Err(KeyPatternRefusal::Malformed) => Err(self.kv_malformed(key)),
+            Err(KeyPatternRefusal::Pattern { pattern }) => {
+                Err(self.kv_pattern_refuse(key, &pattern))
+            }
+            Ok(()) => Ok(()),
         }
     }
 
-    fn kv_patterns(&self, keys: &[Vec<u8>], admission: Admission) {
+    fn kv_patterns(&mut self, keys: &[Vec<u8>], admission: Admission) -> Result<(), End> {
         for key in keys {
-            self.kv_pattern(key, admission);
+            self.kv_pattern(key, admission)?;
         }
+        Ok(())
     }
 
     /// The listing prefix check: the record path admits a valid prefix under a reserved area
     /// while plain store paths keep the strict prefix rule and refuse a leading underscore area.
-    fn kv_list_prefix(&self, prefix: &[u8], admission: Admission) {
+    fn kv_list_prefix(&mut self, prefix: &[u8], admission: Admission) -> Result<(), End> {
         if !list_prefix_ok_for(
             prefix,
             &self.decl.suffix,
             self.decl.multi,
             admission == Admission::RecordPath,
         ) {
-            self.kv_fail(
-                1,
-                INVALID,
-                &q(&[b"malformed key prefix '", &kr_esc(prefix), b"'"]),
-            );
+            let msg = q(&[b"malformed key prefix '", &kr_esc(prefix), b"'"]);
+            return Err(self.kv_fail(1, super::INVALID, &msg));
         }
+        Ok(())
     }
 
-    fn kv_whole_prefix(&self, prefix: &[u8]) {
+    fn kv_whole_prefix(&mut self, prefix: &[u8]) -> Result<(), End> {
         if !whole_prefix_ok(prefix, &self.decl.suffix, self.decl.multi) {
-            self.kv_fail(
-                1,
-                INVALID,
-                &q(&[b"malformed key prefix '", &kr_esc(prefix), b"'"]),
-            );
+            let msg = q(&[b"malformed key prefix '", &kr_esc(prefix), b"'"]);
+            return Err(self.kv_fail(1, super::INVALID, &msg));
         }
+        Ok(())
     }
 
     /// One search refusal under the store.search label, its exact today's line; the section
     /// clash keeps its inner frame, doubled by design.
-    pub fn search_fail(&self, r: SearchRefusal, registered: &[&[u8]]) -> ! {
+    pub fn search_fail(&mut self, r: SearchRefusal, registered: &[&[u8]]) -> End {
         match r {
             SearchRefusal::Args => self.kv_fail(
                 1,
-                INVALID,
+                super::INVALID,
                 b"store.search takes the namespace, the mode, and an optional limit",
             ),
             SearchRefusal::MalformedMode { mode } => {
-                self.kv_fail(1, INVALID, &q(&[b"malformed mode '", &mode, b"'"]))
+                let msg = q(&[b"malformed mode '", &mode, b"'"]);
+                self.kv_fail(1, super::INVALID, &msg)
             }
-            SearchRefusal::MalformedLimit { limit } => self.kv_fail(
-                1,
-                INVALID,
-                &q(&[
+            SearchRefusal::MalformedLimit { limit } => {
+                let msg = q(&[
                     b"--limit takes a number, 0 for every result: '",
                     &limit,
                     b"'",
-                ]),
-            ),
+                ]);
+                self.kv_fail(1, super::INVALID, &msg)
+            }
             SearchRefusal::ModeNotRegistered { mode } => {
                 let names: Vec<Vec<u8>> = if registered.is_empty() {
                     vec![b"exact".to_vec()]
@@ -272,46 +243,42 @@ impl Res {
                     registered.iter().map(|m| m.to_vec()).collect()
                 };
                 let list = names.join(&b", "[..]);
-                self.kv_fail(
-                    1,
-                    "ERR_CAPABILITY_UNSUPPORTED",
-                    &q(&[
-                        b"mode '",
-                        &mode,
-                        b"' is not registered; registered modes: ",
-                        &list,
-                    ]),
-                )
+                let msg = q(&[
+                    b"mode '",
+                    &mode,
+                    b"' is not registered; registered modes: ",
+                    &list,
+                ]);
+                self.kv_fail(1, "ERR_CAPABILITY_UNSUPPORTED", &msg)
             }
             SearchRefusal::DuplicateQuery => {
-                self.kv_fail(1, INVALID, b"duplicate payload line 'query='")
+                self.kv_fail(1, super::INVALID, b"duplicate payload line 'query='")
             }
-            SearchRefusal::UnknownPayloadLine { line } => self.kv_fail(
-                1,
-                INVALID,
-                &q(&[b"unknown payload line '", &line, b"' (query= only)"]),
-            ),
-            SearchRefusal::MissingQuery => self.kv_fail(1, INVALID, b"missing the query payload"),
-            SearchRefusal::EmptyQuery => self.kv_fail(1, INVALID, b"the search query is empty"),
-            SearchRefusal::SectionClash { key } => self.kv_fail(
-                1,
-                INVALID,
-                &q(&[
+            SearchRefusal::UnknownPayloadLine { line } => {
+                let msg = q(&[b"unknown payload line '", &line, b"' (query= only)"]);
+                self.kv_fail(1, super::INVALID, &msg)
+            }
+            SearchRefusal::MissingQuery => {
+                self.kv_fail(1, super::INVALID, b"missing the query payload")
+            }
+            SearchRefusal::EmptyQuery => {
+                self.kv_fail(1, super::INVALID, b"the search query is empty")
+            }
+            SearchRefusal::SectionClash { key } => {
+                let msg = q(&[
                     b"store.search: error: key '",
                     &key,
                     b"' matches document rules with different sections",
-                ]),
-            ),
+                ]);
+                self.kv_fail(1, super::INVALID, &msg)
+            }
         }
     }
 
-    /// kv_stage: stdin staged in a file of the per verb scratch root, else the drawer's scratch,
-    /// else the system temp's contexture folder for this user; a batch (wire) without its NUL
-    /// bytes. From the staging on a hangup, interrupt, or termination removes the file and exits
-    /// 129, 130, or 143. Answers the bytes staged, a batch's kept.
-    fn kv_stage(&mut self, wire: bool) -> u64 {
-        arm();
-        let scratch = env_bytes("CTX_SCRATCH_ROOT");
+    /// The per-verb stage file in the call's scratch root, else the drawer's scratch, else its
+    /// temporary fallback folder, created and registered under the signal hold.
+    fn open_stage(&mut self) -> Option<(Vec<u8>, std::fs::File)> {
+        let scratch = self.scratch_root.clone();
         let tmp = q(&[&self.ctx, b"/tmp"]);
         let usable = |d: &[u8]| (is_dir(d) || mkdir_p(d)) && writable(d);
         let dir = if !scratch.is_empty() && usable(&scratch) {
@@ -319,68 +286,91 @@ impl Res {
         } else if usable(&tmp) {
             tmp
         } else {
-            let mut base = env_bytes("TMPDIR");
-            if base.is_empty() {
-                base = b"/tmp".to_vec();
-            }
-            let d = q(&[&base, b"/contexture-", &env_bytes("USER")]);
+            let d = self.ws.fallback_tmp.clone();
             mkdir_p(&d);
             d
         };
-        let mut h = held();
-        let Some((path, mut file)) = mktemp(&q(&[&dir, b"/store-gate."])) else {
-            drop(h);
-            self.kv_fail(2, WRITE, b"cannot stage the payload")
+        let (path, file) = self.mktemp_nonce(&q(&[&dir, b"/store-gate."]))?;
+        self.held().stage = Some(path.clone());
+        Some((path, file))
+    }
+
+    /// A registered empty stage placeholder while a batch's stdin is read, so a held stdin shows
+    /// its stage; the caller clears it before the gate stages the payload normally.
+    pub(crate) fn stage_placeholder(&mut self) {
+        self.arm();
+        let _ = self.open_stage();
+    }
+
+    pub(crate) fn clear_placeholder(&mut self) {
+        let stage = {
+            let mut h = self.held();
+            let stage = h.stage.take();
+            h.armed = false;
+            stage
         };
-        h.stage = Some(path.clone());
-        self.staged.file = Some(path);
-        drop(h);
-        let mut kept = wire.then(Vec::new);
-        let mut buf = vec![0u8; 1 << 16];
-        let mut size = 0u64;
-        let Ok(mut input) = crate::sys::stdin_reader() else {
-            self.kv_fail(2, WRITE, b"cannot stage the payload")
-        };
-        loop {
-            let n = match input.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(_) => self.kv_fail(2, WRITE, b"cannot stage the payload"),
-            };
-            let chunk: Vec<u8>;
-            let bytes = if let Some(k) = kept.as_mut() {
-                chunk = buf[..n].iter().copied().filter(|&c| c != 0).collect();
-                k.extend_from_slice(&chunk);
-                &chunk[..]
-            } else {
-                &buf[..n]
-            };
-            if file.write_all(bytes).is_err() {
-                self.kv_fail(2, WRITE, b"cannot stage the payload");
-            }
-            size += bytes.len() as u64;
+        if let Some(p) = stage {
+            let _ = crate::sys::remove_file(&p);
         }
-        self.staged.wire = kept;
-        size
+    }
+
+    /// kv_stage: input staged in a file of the per verb scratch root, else the drawer's scratch,
+    /// else the call's temporary fallback folder; a batch (wire) without its NUL bytes. From
+    /// the staging on a hangup, interrupt, or termination removes the file and exits 129, 130,
+    /// or 143. Answers the bytes staged, a batch's kept.
+    fn kv_stage(&mut self, wire: bool) -> Result<u64, End> {
+        self.arm();
+        let Some((path, mut file)) = self.open_stage() else {
+            return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
+        };
+        self.staged.file = Some(path);
+        let mut kept = Vec::new();
+        let mut size = 0u64;
+        if let Some(bytes) = self.input.take() {
+            for chunk in bytes.chunks(1 << 16) {
+                let Some(n) = write_staged(&mut file, wire, &mut kept, chunk) else {
+                    return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
+                };
+                size += n;
+            }
+        } else {
+            let mut buf = vec![0u8; 1 << 16];
+            loop {
+                let n = match self.reader.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => {
+                        return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"))
+                    }
+                };
+                let Some(written) = write_staged(&mut file, wire, &mut kept, &buf[..n]) else {
+                    return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
+                };
+                size += written;
+            }
+        }
+        if wire {
+            self.staged.wire = Some(kept.clone());
+        }
+        self.staged.payload = Some(kept);
+        Ok(size)
     }
 
     /// kv_value: a put's value staged and held to the cap.
-    fn kv_value(&mut self, key: &[u8]) {
-        let size = self.kv_stage(false);
+    fn kv_value(&mut self, key: &[u8]) -> Result<(), End> {
+        let size = self.kv_stage(false)?;
         if size > CAP {
-            self.kv_fail(
-                1,
-                INVALID,
-                &q(&[
-                    b"the value of key '",
-                    key,
-                    b"' is ",
-                    size.to_string().as_bytes(),
-                    b" bytes, past the 16 MiB cap (16777216 bytes)",
-                ]),
-            );
+            let msg = q(&[
+                b"the value of key '",
+                key,
+                b"' is ",
+                size.to_string().as_bytes(),
+                b" bytes, past the 16 MiB cap (16777216 bytes)",
+            ]);
+            return Err(self.kv_fail(1, super::INVALID, &msg));
         }
+        Ok(())
     }
 
     /// kv_batch: the batch payload staged, then every action's key against the key rule (and,
@@ -388,14 +378,14 @@ impl Res {
     /// put's decoded value size (the trailing padding run aside), checked in action order as
     /// the driver parses them; a line outside the wire's shape ends the check there, so the
     /// driver names it.
-    fn kv_batch(&mut self, ns: &[u8], with_pattern: bool, admission: Admission) {
-        self.kv_stage(true);
+    fn kv_batch(&mut self, ns: &[u8], with_pattern: bool, admission: Admission) -> Result<(), End> {
+        self.kv_stage(true)?;
         self.read_best(ns);
         let wire = self.staged.wire.take().unwrap_or_default();
         if let Err(refusal) = ctx_core::store_rule::condition::wire_conditions(&wire) {
             self.staged.wire = Some(wire);
-            err_line(&refusal.line());
-            super::bail(1);
+            self.err_line(&refusal.line());
+            return Err(End(1));
         }
         let facts = self.decl.facts();
         let check_pattern = with_pattern && self.decl.decl.is_some();
@@ -432,9 +422,10 @@ impl Res {
                     b"' (ERR_INVALID_ARGUMENT)",
                 ])),
             }
-            err_line(&line);
-            super::bail(1);
+            self.err_line(&line);
+            return Err(End(1));
         }
+        Ok(())
     }
 
     /// kv_gate: the gate's checks for the dispatched function; a function that takes no key,
@@ -442,89 +433,92 @@ impl Res {
     /// run first with the declaration's facts read best effort, then a valid argv shape meets
     /// the declaration gate and the namespace pattern; an argument shape the driver refuses
     /// still reaches the driver's own refusal before any declaration refusal.
-    pub fn kv_gate(&mut self, a: &[Vec<u8>], admission: Admission) {
+    pub fn kv_gate(&mut self, a: &[Vec<u8>], admission: Admission) -> Result<(), End> {
         let ns = a.first().cloned().unwrap_or_default();
         match self.method.as_slice() {
             b"store.get" if a.len() >= 2 => {
                 self.read_best(&ns);
-                self.kv_key_rules(&a[1..], admission);
-                self.ensure_decl(&ns);
-                self.kv_patterns(&a[1..], admission);
+                self.kv_key_rules(&a[1..], admission)?;
+                self.ensure_decl(&ns)?;
+                self.kv_patterns(&a[1..], admission)?;
             }
             b"store.put" | b"store.delete" if a.len() >= 2 => {
                 self.read_best(&ns);
-                self.kv_key_rule(&a[1], admission);
+                self.kv_key_rule(&a[1], admission)?;
                 if self.method == b"store.put" {
-                    self.kv_value(&a[1]);
+                    self.kv_value(&a[1])?;
                 }
                 if a.len() == 2 {
-                    self.ensure_decl(&ns);
-                    self.kv_pattern(&a[1], admission);
+                    self.ensure_decl(&ns)?;
+                    self.kv_pattern(&a[1], admission)?;
                 }
             }
             b"store.list" if !a.is_empty() => {
                 self.read_best(&ns);
                 if a.len() >= 2 && !a[1].is_empty() {
-                    self.kv_list_prefix(&a[1], admission);
+                    self.kv_list_prefix(&a[1], admission)?;
                 }
                 if a.len() <= 2 {
-                    self.ensure_decl(&ns);
+                    self.ensure_decl(&ns)?;
                 }
             }
             b"store.promote" if a.len() >= 2 => {
                 self.read_best(&ns);
-                self.kv_whole_prefix(&a[1]);
+                self.kv_whole_prefix(&a[1])?;
                 if a.len() == 2 {
-                    self.ensure_decl(&ns);
+                    self.ensure_decl(&ns)?;
                 }
             }
             b"store.cond" if a.len() >= 3 => {
                 self.read_best(&ns);
-                self.kv_key_rule(&a[2], admission);
+                self.kv_key_rule(&a[2], admission)?;
                 if a[1] == b"put" {
-                    self.kv_value(&a[2]);
+                    self.kv_value(&a[2])?;
                 }
                 let valid_op = a[1] == b"put" || a[1] == b"delete";
                 if a.len() == 4 && valid_op {
-                    self.ensure_decl(&ns);
-                    self.kv_pattern(&a[2], admission);
+                    self.ensure_decl(&ns)?;
+                    self.kv_pattern(&a[2], admission)?;
                 }
             }
             b"store.batch" if !a.is_empty() => {
-                self.kv_batch(&ns, a.len() == 1, admission);
+                self.kv_batch(&ns, a.len() == 1, admission)?;
                 if a.len() == 1 {
-                    self.ensure_decl(&ns);
+                    self.ensure_decl(&ns)?;
                 }
             }
-            b"store.scan" if a.len() == 1 => self.ensure_decl(&ns),
+            b"store.scan" if a.len() == 1 => self.ensure_decl(&ns)?,
             b"store.search" => {
                 if a.len() < 2 || a.len() > 3 {
-                    self.search_fail(SearchRefusal::Args, &[]);
+                    return Err(self.search_fail(SearchRefusal::Args, &[]));
                 }
                 if let Err(r) = check_search_mode(&a[1]) {
-                    self.search_fail(r, &[]);
+                    return Err(self.search_fail(r, &[]));
                 }
                 if let Err(r) = check_search_limit(a.get(2).map(Vec::as_slice)) {
-                    self.search_fail(r, &[]);
+                    return Err(self.search_fail(r, &[]));
                 }
-                self.ensure_decl(&ns);
+                self.ensure_decl(&ns)?;
             }
             b"storage.health" | b"storage.leftovers" | b"storage.place" => {
                 if a.is_empty() {
-                    self.kv_fail(1, INVALID, &q(&[&self.method, b" takes the namespace"]));
+                    let msg = q(&[&self.method, b" takes the namespace"]);
+                    return Err(self.kv_fail(1, super::INVALID, &msg));
                 }
                 if a.len() > 1 {
-                    self.kv_fail(1, INVALID, &q(&[b"unexpected argument '", &a[1], b"'"]));
+                    let msg = q(&[b"unexpected argument '", &a[1], b"'"]);
+                    return Err(self.kv_fail(1, super::INVALID, &msg));
                 }
-                self.ensure_decl(&ns);
+                self.ensure_decl(&ns)?;
             }
             b"storage.healths" => {
                 if a.is_empty() {
-                    self.kv_fail(1, INVALID, &q(&[&self.method, b" takes the namespaces"]));
+                    let msg = q(&[&self.method, b" takes the namespaces"]);
+                    return Err(self.kv_fail(1, super::INVALID, &msg));
                 }
                 for ns in a {
                     self.decl = Decl::default();
-                    self.ensure_decl(ns);
+                    self.ensure_decl(ns)?;
                 }
             }
             b"storage.sweep" if !a.is_empty() => {
@@ -535,37 +529,59 @@ impl Res {
                         value: Some(p),
                     } = crate::flags::classify(arg)
                     {
-                        self.kv_whole_prefix(p);
+                        self.kv_whole_prefix(p)?;
                     }
                 }
                 if sweep_args_valid(a) {
-                    self.ensure_decl(&ns);
+                    self.ensure_decl(&ns)?;
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 
-    /// kv_handoff: the staged payload becomes the driver's stdin, its file unlinked before the
-    /// exec; from here a signal takes its default action again.
-    pub fn kv_handoff(&self) {
+    /// kv_handoff: the staged payload's file is checked readable and unlinked, its bytes kept
+    /// for the driver; from here a signal takes its default action again.
+    pub fn kv_handoff(&mut self) -> Result<(), End> {
         let Some(file) = self.staged.file.clone() else {
-            return;
+            return Ok(());
         };
         if !readable(&file) {
-            self.kv_fail(2, WRITE, b"cannot stage the payload");
+            return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
         }
-        let Ok(f) = std::fs::File::open(path_of(&file)) else {
-            self.kv_fail(2, WRITE, b"cannot stage the payload")
-        };
-        if !crate::sys::stdin_from(&f) {
-            self.kv_fail(2, WRITE, b"cannot stage the payload");
+        if std::fs::File::open(path_of(&file)).is_err() {
+            return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
         }
-        drop(f);
         let _ = crate::sys::remove_file(&file);
-        let mut h = held();
-        h.stage = None;
-        h.armed = false;
+        {
+            let mut h = self.held();
+            h.stage = None;
+            h.armed = false;
+        }
+        Ok(())
+    }
+}
+
+fn write_staged(
+    file: &mut std::fs::File,
+    wire: bool,
+    kept: &mut Vec<u8>,
+    raw: &[u8],
+) -> Option<u64> {
+    if wire {
+        let chunk: Vec<u8> = raw.iter().copied().filter(|&c| c != 0).collect();
+        kept.extend_from_slice(&chunk);
+        file.write_all(&chunk).ok()?;
+        Some(chunk.len() as u64)
+    } else {
+        let room = (CAP as usize + 1).saturating_sub(kept.len());
+        if room > 0 {
+            let take = raw.len().min(room);
+            kept.extend_from_slice(&raw[..take]);
+        }
+        file.write_all(raw).ok()?;
+        Some(raw.len() as u64)
     }
 }
 
@@ -829,5 +845,42 @@ mod tests {
         assert!(!deletes_only(b"action=delete\nkey=a\naction=put\nkey=b\n"));
         assert!(!deletes_only(b"\n"));
         assert!(!deletes_only(b""));
+    }
+
+    #[test]
+    fn plain_staging_retains_at_most_cap_plus_one_while_counting_every_byte() {
+        let root = std::env::temp_dir().join(format!("ctx-gate-retain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut file = std::fs::File::create(root.join("stage")).unwrap();
+        let chunk = vec![b'a'; 1 << 16];
+        let mut kept = Vec::new();
+        let rounds = ((CAP + (4 << 20)) / chunk.len() as u64) + 1;
+        let mut counted = 0u64;
+        for _ in 0..rounds {
+            counted += write_staged(&mut file, false, &mut kept, &chunk).unwrap();
+        }
+        assert_eq!(counted, rounds * chunk.len() as u64);
+        assert!(counted > CAP);
+        assert_eq!(kept.len(), CAP as usize + 1);
+        assert!(kept.iter().all(|&b| b == b'a'));
+
+        let mut small_file = std::fs::File::create(root.join("small")).unwrap();
+        let mut small = Vec::new();
+        assert_eq!(
+            write_staged(&mut small_file, false, &mut small, b"abc"),
+            Some(3)
+        );
+        assert_eq!(small, b"abc");
+
+        let mut wire_file = std::fs::File::create(root.join("wire")).unwrap();
+        let mut wire = Vec::new();
+        assert_eq!(
+            write_staged(&mut wire_file, true, &mut wire, b"a\0b"),
+            Some(2)
+        );
+        assert_eq!(wire, b"ab");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -5,7 +5,7 @@
 //! and `_trace` areas while the module data program and plain store paths keep the strict key
 //! rule and namespace pattern.
 
-use super::gate::Admission;
+pub use crate::front::Admission;
 
 /// One key's raw value on the record path.
 pub const GET: &[u8] = b"record.get";

@@ -333,6 +333,135 @@ pub enum Lacked {
     Fingerprint { key: Key },
 }
 
+impl Lacked {
+    /// The lack in the loop's own words, as the repeated-lack refusal names it.
+    pub fn describe(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        match self {
+            Lacked::Data { call } => match call {
+                DataCall::Get { keys } => {
+                    out.extend_from_slice(b"data get ");
+                    out.extend_from_slice(&joined_keys(keys));
+                }
+                DataCall::List { prefix } => {
+                    out.extend_from_slice(b"data list ");
+                    out.extend_from_slice(prefix.as_bytes());
+                }
+                DataCall::Scan => out.extend_from_slice(b"data scan"),
+                DataCall::Search { mode, query, .. } => {
+                    out.extend_from_slice(b"data search ");
+                    out.extend_from_slice(mode);
+                    out.push(b' ');
+                    out.extend_from_slice(query);
+                }
+                DataCall::Place => out.extend_from_slice(b"data place"),
+            },
+            Lacked::Group { keys } => {
+                out.extend_from_slice(b"get ");
+                out.extend_from_slice(&joined_keys(keys));
+            }
+            Lacked::Groups { groups } => {
+                out.extend_from_slice(b"get-groups ");
+                for (i, keys) in groups.iter().enumerate() {
+                    if i > 0 {
+                        out.extend_from_slice(b"; ");
+                    }
+                    out.extend_from_slice(&joined_keys(keys));
+                }
+            }
+            Lacked::Prefix { prefix } => {
+                out.extend_from_slice(b"list ");
+                out.extend_from_slice(prefix.as_bytes());
+            }
+            Lacked::PrefixChecked { prefix } => {
+                out.extend_from_slice(b"list-checked ");
+                out.extend_from_slice(prefix.as_bytes());
+            }
+            Lacked::Scan => out.extend_from_slice(b"scan"),
+            Lacked::Search { mode, query, .. } => {
+                out.extend_from_slice(b"search ");
+                out.extend_from_slice(mode);
+                out.push(b' ');
+                out.extend_from_slice(query);
+            }
+            Lacked::Capability { name } => {
+                out.extend_from_slice(b"capability ");
+                out.extend_from_slice(name);
+            }
+            Lacked::Modes => out.extend_from_slice(b"modes"),
+            Lacked::StoreModes => out.extend_from_slice(b"store-modes"),
+            Lacked::File { path } => {
+                out.extend_from_slice(b"file ");
+                out.extend_from_slice(path);
+            }
+            Lacked::Resolved { driver } => {
+                out.extend_from_slice(b"resolve ");
+                out.extend_from_slice(driver);
+            }
+            Lacked::MoveState => out.extend_from_slice(b"move-state"),
+            Lacked::Declarations => out.extend_from_slice(b"declarations"),
+            Lacked::DriverKeys { driver, namespace } => {
+                out.extend_from_slice(b"list ");
+                out.extend_from_slice(namespace);
+                out.extend_from_slice(b" through ");
+                out.extend_from_slice(driver);
+            }
+            Lacked::Stdin => out.extend_from_slice(b"stdin"),
+            Lacked::Address { address } => {
+                out.extend_from_slice(b"address ");
+                out.extend_from_slice(address.as_bytes());
+            }
+            Lacked::RefFull { value } => {
+                out.extend_from_slice(b"ref-full ");
+                out.extend_from_slice(value);
+            }
+            Lacked::VersionControl => out.extend_from_slice(b"version-control"),
+            Lacked::Rhythm { name } => {
+                out.extend_from_slice(b"rhythm ");
+                out.extend_from_slice(name);
+            }
+            Lacked::RhythmInForce { name } => {
+                out.extend_from_slice(b"rhythm-in-force ");
+                match name {
+                    Some(n) => out.extend_from_slice(n),
+                    None => out.extend_from_slice(b"none"),
+                }
+            }
+            Lacked::RhythmText { name } => {
+                out.extend_from_slice(b"rhythm-text ");
+                out.extend_from_slice(name);
+            }
+            Lacked::RhythmCatalog => out.extend_from_slice(b"rhythm-catalog"),
+            Lacked::Descriptor => out.extend_from_slice(b"capability"),
+            Lacked::Health { namespace } => {
+                out.extend_from_slice(b"health ");
+                out.extend_from_slice(namespace);
+            }
+            Lacked::Leftovers { namespace } => {
+                out.extend_from_slice(b"leftovers ");
+                out.extend_from_slice(namespace);
+            }
+            Lacked::Fingerprint { key } => {
+                out.extend_from_slice(b"fingerprint ");
+                out.extend_from_slice(key.as_bytes());
+            }
+        }
+        out
+    }
+}
+
+/// Keys joined by a comma in their asked order.
+fn joined_keys(keys: &[Key]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (i, key) in keys.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(key.as_bytes());
+    }
+    out
+}
+
 /// A module's own data read, in the store contract's words: the whole call the doorway hands the
 /// resolver, the answer the driver returned.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -547,6 +676,14 @@ pub struct ReadFailed {
     pub line: Bytes,
 }
 
+/// A read that failed and the call whose line carries it: the failure-carrying answers of the
+/// rhythm and address owners keep both so a decision refuses with the storage's own line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadFailure {
+    pub call: ReadCall,
+    pub failed: ReadFailed,
+}
+
 /// A group's answer: every key's value in the asked order, absent recorded as such, or the group
 /// as a whole failed with the storage's exit code and line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -633,28 +770,36 @@ pub enum Ask {
     },
     /// Standard input's bytes.
     Stdin { bytes: Bytes },
-    /// One address's existence.
+    /// One address's existence, or the probe whose read failed.
     Address {
         address: Ref,
-        outcome: AddressOutcome,
+        answer: Result<AddressOutcome, ReadFailure>,
     },
     /// A retired spelling's full address, as the owner of its first path segment spells it.
     RefFull { value: Bytes, answer: RefAnswer },
     /// The version-control state of the folder the loop works in: today's branch line, or `none`
     /// when no repository answers.
     VersionControl { branch: Bytes },
-    /// The rhythm's owner's answer to the named rhythm.
-    Rhythm { name: Bytes, answer: RhythmAnswer },
+    /// The rhythm's owner's answer to the named rhythm, or the read that failed.
+    Rhythm {
+        name: Bytes,
+        answer: Result<RhythmAnswer, ReadFailure>,
+    },
     /// The rhythm in force: the source's presence, and the named rhythm's declared name and
-    /// steps when a name was asked.
+    /// steps when a name was asked, or the read that failed.
     RhythmInForce {
         name: Option<Bytes>,
-        answer: RhythmInForce,
+        answer: Result<RhythmInForce, ReadFailure>,
     },
-    /// The effective copy's text for exactly this name.
-    RhythmText { name: Bytes, text: RhythmText },
-    /// The rhythms the workspace lists and the files it passes over.
-    RhythmCatalog { catalog: RhythmCatalog },
+    /// The effective copy's text for exactly this name, or the read that failed.
+    RhythmText {
+        name: Bytes,
+        text: Result<RhythmText, ReadFailure>,
+    },
+    /// The rhythms the workspace lists and the files it passes over, or the read that failed.
+    RhythmCatalog {
+        catalog: Result<RhythmCatalog, ReadFailure>,
+    },
     /// The storage resolver's capability handshake, its answer as the call left it.
     Descriptor { answer: ResolverAnswer },
     /// The storage resolver's health probe of one namespace.
@@ -721,6 +866,16 @@ pub struct Data {
 pub enum Fetched<'a> {
     Absent,
     Value(&'a [u8]),
+}
+
+/// One key's read state over the data's asks: unanswered, answered absent, answered with its
+/// bytes, or answered by a group that failed. A failed group is never read as absent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueRead<'a> {
+    Unanswered,
+    Absent,
+    Value(&'a [u8]),
+    Failed(&'a ReadFailed),
 }
 
 impl Data {
@@ -837,6 +992,36 @@ impl Data {
         }
         None
     }
+    /// One key's read state: the first successful group holding it answers its value or
+    /// absence; with no successful group, the first failed group holding it is its failure;
+    /// otherwise the key was never asked.
+    pub fn value_state(&self, key: &Key) -> ValueRead<'_> {
+        let mut failed: Option<&ReadFailed> = None;
+        for ask in &self.asks {
+            if let Ask::Group { keys, answer } = ask {
+                let Some(i) = keys.iter().position(|k| k == key) else {
+                    continue;
+                };
+                match answer {
+                    GroupAnswer::Keys(vals) => {
+                        return vals
+                            .get(i)
+                            .and_then(|v| v.as_deref())
+                            .map_or(ValueRead::Absent, ValueRead::Value);
+                    }
+                    GroupAnswer::Failed(f) => {
+                        if failed.is_none() {
+                            failed = Some(f);
+                        }
+                    }
+                }
+            }
+        }
+        match failed {
+            Some(f) => ValueRead::Failed(f),
+            None => ValueRead::Unanswered,
+        }
+    }
     /// One workspace file's answer, when it was asked.
     pub fn file(&self, path: &[u8]) -> Option<&FileAnswer> {
         for ask in &self.asks {
@@ -901,12 +1086,12 @@ impl Data {
         }
         None
     }
-    /// One address's outcome, when it was asked.
-    pub fn address(&self, r: &Ref) -> Option<AddressOutcome> {
+    /// One address's answer, when it was asked: the outcome, or the probe's read failure.
+    pub fn address(&self, r: &Ref) -> Option<&Result<AddressOutcome, ReadFailure>> {
         for ask in &self.asks {
-            if let Ask::Address { address, outcome } = ask {
+            if let Ask::Address { address, answer } = ask {
                 if address == r {
-                    return Some(*outcome);
+                    return Some(answer);
                 }
             }
         }
@@ -937,8 +1122,9 @@ impl Data {
         }
         None
     }
-    /// The rhythm's answer for exactly this name, when it was asked.
-    pub fn rhythm(&self, name: &[u8]) -> Option<&RhythmAnswer> {
+    /// The rhythm's answer for exactly this name, when it was asked: the answer, or the read
+    /// that failed.
+    pub fn rhythm(&self, name: &[u8]) -> Option<&Result<RhythmAnswer, ReadFailure>> {
         for ask in &self.asks {
             if let Ask::Rhythm {
                 name: asked,
@@ -954,7 +1140,10 @@ impl Data {
     }
     /// The rhythm in force for exactly this name, when it was asked: no name asks only whether a
     /// rhythm source is present.
-    pub fn rhythm_in_force(&self, name: Option<&[u8]>) -> Option<&RhythmInForce> {
+    pub fn rhythm_in_force(
+        &self,
+        name: Option<&[u8]>,
+    ) -> Option<&Result<RhythmInForce, ReadFailure>> {
         for ask in &self.asks {
             if let Ask::RhythmInForce {
                 name: asked,
@@ -969,7 +1158,7 @@ impl Data {
         None
     }
     /// The effective copy's text for exactly this name, when it was asked.
-    pub fn rhythm_text(&self, name: &[u8]) -> Option<&RhythmText> {
+    pub fn rhythm_text(&self, name: &[u8]) -> Option<&Result<RhythmText, ReadFailure>> {
         for ask in &self.asks {
             if let Ask::RhythmText { name: asked, text } = ask {
                 if asked.as_slice() == name {
@@ -980,7 +1169,7 @@ impl Data {
         None
     }
     /// The rhythms the workspace lists, when the catalog was asked.
-    pub fn rhythm_catalog(&self) -> Option<&RhythmCatalog> {
+    pub fn rhythm_catalog(&self) -> Option<&Result<RhythmCatalog, ReadFailure>> {
         for ask in &self.asks {
             if let Ask::RhythmCatalog { catalog } = ask {
                 return Some(catalog);
@@ -1664,6 +1853,9 @@ pub enum RefusalKind {
         code: i32,
         line: Bytes,
     },
+    /// The loop stopped a job that asked again for a lack it was already answered, the lack named
+    /// by its own words.
+    RepeatedLack { lack: Bytes },
     /// A landing the storage refused: the storage's whole line as a value.
     LandingFailed { line: Bytes },
     /// A plan writing outside the units whose turn the job named: the key as a value.

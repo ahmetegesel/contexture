@@ -1,33 +1,25 @@
 //! driver-resolver: the storage core's driver resolver, answering the shell resolver's calling
-//! convention byte for byte. It finds the drawer, takes the configured driver's name, and
-//! either answers its own commands (resolve, capability, modes, check, require, has, and the
-//! storage moving freeze's move-freeze, move-release, move-state) or dispatches one function to
-//! the driver after its gates in order: help mode, the freeze, the override rule, the key and
-//! value gate with its staging, the freeze again over the staged payload, resolution, the
-//! handshake, then the exec of the driver with the staged payload as its stdin.
-//!
-//! Exit codes: 0 success; 1 an argument or semantic refusal (ERR_INVALID_ARGUMENT), and has's
-//! silent miss; 2 a storage, driver, or protocol refusal; 129, 130, 143 a hangup, interrupt, or
-//! termination while staging or in move-freeze; on dispatch, the driver's own.
+//! convention byte for byte through the front door's one function. Its program is a thin shell
+//! reading the edge values once and handing them to the front door.
 
-mod card;
-mod door;
-mod freeze;
-mod gate;
+pub(crate) mod card;
+pub(crate) mod door;
+pub(crate) mod freeze;
+pub(crate) mod gate;
 pub mod record;
 
 pub use freeze::{declared_namespaces, drain_namespaces, freeze_drain, DrainFail};
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, MutexGuard, Once};
-use std::time::Duration;
 
 use crate::flags;
+use crate::front::{Admission, DriverCall, EnvPaths, Front, FrontCall, FrontWorkspace};
+use crate::posix::{Call as PosixCall, End, Nonce, Sink, Waits, Workspace as PosixWorkspace};
+use crate::stop::Stop;
 use crate::sys::{
-    cat, env_bytes, is_dir, is_file, os_bytes, path_of, placed, q, searchable, shell_pwd,
-    status_rc, stdout_writer,
+    cat, env_bytes, is_dir, is_file, os_bytes, path_of, placed, q, searchable, shell_pwd, status_rc,
 };
 pub(crate) use crate::sys::{logical, self_path};
 
@@ -57,101 +49,6 @@ options:
   --driver=<name>, -d <name>        read through another driver; writes go through the configured one
 ";
 
-/// What a hangup, interrupt, or termination cleans up: armed once the call stages a payload or
-/// takes the freeze (the shell's traps), the staged file, the child in flight (a handshake's
-/// driver call or the take's drain probe) with the handshake's scratch file, and the take's own
-/// marker. Every field here is created and registered while HELD is held, and on_signal holds
-/// the same lock across release_held and exit_now, so a signal finds each object either whole
-/// and registered or not yet created.
-struct Held {
-    armed: bool,
-    stage: Option<Vec<u8>>,
-    child: i32,
-    errf: Option<Vec<u8>>,
-    marker: Option<Vec<u8>>,
-}
-
-static HELD: Mutex<Held> = Mutex::new(Held {
-    armed: false,
-    stage: None,
-    child: 0,
-    errf: None,
-    marker: None,
-});
-static TRAPS: Once = Once::new();
-
-fn held() -> MutexGuard<'static, Held> {
-    crate::lock::held(&HELD)
-}
-
-fn release_held(h: &mut Held) {
-    if h.child > 0 {
-        crate::sys::stop_child(h.child);
-        h.child = 0;
-    }
-    if let Some(f) = h.errf.take() {
-        let _ = std::fs::remove_file(path_of(&f));
-    }
-    if let Some(s) = h.stage.take() {
-        let _ = std::fs::remove_file(path_of(&s));
-    }
-    if let Some(m) = h.marker.take() {
-        crate::sys::remove_tree(&m);
-    }
-}
-
-fn on_signal(code: i32) -> ! {
-    let mut h = held();
-    if !h.armed {
-        crate::sys::die_by(code - 128);
-    }
-    release_held(&mut h);
-    crate::sys::exit_now(code)
-}
-
-/// The traps set: from here a hangup, interrupt, or termination cleans up and exits 129, 130,
-/// or 143.
-fn arm() {
-    TRAPS.call_once(|| crate::sys::on_signals(on_signal));
-    held().armed = true;
-}
-
-/// A child started and marked as the one in flight under one hold of HELD, so a signal that
-/// arrives as it starts finds it (the shell's $! names the child from its fork).
-fn start(c: &mut Command) -> std::io::Result<std::process::Child> {
-    let mut h = held();
-    let child = c.spawn()?;
-    h.child = child.id() as i32;
-    Ok(child)
-}
-
-/// The child in flight has ended and been reaped.
-fn ended() {
-    held().child = 0;
-}
-
-/// The call ends: what it holds given back (the shell's EXIT trap and move_abort), then rc.
-fn bail(code: i32) -> ! {
-    release_held(&mut held());
-    std::process::exit(code)
-}
-
-/// One stderr line.
-fn err_line(line: &[u8]) {
-    let _ = std::io::stderr().write_all(&cat(line, b"\n"));
-}
-
-/// The answer on stdout; an output that refuses it refuses the call rc 2.
-fn out(b: &[u8]) {
-    let ok = stdout_writer()
-        .and_then(|mut w| w.write_all(b).and_then(|_| w.flush()))
-        .is_ok();
-    if !ok {
-        err_line(b"driver-resolver: ERROR: the answer cannot be written (ERR_STORAGE_WRITE)");
-        bail(2);
-    }
-}
-
 /// The exit code a shell gives a command it cannot run: 127 not found, else 126.
 fn spawn_rc(e: &std::io::Error) -> i32 {
     if e.kind() == std::io::ErrorKind::NotFound {
@@ -173,40 +70,73 @@ fn spawn_line(me: &[u8], path: &[u8], e: &std::io::Error) -> Vec<u8> {
     q(&[me, b": ", path, b": ", why.as_bytes()])
 }
 
-/// The resolver's state for one call.
-pub(crate) struct Res {
-    /// the drawer (CTX_DIR as found)
-    ctx: Vec<u8>,
-    /// the resolver's own file ($0), whose time a cached verdict must pass
-    me: Vec<u8>,
-    /// the shell's working folder at the start
-    pwd: Vec<u8>,
-    /// variables a started driver sees with a value of the resolver's (CTX_DIR always, the
-    /// walked drawer the resolver validated; the take's workspace and folder)
-    env: Vec<(Vec<u8>, Vec<u8>)>,
-    cli: Vec<u8>,
-    target: Vec<u8>,
-    method: Vec<u8>,
-    /// move-list: the move engine's store.list dispatch reads the driver's raw listing while
-    /// store.list itself filters at the door
-    raw_list: bool,
-    mark: Vec<u8>,
-    /// the freeze drain's wait, handed in by the resolver entry
-    wait: Duration,
-    mv: freeze::Marker,
-    source_pass: bool,
-    decl: gate::Decl,
-    staged: gate::Staged,
-    /// the front-door admission this call carries: strict for module data programs and plain
-    /// store paths, RecordPath for the shared logic's record path
-    admission: gate::Admission,
+fn missing_line(path: &[u8], name: &[u8]) -> Vec<u8> {
+    q(&[
+        b"ctx: ",
+        &crate::sys::missing_interpreter(path, name),
+        b"\n",
+    ])
 }
 
-impl Res {
+/// find_ctx_dir: the shared drawer lookup from the logical working folder, with `CTX_DIR`
+/// naming another drawer refused.
+fn find_ctx_dir(pwd: &[u8]) -> Result<Vec<u8>, crate::drawer::LookupError> {
+    crate::drawer::find(pwd)
+}
+
+impl<'a> Front<'a> {
+    /// A child started and marked among those in flight under one hold of the call's held state.
+    fn start_child(&mut self, c: &mut Command) -> std::io::Result<std::process::Child> {
+        self.arm();
+        let mut h = self.held();
+        let child = c.spawn()?;
+        h.remember_child(child.id() as i32);
+        Ok(child)
+    }
+
+    /// The child for a pid has ended and been reaped.
+    fn ended(&mut self, pid: i32) {
+        self.held().forget_child(pid);
+    }
+
+    /// Starts a child with its stdin piped for a payload or null, and its streams inherited for a
+    /// live sink or piped for a capture one.
+    fn spawn_child(
+        &mut self,
+        mut c: Command,
+        piped_in: bool,
+        live_out: bool,
+        live_err: bool,
+    ) -> std::io::Result<std::process::Child> {
+        c.stdin(if piped_in {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(if live_out {
+            Stdio::inherit()
+        } else {
+            Stdio::piped()
+        })
+        .stderr(if live_err {
+            Stdio::inherit()
+        } else {
+            Stdio::piped()
+        });
+        self.start_child(&mut c)
+    }
+
     /// A command for a driver: the file itself, or sh reading it as a script when the file is
-    /// no binary and has no #! line (a shell runs such a file so); on Windows the file's own
-    /// first line picks the program, the Git for Windows root first.
-    fn command(&self, prog: &[u8], args: &[&[u8]], as_script: bool) -> Result<Command, Vec<u8>> {
+    /// no binary and has no #! line (a shell runs such a file so); on Windows the values read at
+    /// the shell edge pick the program, the Git for Windows root first.
+    pub(crate) fn command(
+        &self,
+        prog: &[u8],
+        args: &[&[u8]],
+        as_script: bool,
+    ) -> Result<Command, Vec<u8>> {
+        #[cfg(not(windows))]
+        let _ = &self.env_paths;
         #[cfg(unix)]
         let mut c = if as_script {
             let mut c = Command::new("/bin/sh");
@@ -217,68 +147,91 @@ impl Res {
         };
         #[cfg(windows)]
         let mut c = if as_script {
-            let Some(sh) = crate::sys::which(b"sh") else {
+            let Some(sh) = crate::sys::which_with(&self.env_paths, crate::sys::shell_name()) else {
                 return Err(b"sh".to_vec());
             };
             let mut c = Command::new(path_of(&sh.path));
             if let Some(root) = &sh.root {
-                crate::sys::child_path(&mut c, root);
+                crate::sys::child_path_with(&mut c, root, self.env_paths.path.as_deref());
             }
             c.arg(path_of(prog));
             c
         } else {
-            crate::sys::program(prog)?
+            crate::sys::program_with(&self.env_paths, prog)?
         };
         #[cfg(not(any(unix, windows)))]
         let mut c = Command::new(path_of(prog));
-        c.args(args.iter().map(|a| path_of(a).into_os_string()));
-        for (k, v) in &self.env {
-            c.env(path_of(k), path_of(v));
-        }
-        crate::entry::child(&mut c);
+        self.tune(&mut c, args);
         Ok(c)
     }
 
-    /// The answer for a part whose interpreter is found nowhere: the line and 127, into the
-    /// given stderr file or this process's own.
-    fn missing(&self, path: &[u8], name: &[u8], errf: Option<&std::fs::File>) -> (i32, Vec<u8>) {
-        let line = q(&[
-            b"ctx: ",
-            &crate::sys::missing_interpreter(path, name),
-            b"\n",
-        ]);
-        match errf {
-            Some(mut f) => {
-                let _ = f.write_all(&line);
-            }
-            None => {
-                let _ = std::io::stderr().write_all(&line);
-            }
+    /// The arguments, working folder, explicit environment values, and entry state every child
+    /// start takes; the child inherits the rest of the environment.
+    fn tune(&self, c: &mut Command, args: &[&[u8]]) {
+        c.args(args.iter().map(|a| path_of(a).into_os_string()));
+        if let Some(cwd) = &self.cwd {
+            c.current_dir(path_of(cwd));
+        } else {
+            c.current_dir(path_of(&self.pwd));
         }
-        (127, Vec::new())
+        for (k, v) in &self.env {
+            c.env(path_of(k), path_of(v));
+        }
+        crate::entry::child(c);
     }
 
     /// One driver invocation capturing its standard output and standard error; the staged
     /// payload (when any) is this call's input bytes.
-    pub(super) fn run_driver(
-        &self,
+    fn run_driver(
+        &mut self,
         path: &[u8],
         args: &[&[u8]],
         input: Option<&[u8]>,
     ) -> (i32, Vec<u8>, Vec<u8>) {
-        let build = |script: bool| self.command(path, args, script);
-        let c = match build(false) {
+        if let Some(d) = self.driver {
+            let owned: Vec<Vec<u8>> = args.iter().map(|a| a.to_vec()).collect();
+            let ans = d.call(DriverCall {
+                name: &self.target,
+                path,
+                args: &owned,
+                input: input.unwrap_or(&[]),
+            });
+            return (ans.rc, ans.stdout, ans.stderr);
+        }
+        if self.target == b"posix" {
+            let owned: Vec<Vec<u8>> = args.iter().map(|a| a.to_vec()).collect();
+            let mut slice: &[u8] = input.unwrap_or(&[]);
+            let c = PosixCall {
+                workspace: Ok(PosixWorkspace {
+                    root: self.ws.root.clone(),
+                    drawer: self.ws.drawer.clone(),
+                    fallback_tmp: self.ws.fallback_tmp.clone(),
+                    waits: self.ws.waits,
+                }),
+                name: b"posix".to_vec(),
+                place: self.ws.place.clone(),
+                args: &owned,
+                input: &mut slice,
+                help: self.help,
+                move_token: self.move_token.clone(),
+                scratch_root: self.scratch_root.clone(),
+                stop: self.stop.clone(),
+                pid: self.pid.clone(),
+                start_token: self.start_token,
+                nonce: self.nonce,
+                local_time: self.local_time,
+                arm: self.arm,
+                out: Sink::capture(),
+                err: Sink::capture(),
+            };
+            let ans = crate::posix::call(c);
+            return (ans.rc, ans.stdout, ans.stderr);
+        }
+        let first = match self.command(path, args, false) {
             Ok(c) => c,
-            Err(name) => {
-                let line = q(&[
-                    b"ctx: ",
-                    &crate::sys::missing_interpreter(path, &name),
-                    b"\n",
-                ]);
-                return (127, Vec::new(), line);
-            }
+            Err(name) => return (127, Vec::new(), missing_line(path, &name)),
         };
-        let finish = |mut c: Command| -> std::io::Result<std::process::Output> {
+        let finish = |f: &mut Self, mut c: Command| -> std::io::Result<std::process::Output> {
             c.stdin(if input.is_some() {
                 Stdio::piped()
             } else {
@@ -286,25 +239,20 @@ impl Res {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-            let mut child = start(&mut c)?;
+            let mut child = f.start_child(&mut c)?;
+            let pid = child.id() as i32;
             if let (Some(inp), Some(mut s)) = (input, child.stdin.take()) {
+                let _sigpipe = crate::sys::ignore_sigpipe_guarded();
                 let _ = s.write_all(inp);
             }
             let out = child.wait_with_output();
-            ended();
+            f.ended(pid);
             out
         };
-        let r = match finish(c) {
-            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match build(true) {
-                Ok(c) => finish(c),
-                Err(name) => {
-                    let line = q(&[
-                        b"ctx: ",
-                        &crate::sys::missing_interpreter(path, &name),
-                        b"\n",
-                    ]);
-                    return (127, Vec::new(), line);
-                }
+        let r = match finish(self, first) {
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match self.command(path, args, true) {
+                Ok(c) => finish(self, c),
+                Err(name) => return (127, Vec::new(), missing_line(path, &name)),
             },
             r => r,
         };
@@ -318,54 +266,54 @@ impl Res {
         }
     }
 
-    /// `<driver> capability` from /dev/null, its stderr to the file given (else nowhere): the
-    /// exit code and the card as $(...) captures it; a driver that cannot be run answers the
-    /// shell's exit code, its line written to the file given. The call is the child in flight,
-    /// so a signal while the gate holds a stage ends it with the resolver.
-    fn capture(&self, path: &[u8], errf: Option<&std::fs::File>) -> (i32, Vec<u8>) {
-        let run = |c: &mut Command| {
-            c.stdin(Stdio::null()).stdout(Stdio::piped());
-            c.stderr(match errf.and_then(|f| f.try_clone().ok()) {
-                Some(f) => Stdio::from(f),
-                None => Stdio::null(),
-            });
-            let out = start(c)?.wait_with_output();
-            ended();
-            out
-        };
-        let mut first = match self.command(path, &[b"capability"], false) {
-            Ok(c) => c,
-            Err(name) => return self.missing(path, &name, errf),
-        };
-        let r = match run(&mut first) {
-            Err(e) if e.raw_os_error() == Some(ENOEXEC) => {
-                match self.command(path, &[b"capability"], true) {
-                    Ok(mut c) => run(&mut c),
-                    Err(name) => return self.missing(path, &name, errf),
-                }
-            }
-            r => r,
-        };
-        match r {
-            Ok(o) => {
-                let mut card = o.stdout;
-                card.retain(|&c| c != 0);
-                (status_rc(o.status), card::strip_nl(card))
-            }
-            Err(e) => {
-                if let Some(mut f) = errf {
-                    let _ = f.write_all(&cat(&spawn_line(&self.me, path, &e), b"\n"));
-                }
-                (spawn_rc(&e), Vec::new())
-            }
-        }
-    }
-
     /// One drain probe: `<source driver> storage.healths <ns>...` from /dev/null, its plain
     /// facts answer into the probe file for every asked namespace in one call, its stderr
     /// nowhere; the take's signal handler stops it.
-    fn probe(&self, src: &[u8], names: &[Vec<u8>], answer: std::fs::File) -> i32 {
-        let spawn = |mut c: Command| -> std::io::Result<std::process::Child> {
+    fn probe(&mut self, src: &[u8], names: &[Vec<u8>], mut answer: std::fs::File) -> i32 {
+        if let Some(d) = self.driver {
+            let mut owned = vec![b"storage.healths".to_vec()];
+            owned.extend(names.iter().cloned());
+            let ans = d.call(DriverCall {
+                name: &self.target,
+                path: src,
+                args: &owned,
+                input: &[],
+            });
+            let _ = answer.write_all(&ans.stdout);
+            return ans.rc;
+        }
+        if self.target == b"posix" {
+            let mut owned = vec![b"storage.healths".to_vec()];
+            owned.extend(names.iter().cloned());
+            let mut slice: &[u8] = &[];
+            let c = PosixCall {
+                workspace: Ok(PosixWorkspace {
+                    root: self.ws.root.clone(),
+                    drawer: self.ws.drawer.clone(),
+                    fallback_tmp: self.ws.fallback_tmp.clone(),
+                    waits: self.ws.waits,
+                }),
+                name: b"posix".to_vec(),
+                place: self.ws.place.clone(),
+                args: &owned,
+                input: &mut slice,
+                help: self.help,
+                move_token: self.move_token.clone(),
+                scratch_root: self.scratch_root.clone(),
+                stop: self.stop.clone(),
+                pid: self.pid.clone(),
+                start_token: self.start_token,
+                nonce: self.nonce,
+                local_time: self.local_time,
+                arm: self.arm,
+                out: Sink::capture(),
+                err: Sink::capture(),
+            };
+            let ans = crate::posix::call(c);
+            let _ = answer.write_all(&ans.stdout);
+            return ans.rc;
+        }
+        let spawn = |f: &mut Self, mut c: Command| -> std::io::Result<std::process::Child> {
             c.stdin(Stdio::null()).stderr(Stdio::null());
             c.stdout(
                 answer
@@ -373,7 +321,7 @@ impl Res {
                     .map(Stdio::from)
                     .unwrap_or_else(|_| Stdio::null()),
             );
-            start(&mut c)
+            f.start_child(&mut c)
         };
         let mut argv: Vec<&[u8]> = Vec::with_capacity(names.len() + 1);
         argv.push(b"storage.healths");
@@ -381,15 +329,17 @@ impl Res {
         let first = match self.command(src, &argv, false) {
             Ok(c) => c,
             Err(name) => {
-                self.missing(src, &name, None);
+                let line = missing_line(src, &name);
+                self.err_raw(&line);
                 return 127;
             }
         };
-        let child = match spawn(first) {
+        let child = match spawn(self, first) {
             Err(e) if e.raw_os_error() == Some(ENOEXEC) => match self.command(src, &argv, true) {
-                Ok(c) => spawn(c),
+                Ok(c) => spawn(self, c),
                 Err(name) => {
-                    self.missing(src, &name, None);
+                    let line = missing_line(src, &name);
+                    self.err_raw(&line);
                     return 127;
                 }
             },
@@ -399,108 +349,34 @@ impl Res {
             Ok(c) => c,
             Err(e) => return spawn_rc(&e),
         };
+        let pid = child.id() as i32;
         let rc = child.wait().map(status_rc).unwrap_or(1);
-        ended();
+        self.ended(pid);
         rc
-    }
-
-    /// exec "$DRIVER_PATH" "$METHOD" "$@": the driver takes the process over, run by its full
-    /// path beside the working folder as the shell's exec builtin runs a relative one (its
-    /// argument zero kept as given).
-    #[cfg(unix)]
-    fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
-        use std::os::unix::process::CommandExt;
-        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
-            .chain(a.iter().map(|x| x.as_slice()))
-            .collect();
-        let full = if crate::sys::root_len(path) > 0 {
-            path.to_vec()
-        } else {
-            let rel = path.strip_prefix(b"./").unwrap_or(path);
-            if self.pwd.ends_with(b"/") {
-                cat(&self.pwd, rel)
-            } else {
-                q(&[&self.pwd, b"/", rel])
-            }
-        };
-        let mut e = match self.command(&full, &args, false) {
-            Ok(mut c) => c.arg0(path_of(path)).exec(),
-            Err(name) => {
-                err_line(&q(&[
-                    b"ctx: ",
-                    &crate::sys::missing_interpreter(path, &name),
-                ]));
-                std::process::exit(127)
-            }
-        };
-        if e.raw_os_error() == Some(ENOEXEC) {
-            e = match self.command(&full, &args, true) {
-                Ok(mut c) => c.arg0(path_of(path)).exec(),
-                Err(name) => {
-                    err_line(&q(&[
-                        b"ctx: ",
-                        &crate::sys::missing_interpreter(path, &name),
-                    ]));
-                    std::process::exit(127)
-                }
-            };
-        }
-        err_line(&spawn_line(&self.me, path, &e));
-        std::process::exit(spawn_rc(&e))
-    }
-
-    #[cfg(not(unix))]
-    fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
-        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
-            .chain(a.iter().map(|x| x.as_slice()))
-            .collect();
-        let mut c = match self.command(path, &args, false) {
-            Ok(c) => c,
-            Err(name) => {
-                err_line(&q(&[
-                    b"ctx: ",
-                    &crate::sys::missing_interpreter(path, &name),
-                ]));
-                std::process::exit(127)
-            }
-        };
-        match c.status() {
-            Ok(s) => std::process::exit(status_rc(s)),
-            Err(e) => {
-                err_line(&spawn_line(&self.me, path, &e));
-                std::process::exit(spawn_rc(&e))
-            }
-        }
     }
 
     /// The configured driver's name in its precedence: the override, CTX_STORAGE_DRIVER, the
     /// configuration, else posix.
     fn determine_driver_name(&self) -> Vec<u8> {
-        let env = env_bytes("CTX_STORAGE_DRIVER");
         let name = if !self.cli.is_empty() {
             self.cli.clone()
-        } else if !env.is_empty() {
-            env
+        } else if !self.env_driver.is_empty() {
+            self.env_driver.clone()
         } else {
             crate::conf::driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec())
         };
         card::strip_nl(name)
     }
 
-    /// find_driver_executable: posix in the storage core, then its base mirror copy; any other
-    /// name at the extension root, a folder's driver or a single file.
+    /// The core posix driver's nominal path: computed from the drawer, never read, opened, or
+    /// checked on disk.
+    fn posix_driver_path(&self) -> Vec<u8> {
+        placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"]))
+    }
+
+    /// find_driver_executable: any other name at the extension root, a folder's driver or a
+    /// single file.
     fn find_driver_executable(&self, name: &[u8]) -> Option<Vec<u8>> {
-        if name == b"posix" {
-            return [
-                placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])),
-                placed(&q(&[
-                    &self.ctx,
-                    b"/../base/.contexture/storage/drivers/posix/driver",
-                ])),
-            ]
-            .into_iter()
-            .find(|p| is_file(p) && searchable(p));
-        }
         let dir = q(&[&self.ctx, b"/extensions/storage/drivers/", name]);
         let inner = placed(&q(&[&dir, b"/driver"]));
         if searchable(&inner) {
@@ -509,56 +385,63 @@ impl Res {
         (is_file(&dir) && searchable(&dir)).then_some(dir)
     }
 
-    /// resolve_target_driver: the driver's path, the core posix driver's canonical path when it
-    /// is found nowhere; else the refusal printed and its rc.
-    fn resolve_target_driver(&self, name: &[u8]) -> Result<Vec<u8>, i32> {
+    /// resolve_target_driver: the core posix driver's nominal path by name; else an extension
+    /// driver's path; else the refusal printed and its rc.
+    fn resolve_target_driver(&mut self, name: &[u8]) -> Result<Vec<u8>, End> {
         let name_ok = !name.is_empty()
             && name[0] != b'.'
             && name
                 .iter()
                 .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
         if !name_ok {
-            err_line(&q(&[b"driver-resolver: ERROR: malformed storage driver name '", name, b"' (letters, digits, dot, underscore, hyphen; not opening with a dot) (ERR_INVALID_ARGUMENT)"]));
-            return Err(1);
+            let line = q(&[b"driver-resolver: ERROR: malformed storage driver name '", name, b"' (letters, digits, dot, underscore, hyphen; not opening with a dot) (ERR_INVALID_ARGUMENT)"]);
+            self.err_line(&line);
+            return Err(End(1));
+        }
+        if name == b"posix" {
+            return Ok(self.posix_driver_path());
         }
         if let Some(p) = self.find_driver_executable(name).filter(|p| searchable(p)) {
             return Ok(p);
         }
-        if name == b"posix" {
-            return Ok(placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])));
+        let line = q(&[b"driver-resolver: ERROR: storage driver '", name, b"' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)"]);
+        self.err_line(&line);
+        Err(End(2))
+    }
+
+    fn resolved(&mut self) -> Result<Vec<u8>, End> {
+        let target = self.target.clone();
+        self.resolve_target_driver(&target)
+    }
+
+    /// The dispatch: the format re-read and gates in order, then the driver function or child.
+    /// The move's own raw listing keeps its answer without reading the record format.
+    fn dispatch(&mut self, a: Vec<Vec<u8>>) -> Result<(), End> {
+        if !self.raw_list {
+            if let Err(e) = crate::front::format_gate(&self.ws.drawer) {
+                self.err_line(&q(&[b"driver-resolver: error: ", &e.line()]));
+                return Err(End(e.rc()));
+            }
         }
-        err_line(&q(&[b"driver-resolver: ERROR: storage driver '", name, b"' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)"]));
-        Err(2)
-    }
-
-    fn resolved(&self) -> Vec<u8> {
-        self.resolve_target_driver(&self.target)
-            .unwrap_or_else(|rc| bail(rc))
-    }
-
-    /// The dispatch: the gates in order, then the driver takes the process over.
-    fn dispatch(&mut self, a: Vec<Vec<u8>>) -> ! {
-        self.move_check(&a);
-        self.move_override(&a);
-        self.kv_gate(&a, self.admission);
-        self.move_staged();
-        let path = self.resolved();
-        if !searchable(&path) {
-            err_line(&q(&[
+        self.move_check(&a)?;
+        self.move_override(&a)?;
+        self.kv_gate(&a, self.admission)?;
+        self.move_staged()?;
+        let target = self.target.clone();
+        let path = self.resolve_target_driver(&target)?;
+        if target != b"posix" && !searchable(&path) {
+            let line = q(&[
                 b"driver-resolver: ERROR: driver '",
-                &self.target,
-                b"' executable not found at ",
-                &path,
-                b" (ERR_DRIVER_NOT_FOUND)",
-            ]));
-            bail(2);
+                &target,
+                b"' executable not found or not executable (ERR_DRIVER_NOT_FOUND)",
+            ]);
+            self.err_line(&line);
+            return Err(End(2));
         }
-        if self.handshake_at_dispatch(&path, &self.target).is_err() {
-            bail(2);
-        }
-        self.kv_handoff();
+        self.handshake_at_dispatch(&path, &target)?;
+        self.kv_handoff()?;
         if self.raw_list {
-            self.exec(&path, &a);
+            return self.exec(&path, &a);
         }
         match self.method.as_slice() {
             b"store.list" => self.door_list(&path, &a),
@@ -568,46 +451,154 @@ impl Res {
             _ => self.exec(&path, &a),
         }
     }
-}
 
-/// find_ctx_dir: the shared drawer lookup from the logical working folder, with `CTX_DIR`
-/// naming another drawer refused.
-fn find_ctx_dir(pwd: &[u8]) -> Result<Vec<u8>, crate::drawer::LookupError> {
-    crate::drawer::find(pwd)
-}
-
-/// The resolver's entry: its own commands, or one function dispatched to the configured
-/// driver after every gate in order.
-pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
-    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
-    let me = self_path(argv0);
-    let pwd = shell_pwd();
-    let ctx = match find_ctx_dir(&pwd).map(card::strip_nl) {
-        Ok(ctx) => ctx,
-        Err(e) => {
-            err_line(&q(&[b"driver-resolver: error: ", &e.line()]));
-            return e.rc();
+    /// The direct dispatch: the file driver called in process with live sinks, a seam handed
+    /// in, or an extension driver started as a child with the payload on its stdin pipe.
+    fn exec(&mut self, path: &[u8], a: &[Vec<u8>]) -> Result<(), End> {
+        let mut owned: Vec<Vec<u8>> = Vec::with_capacity(a.len() + 1);
+        owned.push(self.method.clone());
+        owned.extend(a.iter().cloned());
+        let payload: Option<Vec<u8>> = self.staged.payload.take();
+        if let Some(d) = self.driver {
+            let ans = d.call(DriverCall {
+                name: &self.target,
+                path,
+                args: &owned,
+                input: payload.as_deref().unwrap_or(&[]),
+            });
+            if self.out.write_all(&ans.stdout).is_err() {
+                let line = q(&[
+                    &self.method,
+                    b": error: the answer cannot be written (ERR_STORAGE_WRITE)",
+                ]);
+                self.err_line(&line);
+                return Err(End(2));
+            }
+            self.err_raw(&ans.stderr);
+            return if ans.rc != 0 {
+                Err(End(ans.rc))
+            } else {
+                Ok(())
+            };
         }
-    };
-    // the driver reads the validated drawer from CTX_DIR, never a walk of its own
-    let env = vec![(b"CTX_DIR".to_vec(), ctx.clone())];
-    let mut r = Res {
-        mark: q(&[&ctx, b"/tmp/locks/storage-moving"]),
-        ctx,
-        me,
-        pwd,
-        env,
-        cli: Vec::new(),
-        target: Vec::new(),
-        method: Vec::new(),
-        raw_list: false,
-        wait: crate::LOCK_WAIT,
-        mv: freeze::Marker::default(),
-        source_pass: false,
-        decl: gate::Decl::default(),
-        staged: gate::Staged::default(),
-        admission: gate::Admission::Module,
-    };
+        if self.target == b"posix" {
+            let (out, err) = self.take_sinks();
+            let mut slice: &[u8] = payload.as_deref().unwrap_or(&[]);
+            let c = PosixCall {
+                workspace: Ok(PosixWorkspace {
+                    root: self.ws.root.clone(),
+                    drawer: self.ws.drawer.clone(),
+                    fallback_tmp: self.ws.fallback_tmp.clone(),
+                    waits: self.ws.waits,
+                }),
+                name: b"posix".to_vec(),
+                place: self.ws.place.clone(),
+                args: &owned,
+                input: &mut slice,
+                help: self.help,
+                move_token: self.move_token.clone(),
+                scratch_root: self.scratch_root.clone(),
+                stop: self.stop.clone(),
+                pid: self.pid.clone(),
+                start_token: self.start_token,
+                nonce: self.nonce,
+                local_time: self.local_time,
+                arm: self.arm,
+                out,
+                err,
+            };
+            let gate = crate::posix::FreezeGate {
+                marker: self.mark.clone(),
+                method: self.method.clone(),
+                token: self.move_token.clone(),
+                target: self.target.clone(),
+                source_batch: self.source_pass,
+            };
+            let ans = crate::posix::call_gated(c, Some(gate));
+            let rc = ans.rc;
+            self.direct = Some(ans);
+            return if rc != 0 { Err(End(rc)) } else { Ok(()) };
+        }
+        let argrefs: Vec<&[u8]> = owned.iter().map(Vec::as_slice).collect();
+        let live_out = self.out.is_live_writer();
+        let live_err = self.err.is_live_writer();
+        let piped_in = payload.is_some();
+        let c = match self.command(path, &argrefs, false) {
+            Ok(c) => c,
+            Err(name) => {
+                let line = missing_line(path, &name);
+                self.err_raw(&line);
+                return Err(End(127));
+            }
+        };
+        let mut child = match self.spawn_child(c, piped_in, live_out, live_err) {
+            Ok(child) => child,
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => {
+                #[cfg(unix)]
+                let script = {
+                    let mut c = Command::new("/bin/sh");
+                    c.arg(path_of(path));
+                    self.tune(&mut c, &argrefs);
+                    self.spawn_child(c, piped_in, live_out, live_err)
+                };
+                #[cfg(not(unix))]
+                let script = match self.command(path, &argrefs, true) {
+                    Ok(c) => self.spawn_child(c, piped_in, live_out, live_err),
+                    Err(name) => {
+                        let line = missing_line(path, &name);
+                        self.err_raw(&line);
+                        return Err(End(127));
+                    }
+                };
+                match script {
+                    Ok(child) => child,
+                    Err(e) => {
+                        let line = spawn_line(&self.me, path, &e);
+                        self.err_line(&line);
+                        return Err(End(spawn_rc(&e)));
+                    }
+                }
+            }
+            Err(e) => {
+                let line = spawn_line(&self.me, path, &e);
+                self.err_line(&line);
+                return Err(End(spawn_rc(&e)));
+            }
+        };
+        let pid = child.id() as i32;
+        if let (Some(inp), Some(mut s)) = (payload.as_deref(), child.stdin.take()) {
+            let _sigpipe = crate::sys::ignore_sigpipe_guarded();
+            let _ = s.write_all(inp);
+        }
+        let out = child.wait_with_output();
+        self.ended(pid);
+        let rc = match out {
+            Ok(o) => {
+                if !live_out && self.out.write_all(&o.stdout).is_err() {
+                    let line = q(&[
+                        &self.method,
+                        b": error: the answer cannot be written (ERR_STORAGE_WRITE)",
+                    ]);
+                    self.err_line(&line);
+                    return Err(End(2));
+                }
+                if !live_err {
+                    self.err_raw(&o.stderr);
+                }
+                status_rc(o.status)
+            }
+            Err(_) => 1,
+        };
+        if rc != 0 {
+            Err(End(rc))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// The resolver's options, help mode, target driver, record route, own commands, and dispatch.
+pub(crate) fn run(f: &mut Front<'_>, a: &[Vec<u8>]) -> Result<End, End> {
     let mut i = 0;
     let mut command: Vec<u8> = Vec::new();
     while i < a.len() {
@@ -617,24 +608,24 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             flags::Kind::Flag {
                 name: b"driver",
                 value: Some(d),
-            } => r.cli = d.to_vec(),
+            } => f.cli = d.to_vec(),
             flags::Kind::Flag {
                 name: b"help",
                 value: None,
             }
             | flags::Kind::Short(b"-h")
             | flags::Kind::Word(b"help") => {
-                out(USAGE);
-                return 0;
+                f.own_out(USAGE)?;
+                return Ok(End(0));
             }
             flags::Kind::Short(b"-d") => {
                 let Some(d) = a.get(i) else {
-                    err_line(
+                    f.err_line(
                         b"driver-resolver: ERROR: -d requires driver name (ERR_INVALID_ARGUMENT)",
                     );
-                    return 1;
+                    return Err(End(1));
                 };
-                r.cli = d.clone();
+                f.cli = d.clone();
                 i += 1;
             }
             _ => {
@@ -644,7 +635,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
     }
     let rest: Vec<Vec<u8>> = a[i..].to_vec();
-    if env_bytes("CTX_HELP") == b"1" {
+    if f.help {
         let m: &[u8] = if command == b"exec" || command == b"dispatch" {
             rest.first().map_or(b"", |x| x.as_slice())
         } else {
@@ -662,84 +653,85 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 | b"record.delete"
                 | b"record.batch"
         ) {
-            err_line(&q(&[
+            let line = q(&[
                 b"driver-resolver: ERROR: ",
                 m,
                 b" refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)",
-            ]));
-            return 1;
+            ]);
+            f.err_line(&line);
+            return Err(End(1));
         }
     }
-    r.target = r.determine_driver_name();
-    // the shared logic's record path: the direct entry carries the record-path admission with no
-    // wire header and no data-program flag, and maps to its store method for the gate and driver
+    f.target = f.determine_driver_name();
     if let Some((admission, method)) = record::route(&command) {
-        r.admission = admission;
-        r.method = method.to_vec();
-        r.dispatch(rest);
+        f.admission = admission;
+        f.method = method.to_vec();
+        f.dispatch(rest)?;
+        return Ok(End(0));
     }
-    let named = |r: &mut Res| {
-        if let Some(n) = rest.first() {
-            r.target = n.clone();
-        }
-    };
     match command.as_slice() {
         b"" | b"resolve" | b"--resolve" => {
-            named(&mut r);
-            let p = r.resolved();
-            out(&cat(&p, b"\n"));
-            0
+            if let Some(n) = rest.first() {
+                f.target = n.clone();
+            }
+            let p = f.resolved()?;
+            f.own_out(&cat(&p, b"\n"))?;
+            Ok(End(0))
         }
         b"capability" | b"--capability" | b"capabilities" | b"--capabilities" => {
-            named(&mut r);
-            let p = r.resolved();
-            match r.verify_capabilities(&p, &r.target) {
-                Ok(c) => {
-                    out(&cat(&c, b"\n"));
-                    0
-                }
-                Err(()) => 2,
+            if let Some(n) = rest.first() {
+                f.target = n.clone();
             }
+            let target = f.target.clone();
+            let p = f.resolved()?;
+            let c = f.verify_capabilities(&p, &target)?;
+            f.own_out(&cat(&c, b"\n"))?;
+            Ok(End(0))
         }
         b"modes" => {
             if rest.len() > 1 {
-                err_line(b"driver-resolver: ERROR: modes takes at most a driver name (ERR_INVALID_ARGUMENT)");
-                return 1;
+                f.err_line(
+                    b"driver-resolver: ERROR: modes takes at most a driver name (ERR_INVALID_ARGUMENT)",
+                );
+                return Err(End(1));
             }
-            named(&mut r);
-            let p = r.resolved();
-            let Ok(c) = r.verify_capabilities(&p, &r.target) else {
-                return 2;
-            };
+            if let Some(n) = rest.first() {
+                f.target = n.clone();
+            }
+            let target = f.target.clone();
+            let p = f.resolved()?;
+            let c = f.verify_capabilities(&p, &target)?;
             if let Some(m) = card::desc_modes(&c) {
-                out(&m);
+                f.own_out(&m)?;
             }
-            0
+            Ok(End(0))
         }
         b"check" | b"verify" => {
-            named(&mut r);
-            let p = r.resolved();
-            if r.verify_capabilities(&p, &r.target).is_err() {
-                return 2;
+            if let Some(n) = rest.first() {
+                f.target = n.clone();
             }
-            out(&q(&[
+            let target = f.target.clone();
+            let p = f.resolved()?;
+            f.verify_capabilities(&p, &target)?;
+            let line = q(&[
                 b"OK: storage driver '",
-                &r.target,
+                &target,
                 b"' verified at ",
                 &p,
                 b"\n",
-            ]));
-            0
+            ]);
+            f.own_out(&line)?;
+            Ok(End(0))
         }
         b"require" | b"has" => {
             let has = command == b"has";
             if rest.is_empty() || (has && rest.len() != 1) {
-                err_line(if has {
+                f.err_line(if has {
                     &b"driver-resolver: ERROR: has takes exactly one capability (ERR_INVALID_ARGUMENT)"[..]
                 } else {
                     b"driver-resolver: ERROR: require takes one or more capabilities (ERR_INVALID_ARGUMENT)"
                 });
-                return 1;
+                return Err(End(1));
             }
             for c in &rest {
                 let ok = c.first().is_some_and(u8::is_ascii_lowercase)
@@ -747,56 +739,168 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                         b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_'
                     });
                 if !ok {
-                    err_line(&q(&[
+                    let line = q(&[
                         b"driver-resolver: ERROR: malformed capability '",
                         c,
                         b"' (ERR_INVALID_ARGUMENT)",
-                    ]));
-                    return 1;
+                    ]);
+                    f.err_line(&line);
+                    return Err(End(1));
                 }
             }
-            let p = r.resolved();
-            match r.require_caps(has, &p, &r.target, &rest) {
-                Ok(true) => 0,
-                Ok(false) if has => 1,
-                _ => 2,
+            let target = f.target.clone();
+            let p = f.resolved()?;
+            let ok = f.require_caps(has, &p, &target, &rest)?;
+            if ok {
+                Ok(End(0))
+            } else if has {
+                Ok(End(1))
+            } else {
+                Err(End(2))
             }
         }
-        b"move-freeze" => r.move_take(&rest),
-        b"move-release" => r.move_release(&rest),
-        b"move-state" => r.move_state(&rest),
+        b"move-freeze" => {
+            f.move_take(&rest)?;
+            Ok(End(0))
+        }
+        b"move-release" => {
+            f.move_release(&rest)?;
+            Ok(End(0))
+        }
+        b"move-state" => {
+            f.move_state(&rest)?;
+            Ok(End(0))
+        }
         b"move-list" => {
-            r.method = b"store.list".to_vec();
-            r.raw_list = true;
-            r.dispatch(rest)
+            f.method = b"store.list".to_vec();
+            f.raw_list = true;
+            f.dispatch(rest)?;
+            Ok(End(0))
         }
         b"exec" | b"dispatch" => {
             let Some(m) = rest.first() else {
-                err_line(b"driver-resolver: ERROR: exec requires <subsystem>.<method> argument (ERR_INVALID_ARGUMENT)");
-                return 1;
+                f.err_line(
+                    b"driver-resolver: ERROR: exec requires <subsystem>.<method> argument (ERR_INVALID_ARGUMENT)",
+                );
+                return Err(End(1));
             };
-            r.method = m.clone();
-            r.dispatch(rest[1..].to_vec())
+            f.method = m.clone();
+            f.dispatch(rest[1..].to_vec())?;
+            Ok(End(0))
         }
         c if c.contains(&b'.') => {
-            r.method = command.clone();
-            r.dispatch(rest)
+            f.method = command.clone();
+            f.dispatch(rest)?;
+            Ok(End(0))
         }
         _ => {
             if rest.is_empty() {
-                r.target = command.clone();
-                let p = r.resolved();
-                out(&cat(&p, b"\n"));
-                return 0;
+                f.target = command.clone();
+                let p = f.resolved()?;
+                f.own_out(&cat(&p, b"\n"))?;
+                Ok(End(0))
+            } else {
+                let line = q(&[
+                    b"driver-resolver: ERROR: unknown command or invalid method: '",
+                    &command,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ]);
+                f.err_line(&line);
+                Err(End(1))
             }
-            err_line(&q(&[
-                b"driver-resolver: ERROR: unknown command or invalid method: '",
-                &command,
-                b"' (ERR_INVALID_ARGUMENT)",
-            ]));
-            1
         }
     }
+}
+
+/// A standard input that refuses every read, built at the edge when the descriptor cannot be
+/// taken.
+struct FailingRead {
+    kind: std::io::ErrorKind,
+    msg: String,
+}
+
+impl Read for FailingRead {
+    fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::new(self.kind, self.msg.clone()))
+    }
+}
+
+/// The resolver's entry: the shell reads the edge values once, calls the front door, and
+/// returns its exit code.
+pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let me = self_path(argv0);
+    let pwd = shell_pwd();
+    let workspace = find_ctx_dir(&pwd).map(card::strip_nl).map(|drawer| {
+        let root = crate::drawer::workspace_root(&drawer);
+        FrontWorkspace {
+            root,
+            drawer,
+            fallback_tmp: crate::posix::edge_fallback_tmp(),
+            waits: Waits::product(),
+            place: Vec::new(),
+        }
+    });
+    let help = env_bytes("CTX_HELP") == b"1";
+    let move_token = env_bytes("CTX_STORAGE_MOVE");
+    let env_driver = env_bytes("CTX_STORAGE_DRIVER");
+    let scratch_root = env_bytes("CTX_SCRATCH_ROOT");
+    let stop = Stop::from_edge(&env_bytes("CTX_BATCH_TEST_STOP"));
+    let pid_num = std::process::id();
+    let pid = pid_num.to_string().into_bytes();
+    let start_token = crate::sys::own_start_token();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let nonce = Nonce::edge(nanos ^ (u64::from(pid_num) << 32));
+    let mut input: Box<dyn Read> = match crate::sys::stdin_reader() {
+        Ok(r) => r,
+        Err(e) => Box::new(FailingRead {
+            kind: e.kind(),
+            msg: e.to_string(),
+        }),
+    };
+    let out = Sink::live(crate::sys::stdout_writer_send());
+    let err = Sink::live(Ok(Box::new(std::io::stderr())));
+    let arm_fn: fn() = crate::front::shell_arm_hook;
+    let arm: &(dyn Fn() + Sync) = &arm_fn;
+    let opt = |name: &str| {
+        let v = env_bytes(name);
+        if v.is_empty() {
+            None
+        } else {
+            Some(v)
+        }
+    };
+    let env_paths = EnvPaths {
+        path: opt("PATH"),
+        pathext: opt("PATHEXT"),
+        system_root: opt("SystemRoot"),
+    };
+    let call = FrontCall {
+        workspace,
+        pwd,
+        me,
+        admission: Admission::Module,
+        args: &a,
+        input: &mut *input,
+        help,
+        move_token,
+        env_driver,
+        scratch_root,
+        stop,
+        pid,
+        start_token,
+        nonce,
+        local_time: crate::sys::local_time,
+        env_paths,
+        arm: Some(arm),
+        driver: None,
+        out,
+        err,
+    };
+    crate::front::call(call).rc
 }
 
 #[cfg(test)]

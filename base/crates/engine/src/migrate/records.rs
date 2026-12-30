@@ -21,6 +21,7 @@ use ctx_loop::land::encode;
 use ctx_loop::store::Store;
 
 use crate::discovery::is_builtin;
+use crate::inputs::App;
 use crate::listing::Drawer;
 use crate::stream::{Output, To};
 
@@ -280,7 +281,7 @@ type GatheredUnits = (Vec<(Vec<u8>, OldUnit)>, Vec<Vec<u8>>);
 
 /// One unit's old artifacts as stored today, and its old keys.
 fn gather_units(
-    root: &[u8],
+    app: &App,
     store: &Store,
     keys: &super::Keys,
     sink: &mut Output,
@@ -304,7 +305,7 @@ fn gather_units(
             // The same pointer rewrite the pointer-rewrite step lands rewrites old references
             // before the conversion reads them, so a run that does both converts the rewritten
             // references.
-            let (bytes, _) = super::rewrite_text(&raw, unit, root);
+            let (bytes, _) = super::rewrite_text(&raw, unit, app);
             any = true;
             old_keys.push(key.clone());
             match rest.as_slice() {
@@ -367,12 +368,13 @@ fn read_key(
 /// One namespace's old records (everything but the reserved areas and the given declarations),
 /// with their keys and bytes.
 fn gather_namespace(
-    root: &[u8],
+    app: &App,
     ns: &[u8],
     decl_prefix: Option<&[u8]>,
+    help: bool,
     sink: &mut Output,
 ) -> Result<(Vec<OldArtifact>, Vec<Vec<u8>>), i32> {
-    let store = Store::open(root, ns);
+    let store = Store::open(&app.opened, &app.edge, ns).with_help(help);
     let keys = match store.list(b"") {
         Ok(k) => k,
         Err(f) => {
@@ -410,8 +412,8 @@ fn namespace_present(d: &Drawer, ns: &[u8]) -> bool {
 type GatheredStore = (Vec<OldArtifact>, Vec<OldArtifact>, Vec<Vec<u8>>);
 
 /// The old store declarations (`containers/<name>` keys) and records, plus every old key.
-fn gather_store(root: &[u8], sink: &mut Output) -> Result<GatheredStore, i32> {
-    let (all, keys) = gather_namespace(root, b"store", None, sink)?;
+fn gather_store(app: &App, help: bool, sink: &mut Output) -> Result<GatheredStore, i32> {
+    let (all, keys) = gather_namespace(app, b"store", None, help, sink)?;
     let mut declarations = Vec::new();
     let mut records = Vec::new();
     for art in all {
@@ -726,11 +728,17 @@ pub(crate) fn print_kept_data(kept: &[KeptData], sink: &mut Output) {
 /// The dry run's records plan: gather and convert the old shapes when the drawer is still at
 /// format 1 (or the records step was not stamped), scan what cleanup will remove, count the
 /// modules declaring nothing, and name the data an uninstalled extension left kept.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the records planner takes the drawer, app, store, keys, format, help mode, resume flag, and sink it prints"
+)]
 pub(crate) fn plan_records(
     d: &Drawer,
+    app: &App,
     store: &Store,
     keys: &super::Keys,
     format: u64,
+    help: bool,
     resuming: bool,
     sink: &mut Output,
 ) -> Result<RecordsPlan, i32> {
@@ -741,12 +749,12 @@ pub(crate) fn plan_records(
     let undeclared = undeclared_modules(d);
     let kept_data = kept_data_modules(d);
     let pre_unit = if format >= 2 {
-        old_unit_keys_in_store(d)
+        old_unit_keys_in_store(app, help)
     } else {
         Vec::new()
     };
     let pre_store_decls = if format >= 2 {
-        old_store_decl_keys(d)
+        old_store_decl_keys(app, help)
     } else {
         Vec::new()
     };
@@ -762,13 +770,13 @@ pub(crate) fn plan_records(
     let mut old_idea_keys = Vec::new();
 
     if convert_now {
-        let (units, unit_keys) = gather_units(&d.root, store, keys, sink)?;
+        let (units, unit_keys) = gather_units(app, store, keys, sink)?;
         old_unit_keys = unit_keys;
-        let (store_declarations, store_records, store_keys) = gather_store(&d.root, sink)?;
+        let (store_declarations, store_records, store_keys) = gather_store(app, help, sink)?;
         old_store_keys = store_keys;
         let ideas_present = namespace_present(d, b"ideas");
         let (ideas, idea_keys) = if ideas_present {
-            gather_namespace(&d.root, b"ideas", None, sink)?
+            gather_namespace(app, b"ideas", None, help, sink)?
         } else {
             (Vec::new(), Vec::new())
         };
@@ -840,8 +848,8 @@ pub(crate) fn plan_records(
     })
 }
 
-fn old_store_decl_keys(d: &Drawer) -> Vec<Vec<u8>> {
-    let store = Store::open(&d.root, b"store");
+fn old_store_decl_keys(app: &App, help: bool) -> Vec<Vec<u8>> {
+    let store = Store::open(&app.opened, &app.edge, b"store").with_help(help);
     match store.list(b"") {
         Ok(keys) => keys
             .into_iter()
@@ -851,8 +859,8 @@ fn old_store_decl_keys(d: &Drawer) -> Vec<Vec<u8>> {
     }
 }
 
-fn old_unit_keys_in_store(d: &Drawer) -> Vec<Vec<u8>> {
-    let store = Store::open(&d.root, b"unit");
+fn old_unit_keys_in_store(app: &App, help: bool) -> Vec<Vec<u8>> {
+    let store = Store::open(&app.opened, &app.edge, b"unit").with_help(help);
     let mut out = Vec::new();
     if let Ok(keys) = store.list(b"") {
         for key in keys {
@@ -1277,6 +1285,7 @@ fn read_file(path: &[u8]) -> Option<Vec<u8>> {
 /// any write or removal.
 pub(crate) fn backup_records(
     d: &Drawer,
+    app: &App,
     p: &RecordsPlan,
     dir: &[u8],
     sink: &mut Output,
@@ -1286,7 +1295,7 @@ pub(crate) fn backup_records(
         (b"store".as_slice(), &p.old_store_keys),
         (b"ideas".as_slice(), &p.old_idea_keys),
     ] {
-        let store = Store::open(&d.root, ns);
+        let store = Store::open(&app.opened, &app.edge, ns).with_help(false);
         for key in keys {
             let Some(bytes) = read_key(&store, key, b"cannot read '", sink)? else {
                 continue;
@@ -1400,6 +1409,7 @@ fn land_batch(
 /// ideas, and rhythm namespaces with their own checkpoints. No traces are written.
 pub(crate) fn run_records(
     d: &Drawer,
+    app: &App,
     plan: &RecordsPlan,
     state: &State,
     token: Option<&[u8]>,
@@ -1425,10 +1435,18 @@ pub(crate) fn run_records(
         }
     }
     let ideas_present = namespace_present(d, IDEAS_NS);
-    let unit_store = Store::open(&d.root, UNIT_NS).with_freeze(frozen.clone());
-    let store_ns = Store::open(&d.root, STORE_NS).with_freeze(frozen.clone());
-    let ideas_ns = Store::open(&d.root, IDEAS_NS).with_freeze(frozen.clone());
-    let rhythm_ns = Store::open(&d.root, RHYTHM_NS).with_freeze(frozen.clone());
+    let unit_store = Store::open(&app.opened, &app.edge, UNIT_NS)
+        .with_help(false)
+        .with_freeze(frozen.clone());
+    let store_ns = Store::open(&app.opened, &app.edge, STORE_NS)
+        .with_help(false)
+        .with_freeze(frozen.clone());
+    let ideas_ns = Store::open(&app.opened, &app.edge, IDEAS_NS)
+        .with_help(false)
+        .with_freeze(frozen.clone());
+    let rhythm_ns = Store::open(&app.opened, &app.edge, RHYTHM_NS)
+        .with_help(false)
+        .with_freeze(frozen.clone());
 
     let mut decls: Vec<&ctx_core::unit_records::convert::MigratedRecord> = Vec::new();
     let mut unit_groups: BTreeMap<Vec<u8>, Vec<&ctx_core::unit_records::convert::MigratedRecord>> =
@@ -1584,10 +1602,14 @@ fn delete_batch(
 /// Remove the old unit documents, the old store declaration keys, the old installed rhythm
 /// files, and the old workspace rhythm files that converted to no rhythm, only after the switch;
 /// the backup holds them. Leaves the migrated records standing.
-pub(crate) fn cleanup_old(d: &Drawer, token: Option<&[u8]>, sink: &mut Output) -> i32 {
+pub(crate) fn cleanup_old(d: &Drawer, app: &App, token: Option<&[u8]>, sink: &mut Output) -> i32 {
     let frozen = token.map(|t| t.to_vec());
-    let unit_store = Store::open(&d.root, UNIT_NS).with_freeze(frozen.clone());
-    let store_ns = Store::open(&d.root, STORE_NS).with_freeze(frozen.clone());
+    let unit_store = Store::open(&app.opened, &app.edge, UNIT_NS)
+        .with_help(false)
+        .with_freeze(frozen.clone());
+    let store_ns = Store::open(&app.opened, &app.edge, STORE_NS)
+        .with_help(false)
+        .with_freeze(frozen.clone());
     let mut old_docs = 0usize;
     let unit_keys = match unit_store.list(b"") {
         Ok(keys) => keys,
@@ -1842,7 +1864,8 @@ mod tests {
             cleanup_old_rhythms: 0,
         };
         let mut sink = Output::capture();
-        backup_records(&drawer, &plan, &backup, &mut sink).expect("payload backups");
+        let app = crate::inputs::app(&drawer);
+        backup_records(&drawer, &app, &plan, &backup, &mut sink).expect("payload backups");
         for (at, old) in &expected {
             let kept = q(&[&backup, b"/payload/", at]);
             let kept = PathBuf::from(String::from_utf8(kept).expect("utf8"));

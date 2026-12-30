@@ -1156,12 +1156,15 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const sb = sandbox('migrate-anchor-broken');
     expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
     expect((await run(sb, ['migrate'])).code).toBe(0);
-    // a clone whose drawer kept the seven links and not the anchor: nothing reads until the re-point
+    // a clone whose drawer kept the seven links and not the anchor: record verbs still read and
+    // write, while ctx migrate refuses because its freeze and hooks start through the placed tools
     rmSync(join(sb, '.contexture/runtime'));
     const absent = await run(sb, ['migrate', '--dry-run']);
     expect(absent.code).toBe(2);
     expect(absent.stderr).toContain("the drawer's runtime anchor names no runnable binary");
+    expect(absent.stderr).toContain('the tools, moves, and hooks started through them cannot run');
     expect(absent.stderr).toContain('ln -sfn "$(command -v ctx)" .contexture/runtime');
+    expect(absent.stderr).not.toContain('nothing reads');
     // a moved binary: the anchor is absolute but names nothing
     symlinkSync('/nonexistent/ctx', join(sb, '.contexture/runtime'));
     const dangling = await run(sb, ['migrate', '--dry-run']);

@@ -11,7 +11,7 @@ The suite is the regression net for a product whose failures are quiet: an edite
 - how a red is treated when it is not the product's fault,
 - and how a test is built, isolated, and proved.
 
-The human's distrust (2026-12-05) is the reason: the suite's efficiency and reliability are not governed. The pieces exist in `tests/README.md`, the corpus rules `rust/tests` and `rust/fix-with-test`, the overlay's test scope law, and the findings `TEST_SPLIT`, `LANE_GUARD_SCOPE` and `SEARCH_FANOUT_COST`. This standard folds them into one place, adds the budgets, the flake policy, the platform rule and the review checklist, and leaves the harness mechanics where they live: `tests/README.md`. The suite's first layer is the `harness-plugins` bun suite: `bun run test:harness-plugins` runs first in `bun run test` and `bun run test:prerelease`, `test:changed` selects it through the `harness-plugins` sentinel, and the hosted macOS and Linux leg runs it before building ctx; it is not a vitest project, and the Windows leg does not run it.
+The human's distrust (2026-12-05) is the reason: the suite's efficiency and reliability are not governed. The pieces exist in `tests/README.md`, the corpus rules `rust/tests` and `rust/fix-with-test`, the overlay's test scope law, and the findings `TEST_SPLIT`, `LANE_GUARD_SCOPE` and `SEARCH_FANOUT_COST`. This standard folds them into one place, adds the budgets, the flake policy, the platform rule and the review checklist, and leaves the harness mechanics where they live: `tests/README.md`. The suite's first layer is the `harness-plugins` bun suite: `bun run test:harness-plugins` runs first in `bun run test` and `bun run test:prerelease`, `test:changed` selects it through the `harness-plugins` sentinel, and the hosted Linux leg runs it before building ctx; it is not a vitest project, and the Windows leg does not run it.
 
 The rules are proposed. Each names its enforcement and the moment it binds. The corpus copy is `workspace/testing`, one contract rule per id, and it is proposed with this guide.
 
@@ -31,10 +31,10 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | `testing-r10` | Flake quarantine: a quarantine is a named skip with owner, reason, and the task that removes it; it never deletes the case to get green. | review report | quarantine |
 | `testing-r11` | Marked file: a POSIX-only file is wholly POSIX or its cross-platform cases live in an unmarked file; it names its reasons and imports neither `describe` nor `it` from vitest. | posix-only census; Windows leg | file creation |
 | `testing-r12` | Skip and ceiling: every skip names its reason and its Windows counterpart; every probe sets `CTX_CEILING_DIRECTORIES` to its scratch and the scratch carries its configuration. | posix-only census; harness; review | task activation |
-| `testing-r13` | Sandbox: stage, never borrow; each case copies a snapshot into its own sandbox under the run root, with no fixed name and no live drawer; concurrent by default. The stage and fresh helpers default to hard links to the one built binary (copies where a link cannot be made), staging excludes the engine entry, snapshot copies preserve the links, and explicit link mode is pinned by placed-links; on macOS the Vitest configuration sets `CTX_TEST_PLACE_MODE=copy` so the suite's default sandboxes hold the seven placed storage and data tools as plain private copies during concurrent runs, because AppleSystemPolicy intermittently denies an exec when the shared inode has its link count or timestamps changed. A test that removes, renames, replaces, or retimes a placed tool stages in copy mode with the seven as plain private copies, and the planting helpers refuse a hard link to the shared binary. | harness helpers; review | task activation |
+| `testing-r13` | Sandbox: stage, never borrow; each case copies a snapshot into its own sandbox under the run root, with no fixed name and no live drawer; concurrent by default. The stage and fresh helpers default to hard links to the one built binary (copies where a link cannot be made), staging excludes the engine entry, snapshot copies preserve the links, and explicit link mode is pinned by placed-links; on macOS the Vitest configuration sets `CTX_TEST_PLACE_MODE=copy` so the suite's default sandboxes hold the seven placed storage and data tools as plain private copies during concurrent runs, because AppleSystemPolicy intermittently denies an exec when the shared inode has its link count or timestamps changed. A test that removes, renames, replaces, or retimes a placed tool stages in copy mode with the seven as plain private copies, and the planting helpers refuse a hard link to the shared binary. The core posix driver is called in process by name and needs no placed driver; a script standing in for a driver stages at the extension tier under a name of its own, and the behavior test's reference is the core posix driver in process with its candidate staged there. | harness helpers; review | task activation |
 | `testing-r14` | No timing luck: wait for a condition, hold a lock with a plant, signal only after the waiter reads the pid, and kill the process group; no sleep decides a test. | harness helpers; review | task activation |
 | `testing-r15` | Run alone: run a new case alone first, then its project, then typecheck; read `.reports/last.json` when the console is compacted. | review | task activation |
-| `testing-r18` | Ceiling on program starts: the number of program starts (`product_calls`, every launch-log call line) and storage calls of a logged run is held under a tracked ceiling that only goes down; a count above it fails naming the breach and the new closed-list cases; lowering is one command, raising is a visible hand edit with a reason, and time is printed and gates nothing. | `tests/governance/ceiling.test.ts`; ceiling check on logged runs | logged run and release |
+| `testing-r18` | Ceiling on program starts: the number of program starts (`product_calls`, every launch-log call line), storage calls and child starts (`child_starts`, the sum of each call line's `children`, a non-negative safe integer required on every call line) of a logged run is held under a tracked ceiling that only goes down, in 69 rows over three metrics; `storage` is the library's own standing counter (`CTX_TEST_STORAGE_LOG`) on every platform for a covered call, each call line also carrying `children` (the child starts the call made, `CTX_TEST_CHILD_LOG`), and `tests/support/counter-check.ts` proves the counter is non-blind and well formed while `tests/harness/storage-counter.test.ts` pins its exact lines on the in-process path (the step-one frozen before record keeps the POSIX shim parity); a count above it fails naming the breach and the new closed-list cases; lowering is one command over all three metrics, raising is a visible hand edit with a reason, a ceiling stale against a changed suite is based again with floor and headroom rows, and time is printed and gates nothing. | `tests/governance/ceiling.test.ts`; ceiling check on logged runs | logged run and release |
 
 ## What deserves a test
 
@@ -44,6 +44,7 @@ A test earns its place when it proves one of these:
 - A promise a refusal makes: nothing written, no scratch left, the target untouched. "Writes nothing" is proved through an instrument such as `treeState`, `unitPicture`, `unitsPicture`, or a byte compare, never by the visible answer alone: the picture helper in `tests/support/picture.ts` compares a unit's stored files under both declared roots with path, kind or mode (the POSIX mode on non-Windows hosts and the entry type on Windows), and content hash and no product call where the storage is file-backed, keeps `unitChecksum` as the product fallback on other storage, and takes the picture before once per starting state through `pictureBefore` where every case starts from an untouched copy of the same seeded snapshot, while a case that modifies the pictured unit folders first keeps a local before. Its null checks live in `tests/harness/picture.test.ts`.
 - Logic proven once where it lives: a test that reaches it directly proves it once, never again through each verb, each write path, or each driver. The command line's own logic is reached by direct calls of the command line's functions in the engine crate on every platform, reading its two texts and its exit code; one outside case stays for each verb at the command line for what only a started program shows. An outside case drives the built ctx as a child and proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them.
 - A regression: the exact input that failed, red on the old tree and green on the fix. The report names the plant and both readings.
+- A failed read: a driver failure handed in at the first read ends every unit, lane, rhythm, store, and configuration job with exit code 2 and the storage's own line under its verb label, gives the turn back, leaves the process lists empty with no lock or stage, and a loop never asks again for a lack it already answered, carrying the failure when that answer failed and otherwise refusing the repeated lack by name; one outside case makes a unit's record unreadable and proves load, note add, and scope begin refuse rc 2 within the bound and leave no lock.
 - A portability claim: the Windows counterpart runs, or the skip names its reason and its owner.
 - A contract rule: the rule id rides the title of the case that asserts it, in the canonical form (`[the-engine-r7]`), so coverage is one grep away. Coverage is by rule id, never by line count.
 - An instrument: every census, helper, plant, timing guard, and coverage reporter carries one null check that reads red when the thing it detects is absent. An instrument that would answer the same if the feature were absent is not evidence.
@@ -73,9 +74,10 @@ layer's plant. The six kinds are `logic`, `door`, `command-line-own`, `process`,
 `shared`;
 `shared` means logic shared by every family before its owner family is taken and `setup` a verb
 used only to prepare another subject. A mixed case is split per assertion inside its one owner
-ledger. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared
+ledger. Only `logic`, `door`, `command-line-own`, and `process` rows retire; a setup or shared
 row stays untouched. A retired `command-line-own` row names a direct engine-crate test under
-`base/crates/engine/tests/` and a plant; the command line's own logic (argument checks, byte
+`base/crates/engine/tests/` and a plant; a retired `process` row names a Rust in-process test
+under `base/crates/` and a plant; the command line's own logic (argument checks, byte
 checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on
 every platform, one outside case staying for each verb at the command line.
 
@@ -94,8 +96,10 @@ break in a scratch copy of the sources: the outside case reads red on the plant 
 staying test reads red, then both read green once the source is restored. A retired
 `command-line-own` row likewise names a direct engine-crate test under
 `base/crates/engine/tests/` (a `rust:` staying test that calls the command line's function and
-reads its two texts and its exit code) and at least one plant, while process, setup, and shared
-rows stay non-retirable; one outside case stays for each verb at the command line. Under provisional Q1, the retiring full-wait rows of task hand-in-every-wait-and-keep-one-full-wait are reclassified from process to logic retired with their short-wait code tests and plants: a wait for a lock or a turn is proven once by tests of the code that hand in milliseconds (the product hands the one constant `ctx_storage::LOCK_WAIT`, 60 s, at every wait call; every refusal line keeps the literal `(60 s timeout)`; the governance census `tests/governance/lock-wait.test.ts` holds one constant and callers), and the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts` (kept process: rc 2, empty stdout, exact `task.complete` line, 95% lower bound, holder lock folder and pid kept, task w-a still TODO). A retired data-program
+reads its two texts and its exit code) and at least one plant, a retired `process` row names at
+least one `rust:` staying test under `base/crates/` (the in-process Rust proof of the signal,
+lock, or stop path it leaves) and at least one plant, while setup and shared rows stay
+non-retirable; one outside case stays for each verb at the command line. Under provisional Q1, the retiring full-wait rows of task hand-in-every-wait-and-keep-one-full-wait are reclassified from process to logic retired with their short-wait code tests and plants: a wait for a lock or a turn is proven once by tests of the code that hand in milliseconds (the product hands the one constant `ctx_storage::LOCK_WAIT`, 60 s, at every wait call; every refusal line keeps the literal `(60 s timeout)`; the governance census `tests/governance/lock-wait.test.ts` holds one constant and callers), and the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts` (kept process: rc 2, empty stdout, exact `task.complete` line, 95% lower bound, holder lock folder and pid kept, task w-a still TODO). A retired data-program
 door row also names the record crate's in-process wiring test, whose planted wrong-job break
 reads red on the outside case first and then red on the in-process test; where that wiring test
 only refuses before the job is built or is missing at the cut, the row carries a
@@ -179,10 +183,16 @@ and `tests/store-module/declaration.test.ts`), trimmed 12 of the 13 remaining fi
 cases and six hook rows, removed 172 closed-list rows, and left the closed list at
 `closed list: ok (1647 starting cases, 90 hook starts, 127 cargo starts, 21 projects, 2465 rows)` at that retirement.
 The reference-check-and-turns family is retired and green: its ledger stands at 193 rows over 193
-distinct cases in 15 files, 54 kept rows over 54 distinct cases (1 door command-line line 107, 50
-process, 3 setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 logic,
-47 command-line-own; rows 2, 10, 39 and 43 reclassified logic retired under provisional Q1 with
-their short-wait tests and plants); its retired logic rows cite core tests in `base/crates/ctx-core/tests/`
+distinct cases in 15 files, 52 kept rows over 52 distinct cases (1 door command-line line 107, 48
+process, 3 setup lines 108, 165 and 182) and 141 retired rows over 141 distinct cases (92 logic,
+47 command-line-own, 2 process; rows 2, 10, 39 and 43 reclassified logic retired under provisional
+Q1 with their short-wait tests and plants). At the storage wave's step seven, rows 185 (K3, the
+held read outside case) and 189 (the outside lock-pid case) retired to the Rust in-process proofs
+`base/crates/storage/tests/front_driver_child.rs::signal_during_in_process_posix_write_cleans_lock_temp_and_stage`,
+`base/crates/ctx-loop/tests/signal_hold.rs::signal_cleanup_holds_the_registry_through_the_exit_seam`,
+and
+`base/crates/storage/tests/stop_points.rs::lock_pid_file_carries_the_handed_pid_value_while_the_lock_stands`
+with their plants and their closed-list rows removed; its retired logic rows cite core tests in `base/crates/ctx-core/tests/`
 (`refs_check.rs`, `tasks.rs`, `lanes.rs`, `entries.rs`, `findings.rs`), portable loop tests in
 `base/crates/ctx-loop/tests/` (`reference_route.rs`, `reference_walk.rs`, `turn.rs`, its unix
 shell stand-ins replaced by compiled Rust programs that run on every platform), renderer tests
@@ -374,14 +384,24 @@ closed list and the frozen baseline, with the exact tab-separated header `set`, 
 `metric`, `lowest`, `ceiling`, `reason` and the escaping and sort order `tests/ledger/README.md`
 records. `everyday` is the fast set's 16 projects and `release` the heavy set's five projects
 (`driver-smoke`, `drivers`, `engine`, `packages`, `unit-verbs`); `product_calls` counts every
-launch-log call line (one program start) and `storage_calls` sums a call's storage entries
-(POSIX only), each for `(all)` and every project of its set, 46 rows. `lowest` is the recorded
-floor; `ceiling` starts equal to it and only goes down by command; `reason` is `-` when the two
-are equal and a non-placeholder sentence when a hand raise puts the ceiling above the floor. The
-static validation refuses a ceiling below its lowest, a reason other than `-` on a floor-locked
-row, and a raise without a sentence (`RAISE without reason: <set> <project> <metric> <lowest> to
-<ceiling> (line <N>)`); the hand edit is a visible tracked change, and a hand edit raising the
-floor too is indistinguishable from a first setting without history, a named limit.
+launch-log call line (one program start), `storage_calls` sums a call's storage entries
+(`storage`, the library's standing counter for a covered call on every platform), and
+`child_starts` sums each call line's `children` (the child starts the call made), counted
+whether or not the call carries storage; every call line must carry `children` as a
+non-negative safe integer and a missing, negative or non-integer `children` fails the log as
+malformed (exit 1), each metric for `(all)` and every project of its set, 69 rows. `lowest` is
+the recorded floor; `ceiling` starts equal to it and only goes down by command; `reason` is `-`
+when the two are equal and a non-placeholder sentence when a hand raise puts the ceiling above
+the floor. The static validation refuses a ceiling below its lowest, a reason other than `-` on
+a floor-locked row, and a raise without a sentence (`RAISE without reason: <set> <project>
+<metric> <lowest> to <ceiling> (line <N>)`); the hand edit is a visible tracked change, and a
+hand edit raising the floor too is indistinguishable from a first setting without history, a
+named limit. At closing task five the table was based again on the merged tree of closing task
+one at head 9b2de1ba from the fresh logged fast and heavy runs (69 rows, 49 floor-locked and 20
+headroom rows; the exact figures and the headroom row list live in `tests/ledger/README.md`'s
+two-bases paragraph, which a governance test compares to the table), with the earlier step-seven
+base at the change of what a storage call costs and the rows the preceding wave's new cases had
+breached recorded there in one place.
 
 The check is `bun tests/support/ceiling.ts --check --set=<everyday|release> --log=<dir>`
 (`--ceiling-file`, `--closed-list` and `--previous-closed-list` narrow it for scratch fixtures). It
@@ -389,42 +409,64 @@ reads a logged run folder's `worker-*.jsonl` call lines, maps each call's file t
 (`tests/<project>/...`, `extensions/<ext>/tests/...`, and
 `tests/fixtures/worked-package/tests/...` to `packages`), counts `(all)` and each project, and
 compares them to that set's rows. Clean exits 0 printing `ceiling: ok (<set>: <N> product calls,
-<M> storage calls, <F> files; within 46 row ceilings)`; a violation exits 1 with one `ABOVE
-ceiling: <set> <project> <metric> <count> > <ceiling>` line per breach and, for the over-ceiling
-projects, names every case new on the closed list since the last commit touching `ceiling.tsv`
-(`NEW closed-list case: <project> <file> :: <full_title>`, the closed list read from git at that
-commit); without git or history it prints `CLOSED-LIST snapshot unavailable` and lists every
-current closed-list row of those projects. Usage, unreadable files, a missing log folder or a log
-with no call lines exit 2. Lowering to a measured run is one command, `bun tests/support/ceiling.ts
---lower --set=<everyday|release> --log=<dir>`: it rewrites that set's rows atomically to
-`lowest=ceiling=measured` with reason `-`, no-ops on an equal count, and refuses an upward count
-naming the `RAISE needed` rows and writing nothing; raising is a visible hand edit with its
-sentence reason, refused without one. The time of every run is printed and gates nothing:
-`tests/support/run-set.ts` always prints `set: fast rc=<code> wall=<s> s` or `set: heavy
-entries=<n> rc=<code> wall=<s> s` and writes `wall.txt` in `CTX_TEST_CALL_LOG` when set, and the
-ceiling check prints `time: <s> s (printed, gates nothing)` when `wall.txt` is present, never
-changing its exit on a missing, zero or huge value.
+<M> storage calls, <C> child starts, <F> files; within 69 row ceilings)`; a violation exits 1
+with one `ABOVE ceiling: <set> <project> <metric> <count> > <ceiling>` line per breach and, for
+the over-ceiling projects, names every case new on the closed list since the last commit
+touching `ceiling.tsv` (`NEW closed-list case: <project> <file> :: <full_title>`, the closed list
+read from git at that commit); without git or history it prints `CLOSED-LIST snapshot unavailable`
+and lists every current closed-list row of those projects. Usage, unreadable files, a missing log
+folder or a log with no call lines exit 2; a missing, negative or non-integer `children` on a
+call line exits 1 naming `malformed JSONL (call line children must be a non-negative integer)`.
+Lowering to a measured run is one command, `bun tests/support/ceiling.ts --lower
+--set=<everyday|release> --log=<dir>`: it rewrites that set's rows atomically to
+`lowest=ceiling=measured` with reason `-` for all three metrics, no-ops on an equal count, and
+refuses an upward count naming the `RAISE needed` rows and writing nothing; raising is a visible
+hand edit with its sentence reason, refused without one. The time of every run is printed and
+gates nothing: `tests/support/run-set.ts` always prints `set: fast rc=<code> wall=<s> s` or `set:
+heavy entries=<n> rc=<code> wall=<s> s` and writes `wall.txt` in `CTX_TEST_CALL_LOG` when set,
+and the ceiling check prints `time: <s> s (printed, gates nothing)` when `wall.txt` is present,
+never changing its exit on a missing, zero or huge value.
 
-The gate wiring: the live file's validity and the two kept plants (a case that adds starts reads
-red naming the project, metric and the new closed-list case, with a control at the ceiling green
-and a storage-only over-ceiling red; a raise without a reason is refused, the same row with a
-sentence is green, a ceiling below lowest is refused, and `--lower` rewrites downward and refuses
-upward) live in `tests/governance/ceiling.test.ts`, so every task gate's governance run and the
-release gate cover them (the governance project is 50 files and 966 tests at this change). Every
+The gate wiring: the live file's validity and the kept plants (a case that adds product starts
+reads red naming the project, metric and the new closed-list case, a control at the ceiling
+reads green, a storage-only over-ceiling log reads red naming `storage_calls`, a child-only
+over-ceiling log reads red naming `child_starts`, a missing, negative, fractional or string
+`children` exits 1, a raise without a reason is refused, the same row with a sentence is green,
+a ceiling below lowest is refused, and `--lower` rewrites all three metrics downward and refuses
+upward; a README-figure test compares the ledger's two-bases paragraph to the live table) live
+in `tests/governance/ceiling.test.ts`, so every task gate's governance run and the release gate
+cover them (the governance project is 50 files and 1027 tests at this change). Every
 later task's logged fast proof run adds `bun tests/support/ceiling.ts --check --set=everyday
 --log=<dir>`; the release gate starts with the `harness-plugins` bun suite and its exact chain is `bun run test:harness-plugins && cargo test --locked --manifest-path ../base/Cargo.toml && bun run test:extensions && bun support/run-set.ts fast --ceiling && bun support/run-set.ts heavy --ceiling && VITEST_PRERELEASE=1 vitest run`,
 where each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/release-gate/<fast|heavy>`,
 cleans its log layout, runs the set, and runs the ceiling check for `everyday` (fast) or `release`
 (heavy), a red stage keeping its own exit code over a green check. `tests/governance/ship-gate.test.ts` pins that chain and `tests/package.json` carries
 it. Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no logging, since
-logging is an overlay. Limits: the launch log covers only `tests/support/exec.ts` launch calls,
-not direct child processes or cargo crates (the closed list covers static starts), the storage
-channel is POSIX only so Windows logs carry null storage and print a notice with the POSIX ceiling
-governing, and `tests/ledger/baseline.tsv` stays frozen from cut `de8ffb61` (sha256
+logging is an overlay. `bun tests/support/counter-check.ts <log>` reads a logged run's worker
+files and exits 0 with `counter: ok (<N> calls, <C> covered calls, <E> storage entries, <H>
+child starts)` only when every call line carries a string array or null `storage` and a
+non-negative integer `children`, and at least one call carries a nonempty `storage` array; a blind
+counter (no nonempty storage array) exits 1, and usage, a missing or unreadable
+log folder, no worker file, a malformed line, a missing field, or no call lines exit 2.
+`tests/harness/storage-counter.test.ts` pins the exact library lines and the child count on the
+in-process path as the counter's positive control, and the step-one frozen
+`storage-wave/results/before.json` keeps the historical shim parity (the counter was shown to count
+against the shim there, `check-before` exiting 0). The step-one census tools in `storage-wave/`
+validate `raw/trial.json` as tracked (top-level `ties` objects with `id`, `file`, `symbol`,
+`cases`, `observed`, plus `hidden_ties`, `withdrawn`, `added`, and `get`/`batch` legs with
+`exit_code: 0`, `returned: false`, BEFORE present and AFTER absent markers, stdout/stderr, and
+control) and take `storage-wave/results/raw/machine-case.json` as the machine-case raw role
+(`storage-wave/results/machine-case.json` may stay as a copy). Limits: the launch log covers only
+`tests/support/exec.ts`
+launch calls, not direct child processes or cargo crates (the closed list covers static starts),
+the storage channel rides
+the library counter on every platform for covered calls and `children` counts child starts, an
+uncovered call carries null storage, a log whose every call carries null storage prints a notice
+that storage calls read zero with the ceiling still governing, and `tests/ledger/baseline.tsv` stays frozen from cut `de8ffb61` (sha256
 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`) with its raw-logs-absent
 `--check` fallback and the recorded ruling of 2026-12-19 that it is no longer regenerable from its
-inputs, a limit the final report names. The whole-suite closed list at this change stays at 2,271
-rows (1,556 starting cases, 85 hook starts, 156 cargo starts, 21 projects).
+inputs, a limit the final report names. The whole-suite closed list at this change stands at 2,481
+rows (1,713 starting cases, 87 hook starts, 206 cargo starts, 21 projects).
 
 ## The flake policy
 
@@ -452,7 +494,7 @@ The suite runs on macOS and Linux natively, and on Windows only the native core'
 
 The mechanics live in `tests/README.md`; the rules are these.
 
-- Stage, never borrow. `stage()` copies the shipped `base/` into a fresh sandbox minus the engine entry and the seven placed tools, which it links to the one built binary as hard links (copies where a link cannot be made), `seed()` builds a snapshot once per file in `beforeAll`, and `fresh()` gives each case its own copy, preserving the placed links to the built binary. On macOS the Vitest configuration sets `CTX_TEST_PLACE_MODE=copy` so the suite's default stage and fresh run in copy mode with the seven as plain private copies, because AppleSystemPolicy intermittently denies an exec when the shared binary's inode has its link count or timestamps changed by concurrent hard-link work; explicit link mode (`stage(..., 'link')`, `fresh(snapshot, 'link')`) still builds the hard links and is pinned by the placed-links harness test. A test that removes, renames, replaces, or retimes a placed tool, or runs a product command that may rewrite the runtime, stages in copy mode (`stageCopy`, `seed` with mode copy, or `fresh(snapshot, 'copy')`), where the seven are plain private copies and a clone of that source stays copies; `replacePlaced`, `restorePlaced`, and `detachPlaced` refuse a hard link to the shared binary loudly, so no write or unlink touches a link into the shared binary. No product call runs inside a snapshot; every call runs in a fresh copy under the run root. Workers never write a shared extension build tree: global setup alone builds the docs dist and the graph target, a worker's `placeDist` is read-only, and an extension tree copy filters out `rust/target` and `rust/dist` (`support/extension-copy.ts`).
+- Stage, never borrow. `stage()` copies the shipped `base/` into a fresh sandbox minus the engine entry and the seven placed tools, which it links to the one built binary as hard links (copies where a link cannot be made), `seed()` builds a snapshot once per file in `beforeAll`, and `fresh()` gives each case its own copy, preserving the placed links to the built binary. On macOS the Vitest configuration sets `CTX_TEST_PLACE_MODE=copy` so the suite's default stage and fresh run in copy mode with the seven as plain private copies, because AppleSystemPolicy intermittently denies an exec when the shared binary's inode has its link count or timestamps changed by concurrent hard-link work; explicit link mode (`stage(..., 'link')`, `fresh(snapshot, 'link')`) still builds the hard links and is pinned by the placed-links harness test. A test that removes, renames, replaces, or retimes a placed tool, or runs a product command that may rewrite the runtime, stages in copy mode (`stageCopy`, `seed` with mode copy, or `fresh(snapshot, 'copy')`), where the seven are plain private copies and a clone of that source stays copies; `replacePlaced`, `restorePlaced`, and `detachPlaced` refuse a hard link to the shared binary loudly, so no write or unlink touches a link into the shared binary. The core posix driver is called in process by name with no placed file opened or checked, and a script standing in for a driver stages at the extension tier under a name of its own, as the behavior test's candidate and the write-race barrier do. No product call runs inside a snapshot; every call runs in a fresh copy under the run root. Workers never write a shared extension build tree: global setup alone builds the docs dist and the graph target, a worker's `placeDist` is read-only, and an extension tree copy filters out `rust/target` and `rust/dist` (`support/extension-copy.ts`).
 - No fixed names. A sandbox is a fresh folder under the run root, and every lock, store, scratch and cache stays inside it. Two runs may share the host; a fixed path is a finding.
 - Concurrency is the default. A file's cases run concurrently unless they must keep their order (`{ concurrent: false }`), and a case that shares a sandbox only reads it. A skip by condition is `describe.skipIf(cond)(name, { concurrent: true }, fn)`.
 - Wait, never sleep. A deadline is a `waitFor` poll; a lock holder is planted with `holdLock`; a wait of the code is proven by tests that hand a short wait in from the caller (the product hands the one constant `ctx_storage::LOCK_WAIT`, 60 s, and the native lock waits the bound handed to it), `sleepShim` shortens only a shell waiter's lock wait, and the one outside full-wait case kept is KR-b in `tests/unit-verbs/storage-faults-native.test.ts`; a signal reaches a waiter only after `catShim` shows it read the planted pid file; a docs writer is held at its conditioned batch; a sweep is held between two batches, never at its first move.
@@ -492,14 +534,14 @@ The harness mechanics, the helpers, the projects, the commands, the roots, the t
 ## The standard's own enforcement
 
 - The review checklist is the point-of-write enforcement. The lane recipe or task that writes a test carries this guide as a REF and the checklist as the review's first pass.
-- The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, refuses the retirement of process, setup, and shared rows and of a command-line-own row without a `rust:` staying test under `base/crates/engine/tests/` and a plant, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green, a seeded command-line-own retirement green, the planted missing row red, and the command-line-own refusal readings red.
-- The ceiling on program starts (`tests/ledger/ceiling.tsv`, `tests/support/ceiling.ts`, `tests/governance/ceiling.test.ts`) is the start-count instrument: its static validation holds the table's schema, bounds and raise-with-reason rule; the check counts a logged run's launch-log call lines and storage entries and fails above the ceiling naming the breach and the new closed-list cases; `--lower` lowers one set in one command and refuses an upward count; the two kept plants and the CLI exit codes and null checks sit in the governance project, and the logged check runs on every later task's logged fast proof run and on the release gate's logged fast and heavy stages (`run-set.ts --ceiling`); the time is printed and never gated.
+- The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, refuses the retirement of setup and shared rows and of a command-line-own row without a `rust:` staying test under `base/crates/engine/tests/` and a plant or a process row without a `rust:` staying test under `base/crates/` and a plant, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green, a seeded command-line-own retirement green, a seeded process retirement green, the planted missing row red, and the command-line-own and process refusal readings red.
+- The ceiling on program starts (`tests/ledger/ceiling.tsv`, `tests/support/ceiling.ts`, `tests/governance/ceiling.test.ts`) is the start-count instrument: its static validation holds the 69-row table's schema over three metrics (`product_calls`, `storage_calls`, `child_starts`), bounds and raise-with-reason rule; the check counts a logged run's launch-log call lines, storage entries and child starts (requiring a non-negative safe integer `children` on every call line) and fails above the ceiling naming the breach and the new closed-list cases; `--lower` lowers one set in one command over all three metrics and refuses an upward count; a ceiling stale against a changed suite is based again with floor and headroom rows (headroom only where a row is observed varying or known timing-sensitive, with its sentence reason), the ledger's two-bases paragraph recording the rebase and the figures, which a governance test holds equal to the table; the kept plants, README-figure test and the CLI exit codes and null checks sit in the governance project, and the logged check runs on every later task's logged fast proof run and on the release gate's logged fast and heavy stages (`run-set.ts --ceiling`); the time is printed and never gated.
 - The timing reporter is the budget instrument. The release report records its numbers and names every breach and every named slow case.
 - The `posix-only` census is the platform instrument, with five plants and a floor.
-- The driver-nature source census (`tests/governance/driver-nature.test.ts`) holds the file driver's one source, the seven posix files above a seven-file floor, to its nature: no rule symbol, driver search arm, health verdict sentence or JSON, or declaration and search refusal text appears except the named Q3 leftovers/sweep classifier and plain-fact health present sites matched by exact path, symbol, and occurrence; the real tree reads zero, forbidden plants read red, the allowed exceptions stay green, and an absent walk fails its floor; the suite's thin second driver calls the product file driver directly with no driver source of its own.
+- The driver-nature source census (`tests/governance/driver-nature.test.ts`) holds the file driver's one source, the ten posix files above a ten-file floor, to its nature: no rule symbol, driver search arm, health verdict sentence or JSON, or declaration and search refusal text appears except the named Q3 leftovers/sweep classifier and plain-fact health present sites matched by exact path, symbol, and occurrence; the real tree reads zero, forbidden plants read red, the allowed exceptions stay green, and an absent walk fails its floor; the suite's thin second driver calls the product file driver directly with no driver source of its own.
 - The posix-name source census (`tests/governance/posix-name.test.ts`) holds the core, the engine data door, the loop, the record data door, and the docs and docs-core sources to the private doorway's rule that no answer is decided by the driver name: no string literal `posix` in its plain, byte, raw, or byte raw form and no store-config-get-driver query argv appears in code with comments stripped and strings kept, except the six exact allowed core configuration assembly and diagnose lines matched by exact relative path, trimmed line text, and occurrence, with the flagged count equal to the list; the real tree reads exactly those six, forbidden plants in every scanned area and a planted query argv read red, allowed and clean or decoy lines stay green, a dead row reads red, a missing or empty root fails its file floor, and installer, move, driver resolver, card, and tests are outside by the named boundary.
-- The driver-environment source census (`tests/governance/driver-environment.test.ts`) holds every Rust source under `base/crates/*/src`, code and comments alike, to the product file driver reading no environment value for its name or place: no occurrence of `CTX_DRIVER_NAME` or `CTX_DRIVER_PLACE` anywhere, with each crate's src above its own file-count floor and a 210-file total floor; the real tree reads zero, planted `env_bytes` and `std::env::var_os` reads and a planted comment naming either value each read red above the floor, and a missing or empty root reads short.
-- The stop-hold source census (`tests/governance/stop-hold.test.ts`) holds the product crates' sources outside their unit test modules to both internal test stops ending on the wall clock at one constant: one `TEST_STOP_HOLD` definition at the storage crate root as `pub const TEST_STOP_HOLD: Duration = Duration::from_secs(120);`, both stop sites (the engine package `test_stop` and the posix batch action stop) calling `hold_by_clock` with `TEST_STOP_HOLD` inside their matched env branches, no count loop over 12_000 and no 10 ms sleep site but the one named bounded child-wait poll in `children.rs` matched by exact path, line text, and occurrence with the flagged count equal to the list, and no second 120 s or 121 s literal or second hold constant; only the two existing stop selectors `CTX_PACKAGE_TEST_STOP` and `CTX_BATCH_TEST_STOP` are allowed literals naming a stop or hold in an env, flag or configuration context, each once in its own file with the flagged count equal to the list so a dead row reads red; the real tree reads one definition, two wired sites, one allowed sleep and two selector hits, every plant (a count loop restored in either stop site, a second 121 s literal or hold constant, a hold call with a literal duration or moved outside its branch, a 10 ms sleep loop planted elsewhere, a hold switch in env, flag or config, a renamed selector, a missing or empty root) reads red and its byte-equal restore reads green, and comments or strings naming the loop, constant or switch stay green.
+- The driver-environment source census (`tests/governance/driver-environment.test.ts`) holds every Rust source under `base/crates/*/src`, code and comments alike, to the product file driver reading no environment value for its name or place: no occurrence of `CTX_DRIVER_NAME` or `CTX_DRIVER_PLACE` anywhere, with each crate's src above its own file-count floor and a 209-file total floor; the real tree reads zero, planted `env_bytes` and `std::env::var_os` reads and a planted comment naming either value each read red above the floor, and a missing or empty root reads short.
+- The stop-hold source census (`tests/governance/stop-hold.test.ts`) holds the product crates' sources outside their unit test modules to both internal test stops ending on the wall clock at one constant: one `TEST_STOP_HOLD` definition at the storage crate root as `pub const TEST_STOP_HOLD: Duration = Duration::from_secs(120);`, and four shell edges (`posix/mod.rs`, `resolver/mod.rs`, `engine/src/inputs.rs`, and `record/src/lib.rs`) each reading `CTX_BATCH_TEST_STOP` and parsing `action:<n>` through `Stop::from_edge` into the call's stop value, with the engine package `test_stop` calling `hold_by_clock` with `TEST_STOP_HOLD` inside its matched env branch and `Stop::hit` holding by the handed `hold` inside its `HoldAction` arm at the matched `BatchAction` point after the action's last step and never naming the selector, no count loop over 12_000 and no 10 ms sleep site but the one named bounded child-wait poll in `children.rs` matched by exact path, line text, and occurrence with the flagged count equal to the list, and no second 120 s or 121 s literal or second hold constant; only the two existing stop selectors `CTX_PACKAGE_TEST_STOP` and `CTX_BATCH_TEST_STOP` are allowed literals naming a stop or hold in an env, flag or configuration context, the package selector once in the engine package file and the batch selector once in each of its four shell edges, `posix/mod.rs`, `resolver/mod.rs`, `engine/src/inputs.rs`, and `record/src/lib.rs`, with the flagged count equal to the list so a dead row reads red; the real tree reads one definition, four wired edges, one allowed sleep and five selector hits, every plant (a count loop restored in either stop site, a second 121 s literal or hold constant, a hold call with a literal duration or moved outside its branch, a 10 ms sleep loop planted elsewhere, a hold switch in env, flag or config, a renamed selector, a missing or empty root) reads red and its byte-equal restore reads green, and comments or strings naming the loop, constant or switch stay green.
 - The rule id coverage reporter is the contract coverage instrument, at the release gate only. It never fails the run by itself; an uncovered id without a reason is a release finding, read with the report.
 - The full suite at the release gate is the final proof. A red gate stops the ship; a flake is handled by this policy, never by a rerun alone.
 - The budgets and the rules are proposed until the human's review. The corpus copy in `workspace/testing` carries the same status, and the review checklist is the first thing the human walks.

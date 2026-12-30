@@ -753,10 +753,10 @@ fn the_decision_runs_once_for_each_set_and_never_once_for_each_key() {
         ("o4/state".into(), state("A1", "CLOSED").into_bytes()),
     ];
     let (d, rounds, calls) = drive(&job, &listing, &values);
-    // One call per key and per listing, as main: the two state checks, each unit's prefix and
-    // keys, the whole listing, every unit's state once, and each active other unit's prefix and
-    // keys.
-    assert_eq!(calls, 31);
+    // One call per key and per listing: the two state checks, each unit's prefix and remaining
+    // keys (the state already answered reused), the whole listing, every other unit's state once,
+    // and each active other unit's prefix and remaining keys.
+    assert_eq!(calls, 24);
     // The listing and every set are one run each: the states as one set, then each unit's prefix
     // and its artifacts as one set, then the plan, never a run of the decision for each key.
     assert_eq!(rounds, 15);
@@ -871,7 +871,7 @@ fn board_wire(unit: &[u8], state_bytes: &[u8], backlog: &[u8], journal: &[u8]) -
         },
         Ask::RhythmInForce {
             name: None,
-            answer: RhythmInForce::Absent,
+            answer: Ok(RhythmInForce::Absent),
         },
     ]);
     let answer = ctx_core::board::answer_board(

@@ -18,6 +18,7 @@ pub mod job;
 pub mod lanes;
 pub mod load;
 pub mod model;
+pub mod owners;
 pub mod record_write {
     pub mod declaration;
     pub mod door;

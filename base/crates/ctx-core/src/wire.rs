@@ -1746,13 +1746,6 @@ pub mod unit_text {
             b"check the declarations (ctx unit diagnose)".to_vec(),
         )
     }
-    pub fn records_unreadable(act: &[u8]) -> RefusalText {
-        rt(
-            act,
-            b"the unit's records could not be read".to_vec(),
-            b"check the storage (ctx unit diagnose)".to_vec(),
-        )
-    }
     pub fn record_malformed(act: &[u8]) -> RefusalText {
         rt(
             act,

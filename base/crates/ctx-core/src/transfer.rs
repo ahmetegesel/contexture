@@ -73,20 +73,20 @@ fn storage_key(unit: &Unit, part: &[u8]) -> Bytes {
 /// deciding so a decision run from the top after each lack parses nothing of the referrers.
 type RawPart<'a> = (Bytes, Option<BlockKind>, &'a [u8]);
 
-/// A set of keys read in order, each a lone single-key group at its occurrence, as today's single
-/// gets read them: each answered key's bytes or its absence; the rest from the first key not asked
-/// named at once as one lack; or the first failed read refused, never read as absent.
+/// A set of keys read in order, each a lone single-key group: each answered key's bytes or its
+/// absence; the rest from the first key not asked named at once as one lack; or the first failed
+/// read refused, never read as absent.
 fn read_set<'a>(
     data: &'a Data,
-    keys: &[(Key, usize)],
+    keys: &[Key],
     function: Function,
 ) -> Result<Vec<Option<&'a [u8]>>, Decision> {
     let mut values = Vec::with_capacity(keys.len());
-    for (i, (key, occurrence)) in keys.iter().enumerate() {
-        match data.group_at(std::slice::from_ref(key), *occurrence) {
+    for (i, key) in keys.iter().enumerate() {
+        match data.group(std::slice::from_ref(key)) {
             None => {
                 return Err(Decision::Lacked(Lacked::Groups {
-                    groups: keys[i..].iter().map(|(k, _)| vec![k.clone()]).collect(),
+                    groups: keys[i..].iter().map(|k| vec![k.clone()]).collect(),
                 }))
             }
             Some(GroupAnswer::Failed(f)) => {
@@ -103,12 +103,11 @@ fn read_set<'a>(
 }
 
 /// One unit's artifacts read as today's fetch_unit(all) did: the prefix listing, then one get per
-/// key in the listing's order as one set, the state at the occurrence its earlier reads left it
-/// at. The artifacts stay unparsed while deciding; the caller parses each once.
+/// key in the listing's order as one set. The artifacts stay unparsed while deciding; the caller
+/// parses each once.
 fn unit_parts<'a>(
     data: &'a Data,
     unit: &Unit,
-    state_occurrence: usize,
     function: Function,
 ) -> Result<Vec<RawPart<'a>>, Decision> {
     let prefix = Key::unit_prefix(unit);
@@ -124,7 +123,7 @@ fn unit_parts<'a>(
         Some(ListAnswer::Keys(keys)) => keys.clone(),
     };
     let uprefix = q_join(&[unit.as_bytes(), b"/"]);
-    let mut found: Vec<(Bytes, Key, Option<BlockKind>, usize)> = Vec::new();
+    let mut found: Vec<(Bytes, Key, Option<BlockKind>)> = Vec::new();
     let mut state_listed = false;
     for k in keys {
         let Some(rel) = k.strip_prefix(uprefix.as_slice()) else {
@@ -132,14 +131,9 @@ fn unit_parts<'a>(
         };
         if rel == b"state" {
             state_listed = true;
-            found.push((
-                b"state".to_vec(),
-                Key::new(k.clone()),
-                None,
-                state_occurrence,
-            ));
+            found.push((b"state".to_vec(), Key::new(k.clone()), None));
         } else if matches!(rel, b"backlog" | b"knowledge" | b"journal") {
-            found.push((rel.to_vec(), Key::new(k.clone()), block_of(rel), 0));
+            found.push((rel.to_vec(), Key::new(k.clone()), block_of(rel)));
         } else if let Some(rest) = rel.strip_prefix(b"lanes/") {
             let Some(slash) = rest.iter().position(|&c| c == b'/') else {
                 continue;
@@ -150,19 +144,16 @@ fn unit_parts<'a>(
             }
             let part = q_join(&[b"lane/", lane, b"/", art]);
             let block = block_of(&part);
-            found.push((part, Key::new(k.clone()), block, 0));
+            found.push((part, Key::new(k.clone()), block));
         }
     }
     if !state_listed {
         return Err(unit_not_found(function, unit));
     }
-    let ask_keys: Vec<(Key, usize)> = found
-        .iter()
-        .map(|(_, key, _, occurrence)| (key.clone(), *occurrence))
-        .collect();
+    let ask_keys: Vec<Key> = found.iter().map(|(_, key, _)| key.clone()).collect();
     let values = read_set(data, &ask_keys, function)?;
     let mut out = Vec::new();
-    for ((part, _, block, _), v) in found.into_iter().zip(values) {
+    for ((part, _, block), v) in found.into_iter().zip(values) {
         if let Some(v) = v {
             out.push((part, block, v));
         }
@@ -359,15 +350,15 @@ fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
         ));
     }
     let src_state = Key::unit_part(&src, &Part::state());
-    if one(data, src_state, 0, None, function)?.is_none() {
+    if one(data, src_state, None, function)?.is_none() {
         return Err(unit_not_found(function, &src));
     }
     let tgt_state = Key::unit_part(&tgt, &Part::state());
-    if one(data, tgt_state, 0, None, function)?.is_none() {
+    if one(data, tgt_state, None, function)?.is_none() {
         return Err(unit_not_found(function, &tgt));
     }
-    let src_parts = unit_parts(data, &src, 1, function)?;
-    let tgt_parts = unit_parts(data, &tgt, 1, function)?;
+    let src_parts = unit_parts(data, &src, function)?;
+    let tgt_parts = unit_parts(data, &tgt, function)?;
     let src_needed = needed(&src_parts);
     let tgt_needed = needed(&tgt_parts);
     for (unit, needed) in [(&src, &src_needed), (&tgt, &tgt_needed)] {
@@ -612,16 +603,9 @@ fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
         fsl.push(s);
     }
     let names = listing(data, function)?;
-    let state_keys: Vec<(Key, usize)> = names
+    let state_keys: Vec<Key> = names
         .iter()
-        .map(|u| {
-            let occurrence = if u.as_slice() == src.as_bytes() || u.as_slice() == tgt.as_bytes() {
-                2
-            } else {
-                0
-            };
-            (Key::new(q_join(&[u, b"/state"])), occurrence)
-        })
+        .map(|u| Key::new(q_join(&[u, b"/state"])))
         .collect();
     let state_values = read_set(data, &state_keys, function)?;
     let mut states = Vec::new();
@@ -641,7 +625,7 @@ fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
         let Ok(unit) = Unit::new(u) else {
             continue;
         };
-        let parts = unit_parts(data, &unit, 1, function)?;
+        let parts = unit_parts(data, &unit, function)?;
         outside.push((u.clone(), parts));
     }
     Ok(World {

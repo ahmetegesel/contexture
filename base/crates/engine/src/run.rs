@@ -707,11 +707,16 @@ fn tmpdir_env() -> Vec<u8> {
     }
 }
 
-pub fn main(d: Option<&Drawer>, args: &[OsString], sink: &mut Output) -> i32 {
+pub fn main(
+    d: Option<&Drawer>,
+    app: Option<&crate::inputs::App>,
+    args: &[OsString],
+    sink: &mut Output,
+) -> i32 {
     ctx_storage::sys::ignore_sigpipe();
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if a.first().is_some_and(|f| f == b"config") {
-        let Some(d) = d else {
+        let (Some(_d), Some(app)) = (d, app) else {
             let no = ctx_storage::drawer::LookupError::NoDrawer {
                 cwd: shell_pwd(),
                 ceilings: ctx_storage::drawer::ceilings(),
@@ -719,7 +724,7 @@ pub fn main(d: Option<&Drawer>, args: &[OsString], sink: &mut Output) -> i32 {
             err(&q(&[&no.line(), b"\n"]), sink);
             return 1;
         };
-        let inputs = crate::inputs::gather(&d.root, &d.dir);
+        let inputs = crate::inputs::gather(app);
         return crate::config::assembly::owner_at(
             &inputs,
             b"run",

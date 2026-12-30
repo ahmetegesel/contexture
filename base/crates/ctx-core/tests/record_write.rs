@@ -9,6 +9,7 @@ use ctx_core::contract::{
     RefusalKind, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
     ERR_INVALID_TRANSITION,
 };
+use ctx_core::job::Caller;
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::granular::{
     add_at_end, apply_form, replace_stretch, set_part, Form, GranularError,
@@ -18,8 +19,9 @@ use ctx_core::record_write::mechanical::{
     stored_order, version_of, Change, BORN, CHANGE, CHANGED, MECHANICAL, REF, VERSION,
 };
 use ctx_core::record_write::plan::{
-    condition_from_raw, parse_condition, plan_record, plan_remove, removed_answer, GranularForm,
-    Outcome, Proposal, RecordRemove, RecordState, RecordWrite, VersionCondition,
+    condition_from_raw, parse_condition, plan_record, plan_record_with, plan_remove,
+    removed_answer, GranularForm, Outcome, Proposal, RecordRemove, RecordState, RecordWrite,
+    VersionCondition,
 };
 use ctx_core::record_write::trace::{
     build_removal_record, build_removal_trace, build_trace, parse_removal_record, removal_key,
@@ -276,7 +278,7 @@ fn data_for(refs: &[(&[u8], AddressOutcome)]) -> Data {
         if let Ok(r) = Ref::new(value) {
             data.add(Ask::Address {
                 address: r,
-                outcome: *outcome,
+                answer: Ok(*outcome),
             });
         }
     }
@@ -329,6 +331,7 @@ fn the_trace_holds_the_pinned_bytes_and_its_key_is_the_name_and_version_replaced
             b"the memo was let go",
             OLD_MEMO,
             None,
+            None,
             None
         ),
         TRACE_MEMO
@@ -364,6 +367,97 @@ fn the_trace_omits_unsaid_optionals_and_keeps_a_caller_when_given() {
     assert!(!text.contains("why:"));
     assert!(!text.contains("unit:"));
     assert!(!text.contains("scope:"));
+}
+
+#[test]
+fn a_caller_pair_renders_one_kind_id_line_only_when_both_kind_and_id_are_nonempty() {
+    assert_eq!(Caller::default(), Caller::none());
+    assert_eq!(Caller::none().kind(), b"");
+    assert_eq!(Caller::none().id(), b"");
+    assert_eq!(Caller::none().line(), None);
+    assert_eq!(Caller::new(Vec::new(), b"ses_01".to_vec()).line(), None);
+    assert_eq!(Caller::new(b"harness".to_vec(), Vec::new()).line(), None);
+    let harness = Caller::harness(b"ses_01".to_vec());
+    assert_eq!(harness.kind(), b"harness");
+    assert_eq!(harness.id(), b"ses_01");
+    assert_eq!(harness.line(), Some(b"harness:ses_01".to_vec()));
+    let module = Caller::module(b"notes".to_vec());
+    assert_eq!(module.kind(), b"module");
+    assert_eq!(module.id(), b"notes");
+    assert_eq!(module.line(), Some(b"module:notes".to_vec()));
+}
+
+#[test]
+fn a_shared_plan_trace_carries_the_caller_after_part_before_unit_and_a_removal_trace_carries_it() {
+    let decl = scope_decl();
+    let data = data_for(&[]);
+    let actions = vec![Action::Set(
+        b"objective".to_vec(),
+        b"Ship the record wire and its stored form".to_vec(),
+    )];
+    let w = RecordWrite {
+        module: b"unit",
+        record_name: b"alpha/scope/begin-the-work",
+        decl: &decl,
+        ref_fields: &[],
+        old: Some(OLD_ALPHA),
+        removal: None,
+        proposal: Proposal::Fields {
+            actions: &actions,
+            refs: Vec::new(),
+        },
+        how: Some(Change::Changed),
+        why: Some(b"the aim named the wrong door"),
+        part: Some(b"objective"),
+        caller: Some(b"harness:ses_01"),
+        unit: Some(b"alpha"),
+        scope: Some(b"alpha/scope/begin-the-work"),
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Version(1),
+    };
+    let plan = planned(plan_record_with(Function::RecordWrite, &data, &w));
+    let trace = match &plan.actions[1] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the trace put, got {other:?}"),
+    };
+    assert!(
+        trace.starts_with(
+            "record: \"unit#alpha/scope/begin-the-work\"\nversion: \"1\"\nat: \"2026-12-25T09:40:03.120544Z\"\nchange: \"changed\"\nwhy: \"the aim named the wrong door\"\npart: \"objective\"\ncaller: \"harness:ses_01\"\nunit: \"alpha\"\nscope: \"alpha/scope/begin-the-work\"\nfingerprint: \""
+        ),
+        "{trace}"
+    );
+
+    let decl = memo_decl();
+    let w = RecordRemove {
+        module: b"store",
+        record_name: b"memo/m1",
+        decl: &decl,
+        old: Some(OLD_MEMO),
+        reason: b"the memo was let go",
+        caller: Some(b"harness:ses_01"),
+        unit: None,
+        scope: None,
+        now: AT_CHANGE,
+        condition: VersionCondition::Version(1),
+    };
+    let plan = planned(plan_remove(&w));
+    let trace = match &plan.actions[1] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the version trace put, got {other:?}"),
+    };
+    assert!(
+        trace.starts_with(
+            "record: \"store#memo/m1\"\nversion: \"1\"\nat: \"2026-12-25T09:40:03.120544Z\"\nchange: \"not_said\"\nwhy: \"the memo was let go\"\ncaller: \"harness:ses_01\"\nfingerprint: \""
+        ),
+        "{trace}"
+    );
+    assert!(!trace.contains("\npart:"), "{trace}");
+    let removed = match &plan.actions[2] {
+        Write::PutIf { value, .. } => value.clone(),
+        other => panic!("expected the fixed removal record put, got {other:?}"),
+    };
+    assert_eq!(removed, REMOVED_MEMO);
 }
 
 #[test]
@@ -532,6 +626,7 @@ fn a_removal_plan_deletes_and_writes_the_version_trace_and_fixed_removal_record(
         decl: &decl,
         old: Some(OLD_MEMO),
         reason: b"the memo was let go",
+        caller: None,
         unit: None,
         scope: None,
         now: AT_CHANGE,
@@ -583,6 +678,7 @@ fn a_unit_container_declaring_remove_never_refuses_removal_and_never_writes_a_re
         decl: &decl,
         old: Some(old),
         reason: b"letting go",
+        caller: None,
         unit: Some(b"alpha"),
         scope: None,
         now: AT_CHANGE,
@@ -612,6 +708,7 @@ fn a_declaration_records_decl_names_its_full_container_path_in_the_removal_refus
         decl: &decl,
         old: Some(old),
         reason: b"letting go",
+        caller: None,
         unit: Some(b"alpha"),
         scope: None,
         now: AT_CHANGE,
@@ -637,6 +734,7 @@ fn removal_refuses_a_missing_reason_a_bad_condition_a_version_miss_and_an_absent
         decl: &decl,
         old: Some(OLD_MEMO),
         reason: b"the memo was let go",
+        caller: None,
         unit: None,
         scope: None,
         now: AT_CHANGE,
@@ -1611,6 +1709,7 @@ fn a_free_name_is_written_again_born_after_its_last_version_with_the_removal_rec
         decl: &decl,
         old: Some(OLD_MEMO),
         reason: b"the memo was let go",
+        caller: None,
         unit: None,
         scope: None,
         now: AT_CHANGE,

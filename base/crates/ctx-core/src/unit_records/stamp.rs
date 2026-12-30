@@ -5,7 +5,7 @@
 //! `unit_records` mod.rs (`parse_stamp`, `emit_stamp`).
 
 use crate::contract::{
-    Data, Decision, Function, Lacked, RhythmInForce, RhythmStep, ERR_ENTITY_NOT_FOUND,
+    Data, Decision, Function, Lacked, Refusal, RhythmInForce, RhythmStep, ERR_ENTITY_NOT_FOUND,
     ERR_INVALID_ARGUMENT,
 };
 use crate::job::RecordJob;
@@ -106,11 +106,16 @@ pub fn resolve_stamp(
         }));
     };
     match answer {
-        RhythmInForce::Steps { steps, .. } => match check_stamp_against(&stamp, steps, act) {
+        Err(f) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            f.call,
+            f.failed.clone(),
+        ))),
+        Ok(RhythmInForce::Steps { steps, .. }) => match check_stamp_against(&stamp, steps, act) {
             Ok(gate_line) => Ok(Some(ResolvedStamp { stamp, gate_line })),
             Err(t) => Err(refuse_text(function, ERR_INVALID_ARGUMENT, t)),
         },
-        RhythmInForce::Missing | RhythmInForce::Absent | RhythmInForce::Present => {
+        Ok(RhythmInForce::Missing | RhythmInForce::Absent | RhythmInForce::Present) => {
             Err(refuse_text(
                 function,
                 ERR_ENTITY_NOT_FOUND,

@@ -5,11 +5,12 @@ import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, namespaceLock } from '../support/drawer';
 import { launch } from '../support/exec';
 import { takeLock } from '../support/locks';
+import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
 import { must, plantLegacyUnitData, run, seedUnit, unit, waitFor } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
+const { describe, it } = posixOnly('sh', 'signals', 'exits');
 
 // the leftovers nudge of ctx unit list: the storage layer's read only probe at
 // most once a day through the day's mark in the drawer's scratch, its one line after the
@@ -39,38 +40,33 @@ const today = (): string => {
 const mark = (sb: string): string => readFileSync(join(sb, LEFTOVERS_STAMP), 'utf8');
 const setMark = (sb: string, line: string): void => plant(sb, LEFTOVERS_STAMP, `${line}\n`);
 
-// a resolver that logs the function of every call it serves (and, on a sweep call, the day's
-// mark as the sweep finds it), and refuses the probe when asked to
-function counting(sb: string, refuseProbe = false): { env: Record<string, string>; calls: () => string[]; seenMarks: () => string } {
-  const log = join(sb, 'resolver-calls');
-  const marks = join(sb, 'marks-at-sweep');
-  const path = join(sb, 'counting-resolver');
-  writeFileSync(path, [
-    '#!/bin/sh',
-    'printf \'%s\\n\' "$1" >> "$COUNT_LOG"',
-    'if [ "$1" = storage.sweep ]; then cat "$STAMP" >> "$MARKS" 2>/dev/null || printf \'none\\n\' >> "$MARKS"; fi',
-    'if [ "$1" = storage.leftovers ] && [ "$REFUSE_PROBE" = 1 ]; then printf \'storage.leftovers: error: the probe refused for the test (ERR_STORAGE_READ)\\n\' >&2; exit 2; fi',
-    'exec "$REAL_RESOLVER" "$@"',
-    '',
-  ].join('\n'), { mode: 0o755 });
+// the library counter's standing lines and trace lines for every storage call of one run
+interface Counter {
+  env: Record<string, string>;
+  calls: () => string[];
+  trace: () => Array<{ op: string; args: string[]; writes?: number }>;
+}
+
+function counting(): Counter {
+  const dir = sandbox('list-nudge-counter');
+  const log = join(dir, 'storage.log');
+  const trace = join(dir, 'trace.jsonl');
   writeFileSync(log, '');
-  writeFileSync(marks, '');
+  writeFileSync(trace, '');
+  const take = (file: string): string[] => {
+    const seen = readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    writeFileSync(file, '');
+    return seen;
+  };
   return {
-    env: { CTX_STORE_RESOLVER: path, COUNT_LOG: log, MARKS: marks, STAMP: join(sb, LEFTOVERS_STAMP), REFUSE_PROBE: refuseProbe ? '1' : '0', REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver') },
-    calls: () => {
-      const seen = readFileSync(log, 'utf8').split('\n').filter(Boolean);
-      writeFileSync(log, '');
-      return seen;
-    },
-    seenMarks: () => {
-      const seen = readFileSync(marks, 'utf8');
-      writeFileSync(marks, '');
-      return seen;
-    },
+    env: { CTX_TEST_STORAGE_LOG: log, CTX_TEST_STORAGE_TRACE: trace },
+    calls: () => take(log),
+    trace: () => take(trace).map((line) => JSON.parse(line) as { op: string; args: string[]; writes?: number }),
   };
 }
 
 const probes = (calls: readonly string[]): number => calls.filter((c) => c === 'storage.leftovers').length;
+const CEILING_MS = 60_000;
 
 describe.concurrent('ctx unit list: the leftovers nudge', () => {
   let snap: string;
@@ -88,22 +84,37 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
   it('[the-record-r-nudge] never during a sweep: a sweep run calls no probe and holds the mark at today sweeping, with its pid, while it sweeps, a listing under a mark whose sweep lives probes nothing, and a dry run leaves the mark as it was', async () => {
     const sb = fresh(snap);
     plantLeftovers(sb);
-    const counter = counting(sb);
+    const counter = counting();
     await must(run(sb, ['unit', 'list'], { env: counter.env }));
     counter.calls();
+    counter.trace();
     const before = mark(sb);
     await must(run(sb, ['unit', 'migrate', '--sweep', '--dry-run', '--all'], { env: counter.env }));
     expect(probes(counter.calls())).toBe(0);
     expect(mark(sb), 'a dry run changes no count, so the mark stays').toBe(before);
-    expect(new Set(counter.seenMarks().split('\n').filter(Boolean)), 'the dry run\'s calls found the day\'s measure, never a sweep mark').toEqual(new Set([before.trimEnd()]));
-    await must(run(sb, ['unit', 'migrate', '--sweep', '--all'], { env: counter.env }));
+    const dryTrace = counter.trace();
+    expect(dryTrace.filter((row) => row.op === 'storage.leftovers'), 'the dry run never runs the probe').toEqual([]);
+    expect(dryTrace.some((row) => row.op === 'storage.sweep'), 'the dry run reads the sweep surface').toBe(true);
+    const release = await takeLock(sb, namespaceLock('unit'));
+    const sweep = launch(CTX, ['unit', 'migrate', '--sweep', '--all'], { cwd: sb, env: counter.env, input: null });
+    expect(await waitFor(() => {
+      try {
+        return new RegExp(`^${today()} sweeping [0-9]+\\n$`).test(mark(sb));
+      } catch {
+        return false;
+      }
+    }, CEILING_MS), 'the running sweep marks the day with its own pid').toBe(true);
+    expect(mark(sb), 'the mark of a sweep in progress carries the verb\'s pid').toBe(`${today()} sweeping ${sweep.child.pid}\n`);
+    release();
+    const runSweep = await sweep.result;
+    expect([runSweep.code, runSweep.stderr]).toEqual([0, '']);
     const calls = counter.calls();
     expect(calls).toContain('storage.sweep');
     expect(probes(calls), 'the sweep never runs the probe').toBe(0);
-    const seen = counter.seenMarks().split('\n').filter(Boolean);
-    expect(seen.length).toBeGreaterThan(0);
-    expect(new Set(seen).size, 'every sweep call found one mark').toBe(1);
-    expect(seen[0], 'the mark of a sweep in progress carries the verb\'s pid').toMatch(new RegExp(`^${today()} sweeping [0-9]+$`));
+    const sweepTrace = counter.trace().filter((row) => row.op === 'storage.sweep');
+    expect(sweepTrace.length).toBeGreaterThan(0);
+    expect(sweepTrace.every((row) => Array.isArray(row.args) && row.args.length > 0), 'every sweep call names its namespace in the trace').toBe(true);
+    expect(() => mark(sb), 'the finished sweep clears its mark').toThrow();
     plantLeftovers(sb);
     setMark(sb, `${today()} sweeping ${process.pid}`);
     const during = await run(sb, ['unit', 'list'], { env: counter.env });
@@ -122,10 +133,11 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
       const sb = fresh(snap);
       plantLeftovers(sb);
       setMark(sb, line);
-      const counter = counting(sb);
+      const counter = counting();
       const r = await run(sb, ['unit', 'list'], { env: counter.env });
       expect([r.code, r.stdout, r.stderr], line).toEqual([0, clean, nudge('3 items', 9)]);
       expect(probes(counter.calls()), line).toBe(1);
+      expect(counter.trace().filter((row) => row.op === 'storage.leftovers'), line).toEqual([{ op: 'storage.leftovers', args: ['unit'] }]);
       expect(mark(sb)).toBe(`${today()} 3 9\n`);
     }
   });

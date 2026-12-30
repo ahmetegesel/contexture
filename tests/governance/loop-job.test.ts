@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { jobCases, JOB, SRC, scan } from './loop-job';
+import { ALLOW, jobCases, JOB, rule, SRC, scan, type Allow } from './loop-job';
 
 // The loop-job census (finding AMENDED_AFTER_THE_GROUND_PASS, the job): the loop matches on no
 // operation; a job tells it through its own functions. Here are the tree's zero, the plants of
@@ -24,14 +24,61 @@ function planted(lines: readonly string[], rel = `${SRC}/run.rs`): { root: strin
 const red = (line: string): string[] => scan(planted([line]).root, CASES).remainder;
 
 describe('the loop-job census: the shared loop names no case of the job', () => {
-  it('reads zero over the loop\'s sources outside its tests', () => {
+  it('reads zero over the loop\'s sources outside its tests, with only the address walk\'s probes allowed', () => {
     const r = scan(ROOT, CASES);
     expect(r.scanned.length).toBeGreaterThanOrEqual(10);
     expect(r.scanned).toEqual(
       expect.arrayContaining([`${SRC}/run.rs`, `${SRC}/turn.rs`, `${SRC}/land.rs`, `${SRC}/fetch.rs`]),
     );
     expect(r.remainder.join('\n')).toBe('');
-    expect(r.hits).toEqual([]);
+    expect(r.dead).toEqual([]);
+    expect(r.hits.map((h) => `${h.file}: ${h.text}`).sort()).toEqual(
+      ALLOW.map((a) => `${a.file}: ${a.text}`).sort(),
+    );
+  });
+
+  it('allows only the address walk\'s six local read probes, each exact and reasoned', () => {
+    expect([...new Set(ALLOW.map((a) => a.file))]).toEqual([`${SRC}/address.rs`]);
+    expect(ALLOW.map((a) => a.case).sort()).toEqual([
+      'EntryShow',
+      'FindingShow',
+      'LaneGet',
+      'RecordGet',
+      'Show',
+      'StoreGet',
+    ]);
+    for (const a of ALLOW) {
+      expect(CASES).toContain(a.case);
+      expect(rule([a.case]).test(a.text), a.text).toBe(true);
+      expect(a.why.length, a.text).toBeGreaterThan(20);
+    }
+  });
+
+  it('a new Job case in address.rs reads red while the six allowed probes stay green', () => {
+    const p = planted(['if let Job::StoreGet(_) = job {}'], `${SRC}/address.rs`);
+    const r = scan(p.root, CASES);
+    expect(r.remainder).toHaveLength(1);
+    expect(r.remainder[0]!.startsWith(`${SRC}/address.rs:1: `)).toBe(true);
+    expect(r.dead).toEqual([]);
+  });
+
+  it('a copied allowed probe line in another loop source reads red', () => {
+    const line = ALLOW.find((a) => a.case === 'StoreGet')!.text;
+    const rest = red(line);
+    expect(rest).toHaveLength(1);
+    expect(rest[0]!.startsWith(`${SRC}/run.rs:1: `)).toBe(true);
+  });
+
+  it('a row no line holds reads dead, so an allow cannot outlive the probe it named', () => {
+    const extra: Allow = {
+      file: `${SRC}/address.rs`,
+      case: 'StoreGet',
+      text: 'let job = Job::StoreGet(StoreGet {',
+      why: 'a second row for an already allowed site must read dead',
+    };
+    const r = scan(ROOT, CASES, SRC, [...ALLOW, extra]);
+    expect(r.remainder).toEqual([]);
+    expect(r.dead).toEqual([`DEAD StoreGet ${SRC}/address.rs: ${extra.text}`]);
   });
 
   it('the walk is the census: an absent folder scans nothing, so the floor above reads red', () => {

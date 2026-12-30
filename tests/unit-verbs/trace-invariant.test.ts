@@ -127,7 +127,9 @@ describe.concurrent('ctx unit and the private door: the trace invariant after a 
     const d1v2 = readFileSync(join(nroot, 'd1'), 'utf8');
     expect(d1v2).not.toBe(d1v1);
     expect(Object.keys(walk(nroot, '').traces['d1'] ?? {})).toEqual(['1']);
-    expect(wholeOf(readFileSync(join(nroot, '_trace/d1/1'), 'utf8'))).toBe(d1v1);
+    const d1v1Trace = readFileSync(join(nroot, '_trace/d1/1'), 'utf8');
+    expect(wholeOf(d1v1Trace)).toBe(d1v1);
+    expect(d1v1Trace).toContain('\nwhy: "the door changed it"\ncaller: "module:notes"\nfingerprint: ');
 
     const equal = await write(door, 'item=record\ncontainer=note\naddress=d1\nif-version=2\nwhat ::\n  the second value\n');
     expect([equal.code, equal.stderr]).toEqual([0, '']);
@@ -148,7 +150,10 @@ describe.concurrent('ctx unit and the private door: the trace invariant after a 
     expect(Object.keys(d1Traces).sort()).toEqual(['1', '2', 'removed']);
     expect(wholeOf(d1Traces['1'] ?? '')).toBe(d1v1);
     expect(wholeOf(d1Traces['2'] ?? '')).toBe(d1v2);
+    expect(d1Traces['1']).toContain('\ncaller: "module:notes"\nfingerprint: ');
+    expect(d1Traces['2']).toContain('\nwhy: "the door removed it"\ncaller: "module:notes"\nfingerprint: ');
     expect(d1Traces.removed).toMatch(new RegExp(`^removed: "true"\\nwhy: "the door removed it"\\nat: "${TIMESTAMP}"\\n$`));
+    expect(d1Traces.removed).not.toContain('caller');
 
     // A unit verb: begin (birth), then one change in place per granular form (set, replace,
     // add), then an equal write.
@@ -200,5 +205,8 @@ describe.concurrent('ctx unit and the private door: the trace invariant after a 
     expect(wholeOf(uTraces['1'] ?? '')).toBe(uv1);
     expect(wholeOf(uTraces['2'] ?? '')).toBe(uv2);
     expect(wholeOf(uTraces['3'] ?? '')).toBe(uv3);
+    expect(uTraces['1']).not.toContain('caller:');
+    expect(uTraces['2']).not.toContain('caller:');
+    expect(uTraces['3']).not.toContain('caller:');
   });
 });
