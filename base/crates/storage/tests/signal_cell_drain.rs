@@ -5,7 +5,7 @@
 #![cfg(test)]
 
 use std::fs;
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -68,6 +68,11 @@ fn fixed_time(_format: &str) -> Vec<u8> {
 }
 
 fn direct(root: &Path, args: &[&str], input: &[u8], stop: Stop) -> Answer {
+    let mut cursor = Cursor::new(input.to_vec());
+    direct_with_input(root, args, &mut cursor, stop)
+}
+
+fn direct_with_input(root: &Path, args: &[&str], input: &mut dyn Read, stop: Stop) -> Answer {
     fn noop() {}
     let arm_fn: fn() = noop;
     let arm: &(dyn Fn() + Sync) = &arm_fn;
@@ -79,13 +84,12 @@ fn direct(root: &Path, args: &[&str], input: &[u8], stop: Stop) -> Answer {
         waits: short_waits(),
     };
     let argv: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
-    let mut cursor = Cursor::new(input.to_vec());
     posix::call(Call {
         workspace: Ok(ws),
         name: b"posix".to_vec(),
         place: Vec::new(),
         args: &argv,
-        input: &mut cursor,
+        input,
         help: false,
         move_token: Vec::new(),
         scratch_root: Vec::new(),
@@ -524,4 +528,158 @@ fn conditional_delete_at_locked_app() {
 #[test]
 fn conditional_delete_at_locked_shell() {
     cond_delete_case(Seam::Shell);
+}
+
+struct GatedReader {
+    gate: Arc<(Mutex<Gate>, Condvar)>,
+    chunk: Option<Vec<u8>>,
+}
+
+impl Read for GatedReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(chunk) = self.chunk.take() {
+            let n = chunk.len().min(buf.len());
+            buf[..n].copy_from_slice(&chunk[..n]);
+            return Ok(n);
+        }
+        let (lock, cv) = &*self.gate;
+        let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        g.entered = true;
+        cv.notify_all();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !g.release {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (next, _) = cv.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner());
+            g = next;
+        }
+        Ok(0)
+    }
+}
+
+fn gated_put_case(seam: Seam) {
+    let _serial = serial();
+    let seam_label = seam.label();
+    let root = scratch(&format!("put-input-read-{seam_label}"));
+    seed_put(&root, "k", b"old\n");
+    let g = gate();
+    let reader = GatedReader {
+        gate: Arc::clone(&g),
+        chunk: Some(b"new\n".to_vec()),
+    };
+    let (answer_tx, answer_rx) = mpsc::channel();
+    let answer_rx = Arc::new(Mutex::new(answer_rx));
+    let root_thread = root.clone();
+    let writer = std::thread::spawn(move || {
+        let mut reader = reader;
+        let answer = direct_with_input(
+            &root_thread,
+            &["store.put", "notes", "k"],
+            &mut reader,
+            Stop::None,
+        );
+        let _ = answer_tx.send(answer);
+    });
+    wait_entered(&g);
+    let (note_tx, note_rx) = mpsc::channel();
+    let root_drain = root.clone();
+    let g_drain = Arc::clone(&g);
+    let answer_rx_drain = Arc::clone(&answer_rx);
+    let drain = std::thread::spawn(move || {
+        seam.run(|code| {
+            let locked = registry::is_locked();
+            release_gate(&g_drain);
+            let deadline = Instant::now() + Duration::from_millis(150);
+            let mut finished = false;
+            let mut answer = None;
+            loop {
+                let polled = {
+                    let rx = answer_rx_drain.lock().unwrap_or_else(|e| e.into_inner());
+                    rx.try_recv()
+                };
+                match polled {
+                    Ok(a) => {
+                        finished = true;
+                        answer = Some(a);
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => break,
+                }
+            }
+            let disk = read_key(&root_drain, "k").as_deref() == Some(&b"old\n"[..])
+                && dot_temps(&root_drain.join(".contexture/notes")).is_empty()
+                && stages(&root_drain).is_empty()
+                && !lock_path(&root_drain).exists();
+            let _ = note_tx.send(SeamNote {
+                code,
+                locked,
+                finished,
+                answer,
+                disk,
+            });
+        });
+    });
+    drain.join().expect("the drain thread ends");
+    let mut note = note_rx.recv().expect("the seam ran");
+    assert_eq!(
+        note.code, 143,
+        "{seam_label}: the seam receives the exit code"
+    );
+    assert!(
+        note.locked,
+        "{seam_label}: the registry guard stays held through the seam"
+    );
+    assert!(
+        !note.finished,
+        "{seam_label}: the writer parked in the input read did not finish within 150 ms during the seam: {:?}",
+        note.answer
+    );
+    assert!(
+        note.disk,
+        "{seam_label}: the disk state at the seam is the settled state"
+    );
+    let answer = note.answer.take().or_else(|| {
+        let rx = answer_rx.lock().unwrap_or_else(|e| e.into_inner());
+        rx.recv_timeout(Duration::from_secs(5)).ok()
+    });
+    let answer = answer.expect("the writer answers after the seam returns");
+    writer.join().expect("the writer thread ends");
+    assert_eq!(
+        answer.rc,
+        2,
+        "{seam_label}: the resumed put refuses on its removed temp: {:?}",
+        String::from_utf8_lossy(&answer.stderr)
+    );
+    assert_eq!(
+        answer.stderr,
+        b"store.put: error: the storage write of key 'k' failed (ERR_STORAGE_WRITE)\n"
+    );
+    assert_eq!(
+        registry::occupancy(),
+        EMPTY,
+        "{seam_label}: the process lists read empty after the seam returns"
+    );
+    assert!(
+        clean_disk(&root),
+        "{seam_label}: no lock, stage, or temp is left after the seam"
+    );
+    let _ = fs::remove_dir_all(&root);
+    assert!(!root.exists(), "{seam_label}: the scratch is removed");
+}
+
+#[test]
+fn put_parked_in_the_input_read_app() {
+    gated_put_case(Seam::App);
+}
+
+#[test]
+fn put_parked_in_the_input_read_shell() {
+    gated_put_case(Seam::Shell);
 }

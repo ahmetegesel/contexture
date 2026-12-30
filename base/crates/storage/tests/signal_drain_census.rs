@@ -58,6 +58,9 @@ const TOKENS: &[&str] = &[
     "settle_all",
     "settle_dead",
     "remove_stage",
+    "write_all",
+    "flush",
+    "io::copy",
 ];
 
 struct Allow {
@@ -103,6 +106,62 @@ const ALLOW: &[Allow] = &[
         token: "lift",
         count: 1,
         reason: "Drv::lift wraps its own parent mkdir_p, move_entry_with and fallback_drop in held.with",
+    },
+    Allow {
+        file: "resolver/gate.rs",
+        func: "write_staged",
+        token: "write_all",
+        count: 2,
+        reason: "write_staged is called only from kv_stage while holding the front cell lock",
+    },
+    Allow {
+        file: "resolver/mod.rs",
+        func: "run_driver",
+        token: "write_all",
+        count: 1,
+        reason: "writes the extension child's stdin pipe, not a filesystem mutation of the record",
+    },
+    Allow {
+        file: "resolver/mod.rs",
+        func: "probe",
+        token: "write_all",
+        count: 2,
+        reason: "writes the move probe's answer file, a read-only probe of the source driver, not a write step of the record",
+    },
+    Allow {
+        file: "resolver/mod.rs",
+        func: "exec",
+        token: "write_all",
+        count: 3,
+        reason: "writes the extension child's stdin pipe and the live output sink, not a filesystem mutation of the record",
+    },
+    Allow {
+        file: "front.rs",
+        func: "err_line",
+        token: "write_all",
+        count: 1,
+        reason: "writes the error sink, not a filesystem mutation of the record",
+    },
+    Allow {
+        file: "front.rs",
+        func: "err_raw",
+        token: "write_all",
+        count: 1,
+        reason: "writes the error sink, not a filesystem mutation of the record",
+    },
+    Allow {
+        file: "front.rs",
+        func: "own_out",
+        token: "write_all",
+        count: 1,
+        reason: "writes the answer sink, not a filesystem mutation of the record",
+    },
+    Allow {
+        file: "front.rs",
+        func: "call",
+        token: "write_all",
+        count: 1,
+        reason: "writes the error sink, not a filesystem mutation of the record",
     },
     Allow {
         file: "posix/undo.rs",
@@ -333,7 +392,7 @@ const ALLOW: &[Allow] = &[
 // Every guard region (held.with, held(), cell.lock()) in each production source is pinned.
 const GUARD_COUNTS: &[(&str, usize)] = &[
     ("posix/batch.rs", 9),
-    ("posix/write.rs", 14),
+    ("posix/write.rs", 15),
     ("posix/undo.rs", 3),
     ("posix/sweep.rs", 3),
     ("posix/held.rs", 1),
@@ -707,19 +766,33 @@ fn every_write_step_sits_inside_a_held_cell_guard_or_the_pinned_allow_table() {
         counts, pinned,
         "the guard region counts per source are pinned"
     );
+    assert!(
+        !production(WRITE).contains("io::copy"),
+        "the put temp copy is chunked under the cell lock, never std::io::copy"
+    );
 }
 
 #[test]
 fn the_census_checker_flags_an_unwrapped_write_and_accepts_a_wrapped_control() {
-    let bad = "fn plant(p: &[u8]) {\n    let _ = std::fs::write(path_of(p), b\"x\");\n}\n";
+    let bad = "fn plant(d: &Drv, f: &mut std::fs::File, p: &[u8]) {\n    let _ = std::fs::write(path_of(p), b\"x\");\n    let _ = f.write_all(b\"x\");\n    let _ = f.flush();\n}\n";
     let r = scan_source("synthetic.rs", bad, ALLOW);
-    assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+    assert_eq!(r.findings.len(), 3, "{:?}", r.findings);
     assert!(
         r.findings[0].contains("synthetic.rs:2: fs::write"),
         "{:?}",
         r.findings
     );
-    let good = "fn plant(d: &Drv, p: &[u8]) {\n    d.held.with(|_st| {\n        let _ = std::fs::write(path_of(p), b\"x\");\n    });\n}\n";
+    assert!(
+        r.findings[1].contains("synthetic.rs:3: write_all"),
+        "{:?}",
+        r.findings
+    );
+    assert!(
+        r.findings[2].contains("synthetic.rs:4: flush"),
+        "{:?}",
+        r.findings
+    );
+    let good = "fn plant(d: &Drv, f: &mut std::fs::File, p: &[u8]) {\n    d.held.with(|_st| {\n        let _ = std::fs::write(path_of(p), b\"x\");\n        let _ = f.write_all(b\"x\");\n        let _ = f.flush();\n    });\n}\n";
     let r = scan_source("synthetic.rs", good, ALLOW);
     assert!(r.findings.is_empty(), "{:?}", r.findings);
 }

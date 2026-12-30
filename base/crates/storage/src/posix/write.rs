@@ -499,7 +499,29 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
         d.unlock();
         return d.refuse(2, WRITE, &failed);
     };
-    let copied = std::io::copy(&mut *d.input, &mut f).is_ok() && f.flush().is_ok();
+    let mut copied = true;
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = match d.input.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                copied = false;
+                break;
+            }
+        };
+        let wrote = d.held.with(|st| {
+            if st.done {
+                return false;
+            }
+            f.write_all(&buf[..n]).is_ok() && f.flush().is_ok()
+        });
+        if !wrote {
+            copied = false;
+            break;
+        }
+    }
     drop(f);
     if copied {
         d.stop.hit(StopPoint::Staged, d.waits.test_stop_hold);
