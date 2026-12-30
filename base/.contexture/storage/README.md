@@ -1339,6 +1339,7 @@ door, whose ctx process calls the storage front door in process, and the resolve
 remains the thin placed program over the storage front door for the tools that start it: the
 storage core's `store-clear`, `store-move`, and `driver-behavior` tools call the workspace's
 `driver-resolver` shell per call, and the driver-extension installer's `move-freeze`,
-`move-release`, `move-state`, and `store.scan` calls start it through the placed entry. The
-storage module's `module` file and its `ctx help` listing retired with the core move; the core
-is not a module.
+`move-release`, `move-state`, and `store.scan` calls start it through the placed entry, and
+ctx migrate's freeze starts it through the placed entry for `move-state`, `move-freeze`, and
+`move-release`. The storage module's `module` file and its `ctx help` listing retired with the
+core move; the core is not a module.
