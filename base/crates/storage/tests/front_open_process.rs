@@ -152,6 +152,7 @@ impl Read for FailRead {
 fn open_process_format_reread_follows_and_refuses_at_the_next_call() {
     let root = scratch("format");
     let config_path = root.join(".contexture/config");
+    let product_config = format!("{}/.contexture/config", root.display());
     let put = call(&root, &["store.put", "note", "a"], b"one\n");
     assert_eq!(put.rc, 0, "{}", text(&put.stderr));
     assert_eq!(
@@ -187,7 +188,7 @@ fn open_process_format_reread_follows_and_refuses_at_the_next_call() {
     config(&root, "record.format: x\n");
     let malformed = format!(
         "driver-resolver: error: the workspace configuration at {} holds a malformed record.format 'x'; set it to 1 or run ctx init in a fresh workspace (ERR_INVALID_ARGUMENT)\n",
-        config_path.display()
+        product_config
     );
     let read_bad = call(&root, &["store.get", "note", "a"], b"");
     assert_eq!(
@@ -204,7 +205,7 @@ fn open_process_format_reread_follows_and_refuses_at_the_next_call() {
     fs::write(&config_path, b"# \xff a note\n").expect("test setup");
     let unreadable = format!(
         "driver-resolver: error: cannot read the workspace configuration at {}; fix its permissions or contents (ERR_STORAGE_READ)\n",
-        config_path.display()
+        product_config
     );
     let read_unreadable = call(&root, &["store.get", "note", "a"], b"");
     assert_eq!(
@@ -527,10 +528,12 @@ fn move_take_drain_honors_the_handed_workspace_wait() {
 fn own_commands_answer_under_unreadable_config_and_raw_move_list_skips_format_gate() {
     let root = scratch("own");
     let config_path = root.join(".contexture/config");
-    let driver_path = root.join(format!(
-        ".contexture/storage/drivers/posix/driver{}",
+    let product_config = format!("{}/.contexture/config", root.display());
+    let product_driver_path = format!(
+        "{}/.contexture/storage/drivers/posix/driver{}",
+        root.display(),
         ctx_storage::sys::EXE_SUFFIX
-    ));
+    );
     let put = call(&root, &["store.put", "note", "a"], b"one\n");
     assert_eq!(put.rc, 0, "{}", text(&put.stderr));
     let list_answer = "{\"namespace\":\"note\",\"keys\":[\"a\"]}\n".to_string();
@@ -557,7 +560,7 @@ fn own_commands_answer_under_unreadable_config_and_raw_move_list_skips_format_ga
     fs::write(&config_path, b"# \xff a note\n").expect("test setup");
     let unreadable = format!(
         "driver-resolver: error: cannot read the workspace configuration at {}; fix its permissions or contents (ERR_STORAGE_READ)\n",
-        config_path.display()
+        product_config
     );
     let read = call(&root, &["store.get", "note", "a"], b"");
     assert_eq!((read.rc, text(&read.stderr)), (2, unreadable.clone()));
@@ -568,7 +571,7 @@ fn own_commands_answer_under_unreadable_config_and_raw_move_list_skips_format_ga
         b"one\n"
     );
 
-    let path_line = append(&bytes(&driver_path), b"\n");
+    let path_line = append(product_driver_path.as_bytes(), b"\n");
     let resolved = call(&root, &["resolve"], b"");
     assert_eq!(
         (
