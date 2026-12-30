@@ -210,10 +210,17 @@ family `contract 6 serves the store family alone`, modes without `exact` first `
 mode first`, a repeated mode `declares search mode '<m>' twice`); the version is never
 checked. The bundled posix driver is skipped by name: it answers its card in process with no
 placed file read and no verdict cache. An extension driver's verdict is cached under the
-drawer's scratch, one file per driver path, and
-stands only while it is newer than the driver, the workspace configuration, and the
-running program, so a core update (a copy stamps the running program anew) verifies every
-driver against the contract it brings at its next call.
+drawer's scratch under a bounded name: `v2-` followed by the lowercase SHA-256 hex
+fingerprint of the driver path (67 bytes), and a require verdict adds `.require.` and the
+lowercase SHA-256 hex fingerprint of the sorted capability tag (at most 140 bytes), so two
+drivers or two capability sets never share one. A verdict serves only while its bytes are
+exactly the expected line for that driver (or driver and capability set) and it is newer
+than the driver, the workspace configuration, and the running program; the content is
+checked before the times, so a copied or mismatched verdict reads stale, re-verifies the
+card, and is overwritten. A core update (a copy stamps the running program anew) verifies
+every driver against the contract it brings at its next call. Verdict files of the old
+flattened naming are never read again and are left stale in the scratch, with no migration
+or cleanup.
 
 `store.cond <namespace> <put|delete> <key> <fingerprint|absent>` is the optional conditional
 write, declared by the `store.cond` token: a driver that serves it makes the read, the
