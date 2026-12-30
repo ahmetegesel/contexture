@@ -47,7 +47,7 @@ describe.concurrent('ctx store config', () => {
     expect(reqBefore.code, reqBefore.stderr).toBe(0);
 
     const verdictsDir = join(sb, '.contexture/tmp/driver-verdicts');
-    const altFiles = readdirSync(verdictsDir).filter((n) => n.includes('alt'));
+    const altFiles = readdirSync(verdictsDir).filter((n) => readFileSync(join(verdictsDir, n), 'utf8').includes('/alt/driver'));
     expect(altFiles.length).toBeGreaterThanOrEqual(2);
 
     // Cannot unset required driver key
@@ -62,7 +62,7 @@ describe.concurrent('ctx store config', () => {
     expect(execReq.code, execReq.stderr).toBe(0);
     const reqReq = await exec('.contexture/storage/scripts/driver-resolver', ['require', 'store'], { cwd: sb });
     expect(reqReq.code, reqReq.stderr).toBe(0);
-    const reqFiles = readdirSync(verdictsDir).filter((n) => n.includes('reqdrv'));
+    const reqFiles = readdirSync(verdictsDir).filter((n) => readFileSync(join(verdictsDir, n), 'utf8').includes('/reqdrv/driver'));
     expect(reqFiles.length).toBeGreaterThanOrEqual(2);
 
     const midTime = new Date(baseSec - 10_000);

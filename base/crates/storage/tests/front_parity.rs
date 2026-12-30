@@ -390,18 +390,28 @@ fn tree_snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
     out
 }
 
+fn normalize_verdict_fingerprint(name: &str) -> String {
+    let Some(i) = name.find("v2-") else {
+        return name.to_string();
+    };
+    let after = &name[i + 3..];
+    let hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+    if after.len() >= 64 && after.as_bytes()[..64].iter().all(|&b| hex(b)) {
+        format!("{}v2-<fingerprint>{}", &name[..i], &after[64..])
+    } else {
+        name.to_string()
+    }
+}
+
 fn normalized_tree(root: &Path) -> Vec<(String, Vec<u8>)> {
     let r = bytes(root);
     let rs = s(&r);
-    let key: String = r
-        .iter()
-        .map(|&c| if c == b'/' || c == b':' || c == b'\\' { b'_' } else { c } as char)
-        .collect();
     tree_snapshot(root)
         .into_iter()
         .map(|(name, content)| {
+            let name = name.replace(&rs, "<root>");
             (
-                name.replace(&rs, "<root>").replace(&key, "<root>"),
+                normalize_verdict_fingerprint(&name),
                 replace_bytes(&content, &r, b"<root>"),
             )
         })

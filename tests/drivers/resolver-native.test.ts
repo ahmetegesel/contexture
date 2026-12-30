@@ -64,7 +64,7 @@ describe('the resolver', { concurrent: true }, () => {
     const gone = plant(sb, 'gone', driverPath(sb, 'posix'));
     const env = { CTX_STORAGE_DRIVER: gone };
     expect((await rsv(sb, ['require', 'store'], '', env)).code).toBe(0);
-    const cached = verdicts(sb).filter((v) => v.endsWith('.require.store'));
+    const cached = verdicts(sb).filter((v) => v.includes('.require.'));
     expect(cached).toHaveLength(1);
     utimesSync(join(sb, '.contexture/tmp/driver-verdicts', cached[0]), FUTURE, FUTURE);
     rmSync(join(sb, '.contexture/extensions/storage/drivers/gone/driver'));

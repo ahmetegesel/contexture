@@ -23,11 +23,7 @@ const CARD: &str = r#"{"driver":"case","version":"6.0.0","contract":"6","store":
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-fn scratch(label: &str) -> PathBuf {
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("front-child-{label}-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+fn prepare_root(root: &Path) {
     for dir in [
         ".contexture/modules/docs",
         ".contexture/tmp",
@@ -44,6 +40,14 @@ fn scratch(label: &str) -> PathBuf {
     let driver = root.join(".contexture/storage/drivers/posix/driver");
     fs::write(&driver, b"").expect("test setup");
     fs::set_permissions(&driver, fs::Permissions::from_mode(0o755)).expect("test setup");
+}
+
+fn scratch(label: &str) -> PathBuf {
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("front-child-{label}-{}-{n}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    prepare_root(&root);
     root
 }
 
@@ -370,6 +374,12 @@ fn set_mtime(path: &Path, t: SystemTime) {
 }
 
 fn verdict_key(path: &[u8]) -> Vec<u8> {
+    let mut key = b"v2-".to_vec();
+    key.extend_from_slice(&ctx_storage::sha256::hex(path));
+    key
+}
+
+fn flattened_verdict_key(path: &[u8]) -> Vec<u8> {
     path.iter()
         .map(|&c| {
             if c == b'/' || c == b':' || c == b'\\' {
@@ -381,10 +391,51 @@ fn verdict_key(path: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+fn verdicts_dir(root: &Path) -> PathBuf {
+    root.join(".contexture/tmp/driver-verdicts")
+}
+
 fn verdict_file(root: &Path, driver: &Path) -> PathBuf {
     let key = verdict_key(&bytes(driver));
     let name = String::from_utf8(key).expect("utf8 verdict key");
-    root.join(".contexture/tmp/driver-verdicts").join(name)
+    verdicts_dir(root).join(name)
+}
+
+fn require_verdict_file(root: &Path, driver: &Path, tag: &str) -> PathBuf {
+    let mut key = verdict_key(&bytes(driver));
+    key.extend_from_slice(b".require.");
+    key.extend_from_slice(&ctx_storage::sha256::hex(tag.as_bytes()));
+    let name = String::from_utf8(key).expect("utf8 require verdict key");
+    verdicts_dir(root).join(name)
+}
+
+fn drive_root_at(label: &str, base_name: &str, total: usize) -> (PathBuf, String) {
+    let base = scratch(label);
+    let mut name = base_name.to_string();
+    loop {
+        let suffix = format!("/.contexture/extensions/storage/drivers/{name}/driver");
+        let want_root = total.saturating_sub(suffix.len());
+        let Some(rel) = want_root.checked_sub(bytes(&base).len()) else {
+            panic!("the scratch base is longer than the {total}-byte driver path target");
+        };
+        if rel >= 2 {
+            let mut root = base.clone();
+            let mut left = rel;
+            while left > 81 {
+                root = root.join("p".repeat(80));
+                left -= 81;
+            }
+            root = root.join("p".repeat(left - 1));
+            prepare_root(&root);
+            assert_eq!(bytes(&driver_path(&root, &name)).len(), total);
+            return (root, name);
+        }
+        assert!(
+            name.len() > 1,
+            "no driver name length reaches the {total}-byte target from this base"
+        );
+        name.pop();
+    }
 }
 
 fn verdict_driver(root: &Path) -> (PathBuf, PathBuf) {
@@ -516,6 +567,169 @@ fn cache_temp_uses_the_call_pid() {
     let fourth = verdict_call(&root, &me, call_pid);
     assert_eq!(fourth.rc, 0, "{}", s(&fourth.stderr));
     assert_eq!(capability_calls(&log), 3, "the landed verdict stands");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_four_hundred_byte_driver_path_reads_the_verdict_fresh_on_the_second_require() {
+    let (root, name) = drive_root_at("long-require", "echo", 400);
+    let cap_log = root.join("cap.log");
+    let driver = write_driver(
+        &root,
+        &name,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = capability ]; then\n  printf 'cap\\n' >> '{}'\n  printf '%s\\n' '{CARD}'\n  exit 0\nfi\nexit 0\n",
+            cap_log.display()
+        ),
+    );
+    assert_eq!(bytes(&driver).len(), 400);
+    config(
+        &root,
+        &format!("record.format: 2\nstorage.driver: {name}\n"),
+    );
+    let me = root.join("me");
+    fs::write(&me, b"").expect("test setup");
+    set_mtime(&driver, past());
+    set_mtime(&root.join(".contexture/config"), past());
+    set_mtime(&me, past());
+    let args = ["require", "store"];
+    let first = call(&root, &args, b"");
+    assert_eq!(first.rc, 0, "{}", s(&first.stderr));
+    assert_eq!(first.stderr, b"");
+    assert_eq!(capability_calls(&cap_log), 1);
+    let second = call(&root, &args, b"");
+    assert_eq!(second.rc, 0, "{}", s(&second.stderr));
+    assert_eq!(second.stderr, b"");
+    assert_eq!(
+        capability_calls(&cap_log),
+        1,
+        "the second require reads the fresh verdict"
+    );
+    let file = require_verdict_file(&root, &driver, "store");
+    assert!(file.is_file(), "the require verdict landed");
+    let len = file
+        .file_name()
+        .expect("verdict name")
+        .to_string_lossy()
+        .len();
+    assert!(len <= 140, "the require verdict name is {len} bytes");
+}
+
+#[test]
+fn a_four_hundred_byte_driver_path_reads_the_dispatch_verdict_fresh_on_the_second_call() {
+    let (root, name) = drive_root_at("long-dispatch", "echo", 400);
+    let cap_log = root.join("cap.log");
+    let driver = write_driver(
+        &root,
+        &name,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = capability ]; then\n  printf 'cap\\n' >> '{}'\n  printf '%s\\n' '{CARD}'\n  exit 0\nfi\nprintf 'one\\n'\n",
+            cap_log.display()
+        ),
+    );
+    assert_eq!(bytes(&driver).len(), 400);
+    config(
+        &root,
+        &format!("record.format: 2\nstorage.driver: {name}\n"),
+    );
+    let me = root.join("me");
+    fs::write(&me, b"").expect("test setup");
+    set_mtime(&driver, past());
+    set_mtime(&root.join(".contexture/config"), past());
+    set_mtime(&me, past());
+    let first = call(&root, &["store.get", "docs", "a/b"], b"");
+    assert_eq!(first.rc, 0, "{}", s(&first.stderr));
+    assert_eq!(first.stdout, b"one\n");
+    assert_eq!(capability_calls(&cap_log), 1);
+    let second = call(&root, &["store.get", "docs", "a/b"], b"");
+    assert_eq!(second.rc, 0, "{}", s(&second.stderr));
+    assert_eq!(second.stdout, b"one\n");
+    assert_eq!(
+        capability_calls(&cap_log),
+        1,
+        "the second call reads the fresh dispatch verdict"
+    );
+    let file = verdict_file(&root, &driver);
+    assert!(file.is_file(), "the dispatch verdict landed");
+    let len = file
+        .file_name()
+        .expect("verdict name")
+        .to_string_lossy()
+        .len();
+    assert_eq!(len, 67, "the dispatch verdict name is bounded");
+}
+
+#[test]
+fn old_named_verdict_files_are_left_stale_and_never_read_again() {
+    let root = scratch("old-name");
+    let (driver, log) = verdict_driver(&root);
+    let dir = verdicts_dir(&root);
+    fs::create_dir_all(&dir).expect("test setup");
+    let mut old_name = flattened_verdict_key(&bytes(&driver));
+    old_name.extend_from_slice(b".require.store");
+    let old = dir.join(String::from_utf8(old_name).expect("utf8 old verdict name"));
+    let old_body = [b"declares ".as_slice(), &bytes(&driver), b": store\n"].concat();
+    fs::write(&old, &old_body).expect("test setup");
+    set_mtime(&old, future());
+    let old_mtime = fs::metadata(&old)
+        .expect("old verdict meta")
+        .modified()
+        .expect("old verdict mtime");
+    let r = call(&root, &["require", "store"], b"");
+    assert_eq!(r.rc, 0, "{}", s(&r.stderr));
+    assert_eq!(r.stderr, b"");
+    assert_eq!(
+        capability_calls(&log),
+        1,
+        "the old flattened verdict was ignored"
+    );
+    assert!(require_verdict_file(&root, &driver, "store").is_file());
+    assert_eq!(fs::read(&old).expect("the old verdict stays"), old_body);
+    assert_eq!(
+        fs::metadata(&old)
+            .expect("old verdict meta again")
+            .modified()
+            .expect("old verdict mtime again"),
+        old_mtime,
+        "the old flattened verdict keeps its mtime"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn two_different_drivers_never_share_one_verdict() {
+    let path_a: Vec<u8> = [b"/ws/a/".as_slice(), &[b'a'; 400]].concat();
+    let key_a = verdict_key(&path_a);
+    let key_b = verdict_key(b"/ws/b/driver");
+    assert_eq!(key_a.len(), 67);
+    assert_eq!(key_b.len(), 67);
+    assert_ne!(key_a, key_b);
+
+    let root = scratch("mismatch");
+    let (driver, log) = verdict_driver(&root);
+    let first = call(&root, &["require", "store"], b"");
+    assert_eq!(first.rc, 0, "{}", s(&first.stderr));
+    assert_eq!(first.stderr, b"");
+    assert_eq!(capability_calls(&log), 1);
+    let file = require_verdict_file(&root, &driver, "store");
+    assert!(file.is_file());
+    let other = b"declares /other/driver: store\n";
+    fs::write(&file, other).expect("test setup");
+    set_mtime(&file, future());
+    let second = call(&root, &["require", "store"], b"");
+    assert_eq!(second.rc, 0, "{}", s(&second.stderr));
+    assert_eq!(second.stderr, b"");
+    assert_eq!(
+        capability_calls(&log),
+        2,
+        "a verdict holding another driver's line re-verifies the card"
+    );
+    let expected = [b"declares ".as_slice(), &bytes(&driver), b": store\n"].concat();
+    assert_eq!(
+        fs::read(&file).expect("the rewritten verdict"),
+        expected,
+        "the verdict is overwritten with the matching line"
+    );
     let _ = fs::remove_dir_all(&root);
 }
 
