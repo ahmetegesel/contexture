@@ -18,6 +18,9 @@ const REGISTRY: &str = include_str!("../src/registry.rs");
 const STOP: &str = include_str!("../src/stop.rs");
 const RESOLVER_MOD_SRC: &str = include_str!("../src/resolver/mod.rs");
 const RESOLVER_CARD_SRC: &str = include_str!("../src/resolver/card.rs");
+const RESOLVER_GATE_SRC: &str = include_str!("../src/resolver/gate.rs");
+const RESOLVER_FREEZE_SRC: &str = include_str!("../src/resolver/freeze.rs");
+const FRONT_SRC: &str = include_str!("../src/front.rs");
 const ENGINE_INPUTS: &str = include_str!("../../engine/src/inputs.rs");
 const RECORD_LIB: &str = include_str!("../../record/src/lib.rs");
 
@@ -174,9 +177,10 @@ fn write_lift_batch_commit_and_parse_pass_the_handed_sharing_waits() {
     let write_prod = production(POSIX_WRITE);
     let lift = compact(between(write_prod, "pub fn lift(", "pub fn fallback_drop("));
     assert!(!lift.is_empty());
-    assert!(lift.contains(
-        "crate::sys::move_entry_with(&from,&to,self.waits.sharing_budget,self.waits.sharing_cap,)"
-    ));
+    assert!(lift.contains("letwaits=self.waits;"));
+    assert!(lift
+        .contains("crate::sys::move_entry_with(&from,&to,waits.sharing_budget,waits.sharing_cap)"));
+    assert!(lift.contains("letmade=self.held.with(|_st|mkdir_p(&parent));"));
     assert!(!lift.contains("crate::sys::move_entry("));
 
     let batch = compact(production(POSIX_BATCH));
@@ -190,9 +194,8 @@ fn write_lift_batch_commit_and_parse_pass_the_handed_sharing_waits() {
             "the batch call path still calls the product wrapper {wrapper}"
         );
     }
-    assert!(batch.contains(
-        "crate::sys::remove_file_with(&path,d.waits.sharing_budget,d.waits.sharing_cap,)"
-    ));
+    assert!(batch
+        .contains("crate::sys::remove_file_with(&path,waits.sharing_budget,waits.sharing_cap)"));
     assert!(batch.contains(
         "crate::sys::move_entry_with(&s.src,&s.abs,waits.sharing_budget,waits.sharing_cap)"
     ));
@@ -201,6 +204,111 @@ fn write_lift_batch_commit_and_parse_pass_the_handed_sharing_waits() {
     assert!(batch.contains(
         "crate::sys::replace_with(&log,&q(&[stage,b\"/\",undo::DONE]),waits.sharing_budget,waits.sharing_cap,)"
     ));
+}
+
+#[test]
+fn the_signal_drain_keeps_every_settled_cell_lock_across_the_exit_seam() {
+    let held = production(POSIX_HELD);
+    assert!(
+        !held.contains("fn settle_cell("),
+        "settle_cell is gone; the drain locks the cell and calls settle_state under the guard"
+    );
+    assert!(held.contains("pub(crate) fn settle_state("));
+    assert!(held.contains("pub(crate) fn release_released("));
+
+    let registry = production(REGISTRY);
+    assert!(registry.contains("struct Drained<'a> {"));
+    assert!(registry.contains("front: Vec<MutexGuard<'a, crate::front::Held>>,"));
+    assert!(registry.contains("drivers: Vec<MutexGuard<'a, crate::posix::held::HeldState>>,"));
+    assert!(registry.contains("released: Vec<crate::posix::held::Released>,"));
+    assert!(registry.contains("fn drain_holds<'a>(holds: &'a [HoldSlot]) -> Drained<'a>"));
+    assert!(!registry.contains("take_and_drain"));
+    let drain_and_exit = between(
+        registry,
+        "pub fn drain_and_exit(",
+        "/// The same drain with the exit handed in",
+    );
+    assert!(!drain_and_exit.is_empty());
+    let drain_at = drain_and_exit
+        .find("let _drained = drain_holds(&holds);")
+        .unwrap_or(usize::MAX);
+    let exit_at = drain_and_exit.find("exit(code)").unwrap_or(0);
+    assert!(
+        drain_at < exit_at,
+        "drain_and_exit keeps Drained and the registry guard alive across the exit"
+    );
+    let seam = between(registry, "pub fn drain_and_exit_with(", "fn shell_drain(");
+    assert!(!seam.is_empty());
+    let exit_at = seam.find("exit(code);").unwrap_or(usize::MAX);
+    let front_drop = seam.find("drop(front);").unwrap_or(0);
+    let drivers_drop = seam.find("drop(drivers);").unwrap_or(0);
+    let holds_drop = seam.find("drop(holds);").unwrap_or(0);
+    let guard_drop = seam.find("drop(guard);").unwrap_or(0);
+    let release_at = seam
+        .find("crate::posix::held::release_released(r);")
+        .unwrap_or(0);
+    assert!(
+        exit_at < front_drop
+            && front_drop < drivers_drop
+            && drivers_drop < holds_drop
+            && holds_drop < guard_drop
+            && guard_drop < release_at,
+        "the returning seam releases front cells, driver cells, holds, the registry guard, then the memory registrations"
+    );
+    assert!(registry.contains("pub fn shell_on_signal_with(code: i32, exit: impl FnOnce(i32))"));
+    let shell_seam = between(
+        registry,
+        "pub fn shell_on_signal_with(",
+        "pub(crate) fn shell_on_signal(",
+    );
+    assert!(!shell_seam.is_empty());
+    assert!(shell_seam.contains("shell_drain(code, |any, code|"));
+    let shell = between(
+        registry,
+        "pub(crate) fn shell_on_signal(",
+        "pub(crate) fn arm_shell_handler",
+    );
+    assert!(!shell.is_empty());
+    assert!(shell.contains("crate::sys::exit_now(code)"));
+    assert!(shell.contains("crate::sys::die_by(code - 128)"));
+    assert_eq!(registry.matches("on_signals(").count(), 1);
+
+    let front = production(FRONT_SRC);
+    assert!(front.contains("pub(crate) fn held_cell(&self) -> Arc<Mutex<Held>>"));
+    let gate = production(RESOLVER_GATE_SRC);
+    for name in [
+        "fn open_stage(",
+        "pub(crate) fn clear_placeholder(",
+        "fn kv_stage(",
+        "pub fn kv_handoff(",
+    ] {
+        let body = between(gate, name, "\n    }");
+        assert!(!body.is_empty(), "the {name} slice is found");
+        assert!(
+            body.contains("self.held_cell()"),
+            "{name} takes the front cell handle"
+        );
+        assert!(
+            body.contains("cell.lock()"),
+            "{name} holds the front cell guard across its writes"
+        );
+    }
+    let freeze = production(RESOLVER_FREEZE_SRC);
+    assert!(freeze.contains("fn freeze_drain_inner<L, P>("));
+    assert!(freeze.contains("pub fn freeze_drain<L, P>("));
+    let wrapper = between(freeze, "pub fn freeze_drain<L, P>(", "const GRACE_POLLS");
+    assert!(!wrapper.is_empty());
+    assert!(wrapper.contains("freeze_drain_inner("));
+    assert!(wrapper.contains("remove_tree(mark)"));
+    let take = between(freeze, "pub fn move_take(", "fn move_drain(");
+    assert!(!take.is_empty());
+    assert!(take.contains("self.held_cell()"));
+    assert!(take.contains("cell.lock()"));
+    assert!(take.contains("remove_tree(&self.mark)"));
+    let release = between(freeze, "pub fn move_release(", "pub fn move_state(");
+    assert!(!release.is_empty());
+    assert!(release.contains("self.held_cell()"));
+    assert!(release.contains("remove_tree(&self.mark)"));
 }
 
 #[test]
@@ -247,6 +355,11 @@ fn batch_claims_stage_before_mkdir_and_the_guard_releases_the_lease_after_disk_u
             >= 2,
         "a failed candidate and a mkdir error release the claim"
     );
+    let locked_stage = between(stage_loop, "d.held.with(|st|", "});");
+    assert!(!locked_stage.is_empty(), "the locked stage slice is found");
+    assert!(locked_stage.contains("crate::sys::mkdir_private(&s)"));
+    assert!(locked_stage.contains("st.stage = Some(s.clone());"));
+    assert!(locked_stage.contains("st.batch = Some(key.clone());"));
 
     let held = production(POSIX_HELD);
     let settle = between(held, "fn settle_state(", "/// The call's RAII guard");

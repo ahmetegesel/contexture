@@ -308,7 +308,8 @@ impl Drv<'_> {
     /// Each dead writer's stage settled and removed under the namespace lock the call holds;
     /// false when one could not be settled, which stays.
     fn settle_dead(&self) -> bool {
-        settle_all(self.dead_stages())
+        let dead = self.dead_stages();
+        self.held.with(|_st| settle_all(dead))
     }
 
     /// A writer's recovery, under the namespace lock it just won and before its own checks. A
@@ -341,7 +342,10 @@ impl Drv<'_> {
                 ]),
             ));
         }
-        if !settle_all(settle.into_iter().map(|(_, log)| log).collect()) {
+        let settled = self
+            .held
+            .with(|_st| settle_all(settle.into_iter().map(|(_, log)| log).collect()));
+        if !settled {
             self.retain_lock_notice();
             return Err(self.refuse(
                 2,
