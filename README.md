@@ -144,7 +144,7 @@ Optional extensions live in `.contexture/catalog/` (with `./extensions/` as fall
 | `ast-doc-graph` | feature | TypeScript AST and documentation graph for symbol, call-graph, rule, and pitfall queries | [extensions/ast-doc-graph/README.md](extensions/ast-doc-graph/README.md) |
 | `toolchain-filters` | feature | Test runner and compiler output filters (pytest, vitest, jest, cargo test, go test) for `ctx run` | [extensions/toolchain-filters/README.md](extensions/toolchain-filters/README.md) |
 | `starter-rhythms` | feature | Starter work and debug rhythms to write into your workspace's rhythm records with `ctx rhythm write` and edit there | [extensions/starter-rhythms/README.md](extensions/starter-rhythms/README.md) |
-| `git` | feature | Gitignore strategy, branch and worktree mechanics, the close worktree voice, and boot ground checks as a law-only module (explicit choice, never a default) | [extensions/git/README.md](extensions/git/README.md) |
+| `git` | feature | Gitignore strategy, branch and worktree mechanics, the close worktree voice, and boot ground checks as a module with its laws, one close hook line, and no verbs (explicit choice, never a default) | [extensions/git/README.md](extensions/git/README.md) |
 
 For full catalog notes, module aliasing, and reproducing declared extensions on a fresh clone, see [docs/adoption.md#the-module-catalog](docs/adoption.md#the-module-catalog) and [docs/extensions.md](docs/extensions.md). To author your own module or extension, run `ctx extension guide` and follow the built-in `authoring` rhythm (`ctx rhythm show authoring`); the contract's depth is in [docs/modules.md](docs/modules.md) and [docs/extensions.md](docs/extensions.md).
 
