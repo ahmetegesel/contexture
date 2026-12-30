@@ -130,7 +130,7 @@ describe.concurrent('the live ceiling table validates and covers both sets', () 
     const readme = readFileSync(join(ROOT, 'tests/ledger/README.md'), 'utf8').replace(/\s+/g, ' ');
     const parsed = parseCeiling(live());
     const m =
-      /At closing task five the ceiling was based again on the merged tree of closing task one at head 9b2de1ba from the fresh logged fast and heavy runs: (\d+) rows, (\d+) floor-locked \(lowest=ceiling=measured, reason `-`\), (\d+) headroom rows, everyday \(all\) product_calls (\d+)\/(\d+), storage_calls (\d+)\/(\d+), child_starts (\d+)\/(\d+), release \(all\) product_calls (\d+)\/(\d+), storage_calls (\d+)\/(\d+), child_starts (\d+)\/(\d+); headroom rows: ([^;]+); each project/.exec(
+      /At the landing of round five the ceiling was counted again on the merged tree at head d827f6b8 from the fresh logged fast and heavy runs: (\d+) rows, (\d+) floor-locked \(lowest=ceiling=measured, reason `-`\), (\d+) headroom rows, everyday \(all\) product_calls (\d+)\/(\d+), storage_calls (\d+)\/(\d+), child_starts (\d+)\/(\d+), release \(all\) product_calls (\d+)\/(\d+), storage_calls (\d+)\/(\d+), child_starts (\d+)\/(\d+); headroom rows: ([^;]+); each project/.exec(
         readme,
       );
     expect(m, 'the README two-bases paragraph shape').not.toBeNull();

@@ -397,11 +397,13 @@ a floor-locked row, and a raise without a sentence (`RAISE without reason: <set>
 <metric> <lowest> to <ceiling> (line <N>)`); the hand edit is a visible tracked change, and a
 hand edit raising the floor too is indistinguishable from a first setting without history, a
 named limit. At closing task five the table was based again on the merged tree of closing task
-one at head 9b2de1ba from the fresh logged fast and heavy runs (69 rows, 49 floor-locked and 20
-headroom rows; the exact figures and the headroom row list live in `tests/ledger/README.md`'s
-two-bases paragraph, which a governance test compares to the table), with the earlier step-seven
-base at the change of what a storage call costs and the rows the preceding wave's new cases had
-breached recorded there in one place.
+one at head 9b2de1ba from the fresh logged fast and heavy runs, and at the landing of round five
+the ceiling was counted again on the merged tree at head d827f6b8 from the fresh logged fast and
+heavy runs and every breaching row was hand-raised to its measured count with its sentence
+reason (69 rows, 43 floor-locked and 26 headroom rows; the exact figures and the headroom row
+list live in `tests/ledger/README.md`'s two-bases paragraph, which a governance test compares
+to the table), with the earlier step-seven base at the change of what a storage call costs and
+the rows the preceding waves' new cases had breached recorded there in one place.
 
 The check is `bun tests/support/ceiling.ts --check --set=<everyday|release> --log=<dir>`
 (`--ceiling-file`, `--closed-list` and `--previous-closed-list` narrow it for scratch fixtures). It
