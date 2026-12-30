@@ -400,7 +400,7 @@ named limit. At closing task five the table was based again on the merged tree o
 one at head 9b2de1ba from the fresh logged fast and heavy runs (69 rows, 49 floor-locked and 20
 headroom rows; the exact figures and the headroom row list live in `tests/ledger/README.md`'s
 two-bases paragraph, which a governance test compares to the table), with the earlier step-seven
-base at the change of what a storage call costs and the rows the one wave's new cases had
+base at the change of what a storage call costs and the rows the preceding wave's new cases had
 breached recorded there in one place.
 
 The check is `bun tests/support/ceiling.ts --check --set=<everyday|release> --log=<dir>`
