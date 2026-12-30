@@ -25,11 +25,11 @@ installs, and no tool runs a binary against the live workspace.
   stdout, and stderr byte for byte and appends one pinned JSONL tap line. It belongs to step one's
   frozen census evidence.
 - `storage-wave/two-versions.ts`: the two-versions proof between the program of before and the new
-  branch program over one shared format-2 workspace; closing task one pins the before to
-  `ctx-a3bf6b29` built from main's merged commit `a3bf6b29`.
+  branch program over one shared format-2 workspace; the last round's merge pins the before to
+  `ctx-a8096ef9` built from main's merged commit `a8096ef9`.
 - `storage-wave/results/`: the committed `before.json` and small raw files of the census lane, the
   step-four profile, `step-five-two-versions.json` (step five's result kept as history),
-  `closing-two-versions.json` (closing task one's result), `step-seven.json` (the non-blind
+  `closing-two-versions.json` (the last round's merge result), `step-seven.json` (the non-blind
   library counter gate, the final logged fast and heavy sets, the ceiling hand-raise and lowering
   to measured, timings, machine case, plants, proofs, and the raw-file manifest with sha256 sums),
   and `closing-five.json` (closing task five's schema `storage-wave-closing-five/1`: the fresh
@@ -365,17 +365,19 @@ drawer grew after `before.json` froze, so before.json hashes differ on rows whos
 349 before); `same_state` is the equality proof for the code, and the recorded traces show the
 key counts.
 
-## Two-versions proof: closing task one and step-five history
+## Two-versions proof: last round's merge and earlier history
 
 `storage-wave/two-versions.ts` proves that the program of before and the new branch program write
-one workspace at once, kills included, each way, and lose nothing. At closing task one the program
-of before is `ctx-a3bf6b29`, a release build of main's merged commit `a3bf6b29`, at sha256
-`64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93`, kept read-only (mode 0444)
-beside the untouched step-five before `ctx-624f5d85` at sha256
+one workspace at once, kills included, each way, and lose nothing. At the last round's merge the
+program of before is `ctx-a8096ef9`, a release build of main's merged commit `a8096ef9`, at sha256
+`12e1d6af9ef098fb1e0ba17359cfb7e1d1cca9e57781c4ebb97d15b2508ccffe`, kept read-only (mode 0444)
+beside the untouched kept history binaries `ctx-a3bf6b29` at sha256
+`64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93` and step-five's
+`ctx-624f5d85` at sha256
 `97d5616446f4526f83d91bd3e0ec0ec7797d0b683488b2389fefdde722dd4b25`. Step five's result,
 `storage-wave/results/step-five-two-versions.json`, stays as history at the cut `624f5d85` pin;
-closing task one's result is `storage-wave/results/closing-two-versions.json` at the merged-main
-`a3bf6b29` pin. The tool runs from the worktree root, verifies the before sha256, keeps the before
+`storage-wave/results/closing-two-versions.json` is the last round's merge result at the
+`a8096ef9` pin. The tool runs from the worktree root, verifies the before sha256, keeps the before
 binary read-only and unchanged, stages everything under `--scratch` in `.contexture/tmp`, refuses
 any path outside the worktree with rc 2, never touches the live drawer, binds no extensions or
 hooks, and removes its scratch after the run (`--keep-scratch` keeps it for a probe). All child environments are built fresh per command with
@@ -437,23 +439,25 @@ release build of `ctx` at that head, sha256
 `2d0a5bf5e5301478f287aee2e67f974d049f14cb2db0cee6f7016c346c48a11b` (8,202,960 bytes), and the
 hardening commit that landed it changed only `storage-wave/two-versions.ts`,
 `storage-wave/README.md`, and the result file, and never product source. The closing task one
-result `storage-wave/results/closing-two-versions.json` was measured at merge commit `c14e2d5d`
-(`provenance.measurement_head`) with the run pinned to `ctx-a3bf6b29`; the after binary is the
-release build of `ctx` at that head, sha256
-`f4567abc659ca2efaed250d39aeb740c7c37a3a077ce84889bb958ea2d9b90c4` (8,452,016 bytes), the before
-binary stayed read-only at sha256 `64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93`,
+result at merge commit `c14e2d5d` (`provenance.measurement_head`, pinned to `ctx-a3bf6b29`, after
+binary sha256 `f4567abc659ca2efaed250d39aeb740c7c37a3a077ce84889bb958ea2d9b90c4`) stands as
+history in git. The last round's merge result `storage-wave/results/closing-two-versions.json`
+was measured at merge commit `bd170877` (`provenance.measurement_head`) with the run pinned to
+`ctx-a8096ef9`; the after binary is the release build of `ctx` at that head, sha256
+`b0f656db566c4c6873e9ca6af49091dd9ef14f645ec313c3d2495b194de3564f` (8,702,992 bytes), the before
+binary stayed read-only at sha256 `12e1d6af9ef098fb1e0ba17359cfb7e1d1cca9e57781c4ebb97d15b2508ccffe`,
 and the commit landing the adapted tool, this README, and the result changes only
 `storage-wave/two-versions.ts`, `storage-wave/README.md`, and the result file, and never product
 source. Both full runs exited 0 with 91 green check lines and 0 red (`checks.green` 91,
-`checks.red` 0); the closing run's result sha256 is
-`8939fe155b0933b05ab1f4282955771d78c2b32312343936a4d91f15f3300ffc`, and `--self-test` exited 0
+`checks.red` 0); the last round's merge run result sha256 is
+`9316c41076c85fd09779ce7e47e7c933f4098d6f3c56273f710adb1f565dc03d`, and `--self-test` exited 0
 with 10 green self-test readings and 0 red.
 
 ```
-bun storage-wave/two-versions.ts --before=.contexture/tmp/storage-inside-the-process/program-of-before/ctx-a3bf6b29 --after=<merged branch ctx> --scratch=.contexture/tmp/t1-build-merge/two-versions/run --out=storage-wave/results/closing-two-versions.json
-bun storage-wave/two-versions.ts --dry-run --before=<ctx-a3bf6b29> --after=<merged branch ctx> --scratch=<dir under .contexture/tmp>
+bun storage-wave/two-versions.ts --before=.contexture/tmp/storage-inside-the-process/program-of-before/ctx-a8096ef9 --after=<merged branch ctx> --scratch=.contexture/tmp/lr3-merge-build/two-versions --out=storage-wave/results/closing-two-versions.json
+bun storage-wave/two-versions.ts --dry-run --before=<ctx-a8096ef9> --after=<merged branch ctx> --scratch=<dir under .contexture/tmp>
 bun storage-wave/two-versions.ts --self-test
-bun storage-wave/two-versions.ts --before=<ctx-a3bf6b29> --after=<merged branch ctx> --scratch=<dir> --only=concurrent
+bun storage-wave/two-versions.ts --before=<ctx-a8096ef9> --after=<merged branch ctx> --scratch=<dir> --only=concurrent
 ```
 
 `--dry-run` prints the planned commands and invokes no product; `--self-test` checks path refusal
@@ -463,7 +467,7 @@ invoking any product; `--only=<solo,concurrent,kills,forms>` narrows the legs an
 file unless `--out` is given, which is how planted product copies are read red then green. Step
 five's command used the same forms with `ctx-624f5d85` as `--before` and
 `step-five-two-versions.json` as `--out` when the pin named that binary; the current pin names
-`ctx-a3bf6b29`. The harness fault plants applied in step five's scratch product copy were: new
+`ctx-a8096ef9`. The harness fault plants applied in step five's scratch product copy were: new
 driver skipping the disk namespace lock (concurrent red: old writer refused rc 2 and lost writes in
 4 of 10 rounds), new recovery treating foreign dead-pid stages as live (old killed new recovers
 red: recovery rc 2, stage and killed key remained; new killed old recovers stayed green), and new
