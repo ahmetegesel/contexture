@@ -503,8 +503,16 @@ fn match_close(san: &str, open: usize) -> usize {
 }
 
 struct Regions {
-    by_line: Vec<Vec<&'static str>>,
+    spans: Vec<(usize, usize)>,
     count: usize,
+}
+
+impl Regions {
+    fn covers(&self, off: usize) -> bool {
+        self.spans
+            .iter()
+            .any(|&(start, end)| off >= start && off <= end)
+    }
 }
 
 fn regions(prod: &str, san: &str) -> Regions {
@@ -520,6 +528,13 @@ fn regions(prod: &str, san: &str) -> Regions {
         match starts.binary_search(&off) {
             Ok(i) => i,
             Err(i) => i.saturating_sub(1),
+        }
+    };
+    let line_end = |l: usize| -> usize {
+        if l + 1 < starts.len() {
+            starts[l + 1].saturating_sub(1)
+        } else {
+            san.len().saturating_sub(1)
         }
     };
     let mut depth_before = vec![0i32; line_count + 1];
@@ -547,7 +562,8 @@ fn regions(prod: &str, san: &str) -> Regions {
         if before.ends_with("held") {
             let open = dot + ".with".len();
             let close = match_close(san, open);
-            raw.push((line_of(dot), line_of(close), "held.with"));
+            let start = dot.saturating_sub("held".len());
+            raw.push((start, close, "held.with"));
         }
         idx = dot + 1;
     }
@@ -568,7 +584,7 @@ fn regions(prod: &str, san: &str) -> Regions {
                 break;
             }
         }
-        raw.push((start, end, "held()"));
+        raw.push((starts[start], line_end(end), "held()"));
         idx = at + 1;
     }
     let mut idx = 0;
@@ -588,20 +604,14 @@ fn regions(prod: &str, san: &str) -> Regions {
                 break;
             }
         }
-        raw.push((start, end, "cell.lock()"));
+        raw.push((starts[start], line_end(end), "cell.lock()"));
         idx = at + 1;
     }
     let _ = prod;
     let _ = bytes;
-    let mut by_line = vec![Vec::new(); line_count];
-    for (start, end, kind) in &raw {
-        let last = (*end).min(line_count - 1);
-        for slot in by_line.iter_mut().take(last + 1).skip(*start) {
-            slot.push(*kind);
-        }
-    }
+    let spans = raw.iter().map(|&(start, end, _)| (start, end)).collect();
     Regions {
-        by_line,
+        spans,
         count: raw.len(),
     }
 }
@@ -663,7 +673,10 @@ fn scan_source(file: &str, src: &str, allow: &[Allow]) -> ScanResult {
     let mut in_use = false;
     let mut sorted_tokens: Vec<&str> = TOKENS.to_vec();
     sorted_tokens.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let mut line_start = 0usize;
     for (l, line) in san.lines().enumerate() {
+        let this_line_start = line_start;
+        line_start += line.len() + 1;
         if let Some(name) = fn_name(line) {
             current_fn = name;
         }
@@ -698,7 +711,7 @@ fn scan_source(file: &str, src: &str, allow: &[Allow]) -> ScanResult {
                 for c in covered.iter_mut().skip(at).take(token.len()) {
                     *c = true;
                 }
-                if regs.by_line.get(l).is_none_or(|k| k.is_empty()) {
+                if !regs.covers(this_line_start + at) {
                     let mut matched = false;
                     for (i, a) in allow.iter().enumerate() {
                         if a.file == file && a.func == current_fn && a.token == *token {
@@ -794,6 +807,17 @@ fn the_census_checker_flags_an_unwrapped_write_and_accepts_a_wrapped_control() {
     );
     let good = "fn plant(d: &Drv, f: &mut std::fs::File, p: &[u8]) {\n    d.held.with(|_st| {\n        let _ = std::fs::write(path_of(p), b\"x\");\n        let _ = f.write_all(b\"x\");\n        let _ = f.flush();\n    });\n}\n";
     let r = scan_source("synthetic.rs", good, ALLOW);
+    assert!(r.findings.is_empty(), "{:?}", r.findings);
+    let same_line = "fn plant(d: &Drv, f: &mut std::fs::File) {\n    d.held.with(|_st| {\n        let _ = f.write_all(b\"x\");\n    }) && f.flush().is_ok();\n}\n";
+    let r = scan_source("synthetic.rs", same_line, ALLOW);
+    assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+    assert!(
+        r.findings[0].contains("synthetic.rs:4: flush"),
+        "{:?}",
+        r.findings
+    );
+    let same_line_good = "fn plant(d: &Drv, f: &mut std::fs::File) {\n    d.held.with(|_st| { let _ = f.write_all(b\"x\"); f.flush() });\n}\n";
+    let r = scan_source("synthetic.rs", same_line_good, ALLOW);
     assert!(r.findings.is_empty(), "{:?}", r.findings);
 }
 
