@@ -8,4 +8,4 @@
 # needs: git
 # tags: git vcs worktree gitignore
 # description:
-# Law-only module contributing the @git section (gitignore posture, branch and worktree lifecycle, the worktree at a unit's close) and the git-workspace boot ground check; independent of docs-discipline.
+# Module contributing, through its laws, the @git section (gitignore posture, branch and worktree lifecycle, the worktree at a unit's close) and the git-workspace boot ground check, with one close hook line running git worktree list --porcelain as a voice and no veto, and no verbs; independent of docs-discipline.
