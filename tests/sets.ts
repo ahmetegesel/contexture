@@ -181,7 +181,7 @@ export const PLATFORM = {
   local: 'macOS and Linux: the fast set and the heavy set, one heavy entry at a time below load 8',
   hostedWindows:
     'the hosted Windows rows: the native core\'s 14 projects, 3,211 declared cases per triple, 975 skips, the Windows-only paths and the 51 cfg(windows) cargo tests; the extension projects stay out of scope',
-  hostedUnix: 'the hosted macOS and Linux rows: every project, the 91 POSIX-marked files and the POSIX facilities',
+  hostedUnix: 'the hosted Linux row: every project, the 91 POSIX-marked files and the POSIX facilities',
   windowsRelease: 'the Windows release row: cargo plus the smoke',
 } as const;
 

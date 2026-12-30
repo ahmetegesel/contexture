@@ -343,8 +343,9 @@ function legs(w: Workflow): string[] {
   for (const b of ['main', 'unit/portable-runtime']) if (!branches.includes(b)) out.push(`no leg runs on a push to ${b}`);
   if (!w.on || !('pull_request' in w.on)) out.push('no leg runs on a pull request');
   const os = w.jobs?.suite?.strategy?.matrix?.os ?? [];
-  if (!os.some((o) => o.startsWith('macos-')) || !os.some((o) => o.startsWith('ubuntu-'))) out.push('the legs are not macOS and Linux');
-  if (os.some((o) => o.includes('windows'))) out.push('the suite matrix runs Windows beside macOS and Linux');
+  if (os.some((o) => o.startsWith('macos-'))) out.push('the suite matrix runs a macOS row, dropped before the push: macOS on ARM is verified on this Mac alone');
+  if (os.length !== 1 || !os[0]?.startsWith('ubuntu-')) out.push(`the suite matrix runs ${os.join(', ') || 'nothing'}, not the Linux row alone`);
+  if (os.some((o) => o.includes('windows'))) out.push('the suite matrix runs Windows beside Linux');
   const r = runs(w.jobs?.suite);
   if (!r.some((s) => s.startsWith('cargo test'))) out.push('no leg runs cargo test');
   if (!r.some((s) => s.includes('vitest run'))) out.push('no leg runs the vitest projects');
@@ -786,13 +787,18 @@ describe.concurrent('the release workflow', () => {
 describe.concurrent('the hosted test workflow', () => {
   const w = read(TEST);
 
-  it('runs cargo test and every vitest project on macOS and Linux, and cargo test, the archive and its smoke on Windows, on pushes to main and unit/portable-runtime and on pull requests, with a read only token', () => {
+  it('runs cargo test and every vitest project on Linux alone, the hosted macOS row dropped, and cargo test, the archive and its smoke on Windows, on pushes to main and unit/portable-runtime and on pull requests, with a read only token', () => {
     expect(legs(w)).toEqual([]);
+    const head = text(join(ROOT, TEST)).split('\n').slice(0, 8).join('\n');
+    expect(head).toContain('Linux alone');
+    expect(head).toContain('the hosted macOS row is dropped');
   });
 
-  it('null check: no pull request trigger, a Linux leg dropped, the Windows job or its smoke dropped, and the vitest step dropped read red', () => {
+  it('null check: no pull request trigger, a Linux leg dropped, a macOS row brought back, the Windows job or its smoke dropped, and the vitest step dropped read red', () => {
     expect(legs(plant(w, (c) => delete c.on!.pull_request))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.strategy!.matrix!.os = ['macos-latest'])))).not.toEqual([]);
+    expect(legs(plant(w, (c) => (c.jobs!.suite!.strategy!.matrix!.os = ['macos-latest', 'ubuntu-latest'])))).not.toEqual([]);
+    expect(legs(plant(w, (c) => (c.jobs!.suite!.strategy!.matrix!.os = ['ubuntu-latest', 'macos-latest'])))).not.toEqual([]);
     expect(legs(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);

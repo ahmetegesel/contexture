@@ -6,7 +6,7 @@ Reason: the release gate's exact chain is now `bun run test:harness-plugins && c
 --manifest-path ../base/Cargo.toml && bun run test:extensions && bun support/run-set.ts fast
 --ceiling && bun support/run-set.ts heavy --ceiling && VITEST_PRERELEASE=1 vitest run`; the
 hosted test legs run fmt, clippy, cargo test, the harness-plugins bun suite, and every vitest
-project on macOS and Linux, and on Windows run fmt, clippy, a release build and cargo test and
+project on Linux alone (the hosted macOS row is dropped; macOS on ARM is verified on this Mac alone), and on Windows run fmt, clippy, a release build and cargo test and
 the native core's 14 projects in four steps on each of the x64 and arm64 triples; the product
 runs with the builtin modules and the storage front door answering in process; and the native
 behavior test is 96 unconditional plus 8 conditional store.cond steps (104 declared). Only the
