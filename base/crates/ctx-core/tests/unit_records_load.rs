@@ -1180,7 +1180,7 @@ fn arrivals_show_until_the_owner_acts_and_name_child_and_read_at() {
     assert_eq!(shown[0].kind, b"handback".to_vec());
     assert_eq!(shown[0].on_phrase, b"on unit orders-csv".to_vec());
     assert_eq!(shown[0].about_label, b"orders-export".to_vec());
-    assert_eq!(shown[0].time, b"2026-12-16 09:10".to_vec());
+    assert_eq!(shown[0].time, b"2026-12-16 09:10 UTC".to_vec());
     assert_eq!(shown[0].read_at, b"unit#orders-csv".to_vec());
 
     // Pinned NEW FROM OUTSIDE lines through the load.
@@ -1231,7 +1231,7 @@ fn arrivals_show_until_the_owner_acts_and_name_child_and_read_at() {
         .expect("new section");
     let expected = "\
 NEW FROM OUTSIDE (shown until you act there)
-  orders-export: handback on w1 (on unit orders-csv), 2026-12-16 09:10: export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a
+  orders-export: handback on w1 (on unit orders-csv), 2026-12-16 09:10 UTC: export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a
     read at unit#orders-csv";
     assert_eq!(lines[at..at + 3].join("\n"), expected);
 
@@ -2988,5 +2988,163 @@ fn write_scope_record_names_the_referenced_units_or_none() {
     assert_eq!(
         named,
         "WRITE SCOPE: unit u + repos: []; referenced units: alpha, beta (READ-ONLY)\n"
+    );
+}
+
+#[test]
+fn open_wait_line_names_lane_from_child_in_unit_load_and_lane_load() {
+    let mut f = Fake::new();
+    f.put(
+        "garden",
+        unit_rec(
+            "Water the garden",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "garden/scope/wire",
+        scope_rec_fields(
+            "wire",
+            "Wire the sensor",
+            "in_hand",
+            "unit#garden",
+            Vec::new(),
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "garden/lane/silent-lane",
+        rec(vec![
+            block(
+                "brief",
+                "goal: Wait for a word\nreport: RESULT :: what it carries",
+            ),
+            line("handed_from", &["unit#garden/scope/wire"]),
+        ]),
+    );
+    f.put(
+        "garden/wait/w3",
+        rec(vec![
+            line("on", &["lane"]),
+            line("for", &["Never reports"]),
+            line("about", &["unit#garden/scope/wire"]),
+            line("status", &["open"]),
+            line("child", &["unit#garden/lane/silent-lane"]),
+            line("_born", &["2026-12-25T09:10:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "garden/wait/w4",
+        rec(vec![
+            line("on", &["human"]),
+            line("for", &["A word"]),
+            line("about", &["unit#garden/scope/wire"]),
+            line("status", &["open"]),
+            line("_born", &["2026-12-25T09:11:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "garden/wait/w5",
+        rec(vec![
+            line("on", &["lane"]),
+            line("for", &["Other lane reports"]),
+            line("about", &["unit#garden/scope/wire"]),
+            line("status", &["open"]),
+            line("child", &["unit#garden/lane/other-lane"]),
+            line("_born", &["2026-12-25T09:12:00.000000Z"]),
+        ]),
+    );
+
+    // The unit load names each lane an open wait carries from its child.
+    let out = out_of(&f, load_job(&["garden"], None, false));
+    let text = visible_text(&out);
+    assert!(
+        text.contains("OPEN WAITS\n  w3 on lane silent-lane, for Never reports (about wire)"),
+        "unit load open wait lane line: {text}"
+    );
+    assert!(
+        text.contains("  w4 on human, for A word (about wire)"),
+        "unit load open wait without a child keeps the stored on: {text}"
+    );
+    assert!(
+        text.contains("  w5 on lane other-lane, for Other lane reports (about wire)"),
+        "unit load names the lane of every lane child: {text}"
+    );
+
+    // The lane's own load prints the open waits whose child is that lane, after HANDED FROM.
+    let lane = out_of(&f, load_job(&["garden"], Some("silent-lane"), false));
+    assert_eq!(
+        visible_text(&lane),
+        "lane silent-lane of unit garden: Wait for a word\n  report sections: RESULT\nHANDED FROM wire: Wire the sensor\nOPEN WAITS\n  w3 on lane silent-lane, for Never reports (about wire)\nFINDINGS\n  none"
+    );
+    assert!(
+        !visible_text(&lane).contains("w5"),
+        "another lane's wait is not in this lane's load"
+    );
+    // The lane load's JSON keys stay as they were.
+    let json = out_of(&f, load_job(&["garden"], Some("silent-lane"), true));
+    assert!(!json.contains("\"open_waits\""), "lane json keys: {json}");
+    assert!(!json.contains("\"waits\""), "lane json keys: {json}");
+}
+
+#[test]
+fn stored_ring_ends_the_load_next_line_and_names_the_break() {
+    let mut f = Fake::new();
+    f.put(
+        "garden",
+        unit_rec(
+            "Water the garden",
+            "active",
+            Vec::new(),
+            "2026-12-25T09:00:00.000001Z",
+        ),
+    );
+    f.put(
+        "garden/scope/wire",
+        scope_rec_fields(
+            "wire",
+            "Wire the sensor",
+            "in_hand",
+            "unit#garden/scope/calibrate",
+            Vec::new(),
+            "2026-12-25T09:01:00.000001Z",
+            "2026-12-25T09:01:00.000001Z",
+        ),
+    );
+    f.put(
+        "garden/scope/calibrate",
+        scope_rec_fields(
+            "calibrate",
+            "Calibrate both sensors",
+            "in_hand",
+            "unit#garden/scope/wire",
+            Vec::new(),
+            "2026-12-25T09:03:00.000001Z",
+            "2026-12-25T09:03:00.000001Z",
+        ),
+    );
+    f.put(
+        "garden/scope/winter",
+        scope_rec_fields(
+            "winter",
+            "Winter work",
+            "waiting",
+            "unit#garden",
+            Vec::new(),
+            "2026-12-25T09:02:00.000001Z",
+            "2026-12-25T09:02:00.000001Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["garden"], None, false));
+    let next = visible_lines(&out)
+        .into_iter()
+        .find(|l| l.starts_with("next: "))
+        .expect("next line");
+    assert_eq!(
+        next,
+        "next: ring: the unit > wire > calibrate > wire; break it with ctx unit scope update garden wire --part=part_of --set=none"
     );
 }

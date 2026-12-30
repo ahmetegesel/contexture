@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
-import { catalogCopy } from '../support/packages';
+import { extensionArchive, localReleaseCatalog, serveArchives, type ExtensionArchive } from '../support/extension-archive';
 import { ROOT } from '../support/root';
 import { stageFormatOne } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
@@ -22,6 +22,10 @@ const hasTrace = (sb: string, root: string): boolean => existsSync(join(sb, '.co
 
 const OLD_STATE = (unit: string): string =>
   `status: ACTIVE\ncurrent_anchor: A2\nobjective: "${unit} objective"\nrepos: [contexture]\n`;
+const OLD_LOADER =
+  '# contexture v0.95.0: the base loader; workspaces overlay it via AGENTS.workspace.md, never edit this file\n@boot\n  boot-first: read the rhythm in force, ground check, and stamp, before any other act.\n';
+const OLD_DETAIL_DECL =
+  'description: "one version of the detail behind a task or finding summary"\nminting: "given"\nfields: "of: required line"\nfields: "unit: required line"\nfields: "status: required line one-of current|replaced"\nfields: "version: required line"\nfields: "change: required line one-of first|changed|wrong"\nfields: "why: optional line"\nfields: "anchor: required line"\nfields: "body: required block"\nretired: "old"\n';
 const OLD_BACKLOG = `@task open-task
   STATUS: TODO
   OBJECTIVE: "Open task"
@@ -56,10 +60,7 @@ function plantUnit(sb: string, unit: string, stamp = 'work 1 OPEN'): void {
 
 function plantKnownFixture(sb: string): void {
   plantUnit(sb, 'u1');
-  put(
-    join(sb, '.contexture/store/containers/detail'),
-    'description: "one version of the detail behind a task or finding summary"\nminting: "given"\nfields: "of: required line"\nfields: "unit: required line"\nfields: "status: required line one-of current|replaced"\nfields: "version: required line"\nfields: "change: required line one-of first|changed|wrong"\nfields: "why: optional line"\nfields: "anchor: required line"\nfields: "body: required block"\nretired: "old"\n',
-  );
+  put(join(sb, '.contexture/store/containers/detail'), OLD_DETAIL_DECL);
   put(
     join(sb, '.contexture/store/detail/d-one'),
     'of: "unit#u1/task/open-task"\nunit: "u1"\nstatus: "current"\nversion: "1"\nchange: "first"\nanchor: "A1"\nref: "unit#u1/lane/lane-one/recipe"\nbody ::\n  the old detail\n',
@@ -142,7 +143,7 @@ const recordField = (sb: string, name: string, field: string): string | undefine
 
 const DEMO_DOC = '@doc capability demo\n  repo: workspace\n  description: "demo"\n  sources: [src/demo.sh]\n  keywords: [demo]\n';
 const GUARD_LINE =
-  "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/docs-discipline or ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n";
+  "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then retry (ERR_INVALID_TRANSITION)\n";
 
 // The format 1 workspace an adopter holds at today's release: docs-discipline 1.15.1 installed
 // with its corpus as whole documents and no container declarations. The fixture starts from the
@@ -172,11 +173,85 @@ function downgradeDocsTo1151(sb: string): void {
   );
 }
 
-async function installHeldDocs(sb: string): Promise<void> {
-  put(join(sb, '.contexture/docs/workspace/demo.md'), DEMO_DOC);
+async function installHeldDocs(sb: string, docs: Array<[string, string]> = [['demo', DEMO_DOC]]): Promise<void> {
+  for (const [slug, text] of docs) put(join(sb, '.contexture/docs/workspace', `${slug}.md`), text);
   const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
   expect(install.code, install.stdout + install.stderr).toBe(0);
   downgradeDocsTo1151(sb);
+}
+
+// The local proof of the release's catalog route: docs-discipline's archive assembled as the
+// release workflow packs it and served over HTTP, and a local git catalog repository at an
+// annotated tag shaped like the new release's tag, its docs-discipline line naming the served
+// archive URL and its starter-rhythms line the repository's own folder.
+const RELEASE_TAG = 'v0.97.0';
+const RELEASE_ADDRESS = `ahmetegesel/contexture/extensions@${RELEASE_TAG}`;
+
+interface ReleaseRoute {
+  readonly env: Record<string, string>;
+  readonly catalogCommit: string;
+  readonly docs: ExtensionArchive;
+  readonly docsUrl: string;
+  readonly close: () => Promise<void>;
+}
+
+async function stageReleaseRoute(sb: string): Promise<ReleaseRoute> {
+  const docs = extensionArchive(sb, 'docs-discipline');
+  const server = await serveArchives({ 'docs-discipline': docs.bytes });
+  try {
+    const catalog = localReleaseCatalog(sb, RELEASE_TAG, {
+      'docs-discipline': server.url('docs-discipline'),
+      'starter-rhythms': './starter-rhythms',
+    });
+    return {
+      env: catalog.env,
+      catalogCommit: catalog.commit,
+      docs,
+      docsUrl: server.url('docs-discipline'),
+      close: server.close,
+    };
+  } catch (e) {
+    await server.close();
+    throw e;
+  }
+}
+
+// The guide's record step 3 route, by its words: move the official catalog pin to the new
+// release's tag, update the catalog, then install each extension at its new version by name.
+async function runReleaseRoute(
+  sb: string,
+  route: ReleaseRoute,
+): Promise<{ add: Run; update: Run; docs: Run; rhythms: Run }> {
+  const add = await run(sb, ['extension', 'catalog', 'add', 'official', RELEASE_ADDRESS], route.env);
+  expect(add.code, add.stdout + add.stderr).toBe(0);
+  expect(add.stdout).toBe(`catalog official: ${RELEASE_ADDRESS}\n`);
+  const update = await run(sb, ['extension', 'catalog', 'update', 'official'], route.env);
+  expect(update.code, update.stdout + update.stderr).toBe(0);
+  expect(update.stdout).toBe(`catalog official: pinned to ${route.catalogCommit}\n`);
+  const docs = await run(sb, ['extension', 'install', 'docs-discipline'], route.env);
+  expect(docs.code, docs.stdout + docs.stderr).toBe(0);
+  expect(docs.stdout).toContain(`extension install: preview of docs-discipline (${route.docsUrl})`);
+  expect(docs.stdout).toContain('containers: none');
+  expect(recordField(sb, 'docs-discipline', 'version')).toBe('1.16.1');
+  expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+  expect(existsSync(join(sb, '.contexture/extensions/modules/docs/declarations/doc'))).toBe(true);
+  const rhythms = await run(sb, ['extension', 'install', 'starter-rhythms'], route.env);
+  expect(rhythms.code, rhythms.stdout + rhythms.stderr).toBe(0);
+  expect(rhythms.stdout).toContain('containers: none');
+  expect(recordField(sb, 'starter-rhythms', 'version')).toBe('1.1.4');
+  return { add, update, docs, rhythms };
+}
+
+// The extension configuration lines after the route: the archive URL with its sha256 pin and the
+// catalog's folder source pinned to the tag's commit, with no scratch folder under .contexture/tmp.
+function expectReleaseLines(sb: string, route: ReleaseRoute): void {
+  const config = cfg(sb);
+  expect(config).toContain(`catalog.official: ${RELEASE_ADDRESS} pin=${route.catalogCommit}\n`);
+  expect(config).toContain(`extension.docs-discipline: ${route.docsUrl} pin=${route.docs.sha256}\n`);
+  expect(config).toContain(
+    `extension.starter-rhythms: ahmetegesel/contexture/extensions/starter-rhythms@${RELEASE_TAG} pin=${route.catalogCommit}\n`,
+  );
+  expect(config).not.toContain('.contexture/tmp');
 }
 
 const OLD_DOCS = (n: number): Array<[string, string]> =>
@@ -224,7 +299,7 @@ async function stageKeptDocs(sb: string): Promise<Array<[string, string]>> {
 }
 
 const KEPT_DOCS_LINE =
-  '  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate';
+  "  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then convert it with ctx migrate";
 
 // The raw bytes of every old doc in a backup's extensions/docs namespace, or an empty list
 // when the backup holds no such namespace.
@@ -579,6 +654,156 @@ describe('ctx migrate: format 2 records step', () => {
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
   });
 
+  it('keeps the work done after the switch when a killed run is run again with its stamps and with none, and ends cleaned', async () => {
+    const branch = async (label: string, keepStamps: boolean): Promise<void> => {
+      const sb = stageFormatOne('posix', label);
+      plantKnownFixture(sb);
+      const stopped = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'record-format' });
+      expect(stopped.code).toBe(1);
+      expect(stopped.stderr).toBe(
+        'ctx migrate: error: stopped by CTX_MIGRATE_TEST_STOP after the step stamp (ERR_INVALID_ARGUMENT)\n',
+      );
+      expect(cfg(sb)).toContain('record.format: 2');
+      expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
+      expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toContain('objective: "u1 objective"');
+      expect(backups(sb).length).toBe(1);
+      // work on after the switch: the unit record moves to version 2 with one trace
+      const work = await run(sb, [
+        'unit',
+        'update',
+        'u1',
+        '--part=objective',
+        '--set=work after the switch',
+        '--changed=worked on after the switch',
+      ]);
+      expect([work.code, work.stderr]).toEqual([0, '']);
+      const record = readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8');
+      expect(record).toContain('objective: "work after the switch"');
+      expect(record).toContain('_version: "2"');
+      const traces = treeState(join(sb, RECORD_ROOT, '_trace'));
+      expect(traces).toContain(join('u1', '1.md'));
+      if (!keepStamps) {
+        rmSync(join(sb, '.contexture/tmp'), { recursive: true, force: true });
+        mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
+      }
+      const again = await run(sb, ['migrate']);
+      expect([again.code, again.stderr]).toEqual([0, '']);
+      if (keepStamps) expect(again.stdout).toContain('resuming from the last stamped step');
+      expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+      expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
+      expect(again.stdout).not.toContain('step records-2');
+      expect(again.stdout).not.toContain(' records landed through the record path');
+      expect(again.stdout).toContain(
+        'old document u1/state: its record stands; it is not a source; left in place',
+      );
+      expect(again.stdout).toContain(
+        'old document store containers/detail: its record stands; it is not a source; left in place',
+      );
+      expect(again.stdout).toContain(
+        'records-cleanup: removed 8 old documents and 1 old rhythm files after the switch; the backup holds them',
+      );
+      expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+      expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
+      expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+      const sweep = await run(sb, ['unit', 'migrate', '--sweep', '--dry-run', 'u1']);
+      expect([sweep.code, sweep.stderr]).toEqual([0, '']);
+      expect(sweep.stdout).toBe(
+        'unit u1: nothing beyond the records\ndry run: nothing beyond the records; nothing to sweep\n',
+      );
+    };
+    await branch('records-again-none', false);
+    await branch('records-again-stamps', true);
+  });
+
+  it('names old unit and store documents brought back beside standing records, lands nothing over them, and cleans up only backed byte-equal copies', async () => {
+    const sb = stageFormatOne('posix', 'records-oldfile');
+    plantKnownFixture(sb);
+    const first = await run(sb, ['migrate']);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
+    // work on after the finished migration: the unit record moves to version 2 with one trace
+    const work = await run(sb, [
+      'unit',
+      'update',
+      'u1',
+      '--part=objective',
+      '--set=work after the switch',
+      '--changed=worked on after the switch',
+    ]);
+    expect([work.code, work.stderr]).toEqual([0, '']);
+    const record = readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8');
+    expect(record).toContain('objective: "work after the switch"');
+    expect(record).toContain('_version: "2"');
+    const traces = treeState(join(sb, RECORD_ROOT, '_trace'));
+    // one old unit document and one old store declaration brought back as a restore or late merge would
+    put(join(sb, RECORD_ROOT, 'u1/state.md'), OLD_STATE('u1'));
+    put(join(sb, '.contexture/store/containers/detail'), OLD_DETAIL_DECL);
+    // the sweep's dry run counts the restored old document as a leftover
+    const sweep = await run(sb, ['unit', 'migrate', '--sweep', '--dry-run', 'u1']);
+    expect([sweep.code, sweep.stderr]).toEqual([0, '']);
+    expect(sweep.stdout).toContain(
+      `unit u1: records of no declared container 1 (${Buffer.byteLength(OLD_STATE('u1'))} bytes); 0 folders emptied`,
+    );
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).not.toContain('step records-2');
+    expect(dry.stdout).toContain(
+      'old document u1/state: its record stands; it is not a source; left in place',
+    );
+    expect(dry.stdout).toContain(
+      'old document store containers/detail: its record stands; it is not a source; left in place',
+    );
+    expect(dry.stdout).toContain(
+      'step records-cleanup: remove 2 old documents and 0 old rhythm files after the format switch; the backup holds them',
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain(
+      'old document u1/state: its record stands; it is not a source; left in place',
+    );
+    expect(r.stdout).toContain(
+      'old document store containers/detail: its record stands; it is not a source; left in place',
+    );
+    expect(r.stdout).not.toContain('step records-2');
+    expect(r.stdout).not.toContain('records-2:');
+    expect(r.stdout).toContain(
+      'records-cleanup: removed 2 old documents and 0 old rhythm files after the switch; the backup holds them',
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
+    // an old document whose backup holds no byte-equal copy is left in place and named by cleanup
+    put(join(sb, RECORD_ROOT, 'u1/state.md'), OLD_STATE('u1'));
+    const config = join(sb, '.contexture/config');
+    writeFileSync(config, cfg(sb).replace(/^record\.written-by: .*$/m, 'record.written-by: ctx rehearsal'));
+    const stopped = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'record-format' });
+    expect(stopped.code).toBe(1);
+    expect(stopped.stdout).toContain(
+      'old document u1/state: its record stands; it is not a source; left in place',
+    );
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    put(join(sb, RECORD_ROOT, 'u1/state.md'), `${OLD_STATE('u1')}edited after the backup\n`);
+    const left = await run(sb, ['migrate']);
+    expect([left.code, left.stderr]).toEqual([0, '']);
+    expect(left.stdout).toContain(
+      'records-cleanup: left old document u1/state in place: its record stands and the backup holds no byte-equal copy',
+    );
+    expect(left.stdout).toContain(
+      'records-cleanup: removed 0 old documents and 0 old rhythm files after the switch; the backup holds them; left 1 in place',
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1/state.md'), 'utf8')).toBe(
+      `${OLD_STATE('u1')}edited after the backup\n`,
+    );
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toBe(record);
+    expect(treeState(join(sb, RECORD_ROOT, '_trace'))).toBe(traces);
+  });
+
   it('runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value', async () => {
     const sb = stageFormatOne('posix', 'records-hook-env');
     plantUnit(sb, 'u1');
@@ -806,7 +1031,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect(empty.stdout).toContain('dry run: ');
   });
 
-  it('walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0', async () => {
+  it('walks the guide catalog route at format 1 from docs-discipline 1.15.1 and a 12 doc corpus to format 2 records with docs audit rc 0 and the index complete', async () => {
     const sb = stageFormatOne('posix', 'records-adoption-walk');
     const workspaceOverlay = '@append @laws\n  workspace-stays: the workspace rule stays\n';
     const localOverlay = '@append @laws\n  local-stays: the local rule stays\n';
@@ -817,40 +1042,27 @@ describe('ctx migrate: format 2 records step', () => {
     put(join(sb, '.contexture/modules/notes/module'), notesModule);
     put(join(sb, '.contexture/modules/notes/laws'), notesLaws);
     plantOldPayload(sb);
+    put(join(sb, 'AGENTS.md'), OLD_LOADER);
+    put(join(sb, 'CLAUDE.md'), OLD_LOADER);
     const oldPayload = new Map<string, string>();
     for (const rel of PAYLOAD_FILES) {
       if (rel === '.contexture/modules/rhythm/data') continue;
       oldPayload.set(rel, readFileSync(join(sb, rel), 'utf8'));
     }
     plantUnit(sb, 'u1');
-    await installHeldDocs(sb);
+    const docs: Array<[string, string]> = [['demo', DEMO_DOC], ...OLD_DOCS(11)];
+    await installHeldDocs(sb, docs);
+    const oldHashes = docHashes(docs, sb);
     await mergeLongLivedLineFirst(sb);
-    // The guide's record step: the release tree extracted under .contexture/tmp/<name> from the
-    // workspace root, carrying the two new extension versions the migration or the new laws need.
-    mkdirSync(join(sb, '.contexture/tmp/release/extensions'), { recursive: true });
-    for (const ext of ['docs-discipline', 'starter-rhythms']) {
-      catalogCopy(sb, ext);
-      cpSync(join(sb, 'extensions', ext), join(sb, '.contexture/tmp/release/extensions', ext), {
-        recursive: true,
-      });
+    // The guide's record step 3: the catalog route, its extension archive assembled as the
+    // release workflow packs it and served from a local catalog at a tag shaped like the new tag.
+    const route = await stageReleaseRoute(sb);
+    try {
+      await runReleaseRoute(sb, route);
+      expectReleaseLines(sb, route);
+    } finally {
+      await route.close();
     }
-    const docsInstall = await run(sb, [
-      'extension',
-      'install',
-      '.contexture/tmp/release/extensions/docs-discipline',
-    ]);
-    expect(docsInstall.code, docsInstall.stdout + docsInstall.stderr).toBe(0);
-    expect(docsInstall.stdout).toContain('containers: none');
-    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
-    expect(existsSync(join(sb, '.contexture/extensions/modules/docs/declarations/doc'))).toBe(true);
-    const rhythmsInstall = await run(sb, [
-      'extension',
-      'install',
-      '.contexture/tmp/release/extensions/starter-rhythms',
-    ]);
-    expect(rhythmsInstall.code, rhythmsInstall.stdout + rhythmsInstall.stderr).toBe(0);
-    expect(rhythmsInstall.stdout).toContain('containers: none');
-    expect(recordField(sb, 'starter-rhythms', 'version')).toBe('1.1.4');
     const mergedOverlay = readFileSync(join(sb, 'AGENTS.workspace.md'), 'utf8');
     // the old composition still teaches the old command before the migration
     expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('ctx unit task add');
@@ -865,6 +1077,9 @@ describe('ctx migrate: format 2 records step', () => {
     expect(cfg(sb)).toContain('record.format: 2');
     expect(r.stdout).toContain('extension-data-format: docs upgraded to 2');
     expect(r.stdout).toContain('record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('2');
+    // the backup of the migration that converted the corpus holds the old documents byte for byte
+    expect(backupDocsBytes(sb)).toEqual(oldHashes);
     // every release payload text equals the binary's payload, and the rhythm data created stands too
     for (const rel of PAYLOAD_FILES) {
       expect(readFileSync(join(sb, rel)).equals(readFileSync(join(ROOT, 'base', rel))), rel).toBe(true);
@@ -880,6 +1095,11 @@ describe('ctx migrate: format 2 records step', () => {
       expect(readFileSync(join(kept, 'payload', rel), 'utf8'), rel).toBe(old);
     }
     expect(existsSync(join(kept, 'payload/.contexture/modules/rhythm/data'))).toBe(false);
+    // the old root loaders are replaced by this ctx's loader and keep their old bytes under root/
+    for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+      expect(readFileSync(join(sb, name)).equals(readFileSync(join(ROOT, 'base', 'AGENTS.md'))), name).toBe(true);
+      expect(readFileSync(join(kept, 'root', name), 'utf8'), name).toBe(OLD_LOADER);
+    }
     // the guide's Verify compose check reads current without any separate apply or compose
     const composed = await run(sb, ['compose', '--check']);
     expect([composed.code, composed.stdout, composed.stderr]).toEqual([0, '', '']);
@@ -911,6 +1131,10 @@ describe('ctx migrate: format 2 records step', () => {
     expect(doc).not.toContain('_born');
     const audit = await run(sb, ['docs', 'audit']);
     expect([audit.code, audit.stdout, audit.stderr]).toEqual([0, '', '']);
+    const index = await run(sb, ['docs', 'query', '--index']);
+    expect([index.code, index.stderr]).toEqual([0, '']);
+    expect(index.stdout).toContain('index complete: 12 entries');
+    for (const [slug] of docs) expect(index.stdout).toContain(slug);
     const read = await run(sb, ['docs', 'read', 'workspace', 'demo']);
     expect([read.code, read.stderr]).toEqual([0, '']);
     expect(read.stdout).toContain('@doc capability demo');
@@ -924,30 +1148,275 @@ describe('ctx migrate: format 2 records step', () => {
     expect(rhythm.stdout).not.toContain('REFRESH');
   });
 
-  it('the guide record step 3 leads from the workspace root and names the preview, sources, and both new extension versions', () => {
+  it('the guide record step 3 names the one catalog route, the kept data lines, and the true machine and renormalize sentences', () => {
     const guide = readFileSync(join(ROOT, 'docs/adoption.md'), 'utf8');
     const start = guide.indexOf('3. **Bring the extensions');
     const end = guide.indexOf('\n4. **Plan**', start);
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
     const step = guide.slice(start, end);
-    expect(step).toContain('.contexture/tmp/<name>/extensions/docs-discipline');
-    expect(step).toContain('.contexture/tmp/<name>/extensions/starter-rhythms');
-    expect(step).not.toContain('ctx extension install ./extensions/docs-discipline');
+    // one route, the official catalog pin moved first (add then update), then the install by name in order
+    const catalogAdd = step.indexOf(
+      'ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>',
+    );
+    const catalogUpdate = step.indexOf('ctx extension catalog update official', catalogAdd);
+    const installDocs = step.indexOf('ctx extension install docs-discipline', catalogUpdate);
+    const installRhythms = step.indexOf('ctx extension install starter-rhythms', installDocs);
+    expect(catalogAdd).toBeGreaterThan(-1);
+    expect(catalogUpdate).toBeGreaterThan(catalogAdd);
+    expect(installDocs).toBeGreaterThan(catalogUpdate);
+    expect(installRhythms).toBeGreaterThan(installDocs);
+    // no source install from an unpacked archive, no GitHub source, no scratch folder source, no step 6 pointer
+    expect(step).not.toContain('.contexture/tmp/');
+    expect(step).not.toContain('The manual path');
+    expect(step).not.toContain('ctx extension install ahmetegesel/contexture/extensions/');
+    expect(step).not.toContain("from the new release's source at the new tag");
+    // the kept data lines as the binary prints them
+    expect(step).toContain('`kept data of an uninstalled extension:`');
+    expect(step).toContain(
+      "it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install <extension> by name (ctx extension install <extension>), then convert it with ctx migrate",
+    );
+    expect(step).toContain('`converted at data format 2; nothing owed`');
+    expect(step).not.toContain('On both routes');
     expect(step).toContain('`docs-discipline` 1.16.1');
     expect(step).toContain('`starter-rhythms` 1.1.4');
     expect(step).toContain('`containers: none`');
     expect(step).toContain('declaration records as `_decl` records');
     expect(step).toContain("new release's sources");
-    expect(step).toContain('Or move the official catalog pin first');
+    // the workspace module sentence and the one route in the refusal
     const plan = guide.slice(guide.indexOf('   A workspace module outside the four builtins'), guide.indexOf('### The machine migration'));
-    expect(plan).toContain('both routes that bring its new version');
-    expect(plan).toContain("after the official catalog pin moves to the new release's tag");
+    expect(plan).toContain('A workspace module outside the four builtins is kept untouched.');
+    expect(plan).not.toContain('kept and named in the plan');
+    expect(plan).toContain('the one route that brings its new version');
+    expect(plan).not.toContain('both routes that bring its new version');
+    const refusalAdd = plan.indexOf(
+      'ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>',
+    );
+    const refusalUpdate = plan.indexOf('ctx extension catalog update official', refusalAdd);
+    const refusalInstall = plan.indexOf('ctx extension install <extension>', refusalUpdate);
+    const refusalRetry = plan.indexOf('then a retry', refusalInstall);
+    expect(refusalAdd).toBeGreaterThan(-1);
+    expect(refusalUpdate).toBeGreaterThan(refusalAdd);
+    expect(refusalInstall).toBeGreaterThan(refusalUpdate);
+    expect(refusalRetry).toBeGreaterThan(refusalInstall);
+    // the machine migration lines agree: format 2, old documents in place, a second ctx migrate
+    const machine = guide.slice(guide.indexOf('### The machine migration'), guide.indexOf('### Verify and commit'));
+    expect(machine).toContain('writes `record.format: 2` and `record.written-by`');
+    expect(machine).not.toContain('stands at format 1');
+    const afterMachine = guide.slice(
+      guide.indexOf('The archive is the manual extraction artifact'),
+      guide.indexOf('### Updating to v0.96.0'),
+    );
+    expect(afterMachine).toContain(
+      'after it the drawer stands at record format 2 with its old documents still in place, and a second `ctx migrate` takes the record migration above',
+    );
+    // a format-0 migration prints the scoped renormalize command and a record migration prints none
+    const commit = guide.slice(
+      guide.indexOf('**Commit once**'),
+      guide.indexOf('The archive is the manual extraction artifact'),
+    );
+    expect(commit).toContain(
+      "a format-0 migration's closing lines print the scoped renormalize command for that commit; a record migration prints none",
+    );
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+    expect(readme).toContain(
+      "a format-0 migration's closing lines print the scoped renormalize command for that commit; a record migration prints none",
+    );
     const extensions = readFileSync(join(ROOT, 'docs/extensions.md'), 'utf8');
     expect(extensions).toContain(
       "The preview's `containers:` line lists only the store containers a manifest declares with a `# container:` line",
     );
     expect(extensions).toContain("prints `containers: none` while its install still writes them");
+  });
+
+  it('names the loader among what the record migration brings in the guide, changelog, README, engine guide, drafts, and commands table', () => {
+    const guide = readFileSync(join(ROOT, 'docs/adoption.md'), 'utf8');
+    const step5 = guide.slice(guide.indexOf('5. **Migrate**'), guide.indexOf('\n### The machine migration'));
+    expect(step5).toContain(
+      "replaces every root loader that is contexture's own (`AGENTS.md` and every regular root copy such as `CLAUDE.md` or `GEMINI.md` whose first line is the contexture loader) by the binary's loader, backing the old bytes up under the migration backup's `root/` folder",
+    );
+    expect(step5).toContain(
+      'keeps a foreign `AGENTS.md` untouched with the contexture loader staged at `.contexture/tmp/AGENTS.loader.md` for onboarding to swap in, as `ctx init` does',
+    );
+    expect(step5).toContain('a workspace at record format 2 whose root loader is still old is put right by `ctx migrate`');
+    expect(guide).toContain(
+      "the loader, laws, modules, storage configuration and onboarding arrive through `ctx init` or `ctx migrate`, and `ctx migrate`'s `record-format` step replaces a contexture-owned root loader with this ctx's loader",
+    );
+    const verify = guide.slice(guide.indexOf('### Verify and commit'), guide.indexOf('### Updating to v0.96.0'));
+    expect(verify).toContain(
+      "the record migration's `record-format` step already replaced every contexture-owned root loader with this ctx's loader",
+    );
+    const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
+    const unreleased = changelog.slice(changelog.indexOf('## [Unreleased]'), changelog.indexOf('## [0.96.0]'));
+    expect(unreleased).toContain(
+      "`ctx migrate`'s `record-format` step replaces every root loader that is contexture's own (`AGENTS.md` and every regular root copy such as `CLAUDE.md` or `GEMINI.md` whose first line is the contexture loader) by the binary's loader, backing the old bytes up under the migration backup's `root/` folder",
+    );
+    expect(unreleased).toContain(
+      "a foreign `AGENTS.md` is kept untouched and the contexture loader staged at `.contexture/tmp/AGENTS.loader.md` for onboarding to swap in, as `ctx init` does; a workspace at record format 2 whose root loader is still old is put right by `ctx migrate`",
+    );
+    expect(unreleased).toContain('replaces every contexture-owned root loader with the binary\'s loader');
+    expect(unreleased).toContain('so a migrated workspace ends on the new laws and the new loader');
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+    expect(readme).toContain(
+      "`AGENTS.md` remains a small loader that `ctx migrate`'s `record-format` step brings to the latest release (the old bytes stand in the backup's `root/` folder)",
+    );
+    expect(readme).toContain(
+      "at its `record-format` step replaces every contexture-owned root loader with this binary's loader (the old bytes stand in the backup's `root/` folder), keeps a foreign `AGENTS.md` untouched and stages the contexture loader at `.contexture/tmp/AGENTS.loader.md` as `ctx init` does",
+    );
+    const engine = readFileSync(join(ROOT, 'docs/the-engine.md'), 'utf8');
+    expect(engine).toContain(
+      "replaces every contexture-owned root loader with this binary's loader (`AGENTS.md` and every regular root copy such as `CLAUDE.md` or `GEMINI.md` whose first line is the contexture loader; the old bytes stand in the backup's `root/` folder)",
+    );
+    expect(engine).toContain('A workspace at record format 2 whose root loader is still old is put right by `ctx migrate`, which plans this step alone.');
+    const engineDraft = readFileSync(join(ROOT, 'one-wave/drafts/the-engine.md'), 'utf8');
+    expect(engineDraft).toContain(
+      "every contexture-owned root loader replaced by the binary's loader with the old bytes backed up under the backup's `root/` folder",
+    );
+    expect(engineDraft).toContain('a workspace at record format 2 whose root loader is still old is put right by ctx migrate');
+    const operationsDraft = readFileSync(join(ROOT, 'one-wave/drafts/operations.md'), 'utf8');
+    expect(operationsDraft).toContain(
+      "every contexture-owned root loader replaced by the binary's loader with the old bytes backed up under the backup's `root/` folder",
+    );
+    const commands = readFileSync(join(ROOT, 'one-wave/tables/commands.md'), 'utf8');
+    expect(commands).toContain(
+      "replace every contexture-owned root loader with the binary's loader, backing the old bytes up under the backup's `root/` folder, keeping a foreign `AGENTS.md` untouched and staging the contexture loader at `.contexture/tmp/AGENTS.loader.md` as `ctx init` does",
+    );
+    expect(commands).toContain("AGENTS.md: replace the old contexture loader with this ctx's loader (backed up under root/)");
+  });
+
+  it('replaces contexture-owned root loaders at record-format, stages the loader for a foreign AGENTS.md, repairs a format 2 loader, resumes a killed step whole, and walks a boot on the new laws', async () => {
+    const baseLoader = readFileSync(join(ROOT, 'base', 'AGENTS.md'));
+    const retired = /\bctx unit (?:stamp|audit|refresh|transfer)\b/;
+    const expectBootWalk = async (sb: string): Promise<void> => {
+      const composed = await run(sb, ['compose', '--check']);
+      expect([composed.code, composed.stdout, composed.stderr]).toEqual([0, '', '']);
+      const list = await run(sb, ['unit', 'list']);
+      expect([list.code, list.stderr]).toEqual([0, '']);
+      const load = await run(sb, ['unit', 'load', 'u1']);
+      expect([load.code, load.stderr]).toEqual([0, '']);
+      const check = await run(sb, ['unit', 'check', 'u1']);
+      expect([check.code, check.stderr]).toEqual([0, '']);
+      const rhythm = await run(sb, ['rhythm', 'current', 'u1']);
+      expect([rhythm.code, rhythm.stderr]).toEqual([0, '']);
+      for (const r of [list, load, check, rhythm]) {
+        expect(r.stdout).not.toMatch(retired);
+        expect(r.stdout + r.stderr).not.toContain('is gone');
+      }
+      const loader = readFileSync(join(sb, 'AGENTS.md'), 'utf8');
+      expect(loader).toContain(
+        'an explicit instruction to begin a named or immediate task and proceed is the confirmation',
+      );
+      expect(loader).not.toContain('ground check, and stamp');
+      expect(loader).not.toMatch(retired);
+      const layer = readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8');
+      expect(layer).toContain('no stamp is written at boot');
+      expect(layer).not.toMatch(retired);
+    };
+
+    // a format 1 drawer with old AGENTS.md and regular root copies: the dry run names each loader
+    // file and the run replaces them with this ctx's loader, old bytes backed up under root/
+    const sb = stageFormatOne('posix', 'records-loaders');
+    plantUnit(sb, 'u1');
+    put(join(sb, 'AGENTS.md'), OLD_LOADER);
+    put(join(sb, 'CLAUDE.md'), OLD_LOADER);
+    put(join(sb, 'GEMINI.md'), OLD_LOADER);
+    put(join(sb, 'NOTES.md'), '# team notes\na non-loader root file\n');
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain(
+      "    loaders:\n      AGENTS.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n      CLAUDE.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n      GEMINI.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n",
+    );
+    expect(dry.stdout).not.toContain('NOTES.md:');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain('  loaders: replaced AGENTS.md, CLAUDE.md, GEMINI.md; backed up 3 under root/');
+    for (const name of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']) {
+      expect(readFileSync(join(sb, name)).equals(baseLoader), name).toBe(true);
+      expect(readFileSync(join(backupDir(sb), 'root', name), 'utf8'), name).toBe(OLD_LOADER);
+    }
+    expect(readFileSync(join(sb, 'NOTES.md'), 'utf8')).toBe('# team notes\na non-loader root file\n');
+    expect(existsSync(join(backupDir(sb), 'root/NOTES.md'))).toBe(false);
+    await expectBootWalk(sb);
+
+    // a foreign AGENTS.md is kept untouched and this ctx's loader is staged for onboarding
+    const foreign = stageFormatOne('posix', 'records-loaders-foreign');
+    plantUnit(foreign, 'u1');
+    const foreignBytes = '# Team rules\n\nour own loader stays\n';
+    put(join(foreign, 'AGENTS.md'), foreignBytes);
+    const fdry = await run(foreign, ['migrate', '--dry-run']);
+    expect([fdry.code, fdry.stderr]).toEqual([0, '']);
+    expect(fdry.stdout).toContain(
+      "      AGENTS.md: kept, not a contexture loader; stage this ctx's loader at .contexture/tmp/AGENTS.loader.md\n",
+    );
+    const fr = await run(foreign, ['migrate']);
+    expect([fr.code, fr.stderr]).toEqual([0, '']);
+    expect(fr.stdout).toContain(
+      '  loaders: none replaced; kept AGENTS.md as a foreign loader; staged .contexture/tmp/AGENTS.loader.md',
+    );
+    expect(readFileSync(join(foreign, 'AGENTS.md'), 'utf8')).toBe(foreignBytes);
+    expect(readFileSync(join(foreign, '.contexture/tmp/AGENTS.loader.md')).equals(baseLoader)).toBe(true);
+    expect(existsSync(join(backupDir(foreign), 'root/AGENTS.md'))).toBe(false);
+
+    // a workspace at record format 2 written by this ctx whose loader is still old is put right
+    // by ctx migrate planning record-format alone
+    const atTwo = stageFormatOne('posix', 'records-loaders-format2');
+    plantUnit(atTwo, 'u1');
+    const firstRun = await run(atTwo, ['migrate']);
+    expect([firstRun.code, firstRun.stderr]).toEqual([0, '']);
+    expect(cfg(atTwo)).toContain('record.format: 2');
+    put(join(atTwo, 'AGENTS.md'), OLD_LOADER);
+    put(join(atTwo, 'CLAUDE.md'), OLD_LOADER);
+    const madeBefore = backups(atTwo);
+    const repairDry = await run(atTwo, ['migrate', '--dry-run']);
+    expect([repairDry.code, repairDry.stderr]).toEqual([0, '']);
+    expect(repairDry.stdout).toContain('step record-format:');
+    expect(repairDry.stdout).not.toContain('step records-2');
+    expect(repairDry.stdout).toContain(
+      "      AGENTS.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n",
+    );
+    expect(repairDry.stdout).toContain(
+      "      CLAUDE.md: replace the old contexture loader with this ctx's loader (backed up under root/)\n",
+    );
+    expect(repairDry.stdout).toContain('dry run: 1 step, nothing written');
+    const repair = await run(atTwo, ['migrate']);
+    expect([repair.code, repair.stderr]).toEqual([0, '']);
+    expect(repair.stdout).toContain('  loaders: replaced AGENTS.md, CLAUDE.md; backed up 2 under root/');
+    expect(readFileSync(join(atTwo, 'AGENTS.md')).equals(baseLoader)).toBe(true);
+    expect(readFileSync(join(atTwo, 'CLAUDE.md')).equals(baseLoader)).toBe(true);
+    const repairBackup = backups(atTwo).find((n) => !madeBefore.includes(n));
+    expect(repairBackup).toBeDefined();
+    expect(readFileSync(join(atTwo, '.contexture/backups', repairBackup!, 'root/AGENTS.md'), 'utf8')).toBe(OLD_LOADER);
+    expect(readFileSync(join(atTwo, '.contexture/backups', repairBackup!, 'root/CLAUDE.md'), 'utf8')).toBe(OLD_LOADER);
+
+    // a run killed inside record-format leaves one loader replaced and the other old, no stamp;
+    // running ctx migrate again ends whole with the backup holding both old loaders
+    const killed = stageFormatOne('posix', 'records-loaders-killed');
+    plantUnit(killed, 'u1');
+    put(join(killed, 'AGENTS.md'), OLD_LOADER);
+    put(join(killed, 'CLAUDE.md'), OLD_LOADER);
+    const stopped = await run(killed, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'records-2' });
+    expect(stopped.code).toBe(1);
+    expect(stopped.stderr).toBe(
+      'ctx migrate: error: stopped by CTX_MIGRATE_TEST_STOP after the step stamp (ERR_INVALID_ARGUMENT)\n',
+    );
+    put(join(killed, 'AGENTS.md'), baseLoader);
+    expect(cfg(killed)).toContain('record.format: 1');
+    expect(existsSync(join(killed, '.contexture/tmp/migrate/state/steps/record-format'))).toBe(false);
+    const resumed = await run(killed, ['migrate']);
+    expect([resumed.code, resumed.stderr]).toEqual([0, '']);
+    expect(resumed.stdout).toContain('resuming from the last stamped step');
+    expect(resumed.stdout).toContain(
+      '  loaders: replaced CLAUDE.md; backed up 1 under root/; kept AGENTS.md unchanged',
+    );
+    expect(readFileSync(join(killed, 'AGENTS.md')).equals(baseLoader)).toBe(true);
+    expect(readFileSync(join(killed, 'CLAUDE.md')).equals(baseLoader)).toBe(true);
+    expect(readFileSync(join(backupDir(killed), 'root/AGENTS.md'), 'utf8')).toBe(OLD_LOADER);
+    expect(readFileSync(join(backupDir(killed), 'root/CLAUDE.md'), 'utf8')).toBe(OLD_LOADER);
+    expect(cfg(killed)).toContain('record.format: 2');
+    expect(existsSync(join(killed, '.contexture/tmp/migrate/state'))).toBe(false);
   });
 
   it('names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch', async () => {
@@ -975,15 +1444,24 @@ describe('ctx migrate: format 2 records step', () => {
     expect(again.stdout).toContain('nothing to migrate, nothing written');
   });
 
-  it('restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records', async () => {
+  it('walks the catalog route at format 1 for docs-discipline uninstalled with its old data kept to format 2 records, then names kept data at data format 2 converted with nothing owed', async () => {
     const sb = stageFormatOne('posix', 'kept-data-before-switch');
     plantUnit(sb, 'u1');
     const docs = await stageKeptDocs(sb);
     const oldHashes = docHashes(docs, sb);
-    const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
-    expect(install.code, install.stdout + install.stderr).toBe(0);
-    expect(install.stdout).toContain('took back the kept data of docs');
-    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+    // before the route the dry run names the kept data at the old format and what is owed
+    const before = await run(sb, ['migrate', '--dry-run']);
+    expect([before.code, before.stderr]).toEqual([0, '']);
+    expect(before.stdout).toContain(KEPT_DOCS_LINE);
+    expect(before.stdout).toContain('dry run: 3 steps, nothing written');
+    const route = await stageReleaseRoute(sb);
+    try {
+      const runs = await runReleaseRoute(sb, route);
+      expect(runs.docs.stdout).toContain('took back the kept data of docs');
+      expectReleaseLines(sb, route);
+    } finally {
+      await route.close();
+    }
     expect(existsSync(join(sb, '.contexture/extensions/.state/retained/docs'))).toBe(false);
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect(dry.code, dry.stderr).toBe(0);
@@ -1003,6 +1481,21 @@ describe('ctx migrate: format 2 records step', () => {
     expect(index.stdout).toContain('index complete: 12 entries');
     for (const [slug] of docs) expect(index.stdout).toContain(slug);
     expect(backupDocsBytes(sb)).toEqual(oldHashes);
+    // kept data already at data format 2: the uninstall keeps the converted corpus's data, and
+    // the dry run names it converted with nothing owed, no route or migrate command on its line
+    const un = await run(sb, ['extension', 'uninstall', 'docs-discipline', '--keep-data']);
+    expect(un.code, un.stdout + un.stderr).toBe(0);
+    const kept = await run(sb, ['migrate', '--dry-run']);
+    expect([kept.code, kept.stderr]).toEqual([0, '']);
+    const keptLine = kept.stdout
+      .split('\n')
+      .find((line) => line.includes('kept data of an uninstalled extension:')) ?? '';
+    expect(keptLine).toBe(
+      '  kept data of an uninstalled extension: docs holds 13 keys, kept by docs-discipline 1.16.1; converted at data format 2; nothing owed',
+    );
+    expect(keptLine).not.toContain('ctx extension install');
+    expect(keptLine).not.toContain('ctx migrate');
+    expect(kept.stdout).toContain('nothing to migrate, nothing written');
   });
 
   it('names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate', async () => {

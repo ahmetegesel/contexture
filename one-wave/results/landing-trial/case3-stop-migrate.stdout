@@ -1,0 +1,14 @@
+ctx migrate: plan (record.format 2, written by ctx ctx rehearsal)
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by ctx ctx rehearsal); seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx; recompose the law layer
+    loaders:
+      AGENTS.md: kept, already this ctx's loader
+  step records-cleanup: remove 1 old documents and 0 old rhythm files after the format switch; the backup holds them
+old document one-wave-records-and-commands/state: its record stands; it is not a source; left in place
+ctx migrate: 2 steps
+ctx migrate: storage freeze taken with driver 'posix'
+ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-guide/.contexture/backups/migrate-20261230-131632-76110
+old document one-wave-records-and-commands/state: its record stands; it is not a source; left in place
+  record-format: record.format 2 and record.written-by ctx 0.96.0 (was written by ctx ctx rehearsal)
+  loaders: none replaced; kept AGENTS.md unchanged
+  record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed
+step record-format: done; stamped

@@ -242,6 +242,23 @@ pub fn locate(start: &[u8]) -> Option<Vec<u8>> {
     Some(dir)
 }
 
+/// The nearest workspace root holding a drawer above `target`, never `target` itself, through the
+/// shared ceiling walk: a target that is itself a ceiling has no enclosing drawer, and the walk
+/// above it stops at a ceiling or at the root.
+pub fn enclosing_root(target: &[u8]) -> Option<Vec<u8>> {
+    let base = start_dir(target);
+    let ceilings = ceilings();
+    if ceilings.iter().any(|c| is_ceiling(c, &base)) {
+        return None;
+    }
+    let parent = dirname(&base);
+    if parent == base || parent.is_empty() {
+        return None;
+    }
+    let dir = walk(&parent, &ceilings)?;
+    Some(workspace_root(&dir))
+}
+
 /// The shared draw answer without the format gate: the walked drawer, with a `CTX_DIR` that
 /// names another drawer refused.
 ///
@@ -771,5 +788,53 @@ mod tests {
         assert!(line.contains(&text(&q(&[&s.0, b"/a"]))));
         assert!(line.contains("ctx init"));
         assert!(line.contains("ERR_ENTITY_NOT_FOUND"));
+    }
+
+    #[test]
+    fn a_target_that_is_itself_a_ceiling_has_no_enclosing_drawer() {
+        let _env = Env::take();
+        let s = scratch("enclosing-ceiling");
+        drawer(&s.0, b"", Some(b"record.format: 2\n"));
+        let target = sub(&s.0, b"parent/child");
+        std::env::set_var("CTX_CEILING_DIRECTORIES", path_of(&target));
+        assert_eq!(
+            enclosing_root(&target),
+            None,
+            "a ceiling on the target itself stops the enclosing walk above it"
+        );
+    }
+
+    #[test]
+    fn a_target_below_a_drawer_and_not_itself_a_ceiling_keeps_the_enclosing_root() {
+        let _env = Env::take();
+        let s = scratch("enclosing-below");
+        drawer(&s.0, b"", Some(b"record.format: 2\n"));
+        let target = sub(&s.0, b"a/b");
+        assert_eq!(
+            enclosing_root(&target),
+            Some(s.0.clone()),
+            "a target below a drawer refuses naming that drawer"
+        );
+        std::env::set_var("CTX_CEILING_DIRECTORIES", path_of(&q(&[&s.0, b"/a"])));
+        assert_eq!(
+            enclosing_root(&target),
+            None,
+            "a ceiling on the target's parent stops the walk there"
+        );
+    }
+
+    #[test]
+    fn an_initialized_target_that_is_itself_a_ceiling_keeps_its_own_answer() {
+        let _env = Env::take();
+        let s = scratch("enclosing-initialized");
+        drawer(&s.0, b"", Some(b"record.format: 2\n"));
+        let target = sub(&s.0, b"parent/child");
+        drawer(&target, b"", Some(b"record.format: 2\n"));
+        std::env::set_var("CTX_CEILING_DIRECTORIES", path_of(&target));
+        assert_eq!(
+            enclosing_root(&target),
+            None,
+            "an initialized target that is its own ceiling never reaches the outer drawer"
+        );
     }
 }

@@ -43,7 +43,7 @@ describe.concurrent('the store check --leftovers: what the store\'s storage hold
     expect(readdirSync(backup, { recursive: true }).map(String).map(fileKey).sort()).toEqual(['dropped', 'items', 'items/x', 'items/x/y', 'items/x/y/deep', 'stray.txt']);
     expect(await store(sb, ['list', 'items'])).toEqual(records);
     expect(await store(sb, ['check', '--leftovers'])).toMatchObject({ code: 0, stdout: '', stderr: '' });
-    expect(await store(sb, ['check', '--leftovers', '--sweep'])).toMatchObject({ code: 0, stdout: 'swept: nothing beyond the documents; nothing moved\n', stderr: '' });
+    expect(await store(sb, ['check', '--leftovers', '--sweep'])).toMatchObject({ code: 0, stdout: 'swept: nothing beyond the records; nothing moved\n', stderr: '' });
   });
 
 });

@@ -1900,14 +1900,25 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, spec.part),
                 );
             };
             let value = if v == b"none" {
                 b"none".to_vec()
             } else {
                 match crate::unit_records::resolve_one_scope(&ctx, &unit, v) {
-                    Some((_, addr)) => addr,
+                    Some((name, addr)) => {
+                        if let Some(chain) =
+                            crate::unit_records::scope_parent_ring(&scope, &name, &ctx.scopes)
+                        {
+                            return refuse_text(
+                                function,
+                                ERR_INVALID_ARGUMENT,
+                                unit_text::scope_update_part_of_ring(&chain),
+                            );
+                        }
+                        addr
+                    }
                     None => {
                         return refuse_text(
                             function,

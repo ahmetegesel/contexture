@@ -1,0 +1,52 @@
+round-five-trial sums recomputed from raw files
+root=/Users/ahmetegesel/Projects/contexture
+worktree=/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-five
+scratch=/Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial
+
+CASE 1 guide walk (copy-guide)
+  dry run rc=0 steps=4 lines=357 time=225.799s
+  migrate rc=0 steps=4 time=745.492s stdout_lines=799 stderr_lines=104
+  records-2 landed 37713 + docs upgrade 12 record lists landing 428 JSON result lines = 38141 records landed by migrate
+  cleanup plan 9963 old docs and 4 rhythm files; cleanup run removed 9963 old documents and 4 old rhythm files
+  verify audit rc=0 stdout=0B stderr=0B
+  pre-draft index rc=0 ends "index complete: 12 entries" lines=13
+  extension list step3 and verify: extension list: 5 declared, 5 installed, 0 drift / extension list: 5 declared, 5 installed, 0 drift
+  drafts: 12 writes rc ['0'] reported lines 1819 = draft file lines 1819; files=12
+  post-draft audit rc=0 stdout=0B stderr=0B; index ends "index complete: 12 entries"
+  backup migrate-20261230-015147-86920 total 11042 files = MANIFEST 1 + config.before 1 + extensions/docs 12 + old-rhythms 6 + payload 14 + records/unit 9960 + records/store 966 + records/ideas 81 + root 1 + remainder 0 (sum 11042)
+
+CASE 2 kept data (copy-kept)
+  old uninstall rc=0 removed 26, kept data of docs 12 keys
+  dry run rc=0 steps=3 kept-line occurrences=1 cleanup plan 9963 old docs and 2 rhythm files time=251.176s
+  first migrate rc=0 records-2 landed 37711, cleanup removed 9963 old documents and 2 old rhythm files, time=692.802s
+  reinstall at format 2 rc=0 took-back line=1
+  second dry run rc=0 steps=1; second migrate rc=0 steps=1 record lists landed 12 JSON result lines 428 time=5.220s
+  kept records landed by migrations 37711 + 428 = 38139
+  backup1 migrate-20261230-020809-20346 total 11028 files = MANIFEST 1 + config.before 1 + extensions/docs 0 + old-rhythms 4 + payload 14 + records/unit 9960 + records/store 966 + records/ideas 81 + root 1 + remainder 0 (sum 11028)
+  backup2 migrate-20261230-021500-44791 total 29 files = MANIFEST 1 + config.before 1 + extensions/docs 12 + old-rhythms 0 + payload 15 + records/unit 0 + records/store 0 + records/ideas 0 + root 0 + remainder 0 (sum 29)
+  backup2 extensions/docs content-set 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04 vs master docs 830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04 equal=True files 12 vs 12
+  verify audit rc=0 stdout=0B stderr=0B; index ends "index complete: 12 entries"; extension list "extension list: 5 declared, 5 installed, 0 drift"
+
+CASE 3 old document standing beside its record (copy-guide)
+  dry run rc=0 old document lines=1 first="old document one-wave-records-and-commands/state: its record stands; it is not a source; left in place"
+  stop migrate rc=1 time=4.684s; rerun migrate rc=0 time=5.069s
+  rerun old document standing lines=2; summary="records-cleanup: removed 0 old documents and 0 old rhythm files after the switch; the backup holds them; left 1 in place"; left lines=1 first="records-cleanup: left old document one-wave-records-and-commands/state in place: its record stands and the backup holds no byte-equal copy"
+  before: record /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-guide/.contexture/units/one-wave-records-and-commands.md sha256=af2cebe3eee19e0cf657bae6425975ed7f98aa8f96e8fd9f073f172090f3ba9e bytes=1520
+  before: traces 1 files combined_sha256=449b78b77198ffdd5986f6ee76fce4fb4d98aa1638f649723a8eb3ad15063aeb
+  after:  record /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-guide/.contexture/units/one-wave-records-and-commands.md sha256=af2cebe3eee19e0cf657bae6425975ed7f98aa8f96e8fd9f073f172090f3ba9e bytes=1520
+  after:  traces 1 files combined_sha256=449b78b77198ffdd5986f6ee76fce4fb4d98aa1638f649723a8eb3ad15063aeb
+  record and trace hashes unchanged=True
+
+CASE 4 killed after switch (copy-killed)
+  stop migrate rc=1 time=382.257s records-2 landed 37737 docs lists 12 JSON lines 428; plan cleanup 9971 old docs and 4 rhythm files left present
+  rerun rc=0 time=116.322s plan has records-2=False standing old-document lines 9971; cleanup removed 9971 old documents and 4 old rhythm files; left lines 0
+  killed records landed by migrate 37737 + 428 = 38165
+  backup migrate-20261230-022110-47300 total 11050 files = MANIFEST 1 + config.before 1 + extensions/docs 12 + old-rhythms 6 + payload 14 + records/unit 9968 + records/store 966 + records/ideas 81 + root 1 + remainder 0 (sum 11050)
+  verify audit rc=0 stdout=0B stderr=0B; index ends "index complete: 12 entries"; extension list "extension list: 5 declared, 5 installed, 0 drift"
+
+TOTALS
+  records landed by migrate across the three what-if copies: guide 38141 + kept (first 37711 + second 428 = 38139) + killed 38165 = 114445
+  old documents removed: guide 9963 + kept 9963 + killed 9971 = 29897
+  old rhythm files removed: guide 4 + kept 2 + killed 4 = 10
+  drafts written: 12 files, 12 rc0 writes, 1819 lines reported = 1819 draft lines
+  backups: guide 11042 + kept 11028+29 + killed 11050 = 33149 files

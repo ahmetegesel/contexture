@@ -101,7 +101,7 @@ fn update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -
     };
     if parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: about) [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }

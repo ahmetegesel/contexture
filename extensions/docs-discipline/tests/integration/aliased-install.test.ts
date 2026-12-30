@@ -88,7 +88,7 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     const start = await ctx(['unit', 'task', 'start', 'alias-demo', 'alias-task']);
     expect(start.code, start.stderr).toBe(0);
     expect(start.stderr).not.toMatch(/hook failed|unknown command/);
-    expect(start.stdout).not.toContain("[CONTEXT NUDGE: Task 'alias-task']");
+    expect(start.stdout).not.toContain("[CONTEXT NUDGE: Scope 'alias-task']");
     const hook = await exec(join(ws, '.contexture/extensions/modules/corpus/bin/docs'), ['lifecycle', 'scope-in-hand'], {
       cwd: ws,
       env: {
@@ -101,13 +101,13 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
       },
     });
     expect(hook.code, hook.stderr).toBe(0);
-    expect(hook.stdout).toContain("[CONTEXT NUDGE: Task 'alias-task']");
+    expect(hook.stdout).toContain("[CONTEXT NUDGE: Scope 'alias-task']");
     let last: Run | undefined;
     for (let page = 1; page <= 20 && !last?.stdout.includes('load complete:'); page++) {
       last = await ctx(['unit', 'load', 'alias-demo', String(page)]);
       expect(last.stderr).not.toMatch(/hook failed|unknown command/);
     }
-    expect(last?.stdout).toContain("[CONTEXT NUDGE: Task 'alias-task']");
+    expect(last?.stdout).toContain("[CONTEXT NUDGE: Scope 'alias-task']");
   });
 
   it('[modules-r10, modules-r15] a plain docs installed beside the alias keeps its own store: a doc written through it lands in its own store, and a removal through it never reaches the alias', async () => {

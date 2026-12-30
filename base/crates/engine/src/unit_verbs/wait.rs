@@ -118,7 +118,7 @@ fn arrived(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     };
     if right_parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }
@@ -211,7 +211,7 @@ fn update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -
     };
     if parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: on, about, read_at, finding) [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }

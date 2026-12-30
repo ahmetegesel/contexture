@@ -23,6 +23,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return 1;
     }
     let unit = args[0].clone();
+    if unit.first() == Some(&b'-') {
+        return wire::unknown(&lbl, &crate::unit_verbs::alias::flag_name(&unit), sink);
+    }
     if !wire::slug_ok(&unit) {
         line(
             &cat(&[
@@ -35,6 +38,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return 1;
     }
     let lane = args[1].clone();
+    if lane.first() == Some(&b'-') {
+        return wire::unknown(&lbl, &crate::unit_verbs::alias::flag_name(&lane), sink);
+    }
     if !wire::slug_ok(&lane) {
         line(
             &cat(&[

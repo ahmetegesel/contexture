@@ -2,7 +2,7 @@
 # summary: quiet old alias of the scope and plan commands: task operations (add, update, start, complete, reopen, drop, list, show)
 # usage: ctx unit task <subcommand> <unit> [args...]
 # help: task is the old word for a scope; every subcommand is a quiet old alias of the scope and plan commands: add and update write a scope (update changing parts in place), start turns a waiting scope in hand, complete concludes a scope with its outcome, reopen parks or reopens a scope, drop drops a scope, list and show read scopes through the load or ctx unit get; --refs takes the references blank or comma separated (brackets optional), each a full address <owner>#<path>, its target checked through its owner's get before any write; a CLOSED unit refuses every write
-# help: the old verb took no changed or wrong reason, so the change is recorded as not said; several parts given together land as one command of acts joined by +, all or nothing; write aliases keep today's --json object shapes
+# help: the old verb took no changed or wrong reason, so the change is recorded as not said; several parts given together land in one write, all or nothing; write aliases keep today's --json object shapes
 # subcommand: add declare a task (quiet alias of ctx unit scope begin, with description and details as scope updates)
 # usage: ctx unit task add <unit> <slug> --objective="..." [--desc="..."] [--criteria="..."] [--details="..."] [--refs="a,b"] [--json]
 # subcommand: update rewrite a scope's parts (quiet alias of ctx unit scope update)

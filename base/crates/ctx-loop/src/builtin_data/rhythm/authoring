@@ -8,4 +8,4 @@
   5. CHECK: ctx extension check <folder> reads pass on every row, or each failing row names its fix and is fixed
   6. TRY: the extension installs and runs in a scratch workspace on a real sample, before the human's own workspace changes
   7. INSTALL: on the human's explicit go, ctx extension install <folder> puts the extension in the workspace and its declarations recompose
-  8. REFRESH: the harvest and the docs settle what the work taught, and ctx compose --check reads current
+  8. SETTLE: findings the authoring taught are settled or replaced (ctx unit finding settle, ctx unit finding replace), notes no longer in front are let go (ctx unit note let-go), and ctx unit check <unit> reads clean

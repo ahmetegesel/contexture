@@ -67,7 +67,7 @@ const MOVED_FALLBACK = ['.lock/', 'old-unit/', 'old-unit/x.txt=xy'];
 // the leftovers nudge of ctx unit list reports the leftovers, so it changes with them by
 // design: the views compare without it, and the nudges they printed land in the given list
 const NUDGE = /^NUDGE: .*\n/gm;
-const NUDGE_10 = "NUDGE: the record's storage holds 10 items (23 bytes) beyond its documents; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n";
+const NUDGE_10 = "NUDGE: the record's storage holds 10 items (23 bytes) beyond its records; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n";
 const dayMark = (sb: string): string => readFileSync(join(sb, LEFTOVERS_STAMP), 'utf8');
 
 // every view a unit verb answers over the record, the reads the sweep must leave byte equal

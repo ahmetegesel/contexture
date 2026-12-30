@@ -1,1 +1,1 @@
-  8. no period is stamped: a boot is a fresh context load, never a turn boundary, and turns inside one working context take no new stamp; on the first confirmed act that writes into the unit, pass --rhythm="<name> <N> <GATE>" to set the unit's rhythm_stamp and print the next gate
+  8. no stamp is written at boot: a boot is a fresh context load, never a turn boundary, and turns inside one working context take no new stamp; on the first confirmed act that writes into the unit, pass --rhythm="<name> <N> <GATE>" to set the unit's rhythm_stamp and print the next gate

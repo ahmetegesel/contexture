@@ -1,0 +1,2 @@
+archive docs-discipline.tar.gz bytes=4039896 sha256=039f3783ce103401a2f040c5eebeefab59d69d2199ded3599f7629a74d74a56d
+catalog tag=v0.97.0 commit=1dafdce0581dc77de939e7033bd985e925bee6c7 bare=/Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/local-catalog/contexture.git

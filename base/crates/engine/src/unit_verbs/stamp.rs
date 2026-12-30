@@ -16,6 +16,24 @@ use super::wire::{self, cat, line, out};
 use super::write_wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if super::records_wire::record_world(inputs) {
+        let unit = args
+            .iter()
+            .find(|a| wire::slug_ok(a))
+            .map(Vec::as_slice)
+            .unwrap_or(b"<unit>");
+        out(
+            &cat(&[
+                b"ctx unit stamp is gone: the stamp is the --rhythm flag on an act that writes into the unit, and ctx rhythm current ",
+                unit,
+                b" names where it stands; carry on (ctx rhythm current ",
+                unit,
+                b")\n",
+            ]),
+            sink,
+        );
+        return 0;
+    }
     let root = &inputs.root[..];
     let Some(unit) = args.first() else {
         return usage(sink);
@@ -33,19 +51,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             sink,
         );
         return 1;
-    }
-    if super::records_wire::unit_takes_records(inputs, unit) {
-        out(
-            &cat(&[
-                b"ctx unit stamp is gone: the stamp is the --rhythm flag on an act that writes into the unit, and ctx rhythm current ",
-                unit,
-                b" names where it stands; carry on (ctx rhythm current ",
-                unit,
-                b")\n",
-            ]),
-            sink,
-        );
-        return 0;
     }
     // today's payload made the verb's scratch on its first key and held the date's UTF-8 check
     let mut p = write_wire::Payload::new(b"stamp");

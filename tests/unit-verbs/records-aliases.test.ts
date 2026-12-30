@@ -296,7 +296,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     await refused(
       sb,
       ['transfer', 'welcome-city', 'other-unit', '--task=find-the-drop'],
-      'refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n',
+      'refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n',
     );
     await ok(sb, 'begin', 'other-unit', '--objective=Other unit');
     await ok(sb, 'note', 'add', 'welcome-city', '--what=a thing in the wrong unit');
@@ -323,7 +323,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     expect(refusal.code).toBe(1);
     const text = refusal.stderr;
     expect(text).toBe(
-      'refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n',
+      'refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit wait on, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command\n',
     );
     expect(text.indexOf('ctx unit note add')).toBeLessThan(text.indexOf('ctx unit note let-go'));
     expect(text).toContain('two writes, each its own command');
@@ -361,8 +361,12 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
 
     const shownRecipe = await okLane(sb, 'show', 'welcome-city', 'write-mail', 'recipe');
     expect(shownRecipe).toContain('unit#welcome-city/lane/write-mail');
-    const shownDefault = await okLane(sb, 'show', 'welcome-city', 'write-mail');
-    expect(shownDefault).toContain('unit#welcome-city/lane/write-mail');
+    const shownDefault = await run(sb, ['lane', 'show', 'welcome-city', 'write-mail']);
+    expect([shownDefault.code, shownDefault.stdout, shownDefault.stderr]).toEqual([
+      1,
+      '',
+      'refused: get: lane report unit#welcome-city/lane/write-mail/report is not written yet; write it (ctx unit lane report welcome-city write-mail)\n',
+    ]);
 
     const body = 'CHANGED :: wrote the welcome mail\n  mail/welcome.txt greets by name\nTESTS :: make test passed\n';
     const write = await run(sb, ['lane', 'report', 'welcome-city', 'write-mail'], { input: body });

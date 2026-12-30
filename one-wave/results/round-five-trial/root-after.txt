@@ -1,0 +1,16 @@
+root git status -sb
+## main...origin/main [behind 154]
+root config sha256
+6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada  .contexture/config
+root record.format
+record.format: 1
+root live docs-module hash
+docs/workspace/docs-module.md	64f270dde87b943e1664f6636197c4c70180a139262f248470d4ba43ae3e1604
+worktree head
+82d3961e76d7fd144bfc64083997964f1add556a
+worktree status
+## unit/one-wave-round-five
+?? one-wave/results/round-five-trial/
+built ctx sha256 + version
+92a445a20fe1f46cec010a40ad08c0bd2548b3d055ca82a974c017521234574b  /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/bin/ctx
+ctx 0.96.0

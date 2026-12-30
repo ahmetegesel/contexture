@@ -133,7 +133,7 @@ describe.concurrent('ctx rhythm write: the workspace copy whole on standard inpu
       [
         'broken',
         'not a rhythm\n',
-        'refused: rhythm write: the text is no rhythm; write @rhythm broken at column 0 with use when, activation, and numbered steps (stdin)\n',
+        'refused: rhythm write: the text is no rhythm, line 1: the first line is not @rhythm <name>; write @rhythm broken at column 0 with use when, activation, and numbered steps (stdin)\n',
       ],
       [
         'work',

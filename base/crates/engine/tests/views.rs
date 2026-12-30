@@ -492,6 +492,68 @@ fn the_record_sweep_views_name_records_of_no_declared_container_and_say_records(
 }
 
 #[test]
+fn the_probe_measure_and_summary_name_records_and_the_records_of_no_declared_container() {
+    let probe = flat_json(
+        r#"{"driver":"posix","namespace":"unit","root":{"state":"walked","entries":40,"keys":3,"documents":3,"kinds":{"stray_files":{"count":1,"bytes":6},"empty_folders":{"count":1,"bytes":0},"refused_keys":{"count":1,"bytes":7}}},"fallback":{"state":"absent"}}"#,
+    );
+    let merged = ctx_engine::views::with_extra_leftovers(
+        &probe,
+        &[(b"record_leftovers", 1, 22)],
+        0,
+        None,
+        1,
+    );
+    assert_eq!(ctx_engine::views::leftovers_items(&merged), Some((4, 35)));
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::leftovers_summary(&merged)),
+        "root: 3 records in 40 entries; beyond them: stray files 1 (6 bytes), empty folders 1 (0 bytes), keys the key rule refuses 1 (7 bytes), records of no declared container 1 (22 bytes)\nfallback root: absent (not made yet)\n"
+    );
+    assert_eq!(
+        ctx_engine::views::leftovers_items(&flat_json(
+            r#"{"root":{"state":"absorbed"},"fallback":{"state":"absent"}}"#
+        )),
+        None
+    );
+}
+
+#[test]
+fn the_probe_json_carries_the_records_of_no_declared_container_in_its_root_kinds() {
+    let raw = br#"{"driver":"posix","namespace":"unit","root":{"state":"walked","entries":40,"keys":3,"documents":3,"kinds":{"stray_files":{"count":1,"bytes":6}}},"fallback":{"state":"absent"}}"#;
+    let merged = ctx_engine::views::with_record_leftovers_json(raw, 1, 22);
+    assert_eq!(
+        String::from_utf8_lossy(&merged),
+        "{\"driver\":\"posix\",\"namespace\":\"unit\",\"root\":{\"state\":\"walked\",\"entries\":40,\"keys\":3,\"documents\":3,\"kinds\":{\"stray_files\":{\"count\":1,\"bytes\":6},\"record_leftovers\":{\"count\":1,\"bytes\":22}}},\"fallback\":{\"state\":\"absent\"}}"
+    );
+    assert_eq!(
+        ctx_engine::views::with_record_leftovers_json(raw, 0, 0),
+        raw,
+        "no records beyond the declarations leaves the answer unchanged"
+    );
+}
+
+#[test]
+fn store_leftovers_views_name_the_two_declared_container_kinds_after_the_storage_kinds() {
+    let walked = flat_json(
+        r#"{"mode":"move","dry_run":true,"root":{"state":"walked"},"fallback":{"state":"absent"}}"#,
+    );
+    let merged = ctx_engine::views::with_extra_leftovers(
+        &walked,
+        &[(b"record_leftovers", 1, 22), (b"declared_strays", 1, 6)],
+        0,
+        None,
+        2,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::leftovers_kinds(&merged)),
+        "root: records of no declared container: 1 (22 bytes)\nroot: stray files under a declared container: 1 (6 bytes)\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close_records(&[&merged])),
+        "dry run: would move 2 items (28 bytes) and empty 0 folders; nothing written\n"
+    );
+}
+
+#[test]
 fn the_record_listing_views_print_status_next_move_and_objective() {
     let answer = br#"{"store":"present","record":true,"units":[{"unit":"alpha","status":"active","objective":"First unit","repos":["alpha-repo"],"next_move":"the unit > s1"},{"unit":"beta","status":"active","objective":"Second unit","repos":["beta-repo"],"next_move":null},{"unit":"delta","status":"closed","objective":"Closed unit","repos":[],"next_move":null}]}"#;
     let (out, err, rc) = view("active", Inputs::default(), answer).unwrap();

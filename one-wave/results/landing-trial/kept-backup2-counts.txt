@@ -1,0 +1,9 @@
+backup2 /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-kept/.contexture/backups/migrate-20261230-131608-75822
+backup2 file count 29
+backup2 top entries:
+.contexture/backups/migrate-20261230-131608-75822/MANIFEST
+.contexture/backups/migrate-20261230-131608-75822/config.before
+.contexture/backups/migrate-20261230-131608-75822/extensions
+.contexture/backups/migrate-20261230-131608-75822/extensions/docs
+.contexture/backups/migrate-20261230-131608-75822/payload
+.contexture/backups/migrate-20261230-131608-75822/payload/.contexture

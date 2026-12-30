@@ -104,10 +104,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     }
 }
 
-const RECORD_SETTLE_USAGE: &[u8] = b"Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
-const RECORD_REPLACE_USAGE: &[u8] = b"Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_SETTLE_USAGE: &[u8] = b"Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_REPLACE_USAGE: &[u8] = b"Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" [--reason=\"<why>\"] [--digests=<note|address>...] [--ruled-out=\"...\"] [--details=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
 const RECORD_WITHDRAW_USAGE: &[u8] = b"Usage: ctx unit finding withdraw <unit> <NAME> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]";
-const RECORD_UPDATE_USAGE: &[u8] = b"Usage: ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_UPDATE_USAGE: &[u8] = b"Usage: ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: settled_in, digests) [--rhythm=\"<name> <N> <GATE>\"]";
 
 fn record_settle(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     const FLAGS: &[flags::Flag] = &[
@@ -441,6 +441,9 @@ fn alias_add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output
         line(b"finding add: error: missing unit argument", sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"finding add", &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(b"finding add", unit, sink) != 0 {
         return 1;
     }
@@ -510,6 +513,9 @@ fn alias_supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut 
         line(b"finding supersede: error: missing unit argument", sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"finding supersede", &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(b"finding supersede", unit, sink) != 0 {
         return 1;
     }
@@ -517,10 +523,16 @@ fn alias_supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut 
         line(b"finding supersede: error: missing old finding name", sink);
         return 1;
     };
+    if old_name.first() == Some(&b'-') {
+        return unknown(b"finding supersede", &alias::flag_name(old_name), sink);
+    }
     let Some(new_name) = rest.get(2) else {
         line(b"finding supersede: error: missing new finding name", sink);
         return 1;
     };
+    if new_name.first() == Some(&b'-') {
+        return unknown(b"finding supersede", &alias::flag_name(new_name), sink);
+    }
     let f = match parse_alias_finding_flags(b"finding supersede", rest, 3, false, sink) {
         Ok(f) => f,
         Err(rc) => return rc,
@@ -566,6 +578,9 @@ fn alias_drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         line(b"finding drop: error: missing unit argument", sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"finding drop", &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(b"finding drop", unit, sink) != 0 {
         return 1;
     }
@@ -573,6 +588,9 @@ fn alias_drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         line(b"finding drop: error: missing finding name", sink);
         return 1;
     };
+    if name.first() == Some(&b'-') {
+        return unknown(b"finding drop", &alias::flag_name(name), sink);
+    }
     let f = match parse_alias_finding_flags(b"finding drop", rest, 2, false, sink) {
         Ok(f) => f,
         Err(rc) => return rc,
@@ -600,6 +618,9 @@ fn alias_show(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         line(b"finding show: error: missing unit argument", sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"finding show", &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(b"finding show", unit, sink) != 0 {
         return 1;
     }
@@ -607,6 +628,9 @@ fn alias_show(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         line(b"finding show: error: missing finding name", sink);
         return 1;
     };
+    if name.first() == Some(&b'-') {
+        return unknown(b"finding show", &alias::flag_name(name), sink);
+    }
     let mut json = false;
     const JSON_FLAGS: &[flags::Flag] = &[flags::word(b"json")];
     let mut rd = flags::Reader::new(JSON_FLAGS, &rest[2..]);
@@ -638,6 +662,9 @@ fn alias_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         line(b"finding list: error: missing unit argument", sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"finding list", &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(b"finding list", unit, sink) != 0 {
         return 1;
     }

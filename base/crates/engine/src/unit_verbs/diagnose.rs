@@ -1,6 +1,6 @@
 //! ctx unit diagnose: the workspace configuration, the resolved storage driver and its
 //! descriptor, the storage backend health, the ACTIVE unit count, and with --leftovers what the
-//! record's storage holds beyond its documents. The app reads the edge and makes the bytes; the
+//! record's storage holds beyond its records. The app reads the edge and makes the bytes; the
 //! core decides the resolver's questions and the listing, and the loop answers them as today.
 
 use ctx_core::contract::{ActiveCount, Answer, DriverSource};
@@ -213,11 +213,21 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     if leftovers {
         if let Some(l) = leftover_answer {
             if l.code == 0 {
-                lo_text = views::leftovers_summary(
-                    &ctx_storage::json::flatten(&l.out).unwrap_or_default(),
-                );
-                // the shell read the probe answer through $(cat), which strips its trailing newlines
-                lo_ans = strip_nl(l.out);
+                match super::migrate::merged_unit_leftovers_raw(inputs, &l.out) {
+                    Ok((flat, count, bytes)) => {
+                        lo_text = views::leftovers_summary(&flat);
+                        // the shell read the probe answer through $(cat), which strips its trailing newlines
+                        lo_ans = views::with_record_leftovers_json(
+                            &strip_nl(l.out.clone()),
+                            count,
+                            bytes,
+                        );
+                    }
+                    Err(()) => {
+                        lo_err =
+                            b"the records of no declared container could not be listed".to_vec();
+                    }
+                }
             } else {
                 let e = first_msg(&l.err);
                 lo_err = if e.is_empty() {

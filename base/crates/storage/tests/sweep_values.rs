@@ -395,7 +395,7 @@ fn sweep_refuses_a_symlink_at_a_document_key_path() {
     .expect("the document path link");
     plant(&root, ".contexture/notes/u1/stray.txt", b"stray");
     let ws = workspace_value(&root, Waits::product());
-    let line = "storage.sweep: error: an entry the sweep would take is, or holds, a symbolic link at a document's key path, which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first) (ERR_STORAGE_WRITE)";
+    let line = "storage.sweep: error: an entry the sweep would take is, or holds, a symbolic link at a document's key path 'u1/state.md', which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first) (ERR_STORAGE_WRITE)";
     for args in [
         &["storage.sweep", "notes", "--dry-run"][..],
         &["storage.sweep", "notes"][..],

@@ -272,7 +272,7 @@ fn run_one(task: &Task, docs: &[Item]) -> Vec<u8> {
         i += 1;
     }
     let mut out = Vec::new();
-    out.extend_from_slice(b"[CONTEXT NUDGE: Task '");
+    out.extend_from_slice(b"[CONTEXT NUDGE: Scope '");
     out.extend_from_slice(&task.slug);
     out.extend_from_slice(b"']\n");
     if matched.is_empty() {

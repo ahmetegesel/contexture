@@ -1,0 +1,11 @@
+extension install: preview of docs-discipline (http://127.0.0.1:52095/docs-discipline.tar.gz)
+  archive: 4039896 bytes (its length read before the download)
+  commands: docs: audit, docs: check, docs: entry, docs: gate, docs: get, docs: header, docs: ids, docs: new, docs: nudge, docs: pitfall, docs: query, docs: read, docs: remove, docs: replace, docs: rule, docs: search, docs: section, docs: write
+  hooked events: docs: scope-in-hand, docs: load-end, docs: install, docs: uninstall, docs: upgrade
+  filtered commands: none
+  needs: none
+  binaries: modules/docs/bin/docs aarch64-apple-darwin rust/dist/aarch64-apple-darwin/docs, modules/docs/bin/docs x86_64-apple-darwin rust/dist/x86_64-apple-darwin/docs, modules/docs/bin/docs x86_64-unknown-linux-musl rust/dist/x86_64-unknown-linux-musl/docs, modules/docs/bin/docs aarch64-unknown-linux-musl rust/dist/aarch64-unknown-linux-musl/docs, modules/docs/bin/docs x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/docs.exe, modules/docs/bin/docs aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/docs.exe
+  containers: none
+  changed: added command docs: audit; added command docs: check; added command docs: entry; added command docs: gate; added command docs: get; added command docs: header; added command docs: ids; added command docs: new; added command docs: nudge; added command docs: pitfall; added command docs: query; added command docs: read; added command docs: remove; added command docs: replace; added command docs: rule; added command docs: search; added command docs: section; added command docs: write; added hooked event docs: scope-in-hand; added hooked event docs: load-end; added hooked event docs: install; added hooked event docs: uninstall; added hooked event docs: upgrade (needs and binaries are shown without a comparison)
+  the command is the go; this preview prints before any write
+extension-install: installed docs-discipline (the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms) into .contexture/extensions (51 files: 25 added, 26 updated; 0 stale removed, 0 preserved)

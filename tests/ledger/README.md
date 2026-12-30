@@ -479,20 +479,31 @@ gated cost.
   recorded example), 33 over-ceiling rows were hand-raised to measured with their sentence reasons
   and then both sets were lowered to `lowest=ceiling=measured`. At closing task five the ceiling
   was based again on the merged tree of closing task one at head 9b2de1ba from the fresh logged
-  fast and heavy runs: 69 rows, 49 floor-locked (lowest=ceiling=measured, reason `-`), 20 headroom
-  rows, everyday (all) product_calls 9345/9345, storage_calls 17759/17769, child_starts 4709/4796,
-  release (all) product_calls 3455/3460, storage_calls 10613/10884, child_starts 6617/6677;
-  headroom rows: everyday engine storage_calls 3087/3097, everyday (all) storage_calls
-  17759/17769, everyday ast-doc-graph child_starts 151/160, everyday docs-discipline child_starts
-  619/649, everyday drivers child_starts 1413/1441, everyday engine child_starts 813/818, everyday
-  harness child_starts 364/374, everyday integration child_starts 20/25, everyday (all)
-  child_starts 4709/4796, release drivers product_calls 726/731, release (all) product_calls
-  3455/3460, release drivers storage_calls 1703/1733, release engine storage_calls 1714/1744,
-  release packages storage_calls 6727/6928, release unit-verbs storage_calls 158/168, release
-  (all) storage_calls 10613/10884, release driver-smoke child_starts 348/373, release drivers
-  child_starts 5686/5707, release packages child_starts 339/353, release (all) child_starts
-  6617/6677; each project row's lowest sums to its (all) row's lowest and each project row's
-  ceiling sums to its (all) row's ceiling.
+  fast and heavy runs. At the landing of round five the ceiling was counted again on the merged
+  tree at head d827f6b8 from the fresh logged fast and heavy runs: 69 rows, 43 floor-locked
+  (lowest=ceiling=measured, reason `-`), 26 headroom rows, everyday (all) product_calls
+  9345/9492, storage_calls 17759/19029, child_starts 4709/4874, release (all) product_calls
+  3455/3460, storage_calls 10613/10884, child_starts 6617/6718; headroom rows: everyday engine
+  product_calls 1531/1677, everyday unit-verbs product_calls 1378/1379, everyday (all)
+  product_calls 9345/9492, everyday engine storage_calls 3087/4311, everyday hooks storage_calls
+  493/495, everyday store-module storage_calls 339/375, everyday unit-verbs storage_calls
+  6640/6648, everyday (all) storage_calls 17759/19029, everyday ast-doc-graph child_starts
+  151/161, everyday docs-discipline child_starts 619/649, everyday drivers child_starts
+  1413/1445, everyday engine child_starts 813/891, everyday harness child_starts 364/374,
+  everyday integration child_starts 20/25, everyday (all) child_starts 4709/4874, release drivers
+  product_calls 726/731, release (all) product_calls 3455/3460, release drivers storage_calls
+  1703/1733, release engine storage_calls 1714/1744, release packages storage_calls 6727/6928,
+  release unit-verbs storage_calls 158/168, release (all) storage_calls 10613/10884, release
+  driver-smoke child_starts 348/392, release drivers child_starts 5686/5729, release packages
+  child_starts 339/353, release (all) child_starts 6617/6718; each project row's lowest sums to
+  its (all) row's lowest and each project row's ceiling sums to its (all) row's ceiling. Every
+  row that breached its ceiling was hand-raised to its measured count with its sentence reason,
+  the (all) rows following the new project sums: the ten round-five outside cases in the engine
+  project (146 product calls, 1,214 storage calls and 78 child starts over the engine ceilings),
+  task 9's added help usage call in unit-verbs (one product call, 8 storage entries), and timing
+  or merged-tree movement elsewhere (2 storage entries in hooks, 36 in store-module, one child
+  start in ast-doc-graph, four in everyday drivers, 19 in release driver-smoke and 22 in release
+  drivers); each raised row's reason names its cost.
 - Reason and raising: `lowest` is the floor recorded for the row; `ceiling` is the current limit;
   both are non-negative integers with `ceiling >= lowest`. `reason` is `-` when the ceiling equals
   the floor (floor-locked), and otherwise a non-placeholder one-line sentence (the closed list's

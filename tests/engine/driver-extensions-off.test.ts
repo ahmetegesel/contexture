@@ -79,6 +79,14 @@ describe('driver extensions are off until the storage move is reworked', () => {
     expect(readdirSync(join(sb, '.contexture')).filter((n) => n.startsWith('extensions'))).toEqual([]);
   });
 
+  it("a non-driver extension's uninstall refuses --driver-config rc 1 naming its install, writing nothing", SLOW, async () => {
+    const sb = stage('posix', 'driver-off-uninstall-config');
+    const before = tree(sb);
+    const r = await run(sb, ['extension', 'uninstall', 'twin-pkg', '--driver-config=limit=2']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', "ctx: extension uninstall: --driver-config sets a driver extension's setting at its install; an uninstall takes none\n"]);
+    expect(tree(sb)).toBe(before);
+  });
+
   it("ctx migrate and its dry run refuse at record format 1 when the configured driver is a driver extension's", SLOW, async () => {
     const sb = stageFormatOne('posix', 'driver-off-migrate-1');
     configureDriverExtension(sb);

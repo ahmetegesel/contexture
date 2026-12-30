@@ -161,7 +161,7 @@ fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
         return Err(at(&q(&[
             b"'",
             point,
-            b"' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)",
+            b"' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade); its extension is older than this ctx",
         ])));
     }
     let mut i = 1;
@@ -670,13 +670,13 @@ mod tests {
         );
         assert_eq!(
             refusal(b"# summary: a\n# hook: nowhere ./h\n"),
-            "line 2: 'nowhere' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)"
+            "line 2: 'nowhere' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade); its extension is older than this ctx"
         );
         for removed in ["task-landing", "stamp", "refresh", "unit-end"] {
             let line = format!("# summary: a\n# hook: {removed} ./h\n");
             assert_eq!(
                 refusal(line.as_bytes()),
-                format!("line 2: '{removed}' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)")
+                format!("line 2: '{removed}' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade); its extension is older than this ctx")
             );
         }
         assert_eq!(
@@ -773,6 +773,18 @@ mod tests {
             let m = parse_manifest(manifest.as_bytes()).unwrap();
             assert_eq!(m.hooks[0].point, lifecycle.as_bytes());
         }
+    }
+
+    #[test]
+    fn an_old_hook_point_refusal_says_its_extension_is_older_than_this_ctx() {
+        let err =
+            refusal(b"# summary: a\n# hook: task-landing ./bin/docs lifecycle task-landing\n");
+        assert_eq!(
+            err,
+            "line 2: 'task-landing' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade); its extension is older than this ctx"
+        );
+        assert!(err.contains("is not a hook point"));
+        assert!(err.ends_with("; its extension is older than this ctx"));
     }
 
     #[test]

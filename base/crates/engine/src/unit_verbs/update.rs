@@ -10,7 +10,7 @@ use crate::stream::Output;
 use super::records_wire::{self, Parsed};
 use super::wire;
 
-const USAGE: &[u8] = b"Usage: ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]";
+const USAGE: &[u8] = b"Usage: ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") (set-only parts take --set alone: repos, part_of, ref_units) [--rhythm=\"<name> <N> <GATE>\"]";
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     const FLAGS: &[Flag] = &[

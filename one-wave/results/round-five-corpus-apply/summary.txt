@@ -1,0 +1,58 @@
+Round-five corpus apply proof (lane t12-corpus-apply-proof, unit one-wave-records-and-commands)
+Date: 2026-12-30
+Worktree: .worktrees/one-wave-round-five, branch unit/one-wave-round-five at af914c78
+Built ctx: .worktrees/one-wave-round-five/target/release/ctx (ctx 0.96.0)
+Scratch: .contexture/tmp/t12-corpus-apply-proof/ws (removed after the proof)
+
+ROOT BEFORE AND AFTER
+root git status -sb: clean, ## main...origin/main [behind 154], rc 0 before and after
+root .contexture/config sha256: 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada, rc 0 before and after
+root record.format: 1, rc 0 before and after
+root live corpus ctx docs read --hash workspace docs-module: 64f270dde87b943e1664f6636197c4c70180a139262f248470d4ba43ae3e1604, rc 0 before and after
+Raw: root-untouched.txt
+
+STEP 1 COPY
+Copied root .contexture excluding tmp and backups plus root AGENTS.md, AGENTS.workspace.md, AGENTS.local.md into .contexture/tmp/t12-corpus-apply-proof/ws.
+Re-pointed copy .contexture/runtime symlink to .worktrees/one-wave-round-five/target/release/ctx.
+Copy config sha256 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada, record.format: 1.
+Copy ctx extension list rc 0: docs-discipline installed 1.15.1, starter-rhythms installed 1.1.2, 5 declared, 5 installed, 0 drift.
+
+STEP 2 GUIDE STEP 3 WALL
+Built ctx migrate --dry-run on the copy before installing the new extensions refused rc 1:
+ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then retry (ERR_INVALID_TRANSITION)
+
+STEP 3 INSTALL AT FORMAT 1
+Installed branch source folders with the built ctx in the copy:
+docs-discipline rc 0: installed docs-discipline, 51 files: 25 added, 26 updated; module version 1.16.1, data format 2, hooks scope-in-hand, load-end, install, uninstall, upgrade.
+starter-rhythms rc 0: installed starter-rhythms, 2 files: 0 added, 2 updated; version 1.1.4.
+record.format stayed 1 (grep rc 0).
+ctx extension list rc 0: docs-discipline 1.16.1, starter-rhythms 1.1.4, 5 declared, 5 installed, 0 drift.
+
+STEP 4 DRY RUN AND MIGRATION
+ctx migrate --dry-run rc 0; raw dryrun.txt 461 lines, 41,637 bytes.
+Four steps: records-2 (113 units, 14 active and 99 closed; 8 unit declarations; original lines counted per unit), extension-data-format (1 module, 1 upgrade: docs data format 1 -> 2, its upgrade hook runs under the held freeze and its returned record lists land), record-format (write record.format 2 and record.written-by ctx 0.96.0; replace AGENTS.md loader and back up under root/; seed payload texts; recompose), records-cleanup (remove 9906 old documents and 4 old rhythm files after the format switch, backup holds them).
+Closing line: dry run: 4 steps, nothing written.
+ctx migrate rc 0; raw migrate.txt 903 lines, 118,510 bytes.
+storage freeze taken with driver 'posix'.
+records-2: 37549 records landed through the record path, no traces.
+extension-data-format: docs upgraded to 2; the record reads 2; 12 record lists landed.
+record-format: record.format 2 and record.written-by ctx 0.96.0.
+records-cleanup: removed 9906 old documents and 4 old rhythm files after the switch; the backup holds them.
+Closing line: migrated: 4 steps; record.format 2, written by ctx 0.96.0.
+Copy record.format after migration: 2.
+
+STEP 5 TWELVE EDITED DRAFTS APPLIED
+Applied one-wave/drafts/*.md at af914c78 in sorted order through ctx docs write workspace <slug> --replace --reason="round five corpus drafts" in the migrated copy. All twelve rc 0:
+ast-doc-graph 83 lines; conventions 425; docs-module 141; extensions 79; harness-plugins 139; modules 152; operations 89; store 92; system-map 112; testing 89; the-engine 280; the-record 138.
+Raw: write-outputs.txt.
+
+AUDIT, INDEX, COPY HASH
+ctx docs audit rc 0 (no output).
+ctx docs query --index rc 0, output ends: index complete: 12 entries.
+Copy ctx docs read --hash workspace docs-module rc 0: 00cb9227b340a2d0f79c26f31692b0f0a8d7996587ef4180473ee63108b2224a.
+Raw: audit-index.txt.
+
+OBSERVED DIFFERENCES AND NOTES
+This fresh copy from the current root drawer landed 37549 records and removed 9906 old documents, where the t12-ground report at b73a40a1 recorded 37519 and 9892. The root config sha256 and live docs-module hash are equal before and after, and every assertion passed; the actual raw readings are recorded here.
+The two extensions were installed from the branch source folders at format 1 because no release tag exists in scratch for the catalog pin route; this is the guide's source-folder stand-in.
+The scratch copy ws was removed after the proof. Raw logs stay under one-wave/results/round-five-corpus-apply/.

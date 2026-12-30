@@ -1,0 +1,38 @@
+COPY copy-guide
+192M	.contexture/tmp/t13-trial/copy-guide
+units files 9960
+store files 966
+ideas files 81
+docs files 12
+workspace rhythm files 2
+extension rhythm files 4
+runtime -> /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/bin/ctx
+config sha256 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada
+record.format: 1
+docs digest faafd569e61f0a6fe31055e4eff6642776be7c1ca716580f244aa88242b9b018
+
+COPY copy-kept
+192M	.contexture/tmp/t13-trial/copy-kept
+units files 9960
+store files 966
+ideas files 81
+docs files 12
+workspace rhythm files 2
+extension rhythm files 4
+runtime -> /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/bin/ctx
+config sha256 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada
+record.format: 1
+docs digest 25fa77f29094b67b145aea0e9987c58145b03e92876fd8919b8b3d78bb20d37b
+
+
+COPY copy-killed
+192M	/Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-killed
+units files 9968
+store files 966
+ideas files 81
+docs files 12
+workspace rhythm files 2
+extension rhythm files 4
+runtime -> /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/bin/ctx
+config sha256 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada
+record.format: 1

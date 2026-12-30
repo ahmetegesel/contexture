@@ -176,11 +176,22 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
                 unit_text::rhythm_write_header_other(&other, name),
             );
         }
-        Err(RhythmTextError::NoRhythm(_)) => {
+        Err(RhythmTextError::NoRhythm(defect)) => {
+            let (line, reason) = defect.describe(&job.stdin, name);
+            let detail = match line {
+                Some(n) => {
+                    let mut v = b"line ".to_vec();
+                    v.extend_from_slice(n.to_string().as_bytes());
+                    v.extend_from_slice(b": ");
+                    v.extend_from_slice(&reason);
+                    v
+                }
+                None => reason,
+            };
             return refuse_text(
                 function,
                 ERR_INVALID_ARGUMENT,
-                unit_text::rhythm_write_no_rhythm(name),
+                unit_text::rhythm_write_no_rhythm(name, &detail),
             );
         }
     };
