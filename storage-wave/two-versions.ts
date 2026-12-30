@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// The two-versions proof: the program of before (ctx built from main's merged commit a3bf6b29)
+// The two-versions proof: the program of before (ctx built from main's merged commit a8096ef9)
 // and the new branch program write one format-2 workspace at once, kills included, each way, and
 // lose nothing. Scratch lives under .contexture/tmp; the program of before stays read-only; no
 // extensions or hooks are bound; paths outside the worktree refuse rc 2.
@@ -26,12 +26,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SELF = fileURLToPath(import.meta.url);
 const TEMP_ROOT = join(ROOT, '.contexture/tmp');
-const DEFAULT_BEFORE = join(TEMP_ROOT, 'storage-inside-the-process/program-of-before/ctx-a3bf6b29');
+const DEFAULT_BEFORE = join(TEMP_ROOT, 'storage-inside-the-process/program-of-before/ctx-a8096ef9');
 const DEFAULT_AFTER = join(ROOT, 'target/release/ctx');
-const DEFAULT_SCRATCH = join(TEMP_ROOT, 't1-build-merge/two-versions/run');
+const DEFAULT_SCRATCH = join(TEMP_ROOT, 'lr3-merge-build/two-versions/run');
 const DEFAULT_OUT = join(ROOT, 'storage-wave/results/closing-two-versions.json');
-const BEFORE_SHA = '64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93';
-const CUT = 'a3bf6b29';
+const BEFORE_SHA = '12e1d6af9ef098fb1e0ba17359cfb7e1d1cca9e57781c4ebb97d15b2508ccffe';
+const CUT = 'a8096ef9';
 const NS = 'notes';
 const ENTRIES = ['ctx', 'driver-resolver', 'driver', 'data', 'store-data', 'store-clear', 'store-move', 'driver-behavior'] as const;
 const WRITER_BATCH_ACTIONS = 800;
@@ -384,7 +384,7 @@ const parseArgs = (argv: readonly string[]): Options => {
     else if (arg === '--self-test') selfTest = true;
     else if (arg === '--keep-scratch') keepScratch = true;
     else {
-      fail('usage: bun storage-wave/two-versions.ts --before=<ctx-a3bf6b29> --after=<branch ctx> --scratch=<dir under .contexture/tmp> [--out=<file inside worktree>] [--only=solo,concurrent,kills,forms] [--keep-scratch] [--dry-run] [--self-test]');
+      fail('usage: bun storage-wave/two-versions.ts --before=<ctx-a8096ef9> --after=<branch ctx> --scratch=<dir under .contexture/tmp> [--out=<file inside worktree>] [--only=solo,concurrent,kills,forms] [--keep-scratch] [--dry-run] [--self-test]');
     }
   }
   return { paths: { before, after, scratch, out }, only, dryRun, selfTest, keepScratch, outGiven };
@@ -409,7 +409,7 @@ const validatePaths = (paths: Paths): void => {
   if (!statSync(after).isFile()) fail(`--after is not a file: ${paths.after}`);
   const got = sha256File(before);
   if (got !== BEFORE_SHA) {
-    fail(`--before sha256 mismatch: expected ${BEFORE_SHA} (program of before ctx-a3bf6b29), got ${got}`);
+    fail(`--before sha256 mismatch: expected ${BEFORE_SHA} (program of before ctx-a8096ef9), got ${got}`);
   }
 };
 
@@ -1307,7 +1307,7 @@ const dryRunLines = (paths: Paths, trees: { old: string; new: string }, work: st
 };
 
 const runSelfTest = (): number => {
-  const scratch = join(TEMP_ROOT, 't1-build-merge/two-versions/selftest');
+  const scratch = join(TEMP_ROOT, 'lr3-merge-build/two-versions/selftest');
   rmSync(scratch, { recursive: true, force: true });
   ensureDir(scratch);
   const lines: string[] = [];
@@ -1433,8 +1433,8 @@ const main = async (): Promise<number> => {
     results = {
       schema: SCHEMA,
       unit: 'storage-inside-the-process',
-      step: 'closing-task-one',
-      lane: 't1-build-merge',
+      step: 'last-round-merge',
+      lane: 'lr3-merge-build',
       cut: CUT,
       date: new Date().toISOString(),
       worktree_head: head,

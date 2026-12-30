@@ -834,15 +834,16 @@ impl Drv<'_> {
         }
         self.sw_guard(s, label, dir, batch)?;
         if s.delete {
+            let waits = self.waits;
             for it in batch {
-                remove_tree_with(
-                    &q(&[dir, b"/", &it.p]),
-                    self.waits.sharing_budget,
-                    self.waits.sharing_cap,
-                );
+                let p = q(&[dir, b"/", &it.p]);
+                self.held.with(|_st| {
+                    remove_tree_with(&p, waits.sharing_budget, waits.sharing_cap);
+                });
             }
         } else {
             let mut made: Option<(Vec<u8>, bool)> = None;
+            let waits = self.waits;
             for it in batch {
                 let pa = parent(&it.p);
                 let to = if pa.is_empty() {
@@ -851,16 +852,15 @@ impl Drv<'_> {
                     q(&[&s.backup, b"/", label, b"/", pa])
                 };
                 if made.as_ref().is_none_or(|(m, _)| *m != to) {
-                    let ok = mkdir_p(&to);
+                    let ok = self.held.with(|_st| mkdir_p(&to));
                     made = Some((to.clone(), ok));
                 }
                 if made.as_ref().is_some_and(|(_, ok)| *ok) {
-                    sw_move(
-                        &q(&[dir, b"/", &it.p]),
-                        &q(&[&to, b"/", base(&it.p)]),
-                        self.waits.sharing_budget,
-                        self.waits.sharing_cap,
-                    );
+                    let from = q(&[dir, b"/", &it.p]);
+                    let dest = q(&[&to, b"/", base(&it.p)]);
+                    self.held.with(|_st| {
+                        sw_move(&from, &dest, waits.sharing_budget, waits.sharing_cap);
+                    });
                 }
             }
         }

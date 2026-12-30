@@ -28,7 +28,7 @@ pub(crate) struct HeldState {
 }
 
 #[derive(Default)]
-struct Released {
+pub(crate) struct Released {
     lease: Option<crate::registry::Lease>,
     hold: Option<crate::registry::HoldToken>,
     batch: Option<Vec<u8>>,
@@ -52,7 +52,7 @@ pub(crate) fn notice_line(ns: &[u8]) -> Vec<u8> {
     ])
 }
 
-fn release_released(r: Released) {
+pub(crate) fn release_released(r: Released) {
     drop(r.hold);
     if let Some(key) = r.batch {
         crate::registry::release_batch(&key);
@@ -85,7 +85,7 @@ fn unlock_state(st: &mut HeldState) -> Released {
     r
 }
 
-fn settle_state(st: &mut HeldState) -> Released {
+pub(crate) fn settle_state(st: &mut HeldState) -> Released {
     let mut r = Released::default();
     if st.done {
         return r;
@@ -197,14 +197,6 @@ impl Drop for Guard {
     fn drop(&mut self) {
         self.settle();
     }
-}
-
-/// Settles one registered cell for the signal drain: the disk rollback, temps, stage, and lock
-/// release run under the cell lock; the memory registrations stay in the held state because the
-/// registry guard is already held and the process exits.
-pub(crate) fn settle_cell(cell: &Arc<Mutex<HeldState>>) {
-    let r = with_cell(cell, settle_state);
-    let _ = std::mem::ManuallyDrop::new(r);
 }
 
 #[cfg(test)]

@@ -247,15 +247,17 @@ impl Drv<'_> {
             return Err(1);
         }
         let parent = dirname(&to);
-        if !is_dir(&parent) && !mkdir_p(&parent) {
-            return Err(2);
+        if !is_dir(&parent) {
+            let made = self.held.with(|_st| mkdir_p(&parent));
+            if !made {
+                return Err(2);
+            }
         }
-        if !crate::sys::move_entry_with(
-            &from,
-            &to,
-            self.waits.sharing_budget,
-            self.waits.sharing_cap,
-        ) {
+        let waits = self.waits;
+        let moved = self.held.with(|_st| {
+            crate::sys::move_entry_with(&from, &to, waits.sharing_budget, waits.sharing_cap)
+        });
+        if !moved {
             return Err(2);
         }
         self.fallback_drop();
@@ -265,7 +267,9 @@ impl Drv<'_> {
     /// The fallback root removed when it holds nothing.
     pub fn fallback_drop(&self) {
         if !self.sd.fallback.is_empty() {
-            let _ = fs::remove_dir(path_of(&self.fallback_dir()));
+            self.held.with(|_st| {
+                let _ = fs::remove_dir(path_of(&self.fallback_dir()));
+            });
         }
     }
 
@@ -458,7 +462,8 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
     }
     let failed = q(&[b"the storage write of key '", key, b"' failed"]);
     let dir = dirname(&path);
-    if !mkdir_p(&dir) {
+    let made = d.held.with(|_st| mkdir_p(&dir));
+    if !made {
         d.unlock();
         return d.refuse(2, WRITE, &failed);
     }
@@ -494,30 +499,58 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
         d.unlock();
         return d.refuse(2, WRITE, &failed);
     };
-    let copied = std::io::copy(&mut *d.input, &mut f).is_ok() && f.flush().is_ok();
+    let mut copied = true;
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = match d.input.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                copied = false;
+                break;
+            }
+        };
+        let wrote = d.held.with(|st| {
+            if st.done {
+                return false;
+            }
+            f.write_all(&buf[..n]).is_ok() && f.flush().is_ok()
+        });
+        if !wrote {
+            copied = false;
+            break;
+        }
+    }
     drop(f);
     if copied {
         d.stop.hit(StopPoint::Staged, d.waits.test_stop_hold);
     }
-    let landed = copied && {
-        #[cfg(not(windows))]
-        let ok = crate::sys::replace(&tmp, &path).is_ok();
-        #[cfg(windows)]
-        let ok = crate::sys::replace_with(&tmp, &path, d.waits.sharing_budget, d.waits.sharing_cap)
-            .is_ok();
-        if ok {
-            d.held.with(|st| st.temps.retain(|t| *t != tmp));
-        }
-        ok
-    };
+    let waits = d.waits;
+    let landed = copied
+        && d.held.with(|st| {
+            #[cfg(not(windows))]
+            let ok = crate::sys::replace(&tmp, &path).is_ok();
+            #[cfg(windows)]
+            let ok = crate::sys::replace_with(&tmp, &path, waits.sharing_budget, waits.sharing_cap)
+                .is_ok();
+            if ok {
+                st.temps.retain(|t| *t != tmp);
+            }
+            ok
+        });
     if !landed {
-        let _ = crate::sys::remove_file_with(&tmp, d.waits.sharing_budget, d.waits.sharing_cap);
-        d.held.with(|st| st.temps.retain(|t| *t != tmp));
+        d.held.with(|st| {
+            let _ = crate::sys::remove_file_with(&tmp, waits.sharing_budget, waits.sharing_cap);
+            st.temps.retain(|t| *t != tmp);
+        });
         d.unlock();
         return d.refuse(2, WRITE, &failed);
     }
     if let Some(f) = d.fold_twin(key, &path) {
-        let _ = crate::sys::remove_file_with(&path, d.waits.sharing_budget, d.waits.sharing_cap);
+        d.held.with(|_st| {
+            let _ = crate::sys::remove_file_with(&path, waits.sharing_budget, waits.sharing_cap);
+        });
         d.unlock();
         return d.fold_refusal(ns, key, &f);
     }
@@ -571,11 +604,14 @@ fn write_delete(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
     if !d.sd.fallback.is_empty() {
         paths.push(q(&[&d.fallback_dir(), b"/", key, &d.sd.suffix]));
     }
+    let waits = d.waits;
     for p in &paths {
         let removed = match crate::sys::lstat(p) {
             None => true,
             Some(m) if m.file_type().is_dir() => false,
-            Some(_) => crate::sys::remove_file_with(p, d.waits.sharing_budget, d.waits.sharing_cap),
+            Some(_) => d.held.with(|_st| {
+                crate::sys::remove_file_with(p, waits.sharing_budget, waits.sharing_cap)
+            }),
         };
         if !removed || exists(p) {
             d.unlock();
@@ -587,10 +623,15 @@ fn write_delete(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
         }
     }
     let rel = q(&[key, &d.sd.suffix]);
-    prune(&d.root_dir(), &rel);
-    if !d.sd.fallback.is_empty() {
-        prune(&d.fallback_dir(), &rel);
-    }
+    let root_dir = d.root_dir();
+    let fallback_dir = d.fallback_dir();
+    let has_fallback = !d.sd.fallback.is_empty();
+    d.held.with(|_st| {
+        prune(&root_dir, &rel);
+        if has_fallback {
+            prune(&fallback_dir, &rel);
+        }
+    });
     d.stop.hit(StopPoint::Committed, d.waits.test_stop_hold);
     d.unlock();
     if let Err(e) = d.answer(&q(&[

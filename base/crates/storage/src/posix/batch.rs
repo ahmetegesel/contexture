@@ -254,16 +254,20 @@ pub(crate) fn batch(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
             if !crate::registry::claim_batch(&key, d.change) {
                 continue;
             }
-            match crate::sys::mkdir_private(&s) {
+            let outcome = d.held.with(|st| match crate::sys::mkdir_private(&s) {
                 Ok(()) => {
-                    d.held.with(|st| {
-                        st.stage = Some(s.clone());
-                        st.batch = Some(key);
-                    });
+                    st.stage = Some(s.clone());
+                    st.batch = Some(key.clone());
+                    Ok(())
+                }
+                Err(e) => Err(e.kind()),
+            });
+            match outcome {
+                Ok(()) => {
                     made = Some(s);
                     break;
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(std::io::ErrorKind::AlreadyExists) => {
                     crate::registry::release_batch(&key);
                     continue;
                 }
@@ -485,12 +489,14 @@ fn parse(d: &mut Drv<'_>, stage: &[u8], headed: &mut bool) -> Result<Vec<Action>
             // under the state lock, so a signal's cleanup never removes the stage while a value
             // lands in it
             let staged = *headed && d.held.with(|_st| fs::write(path_of(&path), &v).is_ok());
+            if staged {
+                stage_value_probe();
+            }
             if !staged {
-                let _ = crate::sys::remove_file_with(
-                    &path,
-                    d.waits.sharing_budget,
-                    d.waits.sharing_cap,
-                );
+                let waits = d.waits;
+                let _ = d.held.with(|_st| {
+                    crate::sys::remove_file_with(&path, waits.sharing_budget, waits.sharing_cap)
+                });
                 return Err(d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value"));
             }
             acts.push(Action {
@@ -788,7 +794,7 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
             return Err(d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed()));
         }
     }
-    crate::sys::sync_dir(stage);
+    d.held.with(|_st| crate::sys::sync_dir(stage));
     if file.sync_all().is_err() {
         return Err(d.refuse(2, WRITE, b"cannot write the batch's undo log"));
     }
@@ -859,8 +865,46 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
 }
 
 #[cfg(test)]
+fn stage_value_probe() {
+    tests::STAGE_VALUE_PROBE.with(|cell| {
+        if let Some(probe) = cell.borrow_mut().as_mut() {
+            probe();
+        }
+    });
+}
+
+#[cfg(not(test))]
+fn stage_value_probe() {}
+
+#[cfg(test)]
 mod tests {
     use super::decode;
+    use crate::posix::{self, Call, Nonce, Sink, Waits, Workspace};
+    use crate::registry::{self, Occupancy};
+    use crate::stop::Stop;
+    use crate::sys::{os_bytes, q};
+    use std::cell::RefCell;
+    use std::fs;
+    use std::io::{Cursor, Read};
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::{Duration, Instant};
+
+    type StageProbe = Box<dyn FnMut()>;
+
+    thread_local! {
+        pub(super) static STAGE_VALUE_PROBE: RefCell<Option<StageProbe>> =
+            RefCell::new(None);
+    }
+
+    const EMPTY: Occupancy = Occupancy {
+        driver_locks: 0,
+        batches: 0,
+        turns: 0,
+        holds: 0,
+    };
 
     #[test]
     fn strict_base64() {
@@ -885,6 +929,293 @@ mod tests {
             b"=QQ=",
         ] {
             assert_eq!(decode(bad), None, "{:?}", String::from_utf8_lossy(bad));
+        }
+    }
+
+    struct Gate {
+        entered: bool,
+        release: bool,
+    }
+
+    fn gate() -> Arc<(Mutex<Gate>, Condvar)> {
+        Arc::new((
+            Mutex::new(Gate {
+                entered: false,
+                release: false,
+            }),
+            Condvar::new(),
+        ))
+    }
+
+    fn wait_entered(gate: &Arc<(Mutex<Gate>, Condvar)>) {
+        let (lock, cv) = &**gate;
+        let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !g.entered {
+            let left = deadline
+                .checked_duration_since(Instant::now())
+                .expect("the probe entered its point");
+            let (next, _) = cv.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner());
+            g = next;
+        }
+    }
+
+    fn release_gate(gate: &Arc<(Mutex<Gate>, Condvar)>) {
+        let (lock, cv) = &**gate;
+        let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        g.release = true;
+        cv.notify_all();
+    }
+
+    fn fixed_time(_format: &str) -> Vec<u8> {
+        b"20260101-000000".to_vec()
+    }
+
+    fn scratch(label: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("posix-batch-drain-{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let c = root.join(".contexture");
+        fs::create_dir_all(c.join("modules/notes")).expect("the module folder");
+        fs::create_dir_all(c.join("notes")).expect("the notes root");
+        fs::create_dir_all(c.join("tmp")).expect("the scratch folder");
+        fs::write(c.join("config"), "record.format: 1\n").expect("the drawer config");
+        fs::write(
+            c.join("modules/notes/module"),
+            "# summary: notes\n# data-format: 1\n",
+        )
+        .expect("the module manifest");
+        fs::write(
+            c.join("modules/notes/data"),
+            "root: .contexture/notes\nkey: <id>\n",
+        )
+        .expect("the data file");
+        root
+    }
+
+    fn short_waits() -> Waits {
+        let mut waits = Waits::product();
+        waits.lock = Duration::from_millis(500);
+        waits.poll = Duration::from_millis(5);
+        waits.grace = 2;
+        waits.release_step = Duration::from_millis(1);
+        waits.test_stop_hold = Duration::from_millis(80);
+        waits
+    }
+
+    fn stages(root: &Path) -> Vec<String> {
+        let mut out: Vec<String> = fs::read_dir(root.join(".contexture/tmp"))
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .filter(|n| n.starts_with("store-batch."))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort();
+        out
+    }
+
+    fn clean_disk(root: &Path) -> bool {
+        stages(root).is_empty()
+            && !root.join(".contexture/tmp/locks/store-notes.lock").exists()
+            && !root.join(".contexture/notes/k1").exists()
+            && !root.join(".contexture/notes/k2").exists()
+    }
+
+    fn direct_batch(root: &Path, stop: Stop) -> posix::Answer {
+        fn noop() {}
+        let arm_fn: fn() = noop;
+        let arm: &(dyn Fn() + Sync) = &arm_fn;
+        let root_b = os_bytes(root.as_os_str());
+        let ws = Workspace {
+            root: root_b.clone(),
+            drawer: q(&[&root_b, b"/.contexture"]),
+            fallback_tmp: q(&[&root_b, b"/.contexture/tmp/contexture-drain"]),
+            waits: short_waits(),
+        };
+        let argv: Vec<Vec<u8>> = vec![b"store.batch".to_vec(), b"notes".to_vec()];
+        let wire = b"action=put\nkey=k1\nvalue_b64=YTE=\naction=put\nkey=k2\nvalue_b64=YTI=\n";
+        let mut cursor = Cursor::new(wire.to_vec());
+        posix::call(Call {
+            workspace: Ok(ws),
+            name: b"posix".to_vec(),
+            place: Vec::new(),
+            args: &argv,
+            input: &mut cursor,
+            help: false,
+            move_token: Vec::new(),
+            scratch_root: Vec::new(),
+            stop,
+            pid: b"4242".to_vec(),
+            start_token: None,
+            nonce: Nonce::fixed(23),
+            local_time: fixed_time,
+            arm: Some(arm),
+            out: Sink::capture(),
+            err: Sink::capture(),
+        })
+    }
+
+    #[test]
+    fn staged_values_drain_helper() {
+        let Some(answer_path) = std::env::var_os("CTX_BATCH_STAGE_HELPER") else {
+            return;
+        };
+        let seam = std::env::var("CTX_BATCH_STAGE_SEAM").unwrap_or_else(|_| "app".to_string());
+        let root = scratch("helper");
+        let g = gate();
+        let (answer_tx, answer_rx) = mpsc::channel();
+        let g_probe = Arc::clone(&g);
+        let root_writer = root.clone();
+        let writer = std::thread::spawn(move || {
+            STAGE_VALUE_PROBE.with(|cell| {
+                *cell.borrow_mut() = Some(Box::new(move || {
+                    let (lock, cv) = &*g_probe;
+                    let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    st.entered = true;
+                    cv.notify_all();
+                    let deadline = Instant::now() + Duration::from_secs(10);
+                    while !st.release {
+                        let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                            break;
+                        };
+                        let (next, _) =
+                            cv.wait_timeout(st, left).unwrap_or_else(|e| e.into_inner());
+                        st = next;
+                    }
+                }));
+            });
+            let answer = direct_batch(&root_writer, Stop::none());
+            let _ = answer_tx.send(answer);
+        });
+        wait_entered(&g);
+        let mut note: Option<(i32, bool, bool, bool)> = None;
+        let seam_for_run = seam.clone();
+        let run_exit = |exit: &mut dyn FnMut(i32)| {
+            if seam_for_run == "shell" {
+                registry::shell_on_signal_with(143, &mut *exit);
+            } else {
+                registry::drain_and_exit_with(143, &mut *exit);
+            }
+        };
+        run_exit(&mut |code| {
+            let locked = registry::is_locked();
+            release_gate(&g);
+            let deadline = Instant::now() + Duration::from_millis(150);
+            let mut finished = false;
+            loop {
+                match answer_rx.try_recv() {
+                    Ok(_) => {
+                        finished = true;
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => break,
+                }
+            }
+            let disk = clean_disk(&root);
+            note = Some((code, locked, finished, disk));
+        });
+        let (code, locked, finished, disk) = note.expect("the seam ran");
+        assert_eq!(code, 143, "{seam}: the seam receives the exit code");
+        assert!(
+            locked,
+            "{seam}: the registry guard stays held through the seam"
+        );
+        assert!(
+            !finished,
+            "{seam}: the writer did not finish within 150 ms during the seam"
+        );
+        assert!(
+            disk,
+            "{seam}: the stage is removed and no lock stands at the seam"
+        );
+        let answer = answer_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the writer answers after the seam returns");
+        writer.join().expect("the writer thread ends");
+        assert_eq!(
+            answer.rc,
+            2,
+            "{seam}: the resumed writer refuses on its removed stage: {:?}",
+            String::from_utf8_lossy(&answer.stderr)
+        );
+        assert_eq!(
+            answer.stderr,
+            b"store.batch: error: action 2 (put 'k2'): cannot stage the value (ERR_STORAGE_WRITE)\n"
+        );
+        assert_eq!(
+            registry::occupancy(),
+            EMPTY,
+            "{seam}: the process lists read empty after the seam returns"
+        );
+        assert!(
+            clean_disk(&root),
+            "{seam}: no stage or lock is left after the seam"
+        );
+        let _ = fs::remove_dir_all(&root);
+        assert!(!root.exists(), "{seam}: the scratch is removed");
+        fs::write(&answer_path, format!("ok seam={seam}\n")).expect("the answer file");
+    }
+
+    #[test]
+    fn staged_values_drain_child_passes() {
+        if std::env::var_os("CTX_BATCH_STAGE_HELPER").is_some() {
+            return;
+        }
+        let exe = std::env::current_exe().expect("the test executable");
+        for seam in ["app", "shell"] {
+            let answer = std::env::temp_dir().join(format!(
+                "posix-batch-drain-answer-{}-{seam}",
+                std::process::id()
+            ));
+            let _ = fs::remove_file(&answer);
+            let mut child = Command::new(&exe)
+                .args([
+                    "--exact",
+                    "posix::batch::tests::staged_values_drain_helper",
+                    "--quiet",
+                    "--nocapture",
+                ])
+                .env("CTX_BATCH_STAGE_HELPER", &answer)
+                .env("CTX_BATCH_STAGE_SEAM", seam)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("the staged values helper child starts");
+            let mut out = child.stdout.take().expect("the child stdout");
+            let mut err = child.stderr.take().expect("the child stderr");
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let status = loop {
+                match child.try_wait().expect("the child status") {
+                    Some(status) => break status,
+                    None => {
+                        if Instant::now() >= deadline {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            panic!("the staged values helper child {seam} timed out");
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+            };
+            let mut stdout = String::new();
+            let mut stderr = String::new();
+            let _ = out.read_to_string(&mut stdout);
+            let _ = err.read_to_string(&mut stderr);
+            assert!(
+                status.success(),
+                "the staged values helper child {seam} failed: {status:?}\n{stdout}\n{stderr}"
+            );
+            let got = fs::read_to_string(&answer).expect("the answer file");
+            assert_eq!(got, format!("ok seam={seam}\n"));
+            let _ = fs::remove_file(&answer);
         }
     }
 }
