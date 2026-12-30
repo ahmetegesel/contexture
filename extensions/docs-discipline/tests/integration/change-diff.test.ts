@@ -214,7 +214,7 @@ describe('the gate runs every form', { concurrent: true }, () => {
 describe('the nudge runs both forms', { concurrent: true }, () => {
   const NUDGE = [
     'The workspace conventions bind: read them with ctx docs query workspace conventions; the summary of the rules is there.',
-    "[CONTEXT NUDGE: Task 'alpha']",
+    "[CONTEXT NUDGE: Scope 'alpha']",
     'Matched Docs: demo-orders/operational, demo-orders/order-flow',
     'Setup (demo-orders/operational):',
     '  run: Install dependencies; Start the dev server',
@@ -244,7 +244,7 @@ describe('the nudge runs both forms', { concurrent: true }, () => {
     const sb = fresh(base);
     const got = await docs(sb, ['nudge', 'backlog.md', ...ALL]);
     expect(got.code, got.stdout + got.stderr).toBe(0);
-    expect(got.stdout).toContain("[CONTEXT NUDGE: Task 'install-and-run-local']");
+    expect(got.stdout).toContain("[CONTEXT NUDGE: Scope 'install-and-run-local']");
     expect(got.stdout).toContain('Matched Docs: demo-orders/operational, demo-orders/order-flow, demo-web/cart-ui');
     expect(got.stdout).not.toContain('The workspace conventions bind');
   });

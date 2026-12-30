@@ -615,20 +615,21 @@ fn parse_note_update<'a>(
         ));
     }
     let has_replace = job.has_flag(b"replace") || job.has_flag(b"with");
-    let forms = usize::from(has_replace)
-        + usize::from(job.has_flag(b"add"))
-        + usize::from(job.has_flag(b"set"));
-    if forms != 1 || has_replace || job.has_flag(b"add") {
-        let t = if forms == 0 || forms > 1 || has_replace || job.has_flag(b"add") {
-            if job.has_flag(b"set") && !has_replace && !job.has_flag(b"add") {
-                unit_text::note_update_empty_value()
-            } else {
-                unit_text::note_update_one_form()
-            }
-        } else {
-            unit_text::note_update_one_form()
-        };
-        return Err(refuse_text(function, ERR_INVALID_ARGUMENT, t));
+    let has_add = job.has_flag(b"add");
+    let forms = usize::from(has_replace) + usize::from(has_add) + usize::from(job.has_flag(b"set"));
+    if (has_replace || has_add) && forms == 1 {
+        return Err(refuse_text(
+            function,
+            ERR_INVALID_ARGUMENT,
+            unit_text::note_update_set_only(),
+        ));
+    }
+    if forms != 1 {
+        return Err(refuse_text(
+            function,
+            ERR_INVALID_ARGUMENT,
+            unit_text::note_update_one_form(),
+        ));
     }
     let Some(value) = job.flag(b"set").filter(|v| !v.is_empty()) else {
         return Err(refuse_text(
@@ -837,20 +838,34 @@ pub fn answer_note_update(
     };
     let before = about_display(&old_rec);
     let after = about_display(&new_rec);
-    let refs = referrers(data, &note_address(&unit, &id));
+    let address = note_address(&unit, &id);
+    let refs = referrers(data, &address);
     let gate =
         crate::unit_records::scope::stamp_gate(job, data, Function::RecordNoteUpdate, act).ok()?;
-    let out = unit_text::note_update_answer(
-        &note_address(&unit, &id),
-        &id,
-        &labels(&new_rec.values(b"about")),
-        spec.reason.wrong(),
-        spec.reason.why(),
-        &before,
-        &after,
-        &refs,
-        gate.as_deref(),
-    );
+    let unchanged = plan.put(&crate::contract::Key::new(key.clone())).is_none();
+    let out = if unchanged {
+        unit_text::update_answer_unchanged(
+            &address,
+            b"about",
+            &before,
+            &after,
+            &refs,
+            false,
+            gate.as_deref(),
+        )
+    } else {
+        unit_text::note_update_answer(
+            &address,
+            &id,
+            &labels(&new_rec.values(b"about")),
+            spec.reason.wrong(),
+            spec.reason.why(),
+            &before,
+            &after,
+            &refs,
+            gate.as_deref(),
+        )
+    };
     Some(record_answer(function, out, Vec::new()))
 }
 

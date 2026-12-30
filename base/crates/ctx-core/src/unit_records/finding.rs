@@ -1405,7 +1405,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, spec.part),
                 );
             };
             let actions = if v == b"none" {
@@ -1451,7 +1451,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, spec.part),
                 );
             };
             let items: Vec<Vec<u8>> = if v == b"none" {
@@ -1774,7 +1774,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
                     return refuse_text(
                         function,
                         ERR_INVALID_ARGUMENT,
-                        unit_text::update_one_form(act),
+                        unit_text::update_set_only(act, spec.part),
                     );
                 };
                 let action = if v == b"none" {
@@ -1796,7 +1796,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
                     return refuse_text(
                         function,
                         ERR_INVALID_ARGUMENT,
-                        unit_text::update_one_form(act),
+                        unit_text::update_set_only(act, spec.part),
                     );
                 };
                 let items: Vec<Vec<u8>> = if v == b"none" {
@@ -2031,6 +2031,7 @@ pub fn answer_finding_update_join(
     let declared = need_decl(data, b"unit", &[b"unit", b"finding"], function, act).ok()?;
     let address = finding_address(&unit, &name);
     let refs = referrers(data, &address);
+    let unchanged = plan.put(&crate::contract::Key::new(key.clone())).is_none();
     let mut out = Vec::new();
     for a in &j.acts {
         let aj = joined_act_job(base, a.flags.clone());
@@ -2050,7 +2051,11 @@ pub fn answer_finding_update_join(
                 line_or_none(&new_rec, spec.part),
             ),
         };
-        let answer = if spec.reason.not_said() {
+        let answer = if unchanged {
+            unit_text::update_answer_unchanged(
+                &address, spec.part, &before, &after, &refs, false, None,
+            )
+        } else if spec.reason.not_said() {
             unit_text::update_answer_not_said(&address, spec.part, &before, &after, &refs, None)
         } else {
             unit_text::update_answer(
@@ -2067,7 +2072,7 @@ pub fn answer_finding_update_join(
         };
         out.extend_from_slice(&answer);
     }
-    if j.acts.len() >= 2 {
+    if !unchanged && j.acts.len() >= 2 {
         out.extend_from_slice(&unit_text::acts_landed(j.acts.len()));
     }
     if let Some(g) =
@@ -2109,6 +2114,7 @@ pub fn answer_finding_update(
             .ok()?;
     let new_flags = has_new_flag(job);
     let old_flags = has_old_flag(job);
+    let unchanged = plan.put(&crate::contract::Key::new(key.clone())).is_none();
     if old_flags && !new_flags {
         let summary = job.flag(b"summary").filter(|v| !v.is_empty());
         let part: &[u8] = if summary.is_some() {
@@ -2127,14 +2133,26 @@ pub fn answer_finding_update(
                 display_list(&builtin_refs(&new_rec, &declared)),
             )
         };
-        let out = unit_text::update_answer_not_said(
-            &address,
-            part,
-            &before,
-            &after,
-            &refs,
-            gate.as_deref(),
-        );
+        let out = if unchanged {
+            unit_text::update_answer_unchanged(
+                &address,
+                part,
+                &before,
+                &after,
+                &refs,
+                false,
+                gate.as_deref(),
+            )
+        } else {
+            unit_text::update_answer_not_said(
+                &address,
+                part,
+                &before,
+                &after,
+                &refs,
+                gate.as_deref(),
+            )
+        };
         return Some(record_answer(function, out, Vec::new()));
     }
     let parts: Vec<&[u8]> = FINDING_PARTS.to_vec();
@@ -2153,7 +2171,17 @@ pub fn answer_finding_update(
             line_or_none(&new_rec, spec.part),
         ),
     };
-    let out = if spec.reason.not_said() {
+    let out = if unchanged {
+        unit_text::update_answer_unchanged(
+            &address,
+            spec.part,
+            &before,
+            &after,
+            &refs,
+            false,
+            gate.as_deref(),
+        )
+    } else if spec.reason.not_said() {
         unit_text::update_answer_not_said(
             &address,
             spec.part,

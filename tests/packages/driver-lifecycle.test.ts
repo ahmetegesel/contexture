@@ -4,10 +4,10 @@ import { lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
 import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { holdMove } from '../support/locks';
-import { addFile, newPkg, recordText, writeManifest } from '../support/packages';
+import { recordText } from '../support/packages';
 import { alive } from '../support/procs';
 import { sandbox as scratch } from '../support/sandbox';
-import { stage, stageFormatOne } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { hookEnv, seam, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -137,22 +137,22 @@ describe.concurrent('a driver extension install: the answers up front', () => {
   });
 
   // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
-  it.skip('[the-engine-r22] the flags refuse rc 1 before anything is written: both answers, a driver setting on an uninstall, on a bare install, on a feature extension, an undeclared key, a bad value, a storage variable, and a required setting with no default left unanswered', SLOW, async () => {
+  // The other refusals this mixed case once carried run elsewhere: --backup-old with --delete-old
+  // together, --driver-config on a bare install, and --driver-config on a feature extension in
+  // tests/packages/package-verb.test.ts; the uninstall --driver-config refusal in
+  // tests/engine/driver-extensions-off.test.ts. The storage variable's decision is proven by the
+  // direct test package::tests::the_storage_variable_names_select_ctx_storage_keys_and_refuse_them_by_name;
+  // its door sites (install.rs:4232 behind :563, uninstall.rs:1459 behind :1432) are blocked
+  // while driver extensions are off.
+  it.skip('[the-engine-r22] the driver install\'s config schema refuses rc 1 before anything is written: an undeclared key, a bad value, and a required setting with no default left unanswered', SLOW, async () => {
     const sb = sandbox();
     await seed(sb);
     const p = twinPkg(sb, { config: 'limit: optional integer min 1 default 5\n  A test setting.\n' });
-    const f = newPkg(sb, 'pkg-feature');
-    addFile(f, 'rhythms/r.md', '@rhythm r\n  use when: never\n  activation: propose\n  1. STEP: r');
-    writeManifest(f);
     const req = twinPkg(sb, { name: 'twin-req', driver: 'twinreq', config: 'token: required string\n  A required setting with no default.\n' });
     const before = tree(sb);
     const cases: [Promise<Run>, string][] = [
-      [install(sb, p, '--backup-old', '--delete-old'), 'ctx: extension install: --backup-old and --delete-old together; give the one answer the human chose\n'],
-      [ctx(sb, ['extension', 'install', '--driver-config=limit=2']), 'ctx: extension install: --driver-config sets one driver extension\'s setting; name that extension\n'],
-      [install(sb, f, '--driver-config=limit=2'), "extension-install: --driver-config sets a driver extension's setting, and 'pkg-feature' is a feature extension\n"],
       [install(sb, p, '--backup-old', '--driver-config=size=2'), "extension-install: --driver-config=size=2: the 'twin' driver's config schema declares no key 'size'\n"],
       [install(sb, p, '--backup-old', '--driver-config=limit=zero'), "extension-install: --driver-config=limit=zero: key 'limit': takes an integer, not 'zero' (ERR_SCHEMA_VIOLATION)\n"],
-      [ctx(sb, ['extension', 'install', p, '--backup-old'], { CTX_STORAGE_DRIVER: 'posix' }), 'extension-install: the environment sets CTX_STORAGE_DRIVER; a storage variable can point a driver elsewhere, so unset it and run again\n'],
       [install(sb, req, '--backup-old'), "extension-install: installing 'twin-req' needs the 'twinreq' driver's setting 'token', which has no default; this needs the human's answer, a value given as --driver-config=token=<value>: relay the question and run it again with the value the human chooses (the answer is the human's, never a default)\n"],
     ];
     for (const [run, line] of cases) {
@@ -163,14 +163,6 @@ describe.concurrent('a driver extension install: the answers up front', () => {
       expect(r.stdout === '' || r.stdout.startsWith('extension install: preview of')).toBe(true);
     }
     await unchanged(sb, before);
-    // the uninstall flag refusal runs on a format 2 drawer: format 1's gate refuses uninstall first
-    const flagSb = stage('posix', 'drv-flags-uninstall');
-    const beforeFlag = tree(flagSb);
-    const flagR = await uninstall(flagSb, 'twin-pkg', '--driver-config=limit=2');
-    expect(flagR.code).toBe(1);
-    expect(flagR.stderr).toBe('ctx: extension uninstall: --driver-config sets a driver extension\'s setting at its install; an uninstall takes none\n');
-    expect(flagR.stdout).toBe('');
-    await unchanged(flagSb, beforeFlag);
   });
 
   // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.

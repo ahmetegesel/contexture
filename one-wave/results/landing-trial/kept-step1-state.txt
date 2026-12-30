@@ -1,0 +1,50 @@
+=== state after old uninstall --keep-data
+extensions dir:
+.contexture/extensions/.gitignore
+.contexture/extensions/.state/ast-doc-graph.files
+.contexture/extensions/.state/git.files
+.contexture/extensions/.state/retained/docs/data
+.contexture/extensions/.state/retained/docs/origin
+.contexture/extensions/.state/starter-rhythms.files
+.contexture/extensions/.state/toolchain-filters.files
+.contexture/extensions/modules/ast-doc-graph/README.md
+.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-graph
+.contexture/extensions/modules/ast-doc-graph/help/index
+.contexture/extensions/modules/ast-doc-graph/help/query
+.contexture/extensions/modules/ast-doc-graph/module
+.contexture/extensions/modules/git/laws
+.contexture/extensions/modules/git/module
+.contexture/extensions/modules/toolchain-filters/bin/toolchain-filter
+.contexture/extensions/modules/toolchain-filters/filter-rules/cargo-test
+.contexture/extensions/modules/toolchain-filters/filter-rules/compiler-errors
+.contexture/extensions/modules/toolchain-filters/filter-rules/go-test
+.contexture/extensions/modules/toolchain-filters/filter-rules/pytest
+.contexture/extensions/modules/toolchain-filters/filter-rules/vitest
+.contexture/extensions/modules/toolchain-filters/module
+.contexture/extensions/rhythms/debug.md
+.contexture/extensions/rhythms/work.md
+retained:
+--- /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-kept/.contexture/extensions/.state/retained/docs/origin
+package docs-discipline
+version 1.15.1
+module docs docs
+--- /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-kept/.contexture/extensions/.state/retained/docs/data
+# the docs module's store declaration: the corpus keyed by repo/slug, in the drawer beside the other modules' data
+root: .contexture/docs
+suffix: .md
+key: <repo>/<slug>
+docs files: 12
+docs keys:
+workspace/ast-doc-graph.md
+workspace/conventions.md
+workspace/docs-module.md
+workspace/extensions.md
+workspace/harness-plugins.md
+workspace/modules.md
+workspace/operations.md
+workspace/store.md
+workspace/system-map.md
+workspace/testing.md
+workspace/the-engine.md
+workspace/the-record.md
+config lines:

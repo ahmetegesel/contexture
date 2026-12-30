@@ -155,15 +155,28 @@ check of steps three to five taken on 2026-12-26 stand in the tables as follows:
 - **Step six mechanics**: the format 1 gate refuses every other command with `ctx: this
   workspace is at record format 1; run ctx migrate to move it to format 2 first
   (ERR_INVALID_TRANSITION)` and admits only `ctx migrate`, `extension install`, `extension
-  update <ext>`, `extension list`, `--version`, every help form, and the private hook reads
-  (`ctx _data root` under `CTX_HOOK_POINT=install`, and `root`, `get`, `list`, `scan`,
-  `search` under `CTX_HOOK_POINT=upgrade` while the freeze is held); fresh init writes format
+  update <ext>`, `extension list`, `extension catalog add`, `extension catalog update`,
+  `extension catalog list`, `--version`, every help form (a bare listed module word printing
+  its help included), and the private hook reads (`ctx _data root` under
+  `CTX_HOOK_POINT=install`, and `root`, `get`, `list`, `scan`, `search` under
+  `CTX_HOOK_POINT=upgrade` while the freeze is held); fresh init writes format
   2 with the rhythm module data and the unit and rhythm declarations seeded untraced; migrate
   runs `records-2`, `extension-data-format`, `record-format`, `records-cleanup`, holding the
   freeze through the hook landing and leaving `record.format: 1` on a refused landing so a
-  rerun resumes; its dry-run preview runs each upgrade hook in a scratch copy under
-  `.contexture/tmp/migrate-preview-<pid>-<module>` with `CTX_MIGRATE_DRY_RUN=1`, relaying
-  issues on stderr; the eight failure cases are pinned on copies.
+  rerun resumes; at record format 2 an old document whose record stands (a unit's old documents
+  beside the unit record, and a store `containers/<name>` declaration beside its `_decl/<name>`
+  record) is a leftover, never a source: the dry run and the run name each `old document <unit
+  or key>: its record stands; it is not a source; left in place` and every record, version, and
+  trace stays byte equal; cleanup removes an old document or old rhythm file only where that
+  run's backup holds it byte equal and leaves and names the rest (`records-cleanup: left old
+  document <key> in place: its record stands and the backup holds no byte-equal copy`); unit
+  reads answer over a cleanup-owed drawer while a direct old document address refuses naming
+  `ctx migrate`; a rerun refused at the storage freeze prints the resolver's own reason and
+  says to run `ctx migrate` again; its dry-run preview runs each upgrade hook in a scratch copy
+  under `.contexture/tmp/migrate-preview-<pid>-<module>` with `CTX_MIGRATE_DRY_RUN=1`, relaying
+  issues on stderr; the eight failure cases are pinned on copies, with the killed-after-switch
+  run worked on and run again with stamps and with none, and old documents brought back beside
+  standing records, pinned by the round five task 2 cases.
 
 What A40 takes back from the master's check and the earlier drafts:
 
@@ -207,7 +220,7 @@ Cross-pass decisions that stand and are carried in the tables:
 - `finding update`'s old and new calls are told apart by their flags: only today's flags
   and `--rhythm`, which passes through the old alias without switching old or new and stamps
   the unit, run the alias; old and new flags together map `--summary` and `--ref` to their
-  parts and land as one command of acts joined by `+`, each act one part with changed or
+  parts and land in one write, each act one part with changed or
   wrong recorded as `not_said`.
 - A lane sent out again gets a new wait by `ctx unit wait on ... --child=<lane>` setting the
   wait's `child` to `unit#<unit>/lane/<lane>` at birth (`--child` ruled 2026-12-26, RULED26
@@ -235,7 +248,7 @@ Cross-pass decisions that stand and are carried in the tables:
 - **Hook points, context pairs, firing rules, lifecycle names, the docs extension binding,
   and its version**: table 4 `hooks.md` sections 1 to 4; section 4 is the single home for the
   docs hook block (`scope-in-hand`, `load-end`, `install`, `uninstall`, `upgrade`,
-  `# data-format: 2`, `# version: 1.16.0`).
+  `# data-format: 2`, `# version: 1.16.1`).
 - **The docs extension's containers, field rows, write path, conversion, address mapping,
   and printing order**: table 5 `docs-containers.md` sections 1 to 5.
 
@@ -268,7 +281,7 @@ several answers; the table states what stands and what was taken back.
 | --- | --- | --- | --- | --- |
 | One | The load has no pages | The load keeps its pages as today, `ctx unit load <unit> [<page>]`, a page ending only where its budget ends, the new sections in the draft's order, a lane's load likewise; `load-end` fires after the last page with today's pairs; `load-pre` and `load-post` stay | Stands, provisional | Table 2 (1.6 load), table 4 (section 3, Q3 answered) |
 | Two | A child's records sit in the unit's own containers | A child writes inside its lane, the containers `scope`, `note`, `wait`, and `finding` declared a second time with the lane as parent, no lane field, the child naming its lane as the piece it works in on every act | Taken back by A40: a lane is one record with `brief`, `report`, `handed_from`, and journal entries in `journal` inside it; no nested lane containers; `--lane` on load only; the lane acts are `delegate`, `record`, `report` | Tables 1, 2, 3, 4 |
-| Three | The aliases invent what nobody said | Every alias runs with what the old verb took; a fact the new act requires and the old verb never took (changed or wrong, a why, a reason) is recorded as `not_said`, never invented and never refused; the new verbs go on requiring it | Stands, provisional | Tables 2, 1 |
+| Three | The aliases invent what nobody said | Plain aliases work with what the old verb took; an old flag an alias cannot carry refuses by name, naming the act that takes it instead; a fact the new act requires and the old verb never took (changed or wrong, a why, a reason) is recorded as `not_said`, never invented; the new verbs go on requiring it | Stands, provisional | Tables 2, 1 |
 | Four | A lane's report was one flag on one line | The report keeps an act of its own on standard input in today's section grammar (a section opening at column 0 as `NAME ::`, one section or the whole), stored as labelled parts; a later change is a correction | Stands in the report act on stdin, rewoven by A40: `ctx unit lane report` writes the whole report, refused when empty or lacking a section the brief names, and its landing closes the parent's wait as arrived; a lane has no conclude and no status | Tables 2 (1.3), 1 (2.8, 3.8), 3 (lane record row) |
 | Five | Two flags meant two things each | Plan edits take their scope as the optional operand every scope act takes; `--on` stays on whom on a wait; `--piece=<scope>` or `--piece=unit` on `rhythm take`, `gate close`, `gate skip`, and `word give`; `--scope` stays the brief's steps on `delegate` | The plan operand and `--on` on wait only stand; `--piece` and the rhythm take, gate, and word acts are taken back by A40 | Tables 2, 1 |
 | Six | The docs nudge loses its moment | One more hook point, `scope-in-hand`, fired after the write has landed when a scope is begun in hand, turned to, or turned in hand by ctx itself because work landed in it; a voice and no veto with no block word; pairs unit and scope; the docs extension binds `scope-in-hand` and `load-end` and no longer a scope's conclusion | Ruled by the human on 2026-12-25, no longer provisional | Tables 4, 2, 5 |
@@ -380,7 +393,7 @@ that answer; the remaining ones stand on the provisional answer.
   updates' parts (unit update without `refs`; finding update without `title`), forms,
   answers, referrer omission, closed-unit only wrong (CORR verdict 11, not provisional),
   concluded and dropped scope update, and old-call mapping including `--rhythm` pass-through
-  and old plus new flags landing as acts joined by `+`. Q38 no unit module container and no
+  and old plus new flags landing in one write. Q38 no unit module container and no
   rhythm record writes a removal record. Q39 the migration of rhythm files (a no-rhythm file
   left in place, named by the dry run, never removed by cleanup) and old unit last stamps,
   and the installer's untraced rhythm record writes and removals around the declaration
@@ -437,7 +450,7 @@ that answer; the remaining ones stand on the provisional answer.
   origin and extension. Q43 the load's one rhythm line labeled `rhythm:`. Q44 `ctx rhythm
   show`'s stamp hint line. Q45 the migration of rhythm files and unit last stamps (a
   no-rhythm file left named, never cleaned up). Q46 the installer's rhythm records written
-  untraced. Q51 `finding update`'s old and new flags, `--rhythm` pass-through, joined acts.
+  untraced. Q51 `finding update`'s old and new flags, `--rhythm` pass-through, old and new flags landing in one write.
 - Reads, hooks, and removal: Q16 search keeps the query first with `--unit`. Q17 `--json`
   stays wherever today's verb has it, the docs nudge reading the kept JSON scopes in hand.
   Q19 `list`, `diagnose`, and `migrate --sweep` stay. Q20 every act in section 3 refuses a
@@ -484,7 +497,7 @@ that answer; the remaining ones stand on the provisional answer.
   `scope-in-hand` (on begin in hand, turn-to, or ctx turning a waiting scope in hand) and
   `load-end`; the nudge reads the kept JSON scopes in hand (`ctx unit task list <unit>
   --status=progress --json`); whether it binds `scope-dropped` or `scope-reopened` and the
-  scope-selection spelling stay open. Q6 docs version 1.16.0 in module file and manifest
+  scope-selection spelling stay open. Q6 docs version 1.16.1 in module file and manifest
   (provisional). Q7 answered by step six: the format 1 gate admits the upgrade hook's private
   reads under `CTX_HOOK_POINT=upgrade` while the freeze is held. Q8 answered by
   docs-containers NC18. Q9 a lane report landing fires no hook point (provisional). Q10 the
@@ -550,7 +563,7 @@ Record and command divergences resolved:
 - Update answers print `what refers to it: <addresses>` and omit the line when nothing
   refers to it, across the five kind update rows and Q37 (and the pinned examples).
 - The five kind updates, Q37, commands 1.5, and section 2.1 agree: `finding update`'s old
-  and new flags land as acts joined by `+`, each with `not_said`, and `--rhythm` is not a new
+  and new flags land in one write, each with `not_said`, and `--rhythm` is not a new
   flag and passes through the old alias without switching old or new, stamping the unit (and
   the `finding update` row carries the same one-line pass-through).
 - The `ref` row says in place with a trace for unit, scope, and finding; set at `note add`
@@ -609,7 +622,7 @@ Hooks and docs divergences resolved:
   naming `ctx migrate` before migration; the new refusals are listed; the docs nudge read
   is the kept `ctx unit task list <unit> --status=progress --json`.
 - The hooks and docs tables agree on the five-point hook line block (`scope-in-hand`,
-  `load-end`, `install`, `uninstall`, `upgrade`, `# data-format: 2`, `# version: 1.16.0`),
+  `load-end`, `install`, `uninstall`, `upgrade`, `# data-format: 2`, `# version: 1.16.1`),
   table 4 section 4 as the single home; the upgrade hook's hand-back is one list per doc in
   the private door's wire form; the install hook at format 1 takes docs-containers NC18 and
   hooks Q8 is marked answered; the docs nudge binds `scope-in-hand` and `load-end`.
@@ -631,7 +644,7 @@ The six defects of the final consistency check, applied before this README's cou
    with old lines carried at migration and new journal ref lines written at birth by
    `lane record`.
 3. `unit-containers.md` Q37 mixed-flag rule carries the `--rhythm` pass-through and old plus
-   new flags landing as one command of acts joined by `+` with `not_said`, and the
+   new flags landing in one write with `not_said`, and the
    `finding update` row carries the same one-line `--rhythm` pass-through.
 4. `unit-containers.md` the five kind update rows and Q37 state that `what refers to it:
    <addresses>` is omitted when nothing refers to it.
@@ -704,16 +717,16 @@ finding details mark `details: present` without a command hint, a ride finding l
 appending `; details: present` after the statement when the finding carries details, the
 referenced-unit heading `REFERENCED <unit> (read only)`, finding update's `--part=details`
 in its three granular forms with standalone `--details` on settle and replace only, and the
-history read printing the old details body for all three forms).
+history read printing the old details body for all three forms), and on 2026-12-29 for round five task 3's sync of `commands.md` at branch head `45aca152` (the migrate row's one catalog route in the refusal over an old docs version, the kept data line's unconverted route in order and its `converted at data format 2; nothing owed` line, and the extension install, update, and catalog rows' one route with the official catalog pin moved first), and on 2026-12-29 for round five task 4's sync of `commands.md` (the migrate row's record-format loader replacement, backup `root/` folder, foreign staging, format 2 repair trigger, and the dry-run and run loader lines), and on 2026-12-29 for round five task 5's sync of `commands.md` (the leftovers measure and stray files: the kept `ctx unit list`, `ctx unit diagnose`, and `ctx unit migrate` rows brought to the unified count across nudge, diagnose, and dry run with records of no declared container, the link path with per-unit continuation under `--all`, a duplicate unit counted once and a folder that stays not counted emptied; the store check and list rows' kind lines, stray-by-key answers, sweep taking record leftovers and strays without touching a declaration, trace, or removal record, and records wording; README hashes recomputed), and on 2026-12-29 for round five task 6's sync of `commands.md` (the lane report miss, empty journal line and JSON shapes, and the open wait lane name in the load and the lane's own load, with README hashes and counts recomputed), and on 2026-12-29 for round five task 7's sync of `commands.md` (the history, events, refers, get, load, scope reopen, and wait arrived rows brought to the new reads: UTC-marked history lines with per-part before rules, store field-diff and declaration history, lane part histories, the reopened scope event form and updated and reopened address forms, UTC arrival examples, reopened active outcome omission in get, the closed-unit refers note, and the joined arrival `next: carry on` with the pinned events and history examples marked UTC, with README hashes and counts recomputed), and on 2026-12-29 for round five task 8's sync of `commands.md` (the unit, scope, finding, wait, and note update rows' usage lines with their set-only clauses, equal update unchanged answers, refs dedupe, set-only refusals naming `--set` alone, and ring refusals naming the chain; the check row's stored ring break and the load row's ring next line ending at the ring with the break command, with README hashes and counts recomputed), and on 2026-12-29 for round five task 12's sync of `commands.md`, `unit-containers.md`, `hooks.md`, and `docs-containers.md` (the transfer refusal's write-first order, the one joined form `ctx unit wait arrived ... + finding settle ...`, close requiring its outcome, docs-discipline 1.16.1, the format 1 gate's extension catalog verbs, the alias rule, driver extensions' off words, and the shipped starter work and authoring rhythm pins; README hashes and counts recomputed).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 867 | 149,691 | `9eb8662084ec0a0286ddd1296e6c0d98aca69267eac7976c48a0cace4537a352` |
-| `commands.md` | 1,893 | 325,227 | `7e8e631f91e823289f0f8fa918113b4a3eabe97741588b6b2602fb75ad9b5ce3` |
+| `unit-containers.md` | 867 | 149,667 | `3b1daa6593f98dc7b543244ec3a0c5d4a8bd82c4f3a72c0b6936ae4b6a89a4e6` |
+| `commands.md` | 1,928 | 348,797 | `8f417ada1c91ddef28fbb9dd3e8c29cd9b6ab1dddc8589911f06fac36f0478f0` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
-| `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
-| `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,811** | **818,236** | |
+| `hooks.md` | 633 | 75,762 | `7355edd56e8fbb89ef9a16dcbb5718410d0a7b4adb0543a2b075aa342e51fa19` |
+| `docs-containers.md` | 1,877 | 150,287 | `de88a4de19b7f98a57087d329a3f2a4f38148837ebbd59609dafebda808de9e1` |
+| **Total (five tables)** | **5,853** | **842,792** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

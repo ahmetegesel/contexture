@@ -303,6 +303,55 @@ pub enum RhythmTextError {
     NoRhythm(RhythmDefect),
 }
 
+impl RhythmDefect {
+    /// What the first defect says: its line number when the text locates one, and what is wrong
+    /// or missing there. A stamp line that is not the generated hint names the expected rhythm.
+    pub fn describe(&self, text: &[u8], name: &[u8]) -> (Option<usize>, Vec<u8>) {
+        use crate::wire::rhythm_text;
+        match self {
+            RhythmDefect::Empty => (None, rhythm_text::EMPTY.to_vec()),
+            RhythmDefect::NoHeader => (Some(1), rhythm_text::NO_HEADER.to_vec()),
+            RhythmDefect::BadHeader => (Some(1), rhythm_text::BAD_HEADER.to_vec()),
+            RhythmDefect::MissingUseWhen => (None, rhythm_text::MISSING_USE_WHEN.to_vec()),
+            RhythmDefect::DuplicateUseWhen => (None, rhythm_text::DUPLICATE_USE_WHEN.to_vec()),
+            RhythmDefect::EmptyUseWhen => (None, rhythm_text::EMPTY_USE_WHEN.to_vec()),
+            RhythmDefect::MissingActivation => (None, rhythm_text::MISSING_ACTIVATION.to_vec()),
+            RhythmDefect::DuplicateActivation => (None, rhythm_text::DUPLICATE_ACTIVATION.to_vec()),
+            RhythmDefect::BadActivation(v) => (None, rhythm_text::bad_activation(v)),
+            RhythmDefect::NoSteps => (None, rhythm_text::NO_STEPS.to_vec()),
+            RhythmDefect::BadStep { line } => (Some(*line), rhythm_text::BAD_STEP.to_vec()),
+            RhythmDefect::StepOrder { line, step } => (Some(*line), rhythm_text::step_order(*step)),
+            RhythmDefect::BadGate { line, gate } => (Some(*line), rhythm_text::bad_gate(gate)),
+            RhythmDefect::DuplicateGate { line, gate } => {
+                (Some(*line), rhythm_text::duplicate_gate(gate))
+            }
+            RhythmDefect::EmptyOutcome { line } => {
+                (Some(*line), rhythm_text::EMPTY_OUTCOME.to_vec())
+            }
+            RhythmDefect::BadStanding { line } => (Some(*line), rhythm_text::BAD_STANDING.to_vec()),
+            RhythmDefect::BadStandingName { line } => {
+                (Some(*line), rhythm_text::BAD_STANDING_NAME.to_vec())
+            }
+            RhythmDefect::StandingBeforeSteps { line } => {
+                (Some(*line), rhythm_text::STANDING_BEFORE_STEPS.to_vec())
+            }
+            RhythmDefect::UnexpectedLine { line } => {
+                let raw = text
+                    .split(|&c| c == b'\n')
+                    .nth(line.saturating_sub(1))
+                    .map(|r| r.strip_suffix(b"\r").unwrap_or(r))
+                    .unwrap_or(&[]);
+                let reason = if raw.starts_with(b"stamp:") {
+                    rhythm_text::stamp_hint(name)
+                } else {
+                    rhythm_text::UNEXPECTED_LINE.to_vec()
+                };
+                (Some(*line), reason)
+            }
+        }
+    }
+}
+
 fn parse_step_body(line: &[u8], line_no: usize) -> Result<(u64, Vec<u8>, Vec<u8>), RhythmDefect> {
     let s = trim(line);
     let digits = s.iter().take_while(|c| c.is_ascii_digit()).count();

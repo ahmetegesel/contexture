@@ -322,8 +322,25 @@ pub fn decl_of(l: &Loaded, label: &[u8], sink: &mut Output) -> Result<Decl, i32>
 /// The refusal's exit code, its line framed with the caller's label: a field is missing, unknown,
 /// or breaks its declared name.
 pub fn effective(l: &Loaded, rec: &[u8], label: &[u8], sink: &mut Output) -> Result<Vec<u8>, i32> {
-    let d = decl_of(l, label, sink)?;
-    fields::effective(&d, rec).map_err(|f| grammar(label, &f, sink))
+    match effective_result(l, rec) {
+        Ok(v) => Ok(v),
+        Err(f) => Err(grammar(label, &f, sink)),
+    }
+}
+
+/// The record's write forms with its declared fields applied, without printing: a malformed
+/// record or declaration answers its grammar error.
+///
+/// # Errors
+///
+/// Returns the declaration grammar's error when a field line is malformed or the record bytes
+/// are no record.
+pub fn effective_result(
+    l: &Loaded,
+    rec: &[u8],
+) -> Result<Vec<u8>, ctx_core::store_text::StoreTextError> {
+    let d = Decl::parse(&l.field_lines)?;
+    fields::effective(&d, rec)
 }
 
 /// The declared list fields and the built in ref, blank separated outputs aside: the core's one

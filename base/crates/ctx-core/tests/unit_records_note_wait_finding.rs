@@ -625,6 +625,7 @@ fn note_update_about_trace_referrers_and_text_refusal() {
         out,
         "updated unit#team-handbook/note/n4, part about: changed: the remote work section now has a scope of its own\n  before: no scope\n  now: remote-days\n  the trace keeps the whole piece as it stood\n  note n4 is now about remote-days; it leaves the front when remote-days concludes\nnext: carry on\n"
     );
+    apply_plan(&mut f, &plan);
 
     f.put(
         "team-handbook/scope/s",
@@ -897,7 +898,7 @@ fn wait_arrived_joined_finding_settle_is_one_write_and_turns_nothing_but_settles
     };
     assert_eq!(
         out,
-        "arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: if what came rules something, settle it; if it changes what is left, edit the plan\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n"
+        "arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: carry on\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n"
     );
 
     let job = job_of(
@@ -2152,14 +2153,52 @@ fn finding_update_refs_take_add_and_replace_and_check_each_address() {
             &["team-handbook", "HOLIDAY_DAYS"],
             &[
                 ("part", Some("refs")),
-                ("add", Some("file#web/gone.ts")),
+                ("add", Some("unit#team-handbook/finding/NOPE")),
                 ("changed", Some("grounding")),
             ],
         ),
     );
     assert_eq!(
         line,
-        "refused: finding update: file#web/gone.ts names nothing; check the address or drop it (--set)"
+        "refused: finding update: unit#team-handbook/finding/NOPE names nothing; check the address or drop the flag (--add)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some("refs")),
+                ("replace", Some("unit#team-handbook/finding/NOPE")),
+                ("with", Some("file#web/d.ts")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: finding update: unit#team-handbook/finding/NOPE names nothing; check the old address or drop the flag (--replace)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some("refs")),
+                ("replace", Some("file#web/b.ts")),
+                ("with", Some("unit#team-handbook/finding/NOPE")),
+                ("changed", Some("grounding")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: finding update: unit#team-handbook/finding/NOPE names nothing; check the new address or drop the flag (--with)"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 
@@ -2239,4 +2278,290 @@ fn note_add_wait_on_and_finding_settle_stamp_the_unit_and_print_the_gate() {
     );
     let (plan, _, _) = planned(&f, job);
     assert!(put_value(&plan, "u").unwrap().contains("step: \"2\"\n"));
+}
+
+// ---------------------------------------------------------------- equal updates, set-only parts, refs
+
+fn equal_update_fixture() -> Fake {
+    let mut f = base_fake();
+    f.put(
+        "u/finding/F",
+        &finding_record("A fact", "stands", "reason: \"because\""),
+    );
+    f.put("u/wait/w1", &wait_record("human", "x", &[], "open", ""));
+    f.put(
+        "u/note/n1",
+        "text: \"a note\"\nabout: \"unit#u/scope/find-the-drop\"\nstatus: \"in_front\"\n",
+    );
+    f
+}
+
+type EqualCase = (
+    fn(RecordJob) -> Job,
+    &'static [&'static str],
+    Flags,
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+#[test]
+fn finding_wait_note_equal_update_answers_unchanged() {
+    let f = equal_update_fixture();
+    let cases: Vec<EqualCase> = vec![
+        (
+            Job::RecordFindingUpdate,
+            &["u", "F"],
+            &[
+                ("part", Some("statement")),
+                ("set", Some("A fact")),
+                ("changed", Some("same fact")),
+            ],
+            "u/finding/F",
+            "unit#u/finding/F",
+            "statement",
+        ),
+        (
+            Job::RecordFindingUpdate,
+            &["u", "F"],
+            &[
+                ("part", Some("statement")),
+                ("replace", Some("A fact")),
+                ("with", Some("A fact")),
+                ("changed", Some("same fact")),
+            ],
+            "u/finding/F",
+            "unit#u/finding/F",
+            "statement",
+        ),
+        (
+            Job::RecordWaitUpdate,
+            &["u", "w1"],
+            &[
+                ("part", Some("for")),
+                ("set", Some("x")),
+                ("changed", Some("same wait")),
+            ],
+            "u/wait/w1",
+            "unit#u/wait/w1",
+            "for",
+        ),
+        (
+            Job::RecordWaitUpdate,
+            &["u", "w1"],
+            &[
+                ("part", Some("for")),
+                ("replace", Some("x")),
+                ("with", Some("x")),
+                ("changed", Some("same wait")),
+            ],
+            "u/wait/w1",
+            "unit#u/wait/w1",
+            "for",
+        ),
+        (
+            Job::RecordNoteUpdate,
+            &["u", "n1"],
+            &[
+                ("part", Some("about")),
+                ("set", Some("find-the-drop")),
+                ("changed", Some("same scope")),
+            ],
+            "u/note/n1",
+            "unit#u/note/n1",
+            "about",
+        ),
+    ];
+    for (variant, operands, flags, key, address, part) in cases {
+        let before = match part {
+            "about" => "find-the-drop",
+            "for" => "x",
+            _ => "A fact",
+        };
+        let expected = format!(
+            "unchanged {address}, part {part}: nothing changes\n  before: {before}\n  now: {before}\nnext: carry on\n"
+        );
+        for call in ["first", "later"] {
+            let job = job_of(variant, operands, flags);
+            let (plan, data, job) = planned(&f, job);
+            assert!(
+                plan.put(&ctx_core::contract::Key::new(key.as_bytes().to_vec()))
+                    .is_none(),
+                "{part} {call} lands nothing"
+            );
+            assert!(trace_values(&plan).is_empty(), "{part} {call} no trace");
+            let out = match job.answer(&data, &plan, &Landing::all()) {
+                Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(out, expected, "{part} {call}");
+        }
+    }
+}
+
+#[test]
+fn note_wait_finding_set_only_parts_refuse_add_and_replace_naming_set_alone() {
+    let f = equal_update_fixture();
+    for part in ["settled_in", "digests"] {
+        let expected = format!(
+            "refused: finding update: {part} takes --set alone; give one part and one form (--set) with --changed or --wrong"
+        );
+        for flags in [
+            vec![
+                ("part", Some(part)),
+                ("add", Some("x")),
+                ("changed", Some("why")),
+            ],
+            vec![
+                ("part", Some(part)),
+                ("replace", Some("a")),
+                ("with", Some("b")),
+                ("changed", Some("why")),
+            ],
+        ] {
+            let (line, code) = refused(&f, job_of(Job::RecordFindingUpdate, &["u", "F"], &flags));
+            assert_eq!(line, expected, "{part}");
+            assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+        }
+    }
+    for part in ["on", "about", "read_at", "finding"] {
+        let expected = format!(
+            "refused: wait update: {part} takes --set alone; give one part and one form (--set) with --changed or --wrong"
+        );
+        for flags in [
+            vec![
+                ("part", Some(part)),
+                ("add", Some("x")),
+                ("changed", Some("why")),
+            ],
+            vec![
+                ("part", Some(part)),
+                ("replace", Some("a")),
+                ("with", Some("b")),
+                ("changed", Some("why")),
+            ],
+        ] {
+            let (line, code) = refused(&f, job_of(Job::RecordWaitUpdate, &["u", "w1"], &flags));
+            assert_eq!(line, expected, "{part}");
+            assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+        }
+    }
+    for flags in [
+        vec![
+            ("part", Some("about")),
+            ("add", Some("find-the-drop")),
+            ("changed", Some("why")),
+        ],
+        vec![
+            ("part", Some("about")),
+            ("replace", Some("find-the-drop")),
+            ("with", Some("find-the-drop")),
+            ("changed", Some("why")),
+        ],
+    ] {
+        let (line, code) = refused(&f, job_of(Job::RecordNoteUpdate, &["u", "n1"], &flags));
+        assert_eq!(
+            line,
+            "refused: note update: about takes --set alone; give --part=about with --set and --changed or --wrong"
+        );
+        assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+    }
+}
+
+#[test]
+fn finding_refs_add_and_replace_never_duplicate() {
+    let mut f = base_fake();
+    f.put("u/note/n1", "text: \"one\"\nstatus: \"in_front\"\n");
+    f.put("u/note/n2", "text: \"two\"\nstatus: \"in_front\"\n");
+    f.put(
+        "u/finding/F",
+        &finding_record(
+            "A fact",
+            "stands",
+            "reason: \"because\"\nref: \"unit#u/note/n1\"\nref: \"unit#u/note/n2\"",
+        ),
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "F"],
+        &[
+            ("part", Some("refs")),
+            ("replace", Some("unit#u/note/n2")),
+            ("with", Some("unit#u/note/n1")),
+            ("changed", Some("one address")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/F").expect("updated finding");
+    assert_eq!(
+        stored.matches("ref: \"unit#u/note/n1\"").count(),
+        1,
+        "{stored}"
+    );
+    assert!(!stored.contains("ref: \"unit#u/note/n2\""), "{stored}");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(out.contains("  now: unit#u/note/n1\n"), "{out}");
+    assert!(!out.contains("unit#u/note/n1, unit#u/note/n1"), "{out}");
+    apply_plan(&mut f, &plan);
+
+    // replace the only address with itself and add an existing address both answer unchanged
+    for flags in [
+        vec![
+            ("part", Some("refs")),
+            ("replace", Some("unit#u/note/n1")),
+            ("with", Some("unit#u/note/n1")),
+            ("changed", Some("same")),
+        ],
+        vec![
+            ("part", Some("refs")),
+            ("add", Some("unit#u/note/n1")),
+            ("changed", Some("same")),
+        ],
+    ] {
+        let job = job_of(Job::RecordFindingUpdate, &["u", "F"], &flags);
+        let (plan, data, job) = planned(&f, job);
+        assert!(plan
+            .put(&ctx_core::contract::Key::new(b"u/finding/F".to_vec()))
+            .is_none());
+        let out = match job.answer(&data, &plan, &Landing::all()) {
+            Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+            other => panic!("{other:?}"),
+        };
+        assert!(
+            out.starts_with("unchanged unit#u/finding/F, part refs: nothing changes\n"),
+            "{out}"
+        );
+    }
+
+    // a set list with one address twice keeps it once in first-seen order
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "F"],
+        &[
+            ("part", Some("refs")),
+            (
+                "set",
+                Some("unit#u/note/n2, unit#u/note/n2, unit#u/note/n1"),
+            ),
+            ("changed", Some("whole list")),
+        ],
+    );
+    let (plan, _, _) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/F").expect("updated finding");
+    let first_n2 = stored.find("ref: \"unit#u/note/n2\"").expect("n2");
+    let first_n1 = stored.find("ref: \"unit#u/note/n1\"").expect("n1");
+    assert!(first_n2 < first_n1, "{stored}");
+    assert_eq!(
+        stored.matches("ref: \"unit#u/note/n2\"").count(),
+        1,
+        "{stored}"
+    );
+    assert_eq!(
+        stored.matches("ref: \"unit#u/note/n1\"").count(),
+        1,
+        "{stored}"
+    );
 }

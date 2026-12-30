@@ -1,0 +1,12 @@
+ctx migrate: plan (record.format 2, written by ctx 0.96.0)
+  step records-cleanup: remove 1 old documents and 0 old rhythm files after the format switch; the backup holds them
+old document one-wave-records-and-commands/state: its record stands; it is not a source; left in place
+ctx migrate: 1 step, resuming from the last stamped step
+resume: record-format already stamped at ctx 0.96.0 2026-12-30T02:16:39
+ctx migrate: storage freeze taken with driver 'posix'
+ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-guide/.contexture/backups/migrate-20261230-021639-46788
+old document one-wave-records-and-commands/state: its record stands; it is not a source; left in place
+  records-cleanup: removed 0 old documents and 0 old rhythm files after the switch; the backup holds them; left 1 in place
+records-cleanup: left old document one-wave-records-and-commands/state in place: its record stands and the backup holds no byte-equal copy
+step records-cleanup: done; stamped
+migrated: 1 step; record.format 2, written by ctx 0.96.0

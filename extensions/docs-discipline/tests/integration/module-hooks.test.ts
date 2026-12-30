@@ -108,8 +108,8 @@ describe('the docs module handlers on scope-in-hand and load-end, in order on on
     expect(start.code, start.stderr).toBe(0);
     const r = await lifecycle(handlers, 'scope-in-hand', { CTX_UNIT: 'handlers-demo', CTX_SCOPE: 'start-nudge' });
     expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout.match(/^\[CONTEXT NUDGE: Task 'start-nudge'\]$/gm)).toHaveLength(1);
-    expect(r.stdout).toContain(`${CONVENTIONS_LINE}\n[CONTEXT NUDGE: Task 'start-nudge']`);
+    expect(r.stdout.match(/^\[CONTEXT NUDGE: Scope 'start-nudge'\]$/gm)).toHaveLength(1);
+    expect(r.stdout).toContain(`${CONVENTIONS_LINE}\n[CONTEXT NUDGE: Scope 'start-nudge']`);
   });
 
   it('RS4d [docs-module-r26, modules-r5] a finished task prints no nudge and an in-hand one does', async () => {
@@ -122,7 +122,7 @@ describe('the docs module handlers on scope-in-hand and load-end, in order on on
     expect(start.code, start.stderr).toBe(0);
     const r = await lifecycle(handlers, 'scope-in-hand', { CTX_UNIT: 'handlers-demo', CTX_SCOPE: 'reopen-me' });
     expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout).toContain("[CONTEXT NUDGE: Task 'reopen-me']");
+    expect(r.stdout).toContain("[CONTEXT NUDGE: Scope 'reopen-me']");
     const done = await unit(handlers, 'task', 'complete', 'handlers-demo', 'reopen-me', '--evidence=covered');
     expect(done.code, done.stderr).toBe(0);
     expect(done.stdout).not.toContain('[CONTEXT NUDGE');
@@ -184,10 +184,10 @@ describe('the docs module handlers on a workspace without the conventions doc', 
     expect(start.code, start.stderr).toBe(0);
     const scope = await lifecycle(bare, 'scope-in-hand', { CTX_UNIT: 'handlers-bare', CTX_SCOPE: task });
     expect(scope.code, scope.stderr).toBe(0);
-    expect(scope.stdout).toContain(`[CONTEXT NUDGE: Task '${task}']`);
+    expect(scope.stdout).toContain(`[CONTEXT NUDGE: Scope '${task}']`);
     expect(scope.stdout).not.toContain(CONVENTIONS_LINE);
     const last = await lastPage();
-    expect(last.stdout).toContain(`[CONTEXT NUDGE: Task '${task}']`);
+    expect(last.stdout).toContain(`[CONTEXT NUDGE: Scope '${task}']`);
     expect(last.stdout).not.toContain(CONVENTIONS_LINE);
   });
 });

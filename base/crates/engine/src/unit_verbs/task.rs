@@ -822,6 +822,9 @@ fn alias_parse_fields(sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> Result
         line(&cat(&[&label, b": error: missing unit argument"]), sink);
         return Err(1);
     };
+    if unit.first() == Some(&b'-') {
+        return Err(unknown(&label, &alias::flag_name(unit), sink));
+    }
     if wire::unit_ok(&label, unit, sink) != 0 {
         return Err(1);
     }
@@ -1099,6 +1102,9 @@ fn alias_status(
         line(&cat(&[&label, b": error: missing unit argument"]), sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(&label, &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(&label, unit, sink) != 0 {
         return 1;
     }
@@ -1106,6 +1112,9 @@ fn alias_status(
         line(&cat(&[&label, b": error: missing task slug"]), sink);
         return 1;
     };
+    if slug.first() == Some(&b'-') {
+        return unknown(&label, &alias::flag_name(slug), sink);
+    }
     let mut evidence: Vec<u8> = Vec::new();
     let mut reason: Vec<u8> = Vec::new();
     let mut has_reason = false;
@@ -1293,6 +1302,9 @@ fn alias_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         line(b"task list: error: missing unit argument", sink);
         return 1;
     };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"task list", &alias::flag_name(unit), sink);
+    }
     if wire::unit_ok(b"task list", unit, sink) != 0 {
         return 1;
     }

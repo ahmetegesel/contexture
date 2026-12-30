@@ -7,7 +7,7 @@ use crate::views::Inputs;
 use ctx_core::contract::Answer;
 use ctx_core::job::{Board as BoardJob, Caller, Job};
 
-use super::wire::{self, line};
+use super::wire::{self, line, unknown};
 
 /// The board's stdout, its view warnings, the record's held warning, and its rc.
 pub struct Board {
@@ -18,7 +18,15 @@ pub struct Board {
 }
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let [unit] = args else { return usage(sink) };
+    let Some(unit) = args.first() else {
+        return usage(sink);
+    };
+    if unit.first() == Some(&b'-') {
+        return unknown(b"board", &super::alias::flag_name(unit), sink);
+    }
+    if let Some(extra) = args.get(1) {
+        return unknown(b"board", extra, sink);
+    }
     if let Ok(Some(bytes)) = super::records_wire::read_unit_record(inputs, unit) {
         return super::load::run_record(inputs, std::slice::from_ref(unit), sink, Some(bytes));
     }

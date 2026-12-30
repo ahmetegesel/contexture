@@ -71,6 +71,19 @@ fn bare_driver_config_refusal(dcfg: &[u8]) -> Option<&'static [u8]> {
     }
 }
 
+/// The refusal when a verb other than install carries --driver-config: only an install sets a
+/// driver extension's setting.
+fn driver_config_verb_refusal(verb: &[u8]) -> Option<(i32, &'static [u8])> {
+    if verb == b"install" {
+        None
+    } else {
+        Some((
+            1,
+            &b"--driver-config sets a driver extension's setting at its install; an uninstall takes none"[..],
+        ))
+    }
+}
+
 /// An extension name: letters, digits, dot, underscore, hyphen, not empty and not starting with a
 /// dot.
 fn pkg_name_ok(n: &[u8]) -> bool {
@@ -5041,8 +5054,8 @@ impl P<'_> {
                     name: b"driver-config",
                     value: Some(pair),
                 } => {
-                    if verb != b"install" {
-                        return say(1, b"--driver-config sets a driver extension's setting at its install; an uninstall takes none", sink);
+                    if let Some((rc, line)) = driver_config_verb_refusal(verb) {
+                        return say(rc, line, sink);
                     }
                     let shaped = pair.first().is_some_and(u8::is_ascii_alphabetic)
                         && pair
@@ -5653,7 +5666,9 @@ fn containers_of(lines: &[Rec]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{as_ok, bare_driver_config_refusal, jq, old_answer_flag};
+    use super::{
+        as_ok, bare_driver_config_refusal, driver_config_verb_refusal, jq, old_answer_flag,
+    };
 
     #[test]
     fn the_old_copy_answer_flags_accept_one_answer_and_refuse_two_together() {
@@ -5692,6 +5707,18 @@ mod tests {
             Some(&b"extension install: --driver-config sets one driver extension's setting; name that extension"[..])
         );
         assert_eq!(bare_driver_config_refusal(b""), None);
+    }
+
+    #[test]
+    fn a_driver_config_on_an_uninstall_refuses_naming_its_install() {
+        assert_eq!(
+            driver_config_verb_refusal(b"uninstall"),
+            Some((
+                1,
+                &b"--driver-config sets a driver extension's setting at its install; an uninstall takes none"[..]
+            ))
+        );
+        assert_eq!(driver_config_verb_refusal(b"install"), None);
     }
 
     #[test]

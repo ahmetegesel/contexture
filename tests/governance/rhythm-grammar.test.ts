@@ -69,11 +69,11 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
   });
 
   it.each([
-    ['a missing use when line', DEBUG.replace(/^ {2}use when:.*\n/m, ''), 'the text is no rhythm; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
-    ['an activation outside propose and auto', DEBUG.replace('activation: propose', 'activation: banana'), 'the text is no rhythm; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
+    ['a missing use when line', DEBUG.replace(/^ {2}use when:.*\n/m, ''), 'the text is no rhythm, no use when line; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
+    ['an activation outside propose and auto', DEBUG.replace('activation: propose', 'activation: banana'), 'the text is no rhythm, the activation reads not as propose or auto: banana; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
     ['an @rhythm name that is not the file name', DEBUG.replace('@rhythm debug', '@rhythm other'), 'the header names other, not debug; write one rhythm under its own name (stdin)'],
-    ['a step numbering gap', DEBUG.replace(/^ {2}2\. TRACE:.*\n/m, ''), 'the text is no rhythm; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
-    ['a gate outside the stamp grammar', DEBUG.replace('2. TRACE:', '2. TRACE & TRACK:'), 'the text is no rhythm; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
+    ['a step numbering gap', DEBUG.replace(/^ {2}2\. TRACE:.*\n/m, ''), 'the text is no rhythm, line 5: step 3 is out of order; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
+    ['a gate outside the stamp grammar', DEBUG.replace('2. TRACE:', '2. TRACE & TRACK:'), 'the text is no rhythm, line 5: the gate TRACE & TRACK is not an upper case gate name; write @rhythm debug at column 0 with use when, activation, and numbered steps (stdin)'],
   ])('[modules-r-6l2ti] a planted %s is refused by rhythm write and lands no record', async (_label, body, defect) => {
     expect(body).not.toBe(DEBUG);
     const sb = stage('posix', 'rhythm-grammar-plant');

@@ -629,11 +629,16 @@ write	backups	base/crates/engine/src/migrate/records.rs	one old unit, store, or 
 write	backups	base/crates/engine/src/migrate/records.rs	one old rhythm file copied into the migration backup before the format 2 step	if !ensure_parent(&at) || std::fs::write(path_of(&at), &bytes).is_err() {
 write	backups	base/crates/engine/src/migrate/records.rs	one existing payload text copied into the migration backup before the record format step replaces it	if !ensure_parent(&to) || std::fs::write(path_of(&to), &bytes).is_err() {
 write	overlay	base/crates/engine/src/migrate/records.rs	the new unit and rhythm module data declarations written before their records land	if !ensure_parent(&at) || std::fs::write(path_of(&at), bytes).is_err() {
-write	overlay	base/crates/engine/src/migrate/records.rs	an old installed rhythm file removed after the format switch, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
+write	overlay	base/crates/engine/src/migrate/records.rs	an old installed or workspace rhythm file removed after the format switch, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
 write	overlay	base/crates/engine/src/migrate/records.rs	the old installed rhythm folder removed after its files, the backup holding them	let _ = remove_tree(&ext_dir);
-write	overlay	base/crates/engine/src/migrate/records.rs	an old workspace rhythm file holding no rhythm removed after the format switch, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
 write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint folder under the migration's resume state, so a killed run resumes at the next unit	if !mkdir_p(&q(&[&self.dir, b"/unit-steps/", step.id()])) {
 write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint written under the migration's resume state after its batch landed	std::fs::write(path_of(&at), body).is_ok()
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy config read as current format 2 so its hook's private read passes the format 1 gate	std::fs::write(path_of(&at), &out).is_ok()
 write	overlay	base/crates/engine/src/migrate/upgrade.rs	an old format-1 document at an incoming migrated record key removed before landing, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
+write	overlay	base/crates/engine/src/migrate.rs	the record-format step's loader write at a root loader or the staged loader for a foreign AGENTS.md, equal bytes left alone	if !ensure_parent(at) || std::fs::write(path_of(at), loader).is_err() {
+write	backups	base/crates/engine/src/migrate.rs	a root loader's old bytes copied into the migration backup's root folder before the record-format step replaces it	if !ensure_parent(&to) || !copy_file(&e.at, &to) {
+write	store	base/crates/engine/src/store_verbs/check.rs	a leftover record the store sweep deletes under the store root	if !remove_file(&src) {
+write	backups	base/crates/engine/src/store_verbs/check.rs	the store sweep's stamped backup folder for a leftover record, made under the drawer's backups folder	if !mkdir_p(&parent) {
+write	backups	base/crates/engine/src/store_verbs/check.rs	the store sweep moves a leftover record into the stamped backup folder	if !move_entry(&src, &dst) {
+write	store	base/crates/engine/src/store_verbs/check.rs	the store sweep removes the folders its removed records left empty, up to the store root	if std::fs::remove_dir(path_of(&dir)).is_err() {
 write	scratch	base/crates/storage/src/count.rs	the standing storage-call, census trace, and child-start files appended under the test-only CTX_TEST_* paths	let mut f = std::fs::OpenOptions::new()

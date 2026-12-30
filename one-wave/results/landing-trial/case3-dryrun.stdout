@@ -1,0 +1,4 @@
+ctx migrate: plan (record.format 2, written by ctx 0.96.0)
+  step records-cleanup: remove 1 old documents and 0 old rhythm files after the format switch; the backup holds them
+old document one-wave-records-and-commands/state: its record stands; it is not a source; left in place
+dry run: 1 step, nothing written

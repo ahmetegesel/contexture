@@ -1,0 +1,23 @@
+=== backup counts
+total files 11050
+records/unit files 9968
+records/store files 966
+old-rhythms files 6
+records/unit+store counts sum 10934
+=== backup top dirs
+Bk/extensions
+Bk/extensions/docs
+Bk/old-rhythms
+Bk/old-rhythms/extensions
+Bk/old-rhythms/rhythms
+Bk/payload
+Bk/payload/.contexture
+Bk/records
+Bk/records/ideas
+Bk/records/store
+Bk/records/unit
+Bk/root
+=== old docs remaining in copy
+       1
+old doc files in docs root:        0
+old rhythm files remaining:        2 workspace,        0 extension

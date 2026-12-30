@@ -578,3 +578,36 @@ pub fn refused_line(sink: &mut Output, msg: &[u8]) -> i32 {
     sink.err(&line);
     1
 }
+
+/// A flag token's name alone: the stretch before any `=` value.
+pub fn flag_name(token: &[u8]) -> Vec<u8> {
+    token.split(|&c| c == b'=').next().unwrap_or(token).to_vec()
+}
+
+/// The first positional argument that reads as a flag, its flag name alone; none when no
+/// positional slot begins with a dash.
+pub fn positional_flag(args: &[Vec<u8>]) -> Option<Vec<u8>> {
+    args.iter()
+        .find(|a| a.first() == Some(&b'-') && a.len() > 1)
+        .map(|a| flag_name(a))
+}
+
+/// Refuse a flag found in an alias's positional slot, naming the alias, the flag, and how to
+/// write the value by place instead, rc 1.
+pub fn refuse_positional_flag(act: &[u8], flag: &[u8], next: &[u8], sink: &mut Output) -> i32 {
+    let line = cat(&[
+        b"refused: ",
+        act,
+        b": ",
+        flag,
+        b" is not a flag of the alias; ",
+        next,
+    ]);
+    sink.err(&cat(&[&line, b"\n"]));
+    1
+}
+
+/// Refuse a flag in an alias's positional slot in the shared unknown-option line, rc 1.
+pub fn refuse_slot_flag(label: &[u8], flag: &[u8], sink: &mut Output) -> i32 {
+    crate::unit_verbs::wire::unknown(label, flag, sink)
+}

@@ -9,6 +9,22 @@ use super::board;
 use super::wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if super::records_wire::record_world(inputs) {
+        let unit = args
+            .iter()
+            .find(|a| wire::slug_ok(a))
+            .map(Vec::as_slice)
+            .unwrap_or(b"<unit>");
+        wire::out(
+            &wire::cat(&[
+                b"ctx unit refresh is gone: no refresh sweep; a conclusion's answer is the last look and the plan is tidied before a context ends; carry on (ctx unit load ",
+                unit,
+                b")\n",
+            ]),
+            sink,
+        );
+        return 0;
+    }
     let [slug] = args else {
         wire::line(b"usage: ctx unit refresh <slug>", sink);
         return 1;
@@ -16,17 +32,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     if !wire::slug_ok(slug) {
         wire::line(b"usage: ctx unit refresh <slug>", sink);
         return 1;
-    }
-    if super::records_wire::unit_takes_records(inputs, slug) {
-        wire::out(
-            &wire::cat(&[
-                b"ctx unit refresh is gone: no refresh sweep; a conclusion's answer is the last look and the plan is tidied before a context ends; carry on (ctx unit load ",
-                slug,
-                b")\n",
-            ]),
-            sink,
-        );
-        return 0;
     }
     let mut relay: Vec<u8> = Vec::new();
     if let Ok(b) = board::body(inputs, slug, sink) {

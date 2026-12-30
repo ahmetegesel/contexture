@@ -1,11 +1,16 @@
 //! The format 2 step of ctx migrate: the unit module's own records, the store's declarations
 //! and records (details among them), the ideas, the rhythm files, and each unit's last stamp
 //! converted by `ctx_core::unit_records::convert` and landed through the shared record path
-//! under the migration's freeze held as a value. The dry run prints the conversion counts with
-//! every drop named, the renames listed, the modules declaring nothing named, and writes
-//! nothing. The backup holds every old unit state and every old rhythm file before any write;
-//! per-unit checkpoints let a killed run resume at the next unit. Old documents and old rhythm
-//! files are removed only after the format switch, the backup holding them.
+//! under the migration's freeze held as a value. At record format 2 the record decides: an old
+//! document whose record stands (the unit record for old unit documents, `_decl/<name>` for old
+//! store declarations) is a leftover and never a source, and a new-format record carrying
+//! `_version` is never a source. The dry run prints the conversion counts with every drop named,
+//! the renames listed, the modules declaring nothing named, and every standing old document
+//! named; the run names each standing old document too, and neither writes. The backup holds
+//! every old unit state and every old rhythm file before any write; per-unit checkpoints let a
+//! killed run resume at the next unit. Old documents and old rhythm files are removed only
+//! after the format switch, and only where this run's backup holds them byte equal; every other
+//! is left in place and named.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,11 +74,23 @@ pub(crate) struct KeptData {
 pub(crate) struct RecordsPlan {
     pub(crate) converted: Migrated,
     pub(crate) unit_counts: BTreeMap<Vec<u8>, UnitRecordCounts>,
+    /// every old unit document key present at plan time, sources and standing leftovers alike
+    /// (backed up and considered by cleanup)
     pub(crate) old_unit_keys: Vec<Vec<u8>>,
+    /// every old store key gathered as old data present at plan time (old declarations,
+    /// standing declarations left in place, and old-format records); a new-format record
+    /// carrying `_version` is never gathered
     pub(crate) old_store_keys: Vec<Vec<u8>>,
+    /// the old idea keys that are sources to convert (new-format record files are never sources)
     pub(crate) old_idea_keys: Vec<Vec<u8>>,
+    /// old unit document keys whose unit record stands: leftovers, never sources
+    pub(crate) standing_unit_keys: Vec<Vec<u8>>,
+    /// old store declaration keys whose `_decl/<name>` record stands: leftovers, never sources
+    pub(crate) standing_store_keys: Vec<Vec<u8>>,
     pub(crate) old_rhythm_paths: Vec<Vec<u8>>,
     pub(crate) left_rhythms: Vec<Vec<u8>>,
+    /// old rhythm files that are sources to convert at this run
+    pub(crate) old_rhythm_sources: usize,
     pub(crate) undeclared_modules: Vec<Vec<u8>>,
     pub(crate) kept_data: Vec<KeptData>,
     pub(crate) cleanup_old_docs: usize,
@@ -86,10 +103,10 @@ impl RecordsPlan {
     }
 
     pub(crate) fn has_old_data(&self) -> bool {
-        !self.old_unit_keys.is_empty()
-            || !self.old_store_keys.is_empty()
+        self.old_unit_keys.len() > self.standing_unit_keys.len()
+            || self.old_store_keys.len() > self.standing_store_keys.len()
             || !self.old_idea_keys.is_empty()
-            || self.old_rhythm_paths.len() > self.left_rhythms.len()
+            || self.old_rhythm_sources > 0
             || !self.undeclared_modules.is_empty()
     }
 }
@@ -101,6 +118,162 @@ fn old_unit_rest(rest: &[u8]) -> bool {
             && (rest.ends_with(b"/recipe")
                 || rest.ends_with(b"/journal")
                 || rest.ends_with(b"/report")))
+}
+
+/// Whether stored bytes are a record at the new format: the record grammar parses them and they
+/// carry the mechanical `_change` word and a positive `_version`. An old-format document that
+/// merely holds a `_version:` line inside a block is never mistaken for a current record.
+fn is_current_record(bytes: &[u8]) -> bool {
+    crate::hooks::is_migrated_record(bytes)
+}
+
+/// The standing record key `_decl/<name>` of an old store declaration `containers/<name>`, when
+/// the old key is a declaration.
+fn decl_record_key(old_key: &[u8]) -> Option<Vec<u8>> {
+    let name = old_key.strip_prefix(b"containers/")?;
+    if name.is_empty() {
+        return None;
+    }
+    Some(q(&[b"_decl/", name]))
+}
+
+/// Split old unit document keys at format 2 into sources to convert and standing leftovers whose
+/// unit's record stands.
+fn split_unit_old_keys(
+    keys: &[Vec<u8>],
+    standing_units: &BTreeSet<Vec<u8>>,
+) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let mut sources = Vec::new();
+    let mut standing = Vec::new();
+    for key in keys {
+        let unit = key.split(|&c| c == b'/').next().unwrap_or(key);
+        if standing_units.contains(unit) {
+            standing.push(key.clone());
+        } else {
+            sources.push(key.clone());
+        }
+    }
+    (sources, standing)
+}
+
+/// Split old store declaration keys at format 2 into sources to convert and standing leftovers
+/// whose `_decl/<name>` record stands.
+fn split_store_decl_keys(
+    keys: &[Vec<u8>],
+    standing_decls: &BTreeSet<Vec<u8>>,
+) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let mut sources = Vec::new();
+    let mut standing = Vec::new();
+    for key in keys {
+        if standing_decls.contains(key) {
+            standing.push(key.clone());
+        } else {
+            sources.push(key.clone());
+        }
+    }
+    (sources, standing)
+}
+
+/// The units whose bare record record key `<unit>` is present in the unit store, asked in one
+/// batched read.
+fn unit_records_present(
+    store: &Store,
+    units: &[Vec<u8>],
+    sink: &mut Output,
+) -> Result<BTreeSet<Vec<u8>>, i32> {
+    let refs: Vec<&[u8]> = units.iter().map(Vec::as_slice).collect();
+    let found = match store.get_many(&refs) {
+        Ok(v) => v,
+        Err(f) => return Err(super::relay(b"cannot check the unit records", &f, sink)),
+    };
+    Ok(units
+        .iter()
+        .zip(found)
+        .filter_map(|(u, v)| v.map(|_| u.clone()))
+        .collect())
+}
+
+/// The declaration keys `_decl/...` present in the store namespace, asked in one batched read
+/// on the shared record path that admits the reserved area.
+fn decl_records_present(
+    store: &Store,
+    keys: &[Vec<u8>],
+    sink: &mut Output,
+) -> Result<BTreeSet<Vec<u8>>, i32> {
+    let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let found = match store.record_get_many(&refs) {
+        Ok(v) => v,
+        Err(f) => {
+            return Err(super::relay(
+                b"cannot check the declaration records",
+                &f,
+                sink,
+            ))
+        }
+    };
+    Ok(keys
+        .iter()
+        .zip(found)
+        .filter_map(|(k, v)| v.map(|_| k.clone()))
+        .collect())
+}
+
+/// At record format 2, drop from the conversion's records every key where a new-format record
+/// already stands: a record that stands is never overwritten by the conversion, the
+/// declarations the conversion always rebuilds among them. Only a key whose stored bytes are
+/// still an old document is landed.
+fn retain_unstanding_records(
+    app: &App,
+    help: bool,
+    converted: &mut Migrated,
+    sink: &mut Output,
+) -> Result<(), i32> {
+    let mut by_ns: BTreeMap<Vec<u8>, Vec<Vec<u8>>> = BTreeMap::new();
+    for r in &converted.records {
+        by_ns
+            .entry(r.namespace.clone())
+            .or_default()
+            .push(r.key.clone());
+    }
+    let mut standing: BTreeSet<(Vec<u8>, Vec<u8>)> = BTreeSet::new();
+    for (ns, keys) in by_ns {
+        let store = Store::open(&app.opened, &app.edge, &ns).with_help(help);
+        let mut ordinary: Vec<&[u8]> = Vec::new();
+        let mut reserved_keys: Vec<&[u8]> = Vec::new();
+        for k in &keys {
+            if reserved(k) {
+                reserved_keys.push(k);
+            } else {
+                ordinary.push(k);
+            }
+        }
+        if !ordinary.is_empty() {
+            let found = match store.get_many(&ordinary) {
+                Ok(v) => v,
+                Err(f) => return Err(super::relay(b"cannot check the standing records", &f, sink)),
+            };
+            for (k, v) in ordinary.iter().zip(found) {
+                if v.as_deref().is_some_and(is_current_record) {
+                    standing.insert((ns.clone(), k.to_vec()));
+                }
+            }
+        }
+        if !reserved_keys.is_empty() {
+            let found = match store.record_get_many(&reserved_keys) {
+                Ok(v) => v,
+                Err(f) => return Err(super::relay(b"cannot check the standing records", &f, sink)),
+            };
+            for (k, v) in reserved_keys.iter().zip(found) {
+                if v.as_deref().is_some_and(is_current_record) {
+                    standing.insert((ns.clone(), k.to_vec()));
+                }
+            }
+        }
+    }
+    converted
+        .records
+        .retain(|r| !standing.contains(&(r.namespace.clone(), r.key.clone())));
+    Ok(())
 }
 
 fn reserved(key: &[u8]) -> bool {
@@ -207,14 +380,15 @@ fn installed_record_has_format(d: &Drawer, ext: &[u8]) -> bool {
 
 /// Every old rhythm file the drawer holds: the workspace's flat `.contexture/rhythms` files and
 /// the installed `.contexture/extensions/rhythms` files with their resolved owner. A workspace
-/// file already holding a migrated record (`name:`) is skipped on a resumed run. A workspace or
-/// extension file without a `@rhythm` header is no rhythm: it is named for the dry run and left in
-/// place, never counted for the cleanup. A converted workspace rhythm file is rewritten in place
-/// by the record landing and needs no removal, so only the extension rhythm files with a header
-/// are counted for the cleanup here. At record format 2 a fresh run skips an installed
-/// extension's shipped rhythm file whose extension record carries a data format line and whose
-/// rhythm record already stands, since both its install wrote; a migration state resuming past
-/// the switch still gathers the old files it converted so its cleanup removes them.
+/// file already holding a migrated record (`name:`) is skipped. A workspace or extension file
+/// without a `@rhythm` header is no rhythm: it is named for the dry run and left in place, never
+/// counted for the cleanup. A converted workspace rhythm file is rewritten in place by the record
+/// landing and needs no removal, so only the extension rhythm files with a header are counted for
+/// the cleanup here. At record format 2 a fresh run skips an installed extension's shipped rhythm
+/// file whose extension record carries a data format line and whose rhythm record already stands,
+/// since both its install wrote. Any other extension rhythm file whose rhythm record already
+/// stands is a leftover, never a source: it is not converted but is still backed and counted for
+/// the cleanup, as on a migration state resuming past the switch.
 fn gather_rhythms(d: &Drawer, format: u64, resuming: bool) -> Rhythms {
     let mut files: Vec<OldRhythmFile> = Vec::new();
     let mut paths: Vec<Vec<u8>> = Vec::new();
@@ -242,14 +416,19 @@ fn gather_rhythms(d: &Drawer, format: u64, resuming: bool) -> Rhythms {
     for (at, bytes) in flat_files(&ext_dir) {
         let name = at.rsplit(|&c| c == b'/').next().unwrap_or(&at).to_vec();
         let owner = extension_owner(d, &name);
-        if format >= 2 && !resuming {
-            if let Some(ext) = &owner {
-                if installed_record_has_format(d, ext)
-                    && is_file(&q(&[&d.root, b"/.contexture/rhythms/", ext, b"/", &name]))
-                {
-                    continue;
-                }
-            }
+        let record_stands = owner
+            .as_ref()
+            .is_some_and(|ext| is_file(&q(&[&d.root, b"/.contexture/rhythms/", ext, b"/", &name])));
+        if format >= 2
+            && !resuming
+            && record_stands
+            && owner
+                .as_ref()
+                .is_some_and(|ext| installed_record_has_format(d, ext))
+        {
+            // an extension installed at format 2 already wrote its rhythm records and ships
+            // these files as current payload, not as old documents
+            continue;
         }
         let rel = q(&[b".contexture/extensions/rhythms/", &name]);
         paths.push(rel.clone());
@@ -258,6 +437,10 @@ fn gather_rhythms(d: &Drawer, format: u64, resuming: bool) -> Rhythms {
             continue;
         }
         ext_cleanup = ext_cleanup.saturating_add(1);
+        if format >= 2 && record_stands {
+            // an old document whose rhythm record stands is a leftover, never a source
+            continue;
+        }
         let owner = match owner {
             Some(ext) => RhythmOwner::Extension(ext),
             None => RhythmOwner::Unowned,
@@ -279,16 +462,21 @@ fn gather_rhythms(d: &Drawer, format: u64, resuming: bool) -> Rhythms {
 
 type GatheredUnits = (Vec<(Vec<u8>, OldUnit)>, Vec<Vec<u8>>);
 
-/// One unit's old artifacts as stored today, and its old keys.
+/// One unit's old artifacts as stored today, and its old keys, skipping at format 2 the units
+/// whose unit record stands (their old documents are standing leftovers, never sources).
 fn gather_units(
     app: &App,
     store: &Store,
     keys: &super::Keys,
+    standing_units: &BTreeSet<Vec<u8>>,
     sink: &mut Output,
 ) -> Result<GatheredUnits, i32> {
     let mut units: Vec<(Vec<u8>, OldUnit)> = Vec::new();
     let mut old_keys: Vec<Vec<u8>> = Vec::new();
     for unit in &keys.units {
+        if standing_units.contains(unit) {
+            continue;
+        }
         let mut old = OldUnit::default();
         let mut lanes: BTreeMap<Vec<u8>, OldLane> = BTreeMap::new();
         let mut any = false;
@@ -366,7 +554,8 @@ fn read_key(
 }
 
 /// One namespace's old records (everything but the reserved areas and the given declarations),
-/// with their keys and bytes.
+/// with their keys and bytes. A new-format record carrying `_version` is a current record, never
+/// a source, and is skipped.
 fn gather_namespace(
     app: &App,
     ns: &[u8],
@@ -396,6 +585,9 @@ fn gather_namespace(
         let Some(bytes) = read_key(&store, &key, b"cannot read '", sink)? else {
             continue;
         };
+        if is_current_record(&bytes) {
+            continue;
+        }
         all_keys.push(key.clone());
         out.push(OldArtifact { key, bytes });
     }
@@ -411,19 +603,52 @@ fn namespace_present(d: &Drawer, ns: &[u8]) -> bool {
 
 type GatheredStore = (Vec<OldArtifact>, Vec<OldArtifact>, Vec<Vec<u8>>);
 
-/// The old store declarations (`containers/<name>` keys) and records, plus every old key.
-fn gather_store(app: &App, help: bool, sink: &mut Output) -> Result<GatheredStore, i32> {
-    let (all, keys) = gather_namespace(app, b"store", None, help, sink)?;
+/// The old store declarations (`containers/<name>` keys) and records, plus every old key
+/// present. A new-format record carrying `_version` is never a source; at format 2 a declaration
+/// whose `_decl/<name>` record stands is a standing leftover, kept in the old keys for the backup
+/// and cleanup but never converted.
+fn gather_store(
+    app: &App,
+    format: u64,
+    standing_decls: &BTreeSet<Vec<u8>>,
+    help: bool,
+    sink: &mut Output,
+) -> Result<GatheredStore, i32> {
+    let store = Store::open(&app.opened, &app.edge, STORE_NS).with_help(help);
+    let keys = match store.list(b"") {
+        Ok(k) => k,
+        Err(f) => {
+            return Err(super::relay(
+                b"cannot list the old records of namespace 'store'",
+                &f,
+                sink,
+            ))
+        }
+    };
     let mut declarations = Vec::new();
     let mut records = Vec::new();
-    for art in all {
-        if art.key.starts_with(b"containers/") {
-            declarations.push(art);
+    let mut all_keys = Vec::new();
+    for key in keys {
+        if reserved(&key) {
+            continue;
+        }
+        let Some(bytes) = read_key(&store, &key, b"cannot read '", sink)? else {
+            continue;
+        };
+        if is_current_record(&bytes) {
+            continue;
+        }
+        all_keys.push(key.clone());
+        if key.starts_with(b"containers/") {
+            if format >= 2 && standing_decls.contains(&key) {
+                continue;
+            }
+            declarations.push(OldArtifact { key, bytes });
         } else {
-            records.push(art);
+            records.push(OldArtifact { key, bytes });
         }
     }
-    Ok((declarations, records, keys))
+    Ok((declarations, records, all_keys))
 }
 
 /// The module names the live extension install records name: every `.files` record under
@@ -688,6 +913,11 @@ fn kept_data_line(k: &KeptData) -> Vec<u8> {
     } else {
         q(&[k.keys.to_string().as_bytes(), b" keys"])
     };
+    let name: &[u8] = if k.package.is_empty() {
+        &k.module
+    } else {
+        &k.package
+    };
     let mut line = q(&[
         b"  kept data of an uninstalled extension: ",
         &k.module,
@@ -704,30 +934,35 @@ fn kept_data_line(k: &KeptData) -> Vec<u8> {
             line.extend_from_slice(&k.version);
         }
     }
+    if k.format.as_deref() == Some(&b"2"[..]) {
+        line.extend_from_slice(b"; converted at data format 2; nothing owed");
+        return line;
+    }
     line.extend_from_slice(
-        b"; it stays unconverted; bring its new version with ctx extension install ",
+        b"; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install ",
     );
-    line.extend_from_slice(if k.package.is_empty() {
-        &k.module
-    } else {
-        &k.package
-    });
-    line.extend_from_slice(b" and convert it with ctx migrate");
+    line.extend_from_slice(name);
+    line.extend_from_slice(b" by name (ctx extension install ");
+    line.extend_from_slice(name);
+    line.extend_from_slice(b"), then convert it with ctx migrate");
     line
 }
 
 /// The dry run's and the run's naming line for every module an uninstalled extension left kept,
-/// one line each; the migration writes nothing of them, so the line names the command that
-/// converts them.
+/// one line each; the migration writes nothing of them, so the line names the catalog route that
+/// converts them, or says converted at data format 2 with nothing owed.
 pub(crate) fn print_kept_data(kept: &[KeptData], sink: &mut Output) {
     for k in kept {
         line(&kept_data_line(k), sink);
     }
 }
 
-/// The dry run's records plan: gather and convert the old shapes when the drawer is still at
-/// format 1 (or the records step was not stamped), scan what cleanup will remove, count the
-/// modules declaring nothing, and name the data an uninstalled extension left kept.
+/// The dry run's records plan: gather and convert the source old shapes when the drawer is still
+/// at format 1 or source old documents remain, scan what cleanup will consider, count the
+/// modules declaring nothing, and name the data an uninstalled extension left kept. At record
+/// format 2 the record decides: an old document whose record stands (the unit record `<unit>`
+/// for old unit documents, `_decl/<name>` for old store declaration keys) is a leftover and
+/// never a source, and a new-format record carrying `_version` is never a source.
 #[expect(
     clippy::too_many_arguments,
     reason = "the records planner takes the drawer, app, store, keys, format, help mode, resume flag, and sink it prints"
@@ -743,26 +978,60 @@ pub(crate) fn plan_records(
     sink: &mut Output,
 ) -> Result<RecordsPlan, i32> {
     let rhythms = gather_rhythms(d, format, resuming);
+    let old_rhythm_sources = rhythms.files.len();
     let old_rhythm_paths = rhythms.paths;
     let left_rhythms = rhythms.left;
     let cleanup_old_rhythms = rhythms.cleanup;
     let undeclared = undeclared_modules(d);
     let kept_data = kept_data_modules(d);
-    let pre_unit = if format >= 2 {
+    let pre_unit_all = if format >= 2 {
         old_unit_keys_in_store(app, help)
     } else {
         Vec::new()
     };
-    let pre_store_decls = if format >= 2 {
+    let pre_store_decls_all = if format >= 2 {
         old_store_decl_keys(app, help)
     } else {
         Vec::new()
     };
+    // At format 2 the record decides: an old unit document whose unit record stands and an old
+    // store declaration whose `_decl/<name>` record stands are standing leftovers, never sources.
+    let (pre_unit_sources, standing_unit_keys) = if format >= 2 {
+        let mut units: Vec<Vec<u8>> = pre_unit_all
+            .iter()
+            .filter_map(|k| k.split(|&c| c == b'/').next().map(<[u8]>::to_vec))
+            .collect();
+        units.sort();
+        units.dedup();
+        let standing_units = unit_records_present(store, &units, sink)?;
+        split_unit_old_keys(&pre_unit_all, &standing_units)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let (pre_store_sources, standing_store_keys) = if format >= 2 {
+        let store_ns = Store::open(&app.opened, &app.edge, STORE_NS).with_help(help);
+        let mut decl_keys: Vec<Vec<u8>> = pre_store_decls_all
+            .iter()
+            .filter_map(|k| decl_record_key(k))
+            .collect();
+        decl_keys.sort();
+        decl_keys.dedup();
+        let present = decl_records_present(&store_ns, &decl_keys, sink)?;
+        let standing_old: BTreeSet<Vec<u8>> = pre_store_decls_all
+            .iter()
+            .filter(|k| decl_record_key(k).is_some_and(|dk| present.contains(&dk)))
+            .cloned()
+            .collect();
+        split_store_decl_keys(&pre_store_decls_all, &standing_old)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     // Format 2 is written by the switch after the conversion, except a shell-era step's own
-    // stamp; a format 2 drawer with no old shape left is already converted.
+    // stamp; a format 2 drawer with no source old shape left is already converted, its standing
+    // old documents left for the cleanup alone.
     let convert_now = format < 2
-        || !pre_unit.is_empty()
-        || !pre_store_decls.is_empty()
+        || !pre_unit_sources.is_empty()
+        || !pre_store_sources.is_empty()
         || !rhythms.files.is_empty();
     let mut converted = Migrated::default();
     let old_unit_keys: Vec<Vec<u8>>;
@@ -770,9 +1039,23 @@ pub(crate) fn plan_records(
     let mut old_idea_keys = Vec::new();
 
     if convert_now {
-        let (units, unit_keys) = gather_units(app, store, keys, sink)?;
-        old_unit_keys = unit_keys;
-        let (store_declarations, store_records, store_keys) = gather_store(app, help, sink)?;
+        let standing_units: BTreeSet<Vec<u8>> = if format >= 2 {
+            standing_unit_keys
+                .iter()
+                .filter_map(|k| k.split(|&c| c == b'/').next().map(<[u8]>::to_vec))
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+        let standing_decls: BTreeSet<Vec<u8>> = standing_store_keys.iter().cloned().collect();
+        let (units, unit_keys) = gather_units(app, store, keys, &standing_units, sink)?;
+        old_unit_keys = if format >= 2 {
+            pre_unit_all.clone()
+        } else {
+            unit_keys
+        };
+        let (store_declarations, store_records, store_keys) =
+            gather_store(app, format, &standing_decls, help, sink)?;
         old_store_keys = store_keys;
         let ideas_present = namespace_present(d, b"ideas");
         let (ideas, idea_keys) = if ideas_present {
@@ -820,13 +1103,20 @@ pub(crate) fn plan_records(
             };
             super::refuse_now(1, code, &msg, sink)
         })?;
+        if format >= 2 {
+            retain_unstanding_records(app, help, &mut converted, sink)?;
+        }
     } else {
         // The records are already converted: cleanup only needs to know what old documents and
-        // old declarations still stand.
-        old_unit_keys = pre_unit;
-        old_store_keys = pre_store_decls;
+        // old declarations still stand; every one of them is a standing leftover here.
+        old_unit_keys = pre_unit_all;
+        old_store_keys = pre_store_decls_all;
     }
 
+    let mut standing_unit_keys = standing_unit_keys;
+    let mut standing_store_keys = standing_store_keys;
+    standing_unit_keys.sort();
+    standing_store_keys.sort();
     let cleanup_old_docs = old_unit_keys.len()
         + old_store_keys
             .iter()
@@ -839,8 +1129,11 @@ pub(crate) fn plan_records(
         old_unit_keys,
         old_store_keys,
         old_idea_keys,
+        standing_unit_keys,
+        standing_store_keys,
         old_rhythm_paths,
         left_rhythms,
+        old_rhythm_sources,
         undeclared_modules: undeclared,
         kept_data,
         cleanup_old_docs,
@@ -1599,10 +1892,100 @@ fn delete_batch(
     Ok(())
 }
 
-/// Remove the old unit documents, the old store declaration keys, the old installed rhythm
-/// files, and the old workspace rhythm files that converted to no rhythm, only after the switch;
-/// the backup holds them. Leaves the migrated records standing.
-pub(crate) fn cleanup_old(d: &Drawer, app: &App, token: Option<&[u8]>, sink: &mut Output) -> i32 {
+/// The dry run's and the run's line naming one standing old document: its record stands, it is
+/// not a source, and the records step leaves it in place for the cleanup.
+fn standing_old_document_line(key: &[u8], store: bool) -> Vec<u8> {
+    let mut out = b"old document ".to_vec();
+    if store {
+        out.extend_from_slice(b"store ");
+    }
+    out.extend_from_slice(key);
+    out.extend_from_slice(b": its record stands; it is not a source; left in place\n");
+    out
+}
+
+/// Print one line for every standing old document: old unit documents whose unit record stands
+/// and old store declarations whose `_decl/<name>` record stands.
+pub(crate) fn print_standing_documents(p: &RecordsPlan, sink: &mut Output) {
+    for key in &p.standing_unit_keys {
+        sink.put(To::Out, &standing_old_document_line(key, false));
+    }
+    for key in &p.standing_store_keys {
+        sink.put(To::Out, &standing_old_document_line(key, true));
+    }
+}
+
+/// What cleanup does with one old document: remove it only when its record stands and the run's
+/// own backup holds it byte equal; leave every other in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CleanupChoice {
+    Remove,
+    LeaveStandingNoCopy,
+    LeaveNoRecord,
+}
+
+fn cleanup_choice(stands: bool, backup_holds_equal: bool) -> CleanupChoice {
+    if !stands {
+        CleanupChoice::LeaveNoRecord
+    } else if backup_holds_equal {
+        CleanupChoice::Remove
+    } else {
+        CleanupChoice::LeaveStandingNoCopy
+    }
+}
+
+/// Whether the run's own backup copy holds the old document byte equal; a missing copy holds no
+/// bytes and never matches.
+fn backup_holds_equal(backup_copy: Option<&[u8]>, current: &[u8]) -> bool {
+    backup_copy == Some(current)
+}
+
+fn left_reason(choice: CleanupChoice) -> &'static [u8] {
+    match choice {
+        CleanupChoice::LeaveNoRecord => {
+            b"its record does not stand and the backup holds no byte-equal copy"
+        }
+        CleanupChoice::Remove | CleanupChoice::LeaveStandingNoCopy => {
+            b"its record stands and the backup holds no byte-equal copy"
+        }
+    }
+}
+
+fn cleanup_left_document_line(key: &[u8], store: bool, reason: &[u8]) -> Vec<u8> {
+    let mut out = b"records-cleanup: left old document ".to_vec();
+    if store {
+        out.extend_from_slice(b"store ");
+    }
+    out.extend_from_slice(key);
+    out.extend_from_slice(b" in place: ");
+    out.extend_from_slice(reason);
+    out.push(b'\n');
+    out
+}
+
+fn cleanup_left_rhythm_line(rel: &[u8]) -> Vec<u8> {
+    q(&[
+        b"records-cleanup: left old rhythm file ",
+        rel,
+        b" in place: the backup holds no byte-equal copy\n",
+    ])
+}
+
+fn read_backup_file(backup: &[u8], rel: &[u8]) -> Option<Vec<u8>> {
+    read_file(&q(&[backup, rel]))
+}
+
+/// Remove the old unit documents, the old store declaration keys, and the old rhythm files only
+/// after the switch, and only where this run's own backup holds a byte-equal copy; every other
+/// old document is left in place and named. Leaves the migrated records standing.
+pub(crate) fn cleanup_old(
+    d: &Drawer,
+    app: &App,
+    plan: &RecordsPlan,
+    backup: &[u8],
+    token: Option<&[u8]>,
+    sink: &mut Output,
+) -> i32 {
     let frozen = token.map(|t| t.to_vec());
     let unit_store = Store::open(&app.opened, &app.edge, UNIT_NS)
         .with_help(false)
@@ -1611,6 +1994,8 @@ pub(crate) fn cleanup_old(d: &Drawer, app: &App, token: Option<&[u8]>, sink: &mu
         .with_help(false)
         .with_freeze(frozen.clone());
     let mut old_docs = 0usize;
+    let mut left_lines: Vec<Vec<u8>> = Vec::new();
+
     let unit_keys = match unit_store.list(b"") {
         Ok(keys) => keys,
         Err(f) => return super::relay(b"cannot list the unit records for cleanup", &f, sink),
@@ -1619,15 +2004,50 @@ pub(crate) fn cleanup_old(d: &Drawer, app: &App, token: Option<&[u8]>, sink: &mu
         .into_iter()
         .filter(|k| super::key_split(k).is_some_and(|(_, rest)| old_unit_rest(&rest)))
         .collect();
-    if let Err(rc) = delete_batch(
-        &unit_store,
-        &unit_old,
-        b"cannot remove the old unit documents",
-        sink,
-    ) {
-        return rc;
+    if !unit_old.is_empty() {
+        let mut units: Vec<Vec<u8>> = unit_old
+            .iter()
+            .filter_map(|k| k.split(|&c| c == b'/').next().map(<[u8]>::to_vec))
+            .collect();
+        units.sort();
+        units.dedup();
+        let standing_units = match unit_records_present(&unit_store, &units, sink) {
+            Ok(v) => v,
+            Err(rc) => return rc,
+        };
+        let refs: Vec<&[u8]> = unit_old.iter().map(Vec::as_slice).collect();
+        let currents = match unit_store.get_many(&refs) {
+            Ok(v) => v,
+            Err(f) => {
+                return super::relay(b"cannot read the old unit documents for cleanup", &f, sink)
+            }
+        };
+        let mut remove = Vec::new();
+        for (key, current) in unit_old.iter().zip(currents) {
+            let Some(current) = current else {
+                continue;
+            };
+            let unit = key.split(|&c| c == b'/').next().unwrap_or(key);
+            let stands = standing_units.contains(unit);
+            let backed = read_backup_file(backup, &q(&[b"/records/unit/", key]));
+            match cleanup_choice(stands, backup_holds_equal(backed.as_deref(), &current)) {
+                CleanupChoice::Remove => remove.push(key.clone()),
+                other => {
+                    left_lines.push(cleanup_left_document_line(key, false, left_reason(other)))
+                }
+            }
+        }
+        if let Err(rc) = delete_batch(
+            &unit_store,
+            &remove,
+            b"cannot remove the old unit documents",
+            sink,
+        ) {
+            return rc;
+        }
+        old_docs += remove.len();
     }
-    old_docs += unit_old.len();
+
     let store_keys = match store_ns.list(b"") {
         Ok(keys) => keys,
         Err(f) => return super::relay(b"cannot list the store records for cleanup", &f, sink),
@@ -1636,54 +2056,99 @@ pub(crate) fn cleanup_old(d: &Drawer, app: &App, token: Option<&[u8]>, sink: &mu
         .into_iter()
         .filter(|k| k.starts_with(b"containers/") && !reserved(k))
         .collect();
-    if let Err(rc) = delete_batch(
-        &store_ns,
-        &decl_old,
-        b"cannot remove the old store declarations",
-        sink,
-    ) {
-        return rc;
+    if !decl_old.is_empty() {
+        let mut decl_keys: Vec<Vec<u8>> =
+            decl_old.iter().filter_map(|k| decl_record_key(k)).collect();
+        decl_keys.sort();
+        decl_keys.dedup();
+        let present = match decl_records_present(&store_ns, &decl_keys, sink) {
+            Ok(v) => v,
+            Err(rc) => return rc,
+        };
+        let refs: Vec<&[u8]> = decl_old.iter().map(Vec::as_slice).collect();
+        let currents = match store_ns.get_many(&refs) {
+            Ok(v) => v,
+            Err(f) => {
+                return super::relay(
+                    b"cannot read the old store declarations for cleanup",
+                    &f,
+                    sink,
+                )
+            }
+        };
+        let mut remove = Vec::new();
+        for (key, current) in decl_old.iter().zip(currents) {
+            let Some(current) = current else {
+                continue;
+            };
+            let stands = decl_record_key(key).is_some_and(|dk| present.contains(&dk));
+            let backed = read_backup_file(backup, &q(&[b"/records/store/", key]));
+            match cleanup_choice(stands, backup_holds_equal(backed.as_deref(), &current)) {
+                CleanupChoice::Remove => remove.push(key.clone()),
+                other => left_lines.push(cleanup_left_document_line(key, true, left_reason(other))),
+            }
+        }
+        if let Err(rc) = delete_batch(
+            &store_ns,
+            &remove,
+            b"cannot remove the old store declarations",
+            sink,
+        ) {
+            return rc;
+        }
+        old_docs += remove.len();
     }
-    old_docs += decl_old.len();
 
     let mut old_rhythms = 0usize;
-    let ext_dir = q(&[&d.dir, b"/extensions/rhythms"]);
-    let mut kept_ext = false;
-    if is_dir(&ext_dir) {
-        for (at, bytes) in flat_files(&ext_dir) {
-            if !has_rhythm_header(&bytes) {
-                kept_ext = true;
-                continue;
-            }
+    for rel in &plan.old_rhythm_paths {
+        let at = q(&[&d.root, b"/", rel]);
+        let Some(bytes) = read_file(&at) else {
+            continue;
+        };
+        let workspace = rel.starts_with(b".contexture/rhythms/");
+        if workspace && bytes.starts_with(b"name:") {
+            continue;
+        }
+        if !has_rhythm_header(&bytes) {
+            continue;
+        }
+        let inside = rel.strip_prefix(b".contexture/").unwrap_or(rel);
+        let backed = read_backup_file(backup, &q(&[b"/old-rhythms/", inside]));
+        if backup_holds_equal(backed.as_deref(), &bytes) {
             if std::fs::remove_file(path_of(&at)).is_err() {
                 return super::refuse_now(2, WRITE, &q(&[b"cannot remove '", &at, b"'"]), sink);
             }
             old_rhythms += 1;
+        } else {
+            left_lines.push(cleanup_left_rhythm_line(rel));
         }
-        if !kept_ext {
+    }
+    let ext_dir = q(&[&d.dir, b"/extensions/rhythms"]);
+    if is_dir(&ext_dir) {
+        let remaining = std::fs::read_dir(path_of(&ext_dir))
+            .map(|it| it.flatten().count())
+            .unwrap_or(1);
+        if remaining == 0 {
             let _ = remove_tree(&ext_dir);
         }
     }
-    let ws_dir = q(&[&d.dir, b"/rhythms"]);
-    for (at, bytes) in flat_files(&ws_dir) {
-        if bytes.starts_with(b"name:") || !has_rhythm_header(&bytes) {
-            continue;
-        }
-        if std::fs::remove_file(path_of(&at)).is_err() {
-            return super::refuse_now(2, WRITE, &q(&[b"cannot remove '", &at, b"'"]), sink);
-        }
-        old_rhythms += 1;
+    let mut summary = q(&[
+        b"  records-cleanup: removed ",
+        old_docs.to_string().as_bytes(),
+        b" old documents and ",
+        old_rhythms.to_string().as_bytes(),
+        b" old rhythm files after the switch; the backup holds them",
+    ]);
+    if !left_lines.is_empty() {
+        summary.extend_from_slice(b"; left ");
+        summary.extend_from_slice(left_lines.len().to_string().as_bytes());
+        summary.extend_from_slice(b" in place");
     }
-    line(
-        &q(&[
-            b"  records-cleanup: removed ",
-            old_docs.to_string().as_bytes(),
-            b" old documents and ",
-            old_rhythms.to_string().as_bytes(),
-            b" old rhythm files after the switch; the backup holds them",
-        ]),
-        sink,
-    );
+    summary.push(b'\n');
+    sink.put(To::Out, &summary);
+    for l in &left_lines {
+        sink.put(To::Out, l);
+    }
     0
 }
 
@@ -1698,13 +2163,16 @@ pub(crate) fn backup_counts(p: &RecordsPlan) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::{
-        backup_records, gather_rhythms, kept_data_line, kept_data_modules, undeclared_modules,
-        KeptData, RecordsPlan,
+        backup_holds_equal, backup_records, cleanup_choice, cleanup_left_document_line,
+        cleanup_left_rhythm_line, decl_record_key, gather_rhythms, is_current_record,
+        kept_data_line, kept_data_modules, left_reason, print_standing_documents,
+        split_store_decl_keys, split_unit_old_keys, standing_old_document_line, undeclared_modules,
+        CleanupChoice, KeptData, RecordsPlan,
     };
     use crate::listing::Drawer;
     use crate::stream::Output;
     use ctx_storage::sys::{os_bytes, q};
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
 
     fn put(at: &Path, body: &str) {
@@ -1761,16 +2229,100 @@ mod tests {
                 keys: 12,
             }]
         );
+        let line = String::from_utf8(kept_data_line(&kept[0])).expect("utf8");
         assert_eq!(
-            String::from_utf8(kept_data_line(&kept[0])).expect("utf8"),
-            "  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate"
+            line,
+            "  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then convert it with ctx migrate"
         );
+        let positions: Vec<usize> = [
+            "move the official catalog pin to the new release's tag",
+            "ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>",
+            "then ctx extension catalog update official",
+            "install docs-discipline by name (ctx extension install docs-discipline)",
+            "then convert it with ctx migrate",
+        ]
+        .iter()
+        .map(|act| line.find(act).expect("route act"))
+        .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]), "route act order");
         // A live module data file of the same namespace shadows the kept declaration.
         put(
             &root.join(".contexture/extensions/modules/docs/data"),
             "root: .contexture/docs\n",
         );
         assert!(kept_data_modules(&drawer).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn kept_data_at_data_format_two_says_converted_and_nothing_owed() {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-kept-data-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/data"),
+            "root: .contexture/docs\nsuffix: .md\nkey: <repo>/<path...>\n",
+        );
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/origin"),
+            "package docs-discipline\nversion 1.16.1\nmodule docs docs\ndata-format docs 2\n",
+        );
+        for i in 1..=428 {
+            put(
+                &root.join(format!(".contexture/docs/workspace/doc-{i:03}.md")),
+                &format!("@doc capability doc-{i:03}\n"),
+            );
+        }
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        let kept = kept_data_modules(&drawer);
+        assert_eq!(
+            kept,
+            vec![KeptData {
+                module: b"docs".to_vec(),
+                package: b"docs-discipline".to_vec(),
+                version: b"1.16.1".to_vec(),
+                format: Some(b"2".to_vec()),
+                keys: 428,
+            }]
+        );
+        let converted = String::from_utf8(kept_data_line(&kept[0])).expect("utf8");
+        assert_eq!(
+            converted,
+            "  kept data of an uninstalled extension: docs holds 428 keys, kept by docs-discipline 1.16.1; converted at data format 2; nothing owed"
+        );
+        assert!(!converted.contains("unconverted"));
+        assert!(!converted.contains("ctx extension install"));
+        assert!(!converted.contains("ctx migrate"));
+        // A kept record with no data-format line stays unconverted and names the route in order.
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/origin"),
+            "package docs-discipline\nversion 1.15.1\nmodule docs docs\n",
+        );
+        let kept = kept_data_modules(&drawer);
+        assert_eq!(kept[0].format, None);
+        let route = String::from_utf8(kept_data_line(&kept[0])).expect("utf8");
+        assert_eq!(
+            route,
+            "  kept data of an uninstalled extension: docs holds 428 keys, kept by docs-discipline 1.15.1; it stays unconverted; move the official catalog pin to the new release's tag (ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>, then ctx extension catalog update official), install docs-discipline by name (ctx extension install docs-discipline), then convert it with ctx migrate"
+        );
+        let positions: Vec<usize> = [
+            "move the official catalog pin to the new release's tag",
+            "ctx extension catalog add official ahmetegesel/contexture/extensions@v<new>",
+            "then ctx extension catalog update official",
+            "install docs-discipline by name (ctx extension install docs-discipline)",
+            "then convert it with ctx migrate",
+        ]
+        .iter()
+        .map(|act| route.find(act).expect("route act"))
+        .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]), "route act order");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1805,7 +2357,9 @@ mod tests {
         );
         assert_eq!(gather_rhythms(&drawer, 2, false).files.len(), 0);
         let resumed = gather_rhythms(&drawer, 2, true);
-        assert_eq!(resumed.files.len(), 1);
+        // At record format 2 an old rhythm file whose record stands is a leftover, never a
+        // source, even on a resumed run; the cleanup still counts it for its backup check.
+        assert_eq!(resumed.files.len(), 0);
         assert_eq!(resumed.cleanup, 1);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1856,8 +2410,11 @@ mod tests {
             old_unit_keys: Vec::new(),
             old_store_keys: Vec::new(),
             old_idea_keys: Vec::new(),
+            standing_unit_keys: Vec::new(),
+            standing_store_keys: Vec::new(),
             old_rhythm_paths: Vec::new(),
             left_rhythms: Vec::new(),
+            old_rhythm_sources: 0,
             undeclared_modules: Vec::new(),
             kept_data: Vec::new(),
             cleanup_old_docs: 0,
@@ -1933,5 +2490,123 @@ mod tests {
             vec![b"docs".to_vec(), b"notes".to_vec()]
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn standing_old_documents_are_leftovers_never_sources_and_new_records_are_never_sources() {
+        // A unit record stands for u; w has no unit record, so its old state is a source.
+        let keys = vec![
+            b"u/state".to_vec(),
+            b"u/journal".to_vec(),
+            b"u/lanes/work/recipe".to_vec(),
+            b"w/state".to_vec(),
+        ];
+        let mut standing_units = BTreeSet::new();
+        standing_units.insert(b"u".to_vec());
+        let (sources, standing) = split_unit_old_keys(&keys, &standing_units);
+        assert_eq!(sources, vec![b"w/state".to_vec()]);
+        assert_eq!(
+            standing,
+            vec![
+                b"u/state".to_vec(),
+                b"u/journal".to_vec(),
+                b"u/lanes/work/recipe".to_vec()
+            ]
+        );
+        // A _decl/<name> record stands for containers/detail; containers/memo has none.
+        assert_eq!(
+            decl_record_key(b"containers/detail"),
+            Some(b"_decl/detail".to_vec())
+        );
+        assert_eq!(decl_record_key(b"detail/one"), None);
+        let decl_keys = vec![b"containers/detail".to_vec(), b"containers/memo".to_vec()];
+        let mut standing_decls = BTreeSet::new();
+        standing_decls.insert(b"containers/detail".to_vec());
+        let (sources, standing) = split_store_decl_keys(&decl_keys, &standing_decls);
+        assert_eq!(sources, vec![b"containers/memo".to_vec()]);
+        assert_eq!(standing, vec![b"containers/detail".to_vec()]);
+        // A new-format record carrying _version is never a source; an old document whose block
+        // holds a _version: line is still an old document.
+        let current =
+            b"statement: \"a fact\"\nstatus: \"stands\"\n_change: \"not_said\"\n_version: \"2\"\n";
+        assert!(is_current_record(current));
+        let old = b"@state\n```text\n_version: \"1\"\n_change: \"not_said\"\n```\n";
+        assert!(!is_current_record(old));
+    }
+
+    #[test]
+    fn cleanup_removes_only_backed_equal_old_documents_and_names_the_rest() {
+        assert_eq!(cleanup_choice(true, true), CleanupChoice::Remove);
+        assert_eq!(
+            cleanup_choice(true, false),
+            CleanupChoice::LeaveStandingNoCopy
+        );
+        assert_eq!(cleanup_choice(false, true), CleanupChoice::LeaveNoRecord);
+        assert!(backup_holds_equal(Some(b"old bytes"), b"old bytes"));
+        assert!(!backup_holds_equal(Some(b"old bytes"), b"new bytes"));
+        assert!(!backup_holds_equal(None, b"old bytes"));
+        assert_eq!(
+            String::from_utf8(standing_old_document_line(b"active-recency/state", false))
+                .expect("utf8"),
+            "old document active-recency/state: its record stands; it is not a source; left in place\n"
+        );
+        assert_eq!(
+            String::from_utf8(standing_old_document_line(b"containers/detail", true))
+                .expect("utf8"),
+            "old document store containers/detail: its record stands; it is not a source; left in place\n"
+        );
+        assert_eq!(
+            String::from_utf8(cleanup_left_document_line(
+                b"active-recency/state",
+                false,
+                left_reason(cleanup_choice(true, false)),
+            ))
+            .expect("utf8"),
+            "records-cleanup: left old document active-recency/state in place: its record stands and the backup holds no byte-equal copy\n"
+        );
+        assert_eq!(
+            String::from_utf8(cleanup_left_document_line(
+                b"containers/detail",
+                true,
+                left_reason(cleanup_choice(true, false)),
+            ))
+            .expect("utf8"),
+            "records-cleanup: left old document store containers/detail in place: its record stands and the backup holds no byte-equal copy\n"
+        );
+        assert_eq!(
+            String::from_utf8(cleanup_left_rhythm_line(
+                b".contexture/extensions/rhythms/work.md"
+            ))
+            .expect("utf8"),
+            "records-cleanup: left old rhythm file .contexture/extensions/rhythms/work.md in place: the backup holds no byte-equal copy\n"
+        );
+        let plan = RecordsPlan {
+            converted: Default::default(),
+            unit_counts: BTreeMap::new(),
+            old_unit_keys: vec![b"active-recency/state".to_vec()],
+            old_store_keys: vec![b"containers/detail".to_vec()],
+            old_idea_keys: Vec::new(),
+            standing_unit_keys: vec![b"active-recency/state".to_vec()],
+            standing_store_keys: vec![b"containers/detail".to_vec()],
+            old_rhythm_paths: Vec::new(),
+            left_rhythms: Vec::new(),
+            old_rhythm_sources: 0,
+            undeclared_modules: Vec::new(),
+            kept_data: Vec::new(),
+            cleanup_old_docs: 2,
+            cleanup_old_rhythms: 0,
+        };
+        let mut sink = Output::capture();
+        print_standing_documents(&plan, &mut sink);
+        assert_eq!(
+            String::from_utf8(sink.out_text().to_vec()).expect("utf8"),
+            "old document active-recency/state: its record stands; it is not a source; left in place\nold document store containers/detail: its record stands; it is not a source; left in place\n"
+        );
+        // Standing leftovers alone ask for the cleanup, never for the records step.
+        assert!(!plan.has_old_data());
+        assert!(plan.cleanup_needed());
+        let mut with_source = plan;
+        with_source.old_unit_keys.push(b"w/state".to_vec());
+        assert!(with_source.has_old_data());
     }
 }

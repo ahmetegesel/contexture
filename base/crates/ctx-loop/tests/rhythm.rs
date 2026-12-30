@@ -192,7 +192,7 @@ fn the_builtin_authoring_rhythm_answers_its_eight_steps_and_pinned_show_layout()
             assert_eq!(steps.len(), 8);
             assert_eq!(steps[0].step, 1);
             assert_eq!(steps[0].gate, b"WHAT".to_vec());
-            assert_eq!(steps[7].gate, b"REFRESH".to_vec());
+            assert_eq!(steps[7].gate, b"SETTLE".to_vec());
         }
         other => panic!("expected the steps, got {other:?}"),
     }
@@ -202,7 +202,7 @@ fn the_builtin_authoring_rhythm_answers_its_eight_steps_and_pinned_show_layout()
     };
     let shown = String::from_utf8(body.clone()).expect("utf8");
     assert!(shown.starts_with("@rhythm authoring\n  use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships\n  activation: propose\n  1. WHAT:"));
-    assert!(shown.contains("  8. REFRESH: the harvest and the docs settle what the work taught, and ctx compose --check reads current\n"));
+    assert!(shown.contains("  8. SETTLE: findings the authoring taught are settled or replaced (ctx unit finding settle, ctx unit finding replace), notes no longer in front are let go (ctx unit note let-go), and ctx unit check <unit> reads clean\n"));
     assert!(shown.ends_with("stamp: pass --rhythm=\"authoring <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n"));
     assert_eq!(body, show_text(&record_from_builtin_text()));
     let c = catalog(&store).expect("rhythm read");

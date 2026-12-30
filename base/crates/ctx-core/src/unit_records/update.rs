@@ -205,10 +205,22 @@ pub fn apply_text_form(
     }
 }
 
+/// One refs part's new list with no address twice, in the order each address first appears.
+fn dedupe_refs(list: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for r in list {
+        if !out.iter().any(|x| x.as_slice() == r.as_slice()) {
+            out.push(r);
+        }
+    }
+    out
+}
+
 /// One refs part's new list from its granular form: `--set` takes the whole list (comma
 /// separated, or `none`), `--add` appends one checked address, and `--replace` swaps one checked
 /// address for another (`--with`). Every address given is checked as a reference, and a
-/// replacement whose old address is not in the list refuses naming the part and the record.
+/// replacement whose old address is not in the list refuses naming the part and the record. The
+/// result never holds one address twice: duplicates fold to their first place in the list.
 ///
 /// # Errors
 ///
@@ -224,28 +236,49 @@ pub fn refs_value(
 ) -> Result<Vec<Vec<u8>>, Decision> {
     match spec.form {
         UpdateForm::Set(v) => {
-            let new_refs = if v == b"none" {
+            let new_refs = dedupe_refs(if v == b"none" {
                 Vec::new()
             } else {
                 split_csv(v)
-            };
+            });
             for r in &new_refs {
                 check_address_ref(data, r, function, act, b"--set", set_next)?;
             }
             Ok(new_refs)
         }
         UpdateForm::Add(v) => {
-            check_address_ref(data, v, function, act, b"--add", set_next)?;
+            check_address_ref(
+                data,
+                v,
+                function,
+                act,
+                b"--add",
+                unit_text::NEXT_ADD_ADDRESS,
+            )?;
             if current.iter().any(|r| r.as_slice() == v) {
-                return Ok(current.to_vec());
+                return Ok(dedupe_refs(current.to_vec()));
             }
             let mut out = current.to_vec();
             out.push(v.to_vec());
-            Ok(out)
+            Ok(dedupe_refs(out))
         }
         UpdateForm::Replace { old, with } => {
-            check_address_ref(data, old, function, act, b"--replace", set_next)?;
-            check_address_ref(data, with, function, act, b"--with", set_next)?;
+            check_address_ref(
+                data,
+                old,
+                function,
+                act,
+                b"--replace",
+                unit_text::NEXT_REPLACE_ADDRESS,
+            )?;
+            check_address_ref(
+                data,
+                with,
+                function,
+                act,
+                b"--with",
+                unit_text::NEXT_WITH_ADDRESS,
+            )?;
             if !current.iter().any(|r| r.as_slice() == old) {
                 return Err(refuse_text(
                     function,
@@ -259,7 +292,7 @@ pub fn refs_value(
                     *r = with.to_vec();
                 }
             }
-            Ok(out)
+            Ok(dedupe_refs(out))
         }
     }
 }

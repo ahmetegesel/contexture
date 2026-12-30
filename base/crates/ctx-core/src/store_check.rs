@@ -6,12 +6,86 @@
 //! the environment, or a stream, and nothing starts a program.
 
 use crate::contract::{
-    Answer, Code, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, ListAnswer, Plan,
-    ReadCall, ReadFailed, Refusal, RefusalKind, StoreCheckForm, StoreCheckRow, Upkeep,
-    ERR_ENTITY_NOT_FOUND,
+    ident_valid, Answer, Code, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing,
+    ListAnswer, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, StoreCheckForm, StoreCheckRow,
+    Upkeep, ERR_ENTITY_NOT_FOUND,
 };
 use crate::job::{StoreCheck, StoreCheckContainer};
+use crate::store_rule::key::reserved_area;
 use crate::store_text::{self, Decl, StoreTextError};
+
+/// The store namespace's leftovers the declared containers decide: records of no declared
+/// container, and stray files under a declared container that are no record (a malformed id or
+/// bytes that are not a record). The declaration container and the reserved areas are never
+/// leftovers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StoreLeftovers {
+    pub undeclared: Vec<(Vec<u8>, usize)>,
+    pub strays: Vec<(Vec<u8>, usize)>,
+}
+
+impl StoreLeftovers {
+    pub fn record_count(&self) -> i64 {
+        self.undeclared.len() as i64
+    }
+
+    pub fn record_bytes(&self) -> i64 {
+        self.undeclared.iter().map(|(_, b)| *b as i64).sum()
+    }
+
+    pub fn stray_count(&self) -> i64 {
+        self.strays.len() as i64
+    }
+
+    pub fn stray_bytes(&self) -> i64 {
+        self.strays.iter().map(|(_, b)| *b as i64).sum()
+    }
+
+    /// Every leftover record key, the undeclared ones then the stray files.
+    pub fn keys(&self) -> Vec<Vec<u8>> {
+        self.undeclared
+            .iter()
+            .chain(self.strays.iter())
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
+}
+
+/// Classify one store listing against the declared container names: a key under a container no
+/// declaration names is a record of no declared container, a key under a declared container
+/// whose id is malformed or whose bytes are no record is a stray file under a declared
+/// container.
+pub fn classify_store_leftovers(
+    keys: &[Vec<u8>],
+    values: &[Option<Vec<u8>>],
+    declared: &[Vec<u8>],
+) -> StoreLeftovers {
+    let mut out = StoreLeftovers::default();
+    for (i, key) in keys.iter().enumerate() {
+        if reserved_area(key).is_some() {
+            continue;
+        }
+        let Some(slash) = key.iter().position(|&c| c == b'/') else {
+            continue;
+        };
+        let container = &key[..slash];
+        let id = &key[slash + 1..];
+        if container == b"containers" {
+            continue;
+        }
+        let raw = values.get(i).and_then(|v| v.as_ref());
+        let bytes = raw.map_or(0, Vec::len);
+        if !declared.iter().any(|d| d.as_slice() == container) {
+            out.undeclared.push((key.clone(), bytes));
+            continue;
+        }
+        let ok = ident_valid(id) && raw.is_some_and(|raw| store_text::parse(raw).is_ok());
+        if !ok {
+            out.strays.push((key.clone(), bytes));
+        }
+    }
+    out
+}
 
 /// The form's upkeep call: the probe, or the sweep with the flags the app handed in today's order.
 fn upkeep(form: StoreCheckForm, args: &[Vec<u8>]) -> Upkeep {
@@ -135,10 +209,21 @@ fn evaluate(job: &StoreCheckContainer, data: &Data) -> Result<Vec<StoreCheckRow>
         Some(GroupAnswer::Failed(f)) => return Err(unreadable(ReadCall::StoreGet, f.clone())),
         Some(GroupAnswer::Keys(values)) => values.clone(),
     };
+    let prefix = crate::store::join(&[&job.container, b"/"]);
     let mut rows = Vec::new();
     for (i, key) in keys.iter().enumerate() {
+        let kb = key.as_bytes();
+        let Some(id) = kb.strip_prefix(prefix.as_slice()) else {
+            continue;
+        };
         let raw = values.get(i).cloned().flatten().unwrap_or_default();
-        let mut rec = store_text::parse(&raw).map_err(grammar)?;
+        // a file that is no record is named apart by the app, never refused whole here
+        if !ident_valid(id) {
+            continue;
+        }
+        let Ok(mut rec) = store_text::parse(&raw) else {
+            continue;
+        };
         rec.remove(b"ref");
         for name in crate::record_write::mechanical::MECHANICAL {
             rec.remove(name);

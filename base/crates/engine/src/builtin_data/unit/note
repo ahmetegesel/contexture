@@ -11,6 +11,6 @@
 # help: lets go a note or an old entry with its required --why; the note leaves the front and its address still answers; a closed unit refuses; --rhythm stamps the unit checked against the rhythm copy in effect
 # help: exit codes: 0 note let go; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: update update what a note is about
-# usage: ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
-# help: updates what a note is about with --part=about, --set to one or more scopes or none, and one of --changed or --wrong with its why; a note's text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit accepts only wrong; --rhythm stamps the unit checked against the rhythm copy in effect
+# usage: ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed="<why>" | --wrong="<why>") (set-only parts take --set alone: about) [--rhythm="<name> <N> <GATE>"]
+# help: updates what a note is about with --part=about, --set to one or more scopes or none, and one of --changed or --wrong with its why; about takes --set alone; an equal update lands nothing and answers unchanged; a note's text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit accepts only wrong; --rhythm stamps the unit checked against the rhythm copy in effect
 # help: exit codes: 0 note updated with one trace, or unchanged; 1 a refusal or bad argument; 2 a storage failure

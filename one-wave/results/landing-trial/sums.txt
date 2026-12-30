@@ -1,0 +1,59 @@
+LANDING TRIAL SUMS recomputed from raw files and backup trees at merged d827f6b8
+
+CASE 1 guide walk on copy-guide
+  rc read: dry run 0, migrate 0, compose --check 0, audit 0, index 0, extension list 0
+  records-2 landed 38073 + docs upgrade 12 record lists (428 JSON result lines) = 38501 records landed
+  cleanup plan remove 10049 old documents and 4 old rhythm files = run removed 10049 old documents and 4 old rhythm files
+  drafts: 12 writes rc0, 12 report lines, reported lines sum 1819 = draft file lines 1819
+  backup migrate-20261230-131430-74999 files 11132 = MANIFEST 1 + config.before 1 + extensions/docs 12 + old-rhythms 6 + payload 14 + records/unit 10046 + records/store 970 + records/ideas 81 + root 1
+  index ends: index complete: 12 entries
+  post-draft audit rc 0, post-draft index last: index complete: 12 entries
+
+CASE 2 kept data on copy-kept
+  old uninstall rc 0 removed 26 kept 12 keys
+  kept dry line occurrences 1; dry run rc 0; first migrate rc 0
+  first migrate records-2 38071; cleanup plan remove 10049 old docs and 2 rhythm files = run removed 10049 old documents and 2 old rhythm files
+  reinstall docs rc 0; dry run2 rc 0; migrate2 rc 0
+  second migrate 12 record lists (428 JSON result lines); kept records landed 38071 + 428 = 38499
+  backup1 migrate-20261230-131530-75610 files 11118 = MANIFEST 1 + config.before 1 + extensions/docs 0 + old-rhythms 4 + payload 14 + records/unit 10046 + records/store 970 + records/ideas 81 + root 1
+  backup2 migrate-20261230-131608-75822 files 29 = MANIFEST 1 + config.before 1 + extensions/docs 12 + payload 15
+  backup2 docs vs master live docs: A files 12 bytes 683675 content-set 2ca9c3a460d714ab8f55a5bfe1920322932d41a982b67c0d8c560d32b87bf61c; B files 12 bytes 683675 content-set 2ca9c3a460d714ab8f55a5bfe1920322932d41a982b67c0d8c560d32b87bf61c; EQUAL
+  final audit rc 0, index last index complete: 12 entries, extension list last: extension list: 5 declared, 5 installed, 0 drift
+
+CASE 3 old document standing beside its record on copy-guide
+  work act rc 0; dry run rc 0
+  dry run old document lines 1; plan remove 1 old documents and 0 old rhythm files
+  stop migrate rc 1 (CTX_MIGRATE_TEST_STOP) time 3.565s; rerun migrate rc 0
+  rerun standing lines 2, left lines 1, summary removed 0 old documents and 0 old rhythm files left 1 in place
+  record sha 52341d7caf777f07d96abf67fb01aef1a966596a80e1cb5d4e6f6244d460c713 bytes 1520 before = 52341d7caf777f07d96abf67fb01aef1a966596a80e1cb5d4e6f6244d460c713 bytes 1520 after: EQUAL
+  trace combined sha a8dfcc61948fdf9b9311512fbc5437711467d979fd87751dc729802c4ba1f474 before = a8dfcc61948fdf9b9311512fbc5437711467d979fd87751dc729802c4ba1f474 after: EQUAL
+  old document 665 bytes before planted; edited after backup to 729 bytes aa26fe04a44dcdf68e63228f8aa8f3f4c51bde11983414709202302cd46e1e0d; stays 729 bytes after rerun
+
+CASE 4 run killed after the switch on copy-killed
+  catalog route installs rc 0 rc 0, extension list last: extension list: 5 declared, 5 installed, 0 drift
+  stop migrate rc 1 time 31.834s; records-2 landed 38073 + docs 12 record lists (428 JSON lines) = 38501 records landed; plan cleanup remove 10049 old docs and 4 rhythm files
+  rerun rc 0 time 13.448s; plan has records-2: False; plan step remove 10049 old docs and 4 rhythm files; rerun removed 10049 old documents and 4 old rhythm files left 0 in place
+  standing lines plan 10049 + run 10049 = 20098; left lines 0
+  backup migrate-20261230-131704-76357 files 11132 = MANIFEST 1 + config.before 1 + extensions/docs 12 + old-rhythms 6 + payload 14 + records/unit 10046 + records/store 970 + records/ideas 81 + root 1
+  final audit rc 0, index last index complete: 12 entries, extension list last: extension list: 5 declared, 5 installed, 0 drift
+
+TOTALS
+  records landed: guide 38501 + kept 38499 + killed 38501 = 115501
+  old documents removed: 10049 + 10049 + 10049 = 30147
+  old rhythm files removed: 4 + 2 + 4 = 10
+  drafts: 12 files, 12 rc0 writes, 1819 lines
+  backups: 11132 + 11118 + 29 + 11132 = 33411 files
+  rounds own totals: records 114445; old docs 29897; rhythm 10; drafts 1819; backups 33149
+
+TIMES seconds (merged d827f6b8 vs round 82d3961e, ratio round/merged)
+  case1 dryrun           merged    13.575  round   225.799  ratio  16.63x  raw guide-step4-dryrun.time
+  case1 migrate          merged    36.320  round   745.492  ratio  20.53x  raw guide-step5-migrate.time
+  case2 dryrun           merged    10.523  round   251.176  ratio  23.87x  raw kept-step3-dryrun.time
+  case2 migrate          merged    35.507  round   692.802  ratio  19.51x  raw kept-step4-migrate.time
+  case2 dryrun2          merged    10.188  round    14.079  ratio   1.38x  raw kept-step6-dryrun2.time
+  case2 migrate2         merged     3.922  round     5.220  ratio   1.33x  raw kept-step7-migrate2.time
+  case3 dryrun           merged     0.425  round     0.805  ratio   1.89x  raw case3-dryrun.time
+  case3 stop migrate     merged     3.565  round     4.684  ratio   1.31x  raw case3-stop-migrate.time
+  case3 rerun migrate    merged     3.800  round     5.069  ratio   1.33x  raw case3-migrate.time
+  case4 stop migrate     merged    31.834  round   382.257  ratio  12.01x  raw killed-step4-migrate-stop.time
+  case4 rerun migrate    merged    13.448  round   116.322  ratio   8.65x  raw killed-step5-rerun-migrate.time

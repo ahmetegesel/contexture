@@ -1,0 +1,2 @@
+extension-uninstall: removed docs-discipline from .contexture/extensions (26 removed, 0 preserved, 0 already absent)
+extension-uninstall: kept the data of docs (12 keys); install docs-discipline again to use it

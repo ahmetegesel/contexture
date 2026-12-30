@@ -1,0 +1,4 @@
+ctx migrate: plan (record.format 2, written by ctx 0.96.0)
+  step extension-data-format: 1 module (1 upgrade)
+    docs: data format 1 -> 2, its '# hook: upgrade' runs under the held freeze and its returned record lists land
+dry run: 1 step, nothing written

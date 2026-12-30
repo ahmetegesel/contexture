@@ -872,6 +872,11 @@ fn unit_update_sets_connection_lists_and_lists_referrers() {
         "team-handbook/scope/leave-policy",
         "objective: \"Write the leave section\"\nstatus: \"in_hand\"\npart_of: \"unit#team-handbook\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
+    fake.put("other", &unit_record("other", "Other", "active", ""));
+    fake.put(
+        "other/scope/leave-policy",
+        "objective: \"Leave policy of the other unit\"\nstatus: \"in_hand\"\npart_of: \"unit#other\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
     fake.put(
         "other/finding/REFERS",
         "statement: \"Refers\"\nstatus: \"stands\"\nref: \"unit#team-handbook\"\n_version: \"1\"\n",
@@ -902,13 +907,13 @@ fn unit_update_sets_connection_lists_and_lists_referrers() {
             &["team-handbook"],
             &[
                 ("part", Some("part_of")),
-                ("set", Some("unit#team-handbook/scope/leave-policy")),
-                ("changed", Some("now part of leave policy")),
+                ("set", Some("unit#other/scope/leave-policy")),
+                ("changed", Some("now part of the other unit's leave policy")),
             ],
         ),
     );
     assert!(
-        out.contains("  now: unit#team-handbook/scope/leave-policy\n"),
+        out.contains("  now: unit#other/scope/leave-policy\n"),
         "{out}"
     );
     assert!(out.contains("  what refers to it: "), "{out}");
@@ -1053,7 +1058,7 @@ fn unit_update_refuses_a_non_unit_ref_units_item_and_takes_a_short_part_of() {
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 
-    let out = out_of(
+    let (line, code) = refused(
         &fake,
         unit_job(
             Job::RecordUnitUpdate,
@@ -1065,7 +1070,11 @@ fn unit_update_refuses_a_non_unit_ref_units_item_and_takes_a_short_part_of() {
             ],
         ),
     );
-    assert!(out.contains("  now: unit#u/scope/s\n"), "{out}");
+    assert_eq!(
+        line,
+        "refused: update: part_of would form a ring: the unit > s; give another unit's scope or none (--set=<unit#<unit>/scope/<scope>>|none)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
 }
 
 #[test]
@@ -1091,7 +1100,7 @@ fn unit_reopen_refuses_an_empty_chosen_flag_and_equal_unit_update_is_unchanged()
     );
     assert_eq!(line, refuse);
 
-    let old_unit = "title: \"u\"\nobjective: \"Same\"\nstatus: \"active\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"changed\"\n_version: \"2\"\n";
+    let old_unit = "title: \"u\"\nobjective: \"Same\"\nstatus: \"active\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"2\"\n";
     let mut equal = Fake::new();
     equal.put("u", old_unit);
     let job = unit_job(
@@ -1114,4 +1123,63 @@ fn unit_reopen_refuses_an_empty_chosen_flag_and_equal_unit_update_is_unchanged()
         out,
         "unchanged unit#u, part objective: nothing changes\n  before: Same\n  now: Same\nnext: carry on\n"
     );
+
+    // the replace form of the same text is equal too, with no trace and no moved mark
+    let job = unit_job(
+        Job::RecordUnitUpdate,
+        &["u"],
+        &[
+            ("part", Some("objective")),
+            ("replace", Some("Same")),
+            ("with", Some("Same")),
+            ("changed", Some("same reason")),
+        ],
+    );
+    let (plan, data, job) = planned(&equal, job);
+    assert!(plan.put(&Key::new(b"u".to_vec())).is_none());
+    assert!(trace_values(&plan).is_empty());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "unchanged unit#u, part objective: nothing changes\n  before: Same\n  now: Same\nnext: carry on\n"
+    );
+}
+
+#[test]
+fn unit_set_only_parts_refuse_add_and_replace_naming_set_alone() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    for part in ["repos", "part_of", "ref_units"] {
+        let expected = format!(
+            "refused: update: {part} takes --set alone; give one part and one form (--set) with --changed or --wrong"
+        );
+        let add = unit_job(
+            Job::RecordUnitUpdate,
+            &["u"],
+            &[
+                ("part", Some(part)),
+                ("add", Some("x")),
+                ("changed", Some("why")),
+            ],
+        );
+        let (line, code) = refused(&fake, add);
+        assert_eq!(line, expected, "add {part}");
+        assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+        let replace = unit_job(
+            Job::RecordUnitUpdate,
+            &["u"],
+            &[
+                ("part", Some(part)),
+                ("replace", Some("a")),
+                ("with", Some("b")),
+                ("changed", Some("why")),
+            ],
+        );
+        let (line, code) = refused(&fake, replace);
+        assert_eq!(line, expected, "replace {part}");
+        assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+    }
 }

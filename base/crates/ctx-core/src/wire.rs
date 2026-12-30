@@ -1163,6 +1163,9 @@ pub mod unit_text {
     pub const NEXT_PART_OF_FLAG: &[u8] = b"check the scope or drop the flag (--part-of)";
     pub const NEXT_SET_SCOPE: &[u8] = b"check the scope or set none (--set)";
     pub const NEXT_SET_ADDRESS: &[u8] = b"check the address or drop it (--set)";
+    pub const NEXT_ADD_ADDRESS: &[u8] = b"check the address or drop the flag (--add)";
+    pub const NEXT_REPLACE_ADDRESS: &[u8] = b"check the old address or drop the flag (--replace)";
+    pub const NEXT_WITH_ADDRESS: &[u8] = b"check the new address or drop the flag (--with)";
     pub const NEXT_SET_UNIT: &[u8] = b"check the unit or drop it (--set)";
     pub const NEXT_REF: &[u8] = b"check the address or drop the flag (--ref)";
     pub const NEXT_DIGESTS: &[u8] = b"check the address or drop the flag (--digests)";
@@ -1261,6 +1264,38 @@ pub mod unit_text {
     pub fn update_one_form(act: &[u8]) -> RefusalText {
         update_shape_problem(act, b"give one form".to_vec())
     }
+    /// The refusal of a part that takes `--set` alone: `<part> takes --set alone`.
+    pub fn update_set_only(act: &[u8], part: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[part, b" takes --set alone"]),
+            b"give one part and one form (--set) with --changed or --wrong".to_vec(),
+        )
+    }
+    /// The scope update refusal of a `part_of` that would close a ring.
+    pub fn scope_update_part_of_ring(chain: &[u8]) -> RefusalText {
+        rt(
+            ACT_SCOPE_UPDATE,
+            cat(&[b"part_of would form a ring: ", chain]),
+            b"give another parent or none (--set=<scope>|none)".to_vec(),
+        )
+    }
+    /// The unit update refusal of a `part_of` that would make the unit part of its own scope.
+    pub fn update_part_of_ring(chain: &[u8]) -> RefusalText {
+        rt(
+            ACT_UPDATE,
+            cat(&[b"part_of would form a ring: ", chain]),
+            b"give another unit's scope or none (--set=<unit#<unit>/scope/<scope>>|none)".to_vec(),
+        )
+    }
+    /// The unit update refusal of `ref_units` naming the unit itself.
+    pub fn update_ref_units_ring(unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_UPDATE,
+            cat(&[b"ref_units would form a ring: ", unit, b" names itself"]),
+            b"drop the unit from the list (--set=<units>)".to_vec(),
+        )
+    }
     pub fn update_replace_pair(act: &[u8]) -> RefusalText {
         update_shape_problem(
             act,
@@ -1347,7 +1382,7 @@ pub mod unit_text {
         rt(
             act,
             cat(&[name, b" is not a ", kind, b" name"]),
-            b"pick another name".to_vec(),
+            b"a letter or digit, then letters, digits, underscore, dash".to_vec(),
         )
     }
     pub fn begin_part_of_missing(addr: &[u8]) -> RefusalText {
@@ -1753,10 +1788,15 @@ pub mod unit_text {
             b"check the unit's records (ctx unit diagnose)".to_vec(),
         )
     }
-    pub fn rhythm_write_no_rhythm(name: &[u8]) -> RefusalText {
+    pub fn rhythm_write_no_rhythm(name: &[u8], detail: &[u8]) -> RefusalText {
+        let why = if detail.is_empty() {
+            b"the text is no rhythm".to_vec()
+        } else {
+            cat(&[b"the text is no rhythm, ", detail])
+        };
         rt(
             b"rhythm write",
-            b"the text is no rhythm".to_vec(),
+            why,
             cat(&[
                 b"write @rhythm ",
                 name,
@@ -2537,6 +2577,10 @@ pub mod unit_text {
     pub fn note_update_one_form() -> RefusalText {
         note_update_shape(b"give one form".to_vec())
     }
+    /// The note update refusal of `about` under `--add` or `--replace`: it takes `--set` alone.
+    pub fn note_update_set_only() -> RefusalText {
+        note_update_shape(b"about takes --set alone".to_vec())
+    }
     pub fn note_update_empty_value() -> RefusalText {
         note_update_shape(b"a form value is empty".to_vec())
     }
@@ -2920,7 +2964,11 @@ pub mod unit_text {
             out.extend_from_slice(&cat(&[b"  read at ", read_at]));
             out.push(b'\n');
         }
-        out.extend_from_slice(b"next: if what came rules something, settle it; if it changes what is left, edit the plan\n");
+        if finding_name.is_some() {
+            out.extend_from_slice(b"next: carry on\n");
+        } else {
+            out.extend_from_slice(b"next: if what came rules something, settle it; if it changes what is left, edit the plan\n");
+        }
         gate_lines(&mut out, gate);
         out
     }
@@ -3699,6 +3747,20 @@ pub mod load_text {
         cat(&[b"next: ", chain])
     }
 
+    /// The next line when the stored scopes hold a ring: it ends at the ring and names the
+    /// command that breaks it.
+    pub fn next_ring(unit: &[u8], scope: &[u8], chain: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"next: ring: ",
+            chain,
+            b"; break it with ctx unit scope update ",
+            unit,
+            b" ",
+            scope,
+            b" --part=part_of --set=none",
+        ])
+    }
+
     /// The next line when no scope is in hand.
     pub fn next_none() -> Vec<u8> {
         b"next: no open scope".to_vec()
@@ -3937,13 +3999,13 @@ pub mod load_text {
         cat(&[b"    wait ", id, b" on ", on, b", for ", for_what])
     }
 
-    /// An open wait in the OPEN WAITS section.
-    pub fn open_wait_line(id: &[u8], on: &[u8], for_what: &[u8], about: &[u8]) -> Vec<u8> {
+    /// An open wait in the OPEN WAITS section, its on-phrase `on human` or `on lane <lane>`.
+    pub fn open_wait_line(id: &[u8], on_phrase: &[u8], for_what: &[u8], about: &[u8]) -> Vec<u8> {
         cat(&[
             b"  ",
             id,
-            b" on ",
-            on,
+            b" ",
+            on_phrase,
             b", for ",
             for_what,
             b" (about ",
@@ -4185,6 +4247,38 @@ pub mod reads_text {
         )
     }
 
+    /// `refused: <act>: lane report <address> is not written yet; write it (ctx unit lane report <unit> <lane>)`.
+    pub fn lane_report_not_written(
+        act: &[u8],
+        address: &[u8],
+        unit: &[u8],
+        lane: &[u8],
+    ) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"lane report ", address, b" is not written yet"]),
+            cat(&[b"write it (ctx unit lane report ", unit, b" ", lane, b")"]),
+        )
+    }
+
+    /// `<address>: no journal entries yet`.
+    pub fn lane_journal_empty(address: &[u8]) -> Vec<u8> {
+        cat(&[address, b": no journal entries yet"])
+    }
+
+    /// `refused: <act>: an old document stands at '<key>' beside the records; run ctx migrate to remove it; check the unit's records (ctx unit diagnose)`.
+    pub fn old_document_stands(act: &[u8], key: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[
+                b"an old document stands at '",
+                key,
+                b"' beside the records; run ctx migrate to remove it",
+            ]),
+            b"check the unit's records (ctx unit diagnose)".to_vec(),
+        )
+    }
+
     /// `refused: history: <address> names nothing; check the address`.
     pub fn history_names_nothing(address: &[u8]) -> RefusalText {
         rt(
@@ -4222,6 +4316,23 @@ pub mod reads_text {
         rt(
             ACT_REFERS,
             cat(&[b"nothing refers to ", address]),
+            cat(&[
+                b"check the address or read it whole (ctx unit get ",
+                address,
+                b")",
+            ]),
+        )
+    }
+
+    /// `refused: refers: nothing refers to <address>; closed units were left out (add --all); check the address or read it whole (ctx unit get <address>)`.
+    pub fn refers_nothing_refers_closed(address: &[u8]) -> RefusalText {
+        rt(
+            ACT_REFERS,
+            cat(&[
+                b"nothing refers to ",
+                address,
+                b"; closed units were left out (add --all)",
+            ]),
             cat(&[
                 b"check the address or read it whole (ctx unit get ",
                 address,
@@ -4351,6 +4462,16 @@ pub mod reads_text {
             ]),
             Vec::new(),
         )
+    }
+
+    /// The check's rule phrase for a stored ring on a part.
+    pub fn check_ring_rule(part: &[u8], chain: &[u8]) -> Vec<u8> {
+        cat(&[part, b" forms a ring: ", chain])
+    }
+
+    /// The check's rule phrase for a unit's `ref_units` naming itself.
+    pub fn check_ref_units_ring_rule(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"ref_units forms a ring: ", unit, b" names itself"])
     }
 
     /// One declaration conformance violation as the check's rule phrase.
@@ -4590,18 +4711,53 @@ pub mod reads_text {
         why: &[u8],
         before: &[u8],
     ) -> Vec<u8> {
+        history_line_with(time, slot, &change_phrase(change, why), before)
+    }
+
+    /// One history line whose change phrase is already composed, as the status moves' act and
+    /// why are.
+    pub fn history_line_with(time: &[u8], slot: &[u8], phrase: &[u8], before: &[u8]) -> Vec<u8> {
         let mut out = cat(&[
             b"  ",
             time,
             b" ",
             slot,
             b", ",
-            &change_phrase(change, why),
+            phrase,
             b"; before: ",
             before,
         ]);
         out.push(b'\n');
         out
+    }
+
+    /// The history closing line of a declaration that stands with no trace.
+    pub fn history_no_traces_line() -> Vec<u8> {
+        b"  no traces\n".to_vec()
+    }
+
+    /// The status move act label for a dropped scope.
+    pub fn status_act_dropped() -> &'static [u8] {
+        b"dropped"
+    }
+
+    /// The status move act label for a note, old entry, or wait let go.
+    pub fn status_act_let_go() -> &'static [u8] {
+        b"let go"
+    }
+
+    /// The status move act label for a withdrawn finding.
+    pub fn status_act_withdrawn() -> &'static [u8] {
+        b"withdrawn"
+    }
+
+    /// The status move phrase `<act>: <why>` or `<act>` when the why is empty.
+    pub fn status_move_phrase(act: &[u8], why: &[u8]) -> Vec<u8> {
+        if why.is_empty() {
+            act.to_vec()
+        } else {
+            cat(&[act, b": ", why])
+        }
     }
 
     /// The history closing line of a removed record: when it was removed and why.
@@ -4900,5 +5056,61 @@ pub mod convert_text {
             out.extend_from_slice(word);
         }
         out
+    }
+}
+
+/// The rhythm show-layout grammar's defect sentences home: what is wrong or missing at the line
+/// a rhythm text breaks, kept here so the core composes no sentence outside its named homes.
+/// The parser holds the line number; these return the reason bytes alone.
+pub mod rhythm_text {
+    fn cat(parts: &[&[u8]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for p in parts {
+            out.extend_from_slice(p);
+        }
+        out
+    }
+
+    /// The defect reasons that name no parsed value.
+    pub const EMPTY: &[u8] = b"the text is empty";
+    pub const NO_HEADER: &[u8] = b"the first line is not @rhythm <name>";
+    pub const BAD_HEADER: &[u8] = b"the header name is not a rhythm name";
+    pub const MISSING_USE_WHEN: &[u8] = b"no use when line";
+    pub const DUPLICATE_USE_WHEN: &[u8] = b"two use when lines";
+    pub const EMPTY_USE_WHEN: &[u8] = b"the use when line is empty";
+    pub const MISSING_ACTIVATION: &[u8] = b"no activation line";
+    pub const DUPLICATE_ACTIVATION: &[u8] = b"two activation lines";
+    pub const NO_STEPS: &[u8] = b"no numbered steps";
+    pub const BAD_STEP: &[u8] = b"a step line reads not as <N>. GATE: outcome";
+    pub const EMPTY_OUTCOME: &[u8] = b"the step's outcome is empty";
+    pub const BAD_STANDING: &[u8] = b"a standing line reads not as name: text";
+    pub const BAD_STANDING_NAME: &[u8] = b"the standing name is not a lower case name";
+    pub const STANDING_BEFORE_STEPS: &[u8] =
+        b"the line before the steps is neither use when nor activation";
+    pub const UNEXPECTED_LINE: &[u8] = b"the line reads not as rhythm text";
+
+    /// The activation line names something other than propose or auto.
+    pub fn bad_activation(v: &[u8]) -> Vec<u8> {
+        cat(&[b"the activation reads not as propose or auto: ", v])
+    }
+
+    /// A step number is out of order after the step before it.
+    pub fn step_order(step: u64) -> Vec<u8> {
+        cat(&[b"step ", step.to_string().as_bytes(), b" is out of order"])
+    }
+
+    /// A gate word is not an upper case gate name.
+    pub fn bad_gate(gate: &[u8]) -> Vec<u8> {
+        cat(&[b"the gate ", gate, b" is not an upper case gate name"])
+    }
+
+    /// A gate word stands twice.
+    pub fn duplicate_gate(gate: &[u8]) -> Vec<u8> {
+        cat(&[b"the gate ", gate, b" stands twice"])
+    }
+
+    /// A stamp line is not the generated hint for the named rhythm.
+    pub fn stamp_hint(name: &[u8]) -> Vec<u8> {
+        cat(&[b"the stamp line reads not as the generated hint for ", name])
     }
 }

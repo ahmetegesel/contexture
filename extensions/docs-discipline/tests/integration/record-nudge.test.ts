@@ -107,7 +107,7 @@ describe('the docs nudge on a format 2 record workspace', { concurrent: false },
       const r = await docs(ws, ['nudge', slug]);
       expect([r.code, r.stderr]).toEqual([0, '']);
       expect(r.stdout).toContain(CONVENTIONS_LINE);
-      expect(r.stdout).toContain(`[CONTEXT NUDGE: Task '${scope}']`);
+      expect(r.stdout).toContain(`[CONTEXT NUDGE: Scope '${scope}']`);
       expect(r.stdout).toContain(`Matched Docs: ${doc}\n`);
       for (const [, , other] of fields) {
         if (other !== doc) expect(r.stdout).not.toContain(`Matched Docs: ${other}`);
@@ -128,16 +128,16 @@ describe('the docs nudge on a format 2 record workspace', { concurrent: false },
     expect(waiting.stdout).not.toContain('[CONTEXT NUDGE');
     const begun = await unit(hook, 'scope', 'begin', 'hookunit', 'inhand', '--objective=qqq zzz');
     expect([begun.code, begun.stderr]).toEqual([0, '']);
-    expect(begun.stdout).toContain("[CONTEXT NUDGE: Task 'inhand']");
-    expect(begun.stdout).not.toContain("[CONTEXT NUDGE: Task 'late']");
+    expect(begun.stdout).toContain("[CONTEXT NUDGE: Scope 'inhand']");
+    expect(begun.stdout).not.toContain("[CONTEXT NUDGE: Scope 'late']");
     const turned = await unit(hook, 'scope', 'turn-to', 'hookunit', 'late');
     expect([turned.code, turned.stderr]).toEqual([0, '']);
-    expect(turned.stdout).toContain("[CONTEXT NUDGE: Task 'late']");
-    expect(turned.stdout).not.toContain("[CONTEXT NUDGE: Task 'inhand']");
+    expect(turned.stdout).toContain("[CONTEXT NUDGE: Scope 'late']");
+    expect(turned.stdout).not.toContain("[CONTEXT NUDGE: Scope 'inhand']");
     const { earlier, last } = await lastPage(hook, 'hookunit');
     for (const r of earlier) expect(r.stdout).not.toContain('[CONTEXT NUDGE');
-    expect(last.stdout).toContain("[CONTEXT NUDGE: Task 'inhand']");
-    expect(last.stdout).toContain("[CONTEXT NUDGE: Task 'late']");
+    expect(last.stdout).toContain("[CONTEXT NUDGE: Scope 'inhand']");
+    expect(last.stdout).toContain("[CONTEXT NUDGE: Scope 'late']");
     // no task-landing binding: the docs module binds scope-in-hand and load-end alone among the
     // unit points (plus install, uninstall, upgrade), and a note add fires no nudge
     const manifest = readFileSync(join(MODULE, 'module'), 'utf8');

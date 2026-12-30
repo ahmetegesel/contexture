@@ -1,0 +1,16 @@
+backup1 /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-kept/.contexture/backups/migrate-20261230-131530-75610
+backup1 file count 11118
+backup1 top entries:
+.contexture/backups/migrate-20261230-131530-75610/MANIFEST
+.contexture/backups/migrate-20261230-131530-75610/config.before
+.contexture/backups/migrate-20261230-131530-75610/old-rhythms
+.contexture/backups/migrate-20261230-131530-75610/old-rhythms/extensions
+.contexture/backups/migrate-20261230-131530-75610/old-rhythms/rhythms
+.contexture/backups/migrate-20261230-131530-75610/payload
+.contexture/backups/migrate-20261230-131530-75610/payload/.contexture
+.contexture/backups/migrate-20261230-131530-75610/records
+.contexture/backups/migrate-20261230-131530-75610/records/ideas
+.contexture/backups/migrate-20261230-131530-75610/records/store
+.contexture/backups/migrate-20261230-131530-75610/records/unit
+.contexture/backups/migrate-20261230-131530-75610/root
+.contexture/backups/migrate-20261230-131530-75610/root/AGENTS.md

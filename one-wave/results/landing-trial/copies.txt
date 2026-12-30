@@ -1,0 +1,40 @@
+COPY copy-guide
+194M	.contexture/tmp/p2-trial/copy-guide
+units files 10046
+store files 970
+ideas files 81
+docs files 12
+workspace rhythm files 2
+extension rhythm files 4
+runtime -> /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/bin/ctx
+config sha256 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada
+record.format: 1
+master docs content-set 2ca9c3a460d714ab8f55a5bfe1920322932d41a982b67c0d8c560d32b87bf61c (12 files 683675 bytes)
+
+COPY copy-kept
+194M	.contexture/tmp/p2-trial/copy-kept
+units files 10046
+store files 970
+ideas files 81
+docs files 12
+workspace rhythm files 2
+extension rhythm files 4
+runtime -> /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/bin/ctx
+config sha256 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada
+record.format: 1
+master docs content-set 2ca9c3a460d714ab8f55a5bfe1920322932d41a982b67c0d8c560d32b87bf61c (12 files 683675 bytes)
+
+COPY copy-killed
+194M	.contexture/tmp/p2-trial/copy-killed
+units files 10046
+store files 970
+ideas files 81
+docs files 12
+workspace rhythm files 2
+extension rhythm files 4
+runtime -> /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/bin/ctx
+config sha256 6414fcf6585af122dcf68ffd14b06d40af9989bf61f1b4e63300ba848ea17ada
+record.format: 1
+master docs content-set 2ca9c3a460d714ab8f55a5bfe1920322932d41a982b67c0d8c560d32b87bf61c (12 files 683675 bytes)
+
+copies staged at one root snapshot before case 1; runtime repointed to the merged ctx build sha256 937259435c5dece4bc6e2a729293bac14626032c551ca55964f14693fd8268f8 (ctx 0.96.0); old ctx used by case 2 copied from root base/.contexture/ctx sha256 58c0b621b5a85e1a87c91ad71c2e368a590587f01119bd63d3c5558744bfd567.

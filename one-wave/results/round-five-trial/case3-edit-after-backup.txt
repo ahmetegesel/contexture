@@ -1,0 +1,3 @@
+=== old document edited after backup
+628ad49c5d34229e3ab38a16907e08156eabac8736e2a92fdacdef6c95c11d09  /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-guide/.contexture/units/one-wave-records-and-commands/state.md
+-rw-r--r--@ 1 ahmetegesel  staff  692 Dec 30 02:16 /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-guide/.contexture/units/one-wave-records-and-commands/state.md

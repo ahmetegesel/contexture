@@ -15,10 +15,10 @@ use crate::unit_records::update::{
     apply_text_form, granular_of, parse_update, UpdateForm, UpdateSpec,
 };
 use crate::unit_records::{
-    builtin_refs, check_address_ref, hook_unit_close, load_prefix, load_scopes, load_unit,
-    max_generated, need_decl, need_prefix, need_value, plan_fields, plan_granular, record_answer,
-    referrers, referrers_ensure, refuse_text, scope_address, scope_part_of_missing, status_of,
-    unit_address, PlanBase,
+    builtin_refs, chain_display, check_address_ref, hook_unit_close, load_prefix, load_scopes,
+    load_unit, max_generated, need_decl, need_prefix, need_value, plan_fields, plan_granular,
+    record_answer, referrers, referrers_ensure, refuse_text, scope_address, scope_part_of_missing,
+    status_of, unit_address, PlanBase,
 };
 use crate::wire::unit_text;
 
@@ -820,7 +820,7 @@ fn unit_part_actions(
                 return Err(refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, part),
                 ));
             };
             let mut actions = vec![Action::Unset(b"repos".to_vec())];
@@ -836,7 +836,7 @@ fn unit_part_actions(
                 return Err(refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, part),
                 ));
             };
             if v == b"none" {
@@ -849,12 +849,27 @@ fn unit_part_actions(
                     scope_part_of_missing(act, v, unit),
                 )
             };
-            let resolved: Vec<u8> = if parse_scope_ref(v).is_some() {
+            let scopes = load_scopes(data, unit, function, act)?;
+            let resolved: Vec<u8> = if let Some((master, scope_name)) = parse_scope_ref(v) {
+                if master == unit {
+                    let chain = chain_display(unit, &scope_name, &scopes);
+                    return Err(refuse_text(
+                        function,
+                        ERR_INVALID_ARGUMENT,
+                        unit_text::update_part_of_ring(&chain),
+                    ));
+                }
                 v.to_vec()
             } else {
-                let scopes = load_scopes(data, unit, function, act)?;
                 match scopes.iter().find(|s| s.name == v) {
-                    Some(s) => scope_address(unit, &s.name),
+                    Some(s) => {
+                        let chain = chain_display(unit, &s.name, &scopes);
+                        return Err(refuse_text(
+                            function,
+                            ERR_INVALID_ARGUMENT,
+                            unit_text::update_part_of_ring(&chain),
+                        ));
+                    }
                     None => return Err(missing()),
                 }
             };
@@ -876,7 +891,7 @@ fn unit_part_actions(
                 return Err(refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
+                    unit_text::update_set_only(act, part),
                 ));
             };
             let mut full = Vec::new();
@@ -895,6 +910,13 @@ fn unit_part_actions(
                             function,
                             ERR_ENTITY_NOT_FOUND,
                             unit_text::ref_unit_missing(act, &one),
+                        ));
+                    }
+                    if slug == unit {
+                        return Err(refuse_text(
+                            function,
+                            ERR_INVALID_ARGUMENT,
+                            unit_text::update_ref_units_ring(unit),
                         ));
                     }
                     check_address_ref(

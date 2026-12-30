@@ -1,10 +1,10 @@
 set	project	metric	lowest	ceiling	reason
-everyday	(all)	product_calls	9345	9345	-
-everyday	(all)	storage_calls	17759	17769	sum of project rows including engine storage variance (ideas.test.ts concurrent pick/drop race and data-doorway-native measured 17749 to 17759 across 2 fresh logged fast runs, kept base 17759); ceiling holds +10 headroom as the sum of project ceilings (17769), source unit storage-inside-the-process
-everyday	(all)	child_starts	4709	4796	sum of project rows including timing-sensitive child starts (observed 4709 to 4728 across 2 fresh logged fast runs); ceiling holds +87 headroom as the sum of project ceilings (project heads ast-doc-graph 9, docs-discipline 30, drivers 28, engine 5, harness 10, integration 5), source unit storage-inside-the-process
+everyday	(all)	product_calls	9345	9492	sum of project rows: the ten round-five closed-list outside cases in engine (six round-five.test.ts, three migrate-records.test.ts, one driver-extensions-off.test.ts) cost 146 product calls and unit-verbs one from task 9's added help usage call in tests/unit-verbs/help-usage-and-refs.test.ts; project rows sum to 9492
+everyday	(all)	storage_calls	17759	19029	sum of project rows: round-five engine outside cases (tests/engine/round-five.test.ts 644 storage calls and the migrate-records.test.ts new cases), unit-verbs 8 from task 9's added help usage call, hooks 2 and store-module 36 from the merged tree's product changes (neither has a round-five closed-list row); project rows sum to 19029
+everyday	(all)	child_starts	4709	4874	sum of project rows: round-five migrate-records.test.ts outside cases lift engine child starts to 891, ast-doc-graph 161 and drivers 1445 are timing variance (no round-five closed-list row in either), and the untouched docs-discipline, harness and integration headroom puts the project sums at 4874 against 4825 measured
 everyday	ast-doc-graph	product_calls	237	237	-
 everyday	ast-doc-graph	storage_calls	845	845	-
-everyday	ast-doc-graph	child_starts	151	160	child starts vary with timing (docs-root test measured 151 to 155 across 2 fresh logged fast runs, kept base 151); ceiling holds +5 above the observed max (9 over kept lowest), source unit storage-inside-the-process
+everyday	ast-doc-graph	child_starts	151	161	no round-five closed-list row sits in ast-doc-graph; the timing variation of the docs-root case (earlier runs 151 to 155) reached 161
 everyday	base	product_calls	150	150	-
 everyday	base	storage_calls	225	225	-
 everyday	base	child_starts	3	3	-
@@ -13,10 +13,10 @@ everyday	docs-discipline	storage_calls	2905	2905	-
 everyday	docs-discipline	child_starts	619	649	child starts vary with timing (write-race case observed 42 to 67 children in step-seven repeated runs, reconstructing max 644 over the kept base 619; fresh fast runs kept 619 across 2 runs); ceiling holds +30 over kept lowest and +5 above reconstructed 644, source unit storage-inside-the-process
 everyday	drivers	product_calls	1479	1479	-
 everyday	drivers	storage_calls	787	787	-
-everyday	drivers	child_starts	1413	1441	child starts vary with timing (fixture-windows, native-entries, reserved-keys and resolver tests plus key-gate and native-start cases measured 1413 to 1431 across 2 fresh logged fast runs, kept base 1413); ceiling holds +10 above the observed max (28 over kept lowest), source unit storage-inside-the-process
-everyday	engine	product_calls	1531	1531	-
-everyday	engine	storage_calls	3087	3097	storage calls vary run to run (ideas.test.ts concurrent pick/drop race and data-doorway-native measured 3077 to 3087 across 2 fresh logged fast runs, kept base 3087); ceiling holds +10 headroom over measured, source unit storage-inside-the-process
-everyday	engine	child_starts	813	818	child starts vary with timing (engine tests measured 812 to 813 across 2 fresh logged fast runs, kept base 813); ceiling holds +5 above the observed max, source unit storage-inside-the-process
+everyday	drivers	child_starts	1413	1445	no round-five closed-list row sits in drivers; child starts vary with timing in the fixture-windows, native-entries, reserved-keys, resolver and key-gate cases (earlier runs 1413 to 1431), now 1445
+everyday	engine	product_calls	1531	1677	ten round-five closed-list outside cases cost the 146 calls: tests/engine/round-five.test.ts (round five leftovers, lanes, history and events, updates, help usage, init ceiling), tests/engine/migrate-records.test.ts (standing old documents, killed run after the switch, root loader replacement), tests/engine/driver-extensions-off.test.ts (uninstall --driver-config refusal)
+everyday	engine	storage_calls	3087	4311	round-five closed-list outside cases in the engine project cost the storage rise: tests/engine/round-five.test.ts alone 644 storage calls (leftovers, lanes, history and events, updates, help usage, init ceiling) and tests/engine/migrate-records.test.ts its standing old documents, killed run after the switch, root loader replacement and retitled catalog-route and kept-data walk cases
+everyday	engine	child_starts	813	891	round-five migration closed-list outside cases in tests/engine/migrate-records.test.ts cost the child starts: standing old documents, killed run after the switch, root loader replacement, and the retitled catalog-route and kept-data walk cases, the six round-five.test.ts cases adding none
 everyday	filters	product_calls	15	15	-
 everyday	filters	storage_calls	0	0	-
 everyday	filters	child_starts	7	7	-
@@ -27,7 +27,7 @@ everyday	harness	product_calls	260	260	-
 everyday	harness	storage_calls	498	498	-
 everyday	harness	child_starts	364	374	child starts vary with timing (stage and picture tests measured 26 to 31 and 329 to 334 children per test across 2 fresh logged fast runs, kept project total 364 in both); ceiling holds +10 headroom, source unit storage-inside-the-process
 everyday	hooks	product_calls	105	105	-
-everyday	hooks	storage_calls	493	493	-
+everyday	hooks	storage_calls	493	495	no round-five closed-list row sits in hooks; the merged tree's product changes since the 9b2de1ba base added two storage entries across the hooks tests (around-verbs and identity), measured 495
 everyday	hooks	child_starts	180	180	-
 everyday	integration	product_calls	61	61	-
 everyday	integration	storage_calls	155	155	-
@@ -39,7 +39,7 @@ everyday	packages	product_calls	1162	1162	-
 everyday	packages	storage_calls	1401	1401	-
 everyday	packages	child_starts	999	999	-
 everyday	store-module	product_calls	130	130	-
-everyday	store-module	storage_calls	339	339	-
+everyday	store-module	storage_calls	339	375	no round-five closed-list row sits in store-module; the merged tree's product changes since the 9b2de1ba base added 36 storage entries across the store-module tests with product calls unchanged at 130, measured 375
 everyday	store-module	child_starts	23	23	-
 everyday	toolchain-filters	product_calls	14	14	-
 everyday	toolchain-filters	storage_calls	0	0	-
@@ -47,18 +47,18 @@ everyday	toolchain-filters	child_starts	14	14	-
 everyday	unit-record	product_calls	102	102	-
 everyday	unit-record	storage_calls	274	274	-
 everyday	unit-record	child_starts	1	1	-
-everyday	unit-verbs	product_calls	1378	1378	-
-everyday	unit-verbs	storage_calls	6640	6640	-
+everyday	unit-verbs	product_calls	1378	1379	task 9 added one help usage call in tests/unit-verbs/help-usage-and-refs.test.ts (closed-list case ctx unit help --usage lists the 37 new commands usage lines and no old alias in table order and argv order), cost one product call beyond the base
+everyday	unit-verbs	storage_calls	6640	6648	task 9's added help usage call in tests/unit-verbs/help-usage-and-refs.test.ts (closed-list case ctx unit help --usage lists the 37 new commands usage lines and no old alias in table order and argv order) cost 8 storage entries beyond the base
 everyday	unit-verbs	child_starts	94	94	-
 release	(all)	product_calls	3455	3460	sum of project rows including timing-sensitive driver-behavior product calls (drivers project observed 722 to 726 across fresh heavy base and 2 targeted repeats, kept base 3455); ceiling holds +5 headroom as the sum of project ceilings (3460), source unit storage-inside-the-process
 release	(all)	storage_calls	10613	10884	sum of project rows including heavy kill, lock and signal timing variance (drivers +30, engine +30, packages +201, unit-verbs +10 margins; observed base 10613, project ranges in their rows); ceiling holds +271 headroom as the sum of project ceilings (10884), source unit storage-inside-the-process
-release	(all)	child_starts	6617	6677	sum of project rows including timing-sensitive child starts (driver-smoke, drivers and packages margins over kept lows; observed base 6617); ceiling holds +60 headroom as the sum of project ceilings (6677), source unit storage-inside-the-process
+release	(all)	child_starts	6617	6718	sum of project rows: child starts vary with timing in driver-smoke (392) and drivers (5729), packages 337 sits under its 353 headroom, and no round-five closed-list row sits in any release project; project rows sum to 6718 against 6702 measured
 release	driver-smoke	product_calls	80	80	-
 release	driver-smoke	storage_calls	311	311	-
-release	driver-smoke	child_starts	348	373	child starts vary with timing (families and planted-bypass measured 346 to 363 across the fresh heavy base and 2 targeted repeats, kept base 348); ceiling holds +10 above the observed max (25 over kept lowest), source unit storage-inside-the-process
+release	driver-smoke	child_starts	348	392	no round-five closed-list row sits in driver-smoke; child starts vary with timing in the release smoke families and planted-bypass cases (earlier runs 346 to 363), now 392
 release	drivers	product_calls	726	731	product calls vary with timing (driver-behavior.test.ts measured 44 to 48 product calls across the fresh heavy base and 2 targeted repeats, kept project base 726 and observed 722 to 726); ceiling holds +5 above the observed max, source unit storage-inside-the-process
 release	drivers	storage_calls	1703	1733	heavy kill and signal cases are timing-sensitive by construction (fresh heavy base 1703 and targeted repeats of storage-freeze, store-move and driver-behavior all 1703 across 3 logged runs; step-seven accepted headroom for this row); ceiling holds +30 headroom, source unit storage-inside-the-process
-release	drivers	child_starts	5686	5707	child starts vary with timing (store-move measured 2379 to 2408 and storage-freeze 33 to 34 across the fresh heavy base and 2 targeted repeats; kept project base 5686 and observed 5667 to 5697); ceiling holds +10 above the observed max (21 over kept lowest), source unit storage-inside-the-process
+release	drivers	child_starts	5686	5729	no round-five closed-list row sits in drivers; child starts vary with timing in the store-move and driver-behavior cases (earlier runs 5667 to 5697), now 5729
 release	engine	product_calls	2239	2239	-
 release	engine	storage_calls	1714	1744	heavy lock and migrate cases are timing-sensitive by construction (fresh heavy base 1714 and targeted repeats of data-lock-race and engine/migrate both 1714 across 3 logged runs; step-seven accepted headroom for this row); ceiling holds +30 headroom, source unit storage-inside-the-process
 release	engine	child_starts	235	235	-

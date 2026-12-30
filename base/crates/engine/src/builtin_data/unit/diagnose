@@ -8,15 +8,18 @@
 # help: active units: unknown (<its refusal's message>), null in --json, never a count.
 # help: --leftovers adds what the record's storage holds beyond its records (the keys the
 # help: unit verbs read: its unit record, its scopes, notes, waits, findings, entries,
-# help: lanes, and lane journal entries), through the storage layer's read only probe over the
-# help: unit namespace, a whole walk of its root and its deprecated root: one line per root,
-# help: its records and entries and each kind found with its count and bytes (stray files,
-# help: folders outside the key shape, empty folders, symbolic links, special files,
-# help: unreadable folders, lock or write remnants, keys the root shadows, keys outside the
-# help: record rules such as old lane scratch, keys the key rule refuses), never a path; the
-# help: reserved declaration and trace areas are skipped, never counted; --json adds
-# help: storage.leftovers, the probe's answer, null when it refused; a probe that refuses
-# help: prints leftovers: unknown (<its message>); ctx unit migrate --sweep clears what it names.
+# help: lanes, and lane journal entries), through the same measure ctx unit list's nudge and
+# help: the sweep's dry run name: the storage layer's read only probe over the unit namespace,
+# help: a whole walk of its root and its deprecated root, plus on a record-shaped drawer the
+# help: records of no declared container; one line per root, its records and entries and each
+# help: kind found with its count and bytes (stray files, folders outside the key shape, empty
+# help: folders, symbolic links, special files, unreadable folders, lock or write remnants,
+# help: keys the root shadows, keys outside the record rules such as old lane scratch, keys the
+# help: key rule refuses, records of no declared container), never a path; the reserved
+# help: declaration and trace areas are skipped, never counted; --json adds storage.leftovers,
+# help: the probe's answer with the records of no declared container added to its root kinds,
+# help: null when it refused; a probe that refuses prints leftovers: unknown (<its message>);
+# help: ctx unit migrate --sweep clears what it names.
 # help: exit codes: 0 the diagnosis printed, a part it could not read named in its own line
 # help: (a driver error, a health error, an unknown count); 1 an unrecognized option; 2 the
 # help: storage resolver missing or no scratch folder.

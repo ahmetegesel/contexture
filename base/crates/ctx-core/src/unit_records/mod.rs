@@ -568,7 +568,35 @@ pub fn need_value(
     }
 }
 
-/// The keys a prefix listing answers, asking the loop when unanswered.
+/// Whether a unit key's rest names one of the old document artifacts the record migration
+/// leaves beside the records until its cleanup: the unit's state, backlog, knowledge, or
+/// journal document, or a lane's recipe, journal, or report document under `lanes/`.
+pub fn old_unit_document_rest(rest: &[u8]) -> bool {
+    matches!(rest, b"state" | b"backlog" | b"knowledge" | b"journal")
+        || (rest.starts_with(b"lanes/")
+            && (rest.ends_with(b"/recipe")
+                || rest.ends_with(b"/journal")
+                || rest.ends_with(b"/report")))
+}
+
+/// Whether a key in the unit namespace is an old document the record migration leaves in a
+/// drawer whose cleanup is owed. The old documents stand beside the new records at their own
+/// keys; the unit reads skip them so the load, get, list, events, search, and check answer over
+/// the drawer, while the sweep still counts them as leftovers.
+pub fn old_document_key(key: &[u8]) -> bool {
+    let Some(slash) = key.iter().position(|&c| c == b'/') else {
+        return false;
+    };
+    let unit = &key[..slash];
+    if unit.is_empty() || unit.first() == Some(&b'_') {
+        return false;
+    }
+    old_unit_document_rest(&key[slash + 1..])
+}
+
+/// The keys a prefix listing answers, asking the loop when unanswered. Old unit documents a
+/// cleanup still owes are filtered out of every unit read, so a drawer at record format 2 whose
+/// cleanup did not run answers its reads over the records that stand.
 ///
 /// # Errors
 ///
@@ -582,7 +610,11 @@ pub fn need_prefix(
     let k = Key::new(prefix.to_vec());
     match data.prefix(&k) {
         None => Err(Decision::Lacked(Lacked::Prefix { prefix: k })),
-        Some(ListAnswer::Keys(keys)) => Ok(keys.clone()),
+        Some(ListAnswer::Keys(keys)) => Ok(keys
+            .iter()
+            .filter(|key| !old_document_key(key))
+            .cloned()
+            .collect()),
         Some(ListAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
             function,
             ReadCall::List,
@@ -824,6 +856,17 @@ pub fn parent_scope_of(part_of: &[u8]) -> Option<Vec<u8>> {
     Some(path[at + 7..].to_vec())
 }
 
+/// The scope's name named in a `part_of` value when that scope belongs to this unit.
+pub fn own_scope_name(part_of: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
+    let path = part_of.strip_prefix(b"unit#")?;
+    let at = path.windows(7).position(|w| w == b"/scope/")?;
+    if &path[..at] == unit {
+        Some(path[at + 7..].to_vec())
+    } else {
+        None
+    }
+}
+
 /// The scopes in hand of a unit, as fills read them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InHand {
@@ -876,9 +919,110 @@ pub fn in_hand(scopes: &[ScopeRec]) -> InHand {
     }
 }
 
-/// The chain line of a scope: the unit or nothing, the ancestors, and the scope.
+/// The nodes of the ring a scope closes, starting at it and ending before its repeat, or none
+/// when its parent chain does not return to it.
+pub fn scope_ring_nodes(scope: &[u8], scopes: &[ScopeRec]) -> Option<Vec<Vec<u8>>> {
+    let mut nodes: Vec<Vec<u8>> = Vec::new();
+    let mut cur = scope.to_vec();
+    for _ in 0..scopes.len().saturating_add(1) {
+        let rec = scopes.iter().find(|s| s.name == cur)?;
+        nodes.push(cur.clone());
+        let part_of = rec.rec.value(b"part_of");
+        let parent = parent_scope_of(&part_of)?;
+        if parent == scope {
+            return Some(nodes);
+        }
+        if nodes.contains(&parent) || !scopes.iter().any(|s| s.name == parent) {
+            return None;
+        }
+        cur = parent;
+    }
+    None
+}
+
+/// The ring a scope stands in as `a > b > a`, or none.
+pub fn scope_ring_cycle(scope: &[u8], scopes: &[ScopeRec]) -> Option<Vec<u8>> {
+    let nodes = scope_ring_nodes(scope, scopes)?;
+    let mut parts = nodes.clone();
+    parts.push(nodes[0].clone());
+    Some(parts.join(&b" > "[..]))
+}
+
+/// The ring a scope would close by taking `parent` as its parent, as
+/// `<scope> > <parent> > ... > <scope>`, or none when no ring would form.
+pub fn scope_parent_ring(scope: &[u8], parent: &[u8], scopes: &[ScopeRec]) -> Option<Vec<u8>> {
+    if parent == scope {
+        return Some([scope.to_vec(), scope.to_vec()].join(&b" > "[..]));
+    }
+    let mut chain: Vec<Vec<u8>> = vec![scope.to_vec()];
+    let mut cur = parent.to_vec();
+    for _ in 0..scopes.len().saturating_add(1) {
+        if !scopes.iter().any(|s| s.name == cur) {
+            return None;
+        }
+        chain.push(cur.clone());
+        let rec = scopes.iter().find(|s| s.name == cur)?;
+        let part_of = rec.rec.value(b"part_of");
+        let next = parent_scope_of(&part_of)?;
+        if next == scope {
+            chain.push(scope.to_vec());
+            return Some(chain.join(&b" > "[..]));
+        }
+        if chain.iter().any(|n| n == &next) {
+            return None;
+        }
+        cur = next;
+    }
+    None
+}
+
+/// The ordering key of a ring candidate: a record with a birth time before one without, the
+/// birth time, then the name.
+type RingKey = (bool, Vec<u8>, Vec<u8>);
+
+/// The scope that anchors a stored ring: the one in the ring born earliest, its name breaking
+/// ties, so the check and the load name one scope and one break command.
+fn ring_anchor_key(rec: &Record, name: &[u8]) -> RingKey {
+    let born = rec.value(b"_born");
+    (born.is_empty(), born, name.to_vec())
+}
+
+/// The first stored ring among a unit's scopes: the anchor's name and its cycle text, or none.
+pub fn stored_scope_ring(scopes: &[ScopeRec]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut best: Option<(RingKey, Vec<u8>, Vec<u8>)> = None;
+    for s in scopes {
+        let Some(cycle) = scope_ring_cycle(&s.name, scopes) else {
+            continue;
+        };
+        let key = ring_anchor_key(&s.rec, &s.name);
+        if best.as_ref().is_none_or(|(k, _, _)| key < *k) {
+            best = Some((key, s.name.clone(), cycle));
+        }
+    }
+    best.map(|(_, name, cycle)| (name, cycle))
+}
+
+/// The anchor scope of the ring this scope stands in: the ring's first node in born order.
+pub fn ring_anchor_scope(scope: &[u8], scopes: &[ScopeRec]) -> Option<Vec<u8>> {
+    let nodes = scope_ring_nodes(scope, scopes)?;
+    let mut best: Option<(RingKey, Vec<u8>)> = None;
+    for n in &nodes {
+        let Some(rec) = scopes.iter().find(|s| &s.name == n) else {
+            continue;
+        };
+        let key = ring_anchor_key(&rec.rec, n);
+        if best.as_ref().is_none_or(|(k, _)| key < *k) {
+            best = Some((key, n.clone()));
+        }
+    }
+    best.map(|(_, n)| n)
+}
+
+/// The chain line of a scope: the unit or nothing, the ancestors, and the scope. A ring stops at
+/// its first repeated scope so the chain ends there and never loops.
 pub fn chain_display(unit: &[u8], scope: &[u8], scopes: &[ScopeRec]) -> Vec<u8> {
     let mut ancestors: Vec<Vec<u8>> = Vec::new();
+    let mut visited: Vec<Vec<u8>> = vec![scope.to_vec()];
     let mut cur = scope.to_vec();
     let mut base: Vec<u8> = crate::wire::unit_text::chain_base_unit();
     for _ in 0..32 {
@@ -897,9 +1041,11 @@ pub fn chain_display(unit: &[u8], scope: &[u8], scopes: &[ScopeRec]) -> Vec<u8> 
             break;
         };
         if scopes.iter().any(|s| s.name == parent) {
-            if parent == cur {
+            if visited.contains(&parent) {
+                ancestors.push(parent);
                 break;
             }
+            visited.push(parent.clone());
             ancestors.push(parent.clone());
             cur = parent;
         } else {

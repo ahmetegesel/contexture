@@ -980,7 +980,10 @@ The package uninstaller counts and deletes a package's namespaces through it.
 
 `scripts/store-move` is the move engine the package installer drives when the storage
 driver changes (no summary line, so never a verb; the installer's whole run, its answers,
-hooks, unwind, and crash recovery, is docs/the-engine.md's Moving a record between backends). It moves every namespace
+hooks, unwind, and crash recovery, is docs/the-engine.md's Moving a record between backends).
+Driver extensions are off until the storage move's rework: a driver extension's install
+refuses at either record format before any file lands, so the installer drives this move
+again when drivers return. It moves every namespace
 `store-data --list` names, the kept ones included, from one driver to another through the
 resolver shell program (the thin shell over the storage front door), the driver named by
 `--driver=<name>` on every call and the namespace as the
@@ -1109,11 +1112,14 @@ The handshake reads a driver's card; `scripts/driver-behavior` holds its behavio
 It is a private tool (no summary line, so never a verb), the native ctx binary the build
 places there, its 96 unconditional steps and the 8 conditional write steps a candidate
 declaring `store.cond` runs (104 steps declared), carried in the binary, so an adopter needs no
-test harness. Its caller is the extension installer, which runs it in the foreground on an
-incoming driver part after the extension files land and before the driver's prepare hook, rc 0
-letting the install go on and any other answer unwinding it, its one line relayed. A driver author runs it by
-installing the driver extension into a throwaway workspace (`ctx extension install <extension
-source root>`); no guide names the script as a command to run. The drivers project also runs it
+test harness. Driver extensions are off until the storage move's rework: a driver extension's
+install refuses at either record format before any file lands, so the install and this test
+run again when drivers return. Its caller is the extension installer, which runs it in the
+foreground on an incoming driver part after the extension files land and before the driver's
+prepare hook, rc 0 letting the install go on and any other answer unwinding it, its one line
+relayed. A driver author runs it by installing the driver extension into a throwaway workspace
+(`ctx extension install <extension source root>`) once drivers return; no guide names the
+script as a command to run. The drivers project also runs it
 upstream (`tests/drivers/driver-behavior.test.ts`) against a copy
 of the posix part under another name and the test suite's thin second driver: the product file
 driver under another name and place, so the candidate side is that same implementation and
@@ -1234,10 +1240,13 @@ an environment value for the driver's name or place.
 `storage.driver` in `.contexture/config` selects the driver (declared in
 `base/.contexture/storage/config`; a driver extension's install writes it once the record has
 moved into its driver and its uninstall removes it once the record is back in posix, the
-move described above). The setting is the installer's: `ctx store config set driver` and
-`unset driver` refuse naming `ctx extension install` and `ctx extension uninstall` (an unset
-lands only while the configured driver resolves nothing, so nothing is reachable through it),
-and an installed driver extension's own settings refuse a change while its driver holds data.
+move described above). Driver extensions are off until the storage move's rework: a driver
+extension's install refuses at either record format before any file lands, so this install and
+uninstall lifecycle runs again when drivers return. The setting is the installer's: `ctx store
+config set driver` and `unset driver` refuse naming `ctx extension install` and `ctx extension
+uninstall` (an unset lands only while the configured driver resolves nothing, so nothing is
+reachable through it), and, once drivers return, an installed driver extension's own settings
+refuse a change while its driver holds data.
 The baseline is `posix`. The storage front door reads the configuration through the native
 configuration reader it shares with the engine's configuration owner (unified `:` / `=`
 grammar, exact key matching, quote unwrapping, inline `#` comment stripping, first non-empty
@@ -1271,8 +1280,8 @@ other name rc 1 `ERR_INVALID_ARGUMENT` before any path is built:
 2. any other name: the extension root's package driver,
    `.contexture/extensions/storage/drivers/<name>/driver` or the single file
    `.contexture/extensions/storage/drivers/<name>`, read by its path with no install record
-   read (an installed driver package's driver lands there; the behavior test and the test
-   harness stage candidates there).
+   read (an installed driver package's driver lands there when drivers return; the behavior
+   test and the test harness stage candidates there).
 
 A name found in neither refuses rc 2 `ERR_DRIVER_NOT_FOUND` with the storage front door's own
 path-free line naming the core posix driver and the installed driver packages; a residual
@@ -1291,12 +1300,18 @@ ctx did not start, or one whose folder names another module, is refused rc 1. Th
 the caller's own, and every call lands here at the storage front door with that namespace, so every gate,
 the uninstall keep or delete answer, and the storage move cover the drawer unchanged. The
 doorway's operations are `get` (the raw bytes; `--raw` one key with its fingerprint header;
-`--fingerprint` one JSON line per key), `put`, `list`, `delete`, `batch`, `scan`, `search`,
-`root` (the driver's place answer), `fields`, and the typed record verbs `record-get`, `record-put`, `record-set`, and
-`record-check`; a write may carry `--if-match=<fingerprint>` or `--if-match=absent`, the
-condition and the write in one driver call under the namespace lock, and a batch carries one
-`if-match` line per action. The doorway holds no lock across calls, so a caller that holds an
-invariant across keys reads them, writes one conditioned batch, and re-reads and re-applies on
+`--fingerprint` one JSON line per key), `list`, `scan`, `search`, `root` (the driver's place
+answer), `record-get` (one stored record's bytes, or the removed record's answer), and
+`record-write`; the raw write ops `put`, `delete`, `batch`, `fields`, `record-put`,
+`record-set`, and `record-check` retired. `record-write` takes the write list whole on standard
+input and lands it all or nothing: each item opens with `item=record` or `item=remove` and may
+carry `if-version=absent|<N>`, the version condition checked under the namespace lock and the
+whole request landed as one driver batch with each action's `if-match`; the answer is one
+compact JSON object line per item in request order carrying `key`, `state` (`created`,
+`updated`, `removed`, or `unchanged`), `version`, `fingerprint`, and `trace`, and a refusal
+lands none of the list. The doorway holds no lock across calls, so a caller that holds an
+invariant across keys reads them, writes one `record-write` list conditioned on the versions
+it read (`if-version=<N>`; a create writes `if-version=absent`), and re-reads and re-applies on
 `ERR_CONFLICT` with a bounded retry. The data file beside the module manifest declares the key
 pattern, the optional root, fallback root, suffix, search schema, and `field` lines; the
 storage front door reads and validates the declaration through the pure core once for every
@@ -1307,7 +1322,9 @@ driver's own `storage.place <namespace>` method: `ctx _data root` answers that o
 JSON line unread (a folder relative to the workspace, or empty when the driver keeps no
 files). The module never names the driver; the configured driver alone holds the data, and
 installing or uninstalling a driver package moves exactly the store's namespaces, the
-doorway's among them. The agent facing
+doorway's among them. Driver extensions are off until the storage move's rework: a driver
+extension's install refuses at either record format before any file lands, so the install and
+uninstall lifecycle runs again when drivers return. The agent facing
 contract is docs/modules.md (The doorway to a module's own data); docs/the-engine.md states
 the same operations beside the storage front door's gates.
 
