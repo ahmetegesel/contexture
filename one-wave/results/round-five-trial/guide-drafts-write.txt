@@ -1,0 +1,36 @@
+=== write workspace ast-doc-graph
+docs write: workspace/ast-doc-graph written (83 lines)
+rc=0
+=== write workspace conventions
+docs write: workspace/conventions written (425 lines)
+rc=0
+=== write workspace docs-module
+docs write: workspace/docs-module written (141 lines)
+rc=0
+=== write workspace extensions
+docs write: workspace/extensions written (79 lines)
+rc=0
+=== write workspace harness-plugins
+docs write: workspace/harness-plugins written (139 lines)
+rc=0
+=== write workspace modules
+docs write: workspace/modules written (152 lines)
+rc=0
+=== write workspace operations
+docs write: workspace/operations written (89 lines)
+rc=0
+=== write workspace store
+docs write: workspace/store written (92 lines)
+rc=0
+=== write workspace system-map
+docs write: workspace/system-map written (112 lines)
+rc=0
+=== write workspace testing
+docs write: workspace/testing written (89 lines)
+rc=0
+=== write workspace the-engine
+docs write: workspace/the-engine written (280 lines)
+rc=0
+=== write workspace the-record
+docs write: workspace/the-record written (138 lines)
+rc=0

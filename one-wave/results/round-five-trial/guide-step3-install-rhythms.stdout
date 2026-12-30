@@ -1,0 +1,11 @@
+extension install: preview of starter-rhythms (ahmetegesel/contexture/extensions/starter-rhythms@v0.97.0)
+  fetch: 4 files, 12854 bytes
+  commands: none
+  hooked events: none
+  filtered commands: none
+  needs: none
+  binaries: none
+  containers: none
+  changed: none (needs and binaries are shown without a comparison)
+  the command is the go; this preview prints before any write
+extension-install: installed starter-rhythms (the starter work and debug rhythms) into .contexture/extensions (2 files: 0 added, 2 updated; 0 stale removed, 0 preserved)

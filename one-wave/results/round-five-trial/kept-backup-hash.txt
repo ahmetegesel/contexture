@@ -1,0 +1,52 @@
+=== compare master docs to backup2 extensions/docs
+A .contexture/docs: files=12 bytes=683675 digest=0434053c222c0a7a509928fcf03529b507f1c1cfc7bb6c121932f2dcfa07e64b content-set=830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04
+B /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-kept/.contexture/backups/migrate-20261230-021500-44791/extensions/docs: files=12 bytes=683675 digest=441525af916d8277c48fc63bda257d3ce3fe9101ed758da476df97e9852076d5 content-set=830659e608ff26b296e9736fb6d2cf47c05977849527ccc812bd37824d1d0a04
+DIFFER
+content-equal
+A e543140f116318f8b7aa470b88224df8dcee5bde352a437d4759cf5724ccd0f6  26151  workspace/ast-doc-graph.md
+A 190235a2b49c41566cf68ed2d93bf58c0bbc207fce363386c367916e9a92fbfb  24612  workspace/conventions.md
+A 64f270dde87b943e1664f6636197c4c70180a139262f248470d4ba43ae3e1604  47495  workspace/docs-module.md
+A 7b73326f9d7509772b09bba3a8ef9e0300258153b07b4ea30a545da713bb008c  26510  workspace/extensions.md
+A 8a75c96c80cfd55ee50fef0882c266e4bdabf26ad5d9010ea2daa7515937d119  38628  workspace/harness-plugins.md
+A f403ad596f16c59c4739a2329250bce11ab35e0ab79b537c164cc962bdf5ff2d  60771  workspace/modules.md
+A 490ab375b3e59949e620868ea751aef6646fd8adfb9b518bb700a9033caad489  59789  workspace/operations.md
+A ff0ceae471c649c9a3d20d9003d8b02b085a9612b3908e43f9d29449e39a0892  23012  workspace/store.md
+A bd4a336c885c4c0ea1561262962720fb2089d12c466f63ba98d2e8b12438f48d  31458  workspace/system-map.md
+A e98e0d2f8fd286f1064d226dbe70466f08d567047020b3276fd6def6e869d16c  66002  workspace/testing.md
+A 28e7368f1585629433c4609be22cc796e24643ae1cf412b57514e4c386744b97  205623  workspace/the-engine.md
+A 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759  73624  workspace/the-record.md
+B e543140f116318f8b7aa470b88224df8dcee5bde352a437d4759cf5724ccd0f6  26151  workspace/ast-doc-graph
+B 190235a2b49c41566cf68ed2d93bf58c0bbc207fce363386c367916e9a92fbfb  24612  workspace/conventions
+B 64f270dde87b943e1664f6636197c4c70180a139262f248470d4ba43ae3e1604  47495  workspace/docs-module
+B 7b73326f9d7509772b09bba3a8ef9e0300258153b07b4ea30a545da713bb008c  26510  workspace/extensions
+B 8a75c96c80cfd55ee50fef0882c266e4bdabf26ad5d9010ea2daa7515937d119  38628  workspace/harness-plugins
+B f403ad596f16c59c4739a2329250bce11ab35e0ab79b537c164cc962bdf5ff2d  60771  workspace/modules
+B 490ab375b3e59949e620868ea751aef6646fd8adfb9b518bb700a9033caad489  59789  workspace/operations
+B ff0ceae471c649c9a3d20d9003d8b02b085a9612b3908e43f9d29449e39a0892  23012  workspace/store
+B bd4a336c885c4c0ea1561262962720fb2089d12c466f63ba98d2e8b12438f48d  31458  workspace/system-map
+B e98e0d2f8fd286f1064d226dbe70466f08d567047020b3276fd6def6e869d16c  66002  workspace/testing
+B 28e7368f1585629433c4609be22cc796e24643ae1cf412b57514e4c386744b97  205623  workspace/the-engine
+B 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759  73624  workspace/the-record
+=== backup1 file count 11028
+=== backup2 file count 29
+=== backup1 top entries
+B1/MANIFEST
+B1/config.before
+B1/old-rhythms
+B1/old-rhythms/extensions
+B1/old-rhythms/rhythms
+B1/payload
+B1/payload/.contexture
+B1/records
+B1/records/ideas
+B1/records/store
+B1/records/unit
+B1/root
+B1/root/AGENTS.md
+=== backup2 top entries
+B2/MANIFEST
+B2/config.before
+B2/extensions
+B2/extensions/docs
+B2/payload
+B2/payload/.contexture

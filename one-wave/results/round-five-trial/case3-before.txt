@@ -1,0 +1,7 @@
+=== planted old document
+-rw-r--r--@ 1 ahmetegesel  staff  665 Dec 30 02:16 /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-guide/.contexture/units/one-wave-records-and-commands/state.md
+sha256 21c758e07e21b98bdeda21953a4639afad1be0a54dd652dc9838758aad296961
+=== record and traces before
+record /Users/ahmetegesel/Projects/contexture/.contexture/tmp/t13-trial/copy-guide/.contexture/units/one-wave-records-and-commands.md sha256=af2cebe3eee19e0cf657bae6425975ed7f98aa8f96e8fd9f073f172090f3ba9e bytes=1520
+traces 1 files combined_sha256=449b78b77198ffdd5986f6ee76fce4fb4d98aa1638f649723a8eb3ad15063aeb
+  trace 1.md sha256=d6c9862030c848fa95ebc8add110bd23b1e64e0a48ba6a91984fc1709066c9be bytes=1795
