@@ -2403,14 +2403,16 @@ fn batch_rollback_and_failed_rollback_match_function_and_shell() {
 
     let prepare_fail = |r: &Path| {
         plant(r, ".contexture/notes/c/a", b"c/a\n");
-        let c = r.join(".contexture/notes/c");
-        fs::set_permissions(&c, fs::Permissions::from_mode(0o555)).expect("read-only c");
+        plant(r, ".contexture/notes/d/x", b"x\n");
+        let d = r.join(".contexture/notes/d");
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o555)).expect("read-only d");
     };
     let fd = scratch("rollback-fail-d");
     let fsh = scratch("rollback-fail-s");
     prepare_fail(&fd);
     prepare_fail(&fsh);
-    let fail_input = b"action=delete\nkey=c/a\n";
+    let fail_input =
+        b"action=delete\nkey=c/a\naction=put\nkey=c/a/b\nvalue_b64=YQ==\naction=delete\nkey=d/x\n";
     let direct_fail = direct_full(
         Ok(workspace_value(&fd)),
         &["store.batch", "notes"],
@@ -2426,7 +2428,7 @@ fn batch_rollback_and_failed_rollback_match_function_and_shell() {
         direct_fail,
         answer_fail(
             2,
-            "store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'notes' could not be rolled back; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n"
+            "store.batch: error: action 3 (delete 'd/x'): the storage remove of key 'd/x' failed (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'notes' could not be rolled back; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n"
         )
     );
     let stage_of = |r: &Path| -> String {
@@ -2461,22 +2463,35 @@ fn batch_rollback_and_failed_rollback_match_function_and_shell() {
     assert_eq!(
         fs::read_to_string(fd.join(".contexture/tmp").join(&stage_d).join("log"))
             .expect("the direct log"),
-        format!("posix-batch 1 4242 notes {root_d}\nx bak.1 .contexture/notes/c/a\n")
+        format!(
+            "posix-batch 1 4242 notes {root_d}\nx bak.1 .contexture/notes/c/a\nd - .contexture/notes/c/a\np - .contexture/notes/c/a/b\nx bak.2 .contexture/notes/d/x\n"
+        )
     );
     assert_eq!(
         fs::read_to_string(fsh.join(".contexture/tmp").join(&stage_s).join("log"))
             .expect("the shell log"),
-        format!("posix-batch 1 {pid_s} notes {root_s}\nx bak.1 .contexture/notes/c/a\n")
+        format!(
+            "posix-batch 1 {pid_s} notes {root_s}\nx bak.1 .contexture/notes/c/a\nd - .contexture/notes/c/a\np - .contexture/notes/c/a/b\nx bak.2 .contexture/notes/d/x\n"
+        )
     );
     for (r, stage) in [(&fd, &stage_d), (&fsh, &stage_s)] {
         assert_eq!(
             fs::read(r.join(".contexture/tmp").join(stage).join("bak.1"))
-                .expect("the retained backup"),
+                .expect("the first retained backup"),
             b"c/a\n"
         );
         assert_eq!(
-            fs::read(r.join(".contexture/notes/c/a")).expect("c/a"),
-            b"c/a\n"
+            fs::read(r.join(".contexture/tmp").join(stage).join("bak.2"))
+                .expect("the second retained backup"),
+            b"x\n"
+        );
+        assert!(
+            !r.join(".contexture/notes/c/a").exists(),
+            "the failed restore leaves c/a uncreated"
+        );
+        assert_eq!(
+            fs::read(r.join(".contexture/notes/d/x")).expect("d/x stays"),
+            b"x\n"
         );
     }
     let normalize = |r: &Path, root: &str, pid: &str| -> Vec<(String, Vec<u8>)> {
@@ -2502,16 +2517,18 @@ fn batch_rollback_and_failed_rollback_match_function_and_shell() {
         normalize(&fsh, &root_s, &pid_s),
         "the retained stages and locks match after pid, path, and tail normalization"
     );
-    fs::set_permissions(
-        fd.join(".contexture/notes/c"),
-        fs::Permissions::from_mode(0o755),
-    )
-    .expect("restore fd c");
-    fs::set_permissions(
-        fsh.join(".contexture/notes/c"),
-        fs::Permissions::from_mode(0o755),
-    )
-    .expect("restore fsh c");
+    for r in [&fd, &fsh] {
+        fs::set_permissions(
+            r.join(".contexture/notes/c"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .expect("restore c");
+        fs::set_permissions(
+            r.join(".contexture/notes/d"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .expect("restore d");
+    }
 }
 
 #[test]

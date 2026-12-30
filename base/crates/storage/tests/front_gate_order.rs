@@ -309,6 +309,7 @@ fn format_reread_follows_newer_malformed_unreadable_and_admits_format_one() {
     );
     assert_eq!(driver.calls().len(), 2);
     let config = root.join(".contexture/config");
+    let product_config = format!("{}/.contexture/config", root.display());
     write_config(&root, "record.format: 3\nrecord.written-by: 9.9.9\n");
     let newer = "driver-resolver: error: this drawer's record.format is 3, written by ctx 9.9.9, newer than this ctx reads (2); update ctx to a version that reads it (ERR_INVALID_TRANSITION)\n".to_string();
     assert_eq!(
@@ -348,7 +349,7 @@ fn format_reread_follows_newer_malformed_unreadable_and_admits_format_one() {
     write_config(&root, "record.format: x\n");
     let malformed = format!(
         "driver-resolver: error: the workspace configuration at {} holds a malformed record.format 'x'; set it to 1 or run ctx init in a fresh workspace (ERR_INVALID_ARGUMENT)\n",
-        config.display()
+        product_config
     );
     assert_eq!(
         refusal(&root, &["store.get", "note", "a"], b"", &driver),
@@ -409,7 +410,7 @@ fn format_reread_follows_newer_malformed_unreadable_and_admits_format_one() {
     );
     let unreadable = format!(
         "driver-resolver: error: cannot read the workspace configuration at {}; fix its permissions or contents (ERR_STORAGE_READ)\n",
-        config.display()
+        product_config
     );
     std::fs::write(&config, b"# \xff a note\n").expect("test setup");
     assert_eq!(
