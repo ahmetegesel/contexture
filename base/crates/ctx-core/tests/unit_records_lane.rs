@@ -20,12 +20,12 @@ const NOW: &str = "2026-12-25T10:00:00.000001Z";
 const TODAY: &str = "2026-12-25";
 const NOW2: &str = "2026-12-25T10:01:00.000002Z";
 const EPOCH_NOW: &str = "1798192800";
-const BOUNDARY: &str = "never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record u w) and your report (ctx unit lane report u w), plus only what the write scope adds; a decision within this brief is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it";
+const BOUNDARY: &str = "never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/u/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record u w) and your report (ctx unit lane report u w), plus only what the write scope adds; a decision within this brief is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it";
 const BOOT: &str = "read only, before any work: the loader's law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); your lane's load (ctx unit load u --lane=w); your brief (unit#u/lane/w/brief); every REF the brief names, and each scope step whole (ctx unit get <path>, the path everything after unit# in the address); your first lane journal entry is the load receipt: the refs loaded ride as --ref lines on that entry, never one per line inside --what; an unresolved REF is a brief defect: stop and report it";
 const JOURNAL: &str = "ctx unit lane record u w --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]... at action granularity as things happen: every command whose result is not obvious, every claim, decision point, and drift notice; each --what carries the action, its result, and why the next step follows; an entry awaiting an act outside the lane carries --thread";
-const REPORT: &str = "ctx unit lane report u w on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; a section answers at unit#u/lane/w/report/<NAME> (ctx unit get unit#u/lane/w/report/<NAME>); the report and the journal land whatever the outcome; return a short summary only";
+const REPORT: &str = "ctx unit lane report u w on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; one fixed section is LEFT_ON_DISK :: what the lane left on disk and how big, and what it removed; a section answers at unit#u/lane/w/report/<NAME> (ctx unit get unit#u/lane/w/report/<NAME>); the report and the journal land whatever the outcome; return a short summary only";
 
-const PROMPT: &str = "You are a dispatched subagent working lane w of unit u. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load u --lane=w (brief: unit#u/lane/w/brief)\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\nReturn a short summary only; the report carries the substance.\n";
+const PROMPT: &str = "You are a dispatched subagent working lane w of unit u. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load u --lane=w (brief: unit#u/lane/w/brief)\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/u/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\nReturn a short summary only; the report carries the substance.\n";
 
 struct Fake {
     keys: HashMap<Vec<u8>, Vec<u8>>,
@@ -337,7 +337,7 @@ fn create_lane(fake: &mut Fake, flags: &[(&str, Option<&str>)]) -> (Plan, Data, 
 
 fn lane_w_brief_body(goal: &str) -> String {
     format!(
-        "  goal: {goal}\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  boot: {BOOT}\n  journal: {JOURNAL}\n  report: {REPORT}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries"
+        "  goal: {goal}\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  boot: {BOOT}\n  journal: {JOURNAL}\n  report: {REPORT}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries\n  report: LEFT_ON_DISK :: what the lane left on disk and how big, and what it removed"
     )
 }
 
@@ -349,7 +349,7 @@ fn delegate_pins_lane_record_wait_answer_and_prompt() {
     let (plan, data, job) = planned(&f, job);
 
     let expected_brief = format!(
-        "brief ::\n  goal: Check invoice numbering against the ledger\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  boot: {BOOT}\n  journal: {JOURNAL}\n  report: {REPORT}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries"
+        "brief ::\n  goal: Check invoice numbering against the ledger\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  boot: {BOOT}\n  journal: {JOURNAL}\n  report: {REPORT}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries\n  report: LEFT_ON_DISK :: what the lane left on disk and how big, and what it removed"
     );
     let expected_lane = format!(
         "{expected_brief}\nhanded_from: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
@@ -369,7 +369,7 @@ fn delegate_pins_lane_record_wait_answer_and_prompt() {
 
     let out = answer_out(&job, &data, &plan);
     let expected_answer = format!(
-        "delegated lane w, part of s (filled in: the scope in hand)\n  brief: Check invoice numbering against the ledger\n  its report has the sections: CHANGED, TESTS\n  a wait now stands: w1 on lane w, about s\nnext: the child loads its lane (ctx unit load u --lane=w)\n\n{PROMPT}"
+        "delegated lane w, part of s (filled in: the scope in hand)\n  brief: Check invoice numbering against the ledger\n  its report has the sections: CHANGED, TESTS, LEFT_ON_DISK\n  a wait now stands: w1 on lane w, about s\nnext: the child loads its lane (ctx unit load u --lane=w)\n\n{PROMPT}"
     );
     assert_eq!(out, expected_answer);
     assert!(out.ends_with(PROMPT));
@@ -392,7 +392,7 @@ fn delegate_fills_handed_from_the_unit_when_no_scope_is_in_hand() {
     assert!(!wait.contains("about:"));
     let out = answer_out(&job, &data, &plan);
     assert!(out.starts_with(
-        "delegated lane w, part of the unit (filled in: no scope is in hand)\n  brief: Check invoice numbering against the ledger\n  its report has the sections: CHANGED, TESTS\n  a wait now stands: w1 on lane w, about the unit\nnext: the child loads its lane (ctx unit load u --lane=w)\n\n"
+        "delegated lane w, part of the unit (filled in: no scope is in hand)\n  brief: Check invoice numbering against the ledger\n  its report has the sections: CHANGED, TESTS, LEFT_ON_DISK\n  a wait now stands: w1 on lane w, about the unit\nnext: the child loads its lane (ctx unit load u --lane=w)\n\n"
     ));
 }
 
@@ -581,7 +581,7 @@ fn delegate_replace_unstarted_rewrites_brief_with_trace_and_started_refuses() {
     assert!(traces[0].contains("goal: Check invoice numbering against the ledger\n"));
     let out = answer_out(&job, &data, &plan);
     assert!(out.starts_with(
-        "delegated lane w, part of s\n  brief: Check invoice numbering against the ledger twice\n  its report has the sections: CHANGED, TESTS\n  a wait now stands: w1 on lane w, about s\nnext: the child loads its lane (ctx unit load u --lane=w)\n\n"
+        "delegated lane w, part of s\n  brief: Check invoice numbering against the ledger twice\n  its report has the sections: CHANGED, TESTS, LEFT_ON_DISK\n  a wait now stands: w1 on lane w, about s\nnext: the child loads its lane (ctx unit load u --lane=w)\n\n"
     ));
     apply_plan(&mut f, &plan);
     assert_eq!(
@@ -760,11 +760,102 @@ fn lane_record_refusals() {
 }
 
 fn report_body() -> String {
-    "CHANGED ::\n  cmd/export_orders.go, store/orders.go, export_orders_test.go\nTESTS ::\n  make test: 208 passed\n".to_string()
+    "CHANGED ::\n  cmd/export_orders.go, store/orders.go, export_orders_test.go\nTESTS ::\n  make test: 208 passed\nLEFT_ON_DISK ::\n  none; removed none\n".to_string()
 }
 
 fn report_job_at(now: &str, body: &str) -> Job {
     Job::RecordLaneReport(rj_at(now, &["u", "w"], &[], body))
+}
+
+#[test]
+fn lane_scratch_path_is_the_units_folder_with_the_lanes_inside() {
+    let boundary = String::from_utf8(ctx_core::wire::unit_text::lane_boundary(b"u", b"w")).unwrap();
+    let prompt = String::from_utf8(ctx_core::wire::unit_text::lane_prompt(b"u", b"w")).unwrap();
+    assert!(boundary.contains("scratch only under .contexture/tmp/u/w/;"));
+    assert!(prompt.contains("scratch only under .contexture/tmp/u/w/;"));
+    assert!(!boundary.contains("scratch only under .contexture/tmp/w/;"));
+    assert!(!prompt.contains("scratch only under .contexture/tmp/w/;"));
+}
+
+#[test]
+fn old_lane_brief_keeps_its_old_scratch_path_when_a_report_lands() {
+    let mut f = base_fake();
+    let old_brief = "  goal: x\n  branch: main\n  writes: read only\n  scope: s\n  boundary: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; rest\n  boot: b\n  journal: j\n  report: r\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries";
+    f.put("u/lane/w", &lane_record(old_brief, "unit#u/scope/s"));
+    let body = "CHANGED :: x\nTESTS :: y\n";
+    let job = report_job_at(NOW, body);
+    let (plan, data, job) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").expect("lane report stored");
+    assert!(
+        lane.starts_with(&format!(
+            "brief ::\n{old_brief}\nreport ::\n  CHANGED ::\n    x\n  TESTS ::\n    y\n"
+        )),
+        "{lane}"
+    );
+    assert!(lane.contains("scratch only under .contexture/tmp/w/;"));
+    assert!(!lane.contains(".contexture/tmp/u/w/"));
+    assert!(lane.contains("handed_from: \"unit#u/scope/s\"\n"));
+    assert!(lane.contains("_version: \"2\"\n"));
+    let out = answer_out(&job, &data, &plan);
+    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS ("));
+}
+
+#[test]
+fn lane_report_requires_fixed_left_on_disk_section_for_new_briefs_only() {
+    let mut f = base_fake();
+    let flags = delegate_flags();
+    let (plan, data, job) = create_lane(&mut f, &flags);
+    let lane = put_value(&plan, "u/lane/w").expect("lane");
+    assert!(
+        lane.contains(
+            "  report: LEFT_ON_DISK :: what the lane left on disk and how big, and what it removed\n"
+        ),
+        "{lane}"
+    );
+    let out = answer_out(&job, &data, &plan);
+    assert!(
+        out.contains("  its report has the sections: CHANGED, TESTS, LEFT_ON_DISK\n"),
+        "{out}"
+    );
+    let job = report_job_at(NOW, "CHANGED :: x\nTESTS :: y\n");
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: lane report: the report lacks sections LEFT_ON_DISK; a lane's report carries the sections its brief names (CHANGED, TESTS, LEFT_ON_DISK); write it (ctx unit lane report u w)"
+    );
+    assert_eq!(code, ERR_INVALID_ARGUMENT);
+
+    let mut old = base_fake();
+    let old_brief = "  goal: x\n  branch: main\n  writes: read only\n  scope: s\n  boundary: b\n  boot: b\n  journal: j\n  report: r\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries";
+    old.put("u/lane/w", &lane_record(old_brief, "unit#u/scope/s"));
+    let job = report_job_at(NOW, "CHANGED :: x\nTESTS :: y\n");
+    let (plan, _, _) = planned(&old, job);
+    let lane = put_value(&plan, "u/lane/w").expect("old lane report stored");
+    assert!(
+        lane.contains("report ::\n  CHANGED ::\n    x\n  TESTS ::\n    y\n"),
+        "{lane}"
+    );
+
+    let dedup = base_fake();
+    let mut flags = delegate_flags();
+    flags.push(("report", Some("LEFT_ON_DISK :: my own wording")));
+    let job = job_of(Job::RecordLaneDelegate, &["u", "w"], &flags);
+    let (plan, data, job) = planned(&dedup, job);
+    let lane = put_value(&plan, "u/lane/w").expect("lane");
+    assert_eq!(
+        lane.matches("  report: LEFT_ON_DISK :: ").count(),
+        1,
+        "{lane}"
+    );
+    assert!(
+        lane.contains("  report: LEFT_ON_DISK :: my own wording\n"),
+        "{lane}"
+    );
+    let out = answer_out(&job, &data, &plan);
+    assert!(
+        out.contains("  its report has the sections: CHANGED, TESTS, LEFT_ON_DISK\n"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -778,7 +869,7 @@ fn lane_report_stores_parts_lands_parent_wait_and_answers() {
 
     let lane = put_value(&plan, "u/lane/w").expect("lane");
     let expected_lane = format!(
-        "brief ::\n{}\nreport ::\n  CHANGED ::\n    cmd/export_orders.go, store/orders.go, export_orders_test.go\n  TESTS ::\n    make test: 208 passed\nhanded_from: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n",
+        "brief ::\n{}\nreport ::\n  CHANGED ::\n    cmd/export_orders.go, store/orders.go, export_orders_test.go\n  TESTS ::\n    make test: 208 passed\n  LEFT_ON_DISK ::\n    none; removed none\nhanded_from: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n",
         lane_w_brief_body("Check invoice numbering against the ledger")
     );
     assert_eq!(lane, expected_lane);
@@ -789,13 +880,13 @@ fn lane_report_stores_parts_lands_parent_wait_and_answers() {
 
     let wait = put_value(&plan, "u/wait/w1").expect("wait arrived");
     let expected_wait = format!(
-        "on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nabout: \"unit#u/scope/s\"\nstatus: \"arrived\"\nwhat: \"the report of lane w (CHANGED, TESTS)\"\nread_at: \"unit#u/lane/w/report\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n"
+        "on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nabout: \"unit#u/scope/s\"\nstatus: \"arrived\"\nwhat: \"the report of lane w (CHANGED, TESTS, LEFT_ON_DISK)\"\nread_at: \"unit#u/lane/w/report\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n"
     );
     assert_eq!(wait, expected_wait);
 
     let out = answer_out(&job, &data, &plan);
     let expected_out = format!(
-        "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  arrived on the parent's wait w1 on lane w: read at unit#u/lane/w/report\n  shown as new at the parent's load until the parent acts there\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
+        "wrote the report of lane w: CHANGED, TESTS, LEFT_ON_DISK ({} bytes)\n  arrived on the parent's wait w1 on lane w: read at unit#u/lane/w/report\n  shown as new at the parent's load until the parent acts there\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
         body.len()
     );
     assert_eq!(out, expected_out);
@@ -847,7 +938,7 @@ fn lane_report_second_replaces_with_trace_without_reopening_wait() {
     apply_plan(&mut f, &plan);
 
     let body2 =
-        "CHANGED ::\n  cmd/export_orders.go\nTESTS ::\n  make test: 209 passed\n".to_string();
+        "CHANGED ::\n  cmd/export_orders.go\nTESTS ::\n  make test: 209 passed\nLEFT_ON_DISK ::\n  none; removed none\n".to_string();
     let job2 = report_job_at(NOW2, &body2);
     let (plan2, data2, job2) = planned(&f, job2);
     let keys = write_keys(&plan2);
@@ -863,7 +954,7 @@ fn lane_report_second_replaces_with_trace_without_reopening_wait() {
     assert_eq!(
         out,
         format!(
-            "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  replaced the earlier report, with a trace; the wait is not reopened\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
+            "wrote the report of lane w: CHANGED, TESTS, LEFT_ON_DISK ({} bytes)\n  replaced the earlier report, with a trace; the wait is not reopened\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
             body2.len()
         )
     );
@@ -894,7 +985,7 @@ fn lane_report_identical_second_report_answers_unchanged_without_a_trace() {
     assert_eq!(
         answer_out(&job2, &data2, &plan2),
         format!(
-            "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  the report is unchanged; no trace is written\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
+            "wrote the report of lane w: CHANGED, TESTS, LEFT_ON_DISK ({} bytes)\n  the report is unchanged; no trace is written\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
             body.len()
         )
     );
@@ -906,29 +997,32 @@ fn lane_report_judges_a_repeated_section_by_its_last_head() {
     let mut f = base_fake();
     let flags = delegate_flags();
     create_lane(&mut f, &flags);
-    let body = "CHANGED :: first\nCHANGED ::\n  second\nTESTS :: done\n";
+    let body = "CHANGED :: first\nCHANGED ::\n  second\nTESTS :: done\nLEFT_ON_DISK :: none\n";
     let job = report_job_at(NOW, body);
     let (plan, data, job) = planned(&f, job);
     let lane = put_value(&plan, "u/lane/w").expect("lane report stored");
     assert_eq!(
         lane,
         format!(
-            "brief ::\n{}\nreport ::\n  CHANGED ::\n    second\n  TESTS ::\n    done\nhanded_from: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n",
+            "brief ::\n{}\nreport ::\n  CHANGED ::\n    second\n  TESTS ::\n    done\n  LEFT_ON_DISK ::\n    none\nhanded_from: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n",
             lane_w_brief_body("Check invoice numbering against the ledger")
         )
     );
     assert!(!lane.contains("CHANGED ::\n    first"), "{lane}");
     let out = answer_out(&job, &data, &plan);
-    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS ("));
+    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS, LEFT_ON_DISK ("));
 
     // A repeated name whose last head is empty leaves the section unmet.
     let mut f2 = base_fake();
     create_lane(&mut f2, &flags);
-    let job = report_job_at(NOW, "CHANGED :: first\nTESTS :: done\nCHANGED ::\n");
+    let job = report_job_at(
+        NOW,
+        "CHANGED :: first\nTESTS :: done\nCHANGED ::\nLEFT_ON_DISK :: none\n",
+    );
     let (line, code) = refused(&f2, job);
     assert_eq!(
         line,
-        "refused: lane report: the report lacks sections CHANGED; a lane's report carries the sections its brief names (CHANGED, TESTS); write it (ctx unit lane report u w)"
+        "refused: lane report: the report lacks sections CHANGED; a lane's report carries the sections its brief names (CHANGED, TESTS, LEFT_ON_DISK); write it (ctx unit lane report u w)"
     );
     assert_eq!(code, ERR_INVALID_ARGUMENT);
 }
@@ -954,19 +1048,19 @@ fn lane_report_refusals() {
     );
     assert_eq!(code, ERR_INVALID_ARGUMENT);
 
-    let job = report_job_at(NOW, "CHANGED :: x\n");
+    let job = report_job_at(NOW, "CHANGED :: x\nLEFT_ON_DISK :: none\n");
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: lane report: the report lacks sections TESTS; a lane's report carries the sections its brief names (CHANGED, TESTS); write it (ctx unit lane report u w)"
+        "refused: lane report: the report lacks sections TESTS; a lane's report carries the sections its brief names (CHANGED, TESTS, LEFT_ON_DISK); write it (ctx unit lane report u w)"
     );
     assert_eq!(code, ERR_INVALID_ARGUMENT);
 
-    let job = report_job_at(NOW, "CHANGED :: x\nTESTS ::   \n");
+    let job = report_job_at(NOW, "CHANGED :: x\nTESTS ::   \nLEFT_ON_DISK :: none\n");
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: lane report: the report lacks sections TESTS; a lane's report carries the sections its brief names (CHANGED, TESTS); write it (ctx unit lane report u w)"
+        "refused: lane report: the report lacks sections TESTS; a lane's report carries the sections its brief names (CHANGED, TESTS, LEFT_ON_DISK); write it (ctx unit lane report u w)"
     );
     assert_eq!(code, ERR_INVALID_ARGUMENT);
 
@@ -1044,21 +1138,23 @@ fn lane_report_accepts_inline_text_and_family_sections() {
     flags.pop();
     flags.push(("report", Some("SCENARIO_N :: each scenario")));
     create_lane(&mut f, &flags);
-    let body = "CHANGED :: cmd/export_orders.go\nSCENARIO_1 :: first scenario\nSCENARIO_2 ::\n  second scenario\n";
+    let body = "CHANGED :: cmd/export_orders.go\nSCENARIO_1 :: first scenario\nSCENARIO_2 ::\n  second scenario\nLEFT_ON_DISK :: none\n";
     let job = report_job_at(NOW, body);
     let (plan, data, job) = planned(&f, job);
     let lane = put_value(&plan, "u/lane/w").unwrap();
     assert!(lane.contains(
-        "  CHANGED ::\n    cmd/export_orders.go\n  SCENARIO_1 ::\n    first scenario\n  SCENARIO_2 ::\n    second scenario\n"
+        "  CHANGED ::\n    cmd/export_orders.go\n  SCENARIO_1 ::\n    first scenario\n  SCENARIO_2 ::\n    second scenario\n  LEFT_ON_DISK ::\n    none\n"
     ));
     let out = answer_out(&job, &data, &plan);
-    assert!(out.starts_with("wrote the report of lane w: CHANGED, SCENARIO_1, SCENARIO_2 ("));
+    assert!(out.starts_with(
+        "wrote the report of lane w: CHANGED, SCENARIO_1, SCENARIO_2, LEFT_ON_DISK ("
+    ));
     // A family is met when one member section carries text; an empty family names the brief's name.
     let job = report_job_at(NOW, "CHANGED :: x\nSCENARIO_1 ::\n");
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: lane report: the report lacks sections SCENARIO_N; a lane's report carries the sections its brief names (CHANGED, SCENARIO_N); write it (ctx unit lane report u w)"
+        "refused: lane report: the report lacks sections SCENARIO_N, LEFT_ON_DISK; a lane's report carries the sections its brief names (CHANGED, SCENARIO_N, LEFT_ON_DISK); write it (ctx unit lane report u w)"
     );
     assert_eq!(code, ERR_INVALID_ARGUMENT);
 }
@@ -1069,38 +1165,41 @@ fn lane_report_accepts_sections_beyond_brief_and_keeps_preamble_under_report() {
     let mut f = base_fake();
     let flags = delegate_flags();
     create_lane(&mut f, &flags);
-    let body = "CHANGED :: x\nTESTS :: y\nSEVERITY :: high\n";
+    let body = "CHANGED :: x\nTESTS :: y\nSEVERITY :: high\nLEFT_ON_DISK :: none\n";
     let job = report_job_at(NOW, body);
     let (plan, data, job) = planned(&f, job);
     let lane = put_value(&plan, "u/lane/w").unwrap();
     assert!(lane
-        .contains("report ::\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  SEVERITY ::\n    high\n"));
+        .contains("report ::\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  SEVERITY ::\n    high\n  LEFT_ON_DISK ::\n    none\n"));
     let out = answer_out(&job, &data, &plan);
-    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS, SEVERITY ("));
+    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS, SEVERITY, LEFT_ON_DISK ("));
 
     // A first line that is no section head is kept in a leading REPORT part and the report lands.
     let mut f = base_fake();
     create_lane(&mut f, &flags);
-    let job = report_job_at(NOW, "## not a head\nCHANGED :: x\nTESTS :: y\n");
+    let job = report_job_at(
+        NOW,
+        "## not a head\nCHANGED :: x\nTESTS :: y\nLEFT_ON_DISK :: none\n",
+    );
     let (plan, data, job) = planned(&f, job);
     let lane = put_value(&plan, "u/lane/w").unwrap();
     assert!(lane.contains(
-        "report ::\n  REPORT ::\n    ## not a head\n  CHANGED ::\n    x\n  TESTS ::\n    y\n"
+        "report ::\n  REPORT ::\n    ## not a head\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  LEFT_ON_DISK ::\n    none\n"
     ));
     let out = answer_out(&job, &data, &plan);
-    assert!(out.starts_with("wrote the report of lane w: REPORT, CHANGED, TESTS ("));
+    assert!(out.starts_with("wrote the report of lane w: REPORT, CHANGED, TESTS, LEFT_ON_DISK ("));
 
     // A preamble before a section named REPORT is kept under BODY so both parts stand.
     let mut f = base_fake();
     create_lane(&mut f, &flags);
     let job = report_job_at(
         NOW,
-        "note before\nREPORT :: body\nCHANGED :: x\nTESTS :: y\n",
+        "note before\nREPORT :: body\nCHANGED :: x\nTESTS :: y\nLEFT_ON_DISK :: none\n",
     );
     let (plan, _, _) = planned(&f, job);
     let lane = put_value(&plan, "u/lane/w").unwrap();
     assert!(lane.contains(
-        "report ::\n  BODY ::\n    note before\n  REPORT ::\n    body\n  CHANGED ::\n    x\n  TESTS ::\n    y\n"
+        "report ::\n  BODY ::\n    note before\n  REPORT ::\n    body\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  LEFT_ON_DISK ::\n    none\n"
     ));
 
     // A body with no section head at all is kept whole under REPORT when the brief names no section.

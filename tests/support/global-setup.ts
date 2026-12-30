@@ -5,6 +5,7 @@ import type { TestProject } from 'vitest/node';
 import { placeFixture } from './fixture';
 import { buildNative } from './native';
 import { ROOT } from './root';
+import { announceUnmarked, sweepDeadRuns, writeOwnerMark } from './run-root';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -87,6 +88,25 @@ function buildExtension(name: string, bin: string): void {
   renameSync(tmp, join(dist, `${bin}${exe}`));
 }
 
+export interface PreparedRunRoot {
+  root: string;
+  teardown: () => void;
+}
+
+export function prepareRunRoot(
+  scratch: string,
+  write: (line: string) => void = (line) => {
+    process.stdout.write(`${line}\n`);
+  },
+): PreparedRunRoot {
+  mkdirSync(scratch, { recursive: true });
+  const swept = sweepDeadRuns(scratch);
+  announceUnmarked(scratch, swept.unmarked, write);
+  const root = mkdtempSync(join(scratch, 'vitest-'));
+  writeOwnerMark(root);
+  return { root, teardown: () => rmSync(root, { recursive: true, force: true }) };
+}
+
 export default function setup(project: TestProject): () => void {
   if (!built) {
     buildNative();
@@ -97,9 +117,7 @@ export default function setup(project: TestProject): () => void {
     buildExtension('toolchain-filters', 'toolchain-filter');
     built = true;
   }
-  const scratch = join(ROOT, '.contexture', 'tmp');
-  mkdirSync(scratch, { recursive: true });
-  const root = mkdtempSync(join(scratch, 'vitest-'));
+  const { root, teardown } = prepareRunRoot(join(ROOT, '.contexture', 'tmp'));
   project.provide('sandboxRoot', root);
-  return () => rmSync(root, { recursive: true, force: true });
+  return teardown;
 }

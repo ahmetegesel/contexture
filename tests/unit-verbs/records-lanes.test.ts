@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
 import { stage } from '../support/stage';
 import { plantRhythms, run, unit } from '../support/unit';
-import { plantUnitDeclarations, readUnitRecord } from './records-inputs';
+import { plantUnitDeclarations, plantUnitRecord, readUnitRecord } from './records-inputs';
 
 const fresh = (label: string): string => {
   const sb = stage('posix', `reclane-${label}`);
@@ -37,7 +37,7 @@ const laneFlags = [
 
 const PROMPT =
   "You are a dispatched subagent working lane write-export of unit signup-city. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load signup-city --lane=write-export (brief: unit#signup-city/lane/write-export/brief)\n" +
-  "Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/write-export/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\n" +
+  "Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/signup-city/write-export/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\n" +
   'Return a short summary only; the report carries the substance.\n';
 
 async function seeded(label: string): Promise<string> {
@@ -64,18 +64,18 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     ).toBe(
       'delegated lane write-export, part of find-the-drop (filled in: the scope in hand)\n' +
         '  brief: Write the export CSV\n' +
-        '  its report has the sections: CHANGED, TESTS\n' +
+        '  its report has the sections: CHANGED, TESTS, LEFT_ON_DISK\n' +
         '  a wait now stands: w1 on lane write-export, about find-the-drop\n' +
         'next: the child loads its lane (ctx unit load signup-city --lane=write-export)\n\n' +
         PROMPT,
     );
     const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
-    expect(lane).toContain('brief ::\n  goal: Write the export CSV\n  branch: the workspace checkout on main at 0d456bb2\n  writes: cmd/export_orders.go, store/orders.go\n  task: unit#signup-city/scope/find-the-drop\n  task: unit#signup-city/task/find-the-drop\n  scope: write the export and its test\n  boundary: never use /tmp or any path outside the workspace;');
+    expect(lane).toContain('brief ::\n  goal: Write the export CSV\n  branch: the workspace checkout on main at 0d456bb2\n  writes: cmd/export_orders.go, store/orders.go\n  task: unit#signup-city/scope/find-the-drop\n  task: unit#signup-city/task/find-the-drop\n  scope: write the export and its test\n  boundary: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/signup-city/write-export/;');
     expect(lane).toContain('; a decision within this brief is yours: decide it and journal it;');
     expect(lane).toContain('  boot: read only, before any work: the loader\'s law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); your lane\'s load (ctx unit load signup-city --lane=write-export); your brief (unit#signup-city/lane/write-export/brief);');
     expect(lane).toContain('  journal: ctx unit lane record signup-city write-export --what="..." [--slug=<slug>] [--thread="<what it awaits>"] [--ref=<address>]... at action granularity as things happen:');
-    expect(lane).toContain('  report: ctx unit lane report signup-city write-export on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names;');
-    expect(lane).toContain('  report: CHANGED :: what changed\n  report: TESTS :: what passed\n');
+    expect(lane).toContain('  report: ctx unit lane report signup-city write-export on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; one fixed section is LEFT_ON_DISK :: what the lane left on disk and how big, and what it removed;');
+    expect(lane).toContain('  report: CHANGED :: what changed\n  report: TESTS :: what passed\n  report: LEFT_ON_DISK :: what the lane left on disk and how big, and what it removed\n');
     expect(lane).toContain('handed_from: "unit#signup-city/scope/find-the-drop"\n');
     expect(lane).toMatch(/_version: "1"\n$/);
     const wait = readUnitRecord(sb, 'signup-city/wait/w1');
@@ -117,7 +117,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
       '--replace',
     );
     expect(replaced).toContain('delegated lane write-export, part of find-the-drop\n  brief: Write the export CSV, twice\n');
-    expect(replaced).toContain('  its report has the sections: CHANGED, TESTS\n  a wait now stands: w1 on lane write-export, about find-the-drop\n');
+    expect(replaced).toContain('  its report has the sections: CHANGED, TESTS, LEFT_ON_DISK\n  a wait now stands: w1 on lane write-export, about find-the-drop\n');
     const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
     expect(lane).toContain('  goal: Write the export CSV, twice\n');
     expect(lane).toContain('handed_from: "unit#signup-city/scope/find-the-drop"\n');
@@ -183,37 +183,37 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
   it('report lands on the parent wait, shows new at the load until the parent acts, and a second report replaces with a trace without reopening the wait', async () => {
     const sb = await seeded('report');
     await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);
-    const body = 'CHANGED ::\n  cmd/export_orders.go, store/orders.go\nTESTS ::\n  make test: 208 passed\n';
+    const body = 'CHANGED ::\n  cmd/export_orders.go, store/orders.go\nTESTS ::\n  make test: 208 passed\nLEFT_ON_DISK ::\n  nothing left; removed none\n';
     const first = await reportRun(sb, ['signup-city', 'write-export'], body);
     expect([first.code, first.stderr]).toEqual([0, '']);
     expect(first.stdout).toBe(
-      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body)} bytes)\n` +
+      `wrote the report of lane write-export: CHANGED, TESTS, LEFT_ON_DISK (${Buffer.byteLength(body)} bytes)\n` +
         "  arrived on the parent's wait w1 on lane write-export: read at unit#signup-city/lane/write-export/report\n" +
         "  shown as new at the parent's load until the parent acts there\n" +
         'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=lane --for="..." --about=find-the-drop --child=write-export)\n',
     );
     const wait = readUnitRecord(sb, 'signup-city/wait/w1');
     expect(wait).toContain('status: "arrived"\n');
-    expect(wait).toContain('what: "the report of lane write-export (CHANGED, TESTS)"\n');
+    expect(wait).toContain('what: "the report of lane write-export (CHANGED, TESTS, LEFT_ON_DISK)"\n');
     expect(wait).toContain('read_at: "unit#signup-city/lane/write-export/report"\n');
     expect(wait).toContain('_version: "2"\n');
     const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
-    expect(lane).toContain('report ::\n  CHANGED ::\n    cmd/export_orders.go, store/orders.go\n  TESTS ::\n    make test: 208 passed\n');
+    expect(lane).toContain('report ::\n  CHANGED ::\n    cmd/export_orders.go, store/orders.go\n  TESTS ::\n    make test: 208 passed\n  LEFT_ON_DISK ::\n    nothing left; removed none\n');
     expect(lane).toContain('_version: "2"\n');
     expect(existsSync(join(sb, RECORD_ROOT, '_trace/signup-city/lane/write-export/1.md'))).toBe(true);
 
     const loaded = await ok(sb, 'load', 'signup-city');
     expect(loaded).toContain('NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: lane return on w1 (on lane write-export), ');
-    expect(loaded).toContain('the report of lane write-export (CHANGED, TESTS)\n    read at ~/lane/write-export/report\n');
+    expect(loaded).toContain('the report of lane write-export (CHANGED, TESTS, LEFT_ON_DISK)\n    read at ~/lane/write-export/report\n');
 
     await ok(sb, 'scope', 'update', 'signup-city', 'find-the-drop', '--part=objective', '--add=, acted on', '--changed=acted there');
     expect(await ok(sb, 'load', 'signup-city')).not.toContain('NEW FROM OUTSIDE');
 
-    const body2 = 'CHANGED ::\n  cmd/export_orders.go\nTESTS ::\n  make test: 209 passed\n';
+    const body2 = 'CHANGED ::\n  cmd/export_orders.go\nTESTS ::\n  make test: 209 passed\nLEFT_ON_DISK ::\n  nothing left; removed none\n';
     const second = await reportRun(sb, ['signup-city', 'write-export'], body2);
     expect([second.code, second.stderr]).toEqual([0, '']);
     expect(second.stdout).toBe(
-      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body2)} bytes)\n` +
+      `wrote the report of lane write-export: CHANGED, TESTS, LEFT_ON_DISK (${Buffer.byteLength(body2)} bytes)\n` +
         '  replaced the earlier report, with a trace; the wait is not reopened\n' +
         'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=lane --for="..." --about=find-the-drop --child=write-export)\n',
     );
@@ -227,23 +227,23 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
   it('report judges a repeated section by its last head and answers an identical second report unchanged with no trace', async () => {
     const sb = await seeded('report-repeat');
     await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);
-    const body = 'CHANGED :: first\nCHANGED ::\n  second\nTESTS :: done\n';
+    const body = 'CHANGED :: first\nCHANGED ::\n  second\nTESTS :: done\nLEFT_ON_DISK :: nothing left; removed none\n';
     const first = await reportRun(sb, ['signup-city', 'write-export'], body);
     expect([first.code, first.stderr]).toEqual([0, '']);
     expect(first.stdout).toBe(
-      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body)} bytes)\n` +
+      `wrote the report of lane write-export: CHANGED, TESTS, LEFT_ON_DISK (${Buffer.byteLength(body)} bytes)\n` +
         "  arrived on the parent's wait w1 on lane write-export: read at unit#signup-city/lane/write-export/report\n" +
         "  shown as new at the parent's load until the parent acts there\n" +
         'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=lane --for="..." --about=find-the-drop --child=write-export)\n',
     );
     const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
-    expect(lane).toContain('report ::\n  CHANGED ::\n    second\n  TESTS ::\n    done\n');
+    expect(lane).toContain('report ::\n  CHANGED ::\n    second\n  TESTS ::\n    done\n  LEFT_ON_DISK ::\n    nothing left; removed none\n');
     expect(lane).not.toContain('CHANGED ::\n    first');
     expect(lane).toContain('_version: "2"\n');
     const again = await reportRun(sb, ['signup-city', 'write-export'], body);
     expect([again.code, again.stderr]).toEqual([0, '']);
     expect(again.stdout).toBe(
-      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body)} bytes)\n` +
+      `wrote the report of lane write-export: CHANGED, TESTS, LEFT_ON_DISK (${Buffer.byteLength(body)} bytes)\n` +
         '  the report is unchanged; no trace is written\n' +
         'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=lane --for="..." --about=find-the-drop --child=write-export)\n',
     );
@@ -261,27 +261,46 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     await reportOf('', ['signup-city', 'write-export'], 'refused: lane report: the report is empty; a report is never empty\n');
     await reportOf('  \n\t\n', ['signup-city', 'write-export'], 'refused: lane report: the report is empty; a report is never empty\n');
     await reportOf(
-      'CHANGED :: x\nTESTS ::   \n',
+      'CHANGED :: x\nTESTS ::   \nLEFT_ON_DISK :: none\n',
       ['signup-city', 'write-export'],
-      'refused: lane report: the report lacks sections TESTS; a lane\'s report carries the sections its brief names (CHANGED, TESTS); write it (ctx unit lane report signup-city write-export)\n',
+      'refused: lane report: the report lacks sections TESTS; a lane\'s report carries the sections its brief names (CHANGED, TESTS, LEFT_ON_DISK); write it (ctx unit lane report signup-city write-export)\n',
     );
     await reportOf(
       'X :: y\n',
       ['signup-city', 'gone'],
       'refused: lane report: lane gone names nothing in unit signup-city; check the lane (ctx unit load signup-city)\n',
     );
-    const body = '## not a head\nCHANGED :: x\nTESTS :: y\nVERDICT :: done\n';
+    const body = '## not a head\nCHANGED :: x\nTESTS :: y\nVERDICT :: done\nLEFT_ON_DISK :: none\n';
     const accepted = await reportRun(sb, ['signup-city', 'write-export'], body);
     expect([accepted.code, accepted.stderr]).toEqual([0, '']);
-    expect(accepted.stdout).toContain(`wrote the report of lane write-export: REPORT, CHANGED, TESTS, VERDICT (${Buffer.byteLength(body)} bytes)\n`);
+    expect(accepted.stdout).toContain(`wrote the report of lane write-export: REPORT, CHANGED, TESTS, VERDICT, LEFT_ON_DISK (${Buffer.byteLength(body)} bytes)\n`);
     const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
-    expect(lane).toContain('report ::\n  REPORT ::\n    ## not a head\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  VERDICT ::\n    done\n');
+    expect(lane).toContain('report ::\n  REPORT ::\n    ## not a head\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  VERDICT ::\n    done\n  LEFT_ON_DISK ::\n    none\n');
+  });
+
+  it('report refuses a new lane report missing LEFT_ON_DISK and accepts an old brief without it', async () => {
+    const sb = await seeded('left-on-disk');
+    await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);
+    const missing = await reportRun(sb, ['signup-city', 'write-export'], 'CHANGED :: x\nTESTS :: y\n');
+    expect([missing.code, missing.stdout, missing.stderr]).toEqual([
+      1,
+      '',
+      'refused: lane report: the report lacks sections LEFT_ON_DISK; a lane\'s report carries the sections its brief names (CHANGED, TESTS, LEFT_ON_DISK); write it (ctx unit lane report signup-city write-export)\n',
+    ]);
+    plantUnitRecord(
+      sb,
+      'signup-city/lane/old-lane',
+      'brief ::\n  goal: Old goal\n  report: CHANGED :: what changed\n  report: TESTS :: what passed\nhanded_from: "unit#signup-city/scope/find-the-drop"\n_born: "2026-12-25T09:02:00.000003Z"\n_changed: "2026-12-25T09:02:00.000003Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    const oldReport = await reportRun(sb, ['signup-city', 'old-lane'], 'CHANGED :: x\nTESTS :: y\n');
+    expect([oldReport.code, oldReport.stderr]).toEqual([0, '']);
+    expect(oldReport.stdout).toContain('wrote the report of lane old-lane: CHANGED, TESTS (');
   });
 
   it('wait on --child names a lane, refuses an absent lane, and a resent lane report lands on the parent\'s new wait', async () => {
     const sb = await seeded('resend');
     await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);
-    const body = 'CHANGED ::\n  cmd/export_orders.go, store/orders.go\nTESTS ::\n  make test: 208 passed\n';
+    const body = 'CHANGED ::\n  cmd/export_orders.go, store/orders.go\nTESTS ::\n  make test: 208 passed\nLEFT_ON_DISK ::\n  nothing left; removed none\n';
     const first = await reportRun(sb, ['signup-city', 'write-export'], body);
     expect([first.code, first.stderr]).toEqual([0, '']);
     expect(readUnitRecord(sb, 'signup-city/wait/w1')).toContain('status: "arrived"\n');
@@ -314,24 +333,24 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
       'on: "lane"\nfor: "Send the lane out again"\nabout: "unit#signup-city/scope/find-the-drop"\nstatus: "open"\nchild: "unit#signup-city/lane/write-export"\n',
     );
 
-    const body2 = 'CHANGED ::\n  cmd/export_orders.go\nTESTS ::\n  make test: 209 passed\n';
+    const body2 = 'CHANGED ::\n  cmd/export_orders.go\nTESTS ::\n  make test: 209 passed\nLEFT_ON_DISK ::\n  nothing left; removed none\n';
     const second = await reportRun(sb, ['signup-city', 'write-export'], body2);
     expect([second.code, second.stderr]).toEqual([0, '']);
     expect(second.stdout).toBe(
-      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body2)} bytes)\n` +
+      `wrote the report of lane write-export: CHANGED, TESTS, LEFT_ON_DISK (${Buffer.byteLength(body2)} bytes)\n` +
         "  arrived on the parent's wait w2 on lane write-export: read at unit#signup-city/lane/write-export/report\n" +
         "  shown as new at the parent's load until the parent acts there\n" +
         'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=lane --for="..." --about=find-the-drop --child=write-export)\n',
     );
     const waitArrived = readUnitRecord(sb, 'signup-city/wait/w2');
     expect(waitArrived).toContain('status: "arrived"\n');
-    expect(waitArrived).toContain('what: "the report of lane write-export (CHANGED, TESTS)"\n');
+    expect(waitArrived).toContain('what: "the report of lane write-export (CHANGED, TESTS, LEFT_ON_DISK)"\n');
     expect(waitArrived).toContain('read_at: "unit#signup-city/lane/write-export/report"\n');
     expect(waitArrived).toContain('child: "unit#signup-city/lane/write-export"\n');
     const loaded = await ok(sb, 'load', 'signup-city');
     expect(loaded).toContain('NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: lane return on w2 (on lane write-export), ');
     expect(loaded).toContain(
-      'the report of lane write-export (CHANGED, TESTS)\n    read at ~/lane/write-export/report\n',
+      'the report of lane write-export (CHANGED, TESTS, LEFT_ON_DISK)\n    read at ~/lane/write-export/report\n',
     );
     await ok(sb, 'scope', 'update', 'signup-city', 'find-the-drop', '--part=objective', '--add=, sent out', '--changed=sent the lane out again');
     expect(await ok(sb, 'load', 'signup-city')).not.toContain('NEW FROM OUTSIDE');

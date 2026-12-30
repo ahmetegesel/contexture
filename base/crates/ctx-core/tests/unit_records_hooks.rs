@@ -643,7 +643,11 @@ fn lane_delegate_from_a_waiting_scope_turns_it_and_tells_and_lane_report_tells_n
 
     let reported = planned(
         &f,
-        Job::RecordLaneReport(rj(&["u", "w"], &[], "CHANGED :: wrote the export\n")),
+        Job::RecordLaneReport(rj(
+            &["u", "w"],
+            &[],
+            "CHANGED :: wrote the export\nLEFT_ON_DISK :: none\n",
+        )),
     );
     assert!(reported.hooks.is_empty());
 }

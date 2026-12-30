@@ -66,6 +66,8 @@
     3. run every installed close gate; a red gate stops the close; the docs gate (ctx docs gate, chaining ctx docs audit and ctx docs check) must pass cleanly when its extension is installed
     4. close with its outcome: ctx unit close <unit> --outcome="...", which sets status closed, names the installed close gates in one line (or none when none is installed), and hands a handed-out unit's outcome back to its parent scope's wait; a later turn reopens with ctx unit reopen <unit>
     5. a unit is never removed; a closed unit stays readable and answers its addresses
+  worktree at a unit's close: whoever closes the unit removes a clean worktree in the same act by git worktree remove .worktrees/<unit> with no force and keeps the branch, a merged branch then deleted by git branch -d unit/<slug>; the removal of a clean worktree at its unit's close is the human's word in advance and needs none at the act; a worktree holding uncommitted or untracked work is refused, stays, and is named; the git extension's close hook is a voice and no veto, listing the worktrees and removing nothing
+  scratch at a unit's close: the close names the unit's standing scratch folder .contexture/tmp/<unit> in one line when it exists as a directory and prints nothing when absent; the close reads the folder and removes nothing, and whoever closes the unit removes the folder on the human's word in advance
 
 @append @handoff
   compaction or clearing near (any moment, before a context ends):

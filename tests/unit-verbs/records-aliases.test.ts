@@ -368,7 +368,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
       'refused: get: lane report unit#welcome-city/lane/write-mail/report is not written yet; write it (ctx unit lane report welcome-city write-mail)\n',
     ]);
 
-    const body = 'CHANGED :: wrote the welcome mail\n  mail/welcome.txt greets by name\nTESTS :: make test passed\n';
+    const body = 'CHANGED :: wrote the welcome mail\n  mail/welcome.txt greets by name\nTESTS :: make test passed\nLEFT_ON_DISK :: none\n';
     const write = await run(sb, ['lane', 'report', 'welcome-city', 'write-mail'], { input: body });
     expect([write.code, write.stderr]).toEqual([0, '']);
     expect(write.stdout).toContain('unit#welcome-city/lane/write-mail/report');
@@ -653,7 +653,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
         'report',
         'welcome-city',
         'write-mail',
-        '--body=CHANGED :: what changed\nTESTS :: what passed',
+        '--body=CHANGED :: what changed\nTESTS :: what passed\nLEFT_ON_DISK :: none',
         '--json',
       ),
     );

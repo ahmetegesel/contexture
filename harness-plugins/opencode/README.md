@@ -171,7 +171,7 @@ byte from this tree's sources:
 | `hold/boot-setup.txt` | 393 | `base/.contexture/laws/core.md` line 30, the setup step |
 | `hold/boot-load.txt` | 253 | `base/.contexture/laws/core.md` line 34, the load step |
 | `hold/boot-stamp.txt` | 281 | `base/.contexture/laws/core.md` line 37, the no-period-stamp step |
-| `hold/handoff.txt` | 499 | `base/.contexture/modules/unit/laws` line 74, the handoff's load step |
+| `hold/handoff.txt` | 499 | `base/.contexture/modules/unit/laws` line 76, the handoff's load step |
 
 The held boot is the three steps the plugin runs: the setup the block carries,
 the load the takeover and the replay answer, and the no-period-stamp step the

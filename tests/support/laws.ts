@@ -66,10 +66,23 @@ export function moduleBlock(text: string, name: string): string {
   const out: string[] = [];
   let on = false;
   for (const line of text.split('\n')) {
-    if (line === `@module ${name}`) on = true;
+    if (line === `@module ${name}`) {
+      on = true;
+      out.push(line);
+      continue;
+    }
     if (!on) continue;
-    out.push(line);
-    if (line.startsWith('  help: ')) break;
+    if (line.startsWith('@')) break;
+    if (line.startsWith('  ')) {
+      out.push(line);
+      if (line.startsWith('  help: ')) break;
+      continue;
+    }
+    if (line === '') {
+      out.push(line);
+      continue;
+    }
+    break;
   }
   return out.join('\n');
 }

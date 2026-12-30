@@ -1,7 +1,9 @@
 # summary: git management: the gitignore strategy, the branch and worktree mechanics, and the boot ground check
-# version: 1.1.2
+# version: 1.2.0
+# hook: close git worktree list --porcelain
 # description:
 # The git module carries the adopter's git management as its own law
 # fragment: the gitignore strategy, the branch and worktree mechanics, and
 # the boot ground check, so the core names no git and a workspace without
-# the package keeps the generic reconcile step.
+# the package keeps the generic reconcile step. At a unit's close one
+# manifest hook line runs git's own worktree listing as a voice and no veto.

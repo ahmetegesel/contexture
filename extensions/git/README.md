@@ -1,18 +1,25 @@
 # git: the git management package
 
 The git package carries the adopter's git management as a module with its laws
-and no verbs: the gitignore strategy, the branch and worktree mechanics, and the
-boot ground check. The core names no git, and a workspace without the package
-keeps the generic reconcile step.
+and no verbs: the gitignore strategy, the branch and worktree mechanics, the
+worktree voice at a unit's close, and the boot ground check. The core names no
+git, and a workspace without the package keeps the generic reconcile step.
 
 ## What it gives
 
 The install creates the `@git` section in the law layer, after `@update`, with
 the gitignore strategy decided per topology and team choice at onboarding and
-the branch and worktree mechanics on demand. It appends one clause to `@boot`:
-the ground check for a git workspace, `git status -sb`, the upstream delta, and
-git wins over the record. The module lists in `ctx help`; it runs no verb and
-ships no code.
+the branch and worktree mechanics on demand. A worktree lives while its unit is
+active and goes at its unit's close: the closer removes a clean worktree by
+`git worktree remove` with no force and keeps the branch, then deletes a merged
+branch by `git branch -d`, while a dirty or untracked worktree stays and is
+named. At a unit's close one manifest hook line runs `git worktree list
+--porcelain` as a voice and no veto; the law names git's own `status` and
+`merge-base` commands by which the closer tells whether the worktree is clean
+and its branch merged. It appends one clause to `@boot`: the ground check for a
+git workspace, `git status -sb`, the upstream delta, and git wins over the
+record. The module keeps its `@module` summary block without a help line because
+it declares no commands; it runs no verb and ships no code.
 
 | piece | what it is |
 |---|---|
