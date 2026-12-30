@@ -4,12 +4,11 @@ import { expect, onTestFinished } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, launch } from '../support/exec';
-import { replacePlaced } from '../support/placed';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { alive } from '../support/procs';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { FIXTURE_PACKAGE, stage, stageCopy } from '../support/stage';
+import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { treeState } from '../support/tree';
 import { waitFor } from '../support/unit';
 import { posixOnly } from '../support/posix';
@@ -166,12 +165,11 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     expect(r.code).toBe(1);
   });
 
-  it('[the-engine-r-bhv01] a reference that refuses every step answers cannot run, never same, though the candidate refuses alike', async () => {
-    const sb = stageCopy('posix', 'behavior-refuser');
-    replacePlaced(join(sb, '.contexture/storage/drivers/posix/driver'), REFUSER);
+  it('[the-engine-r-bhv01] a candidate that refuses every step differs at step l01, never same, though it refuses alike', async () => {
+    const sb = stage('posix', 'behavior-refuser');
     const r = await behavior(sb, [planted('refuser', REFUSER)]);
-    expect(r.stdout).toBe('driver behavior: cannot run: posix refused step l01 (list of the empty store), which it must hold; nothing is proven\n');
-    expect(r.code).toBe(2);
+    expect(r.stdout).toBe('driver behavior: differs at step l01 (list of the empty store): exit code 0 on posix, 2 on refuser\n');
+    expect(r.code).toBe(1);
   });
 
   it.each([

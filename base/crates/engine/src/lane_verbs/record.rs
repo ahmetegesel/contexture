@@ -128,7 +128,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             false,
         ));
         if json {
-            let store = ctx_loop::store::Store::open(&inputs.root, b"unit");
+            let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
             let prefix = cat(&[&unit, b"/lane/", &lane, b"/journal/"]);
             let before: Vec<Vec<u8>> = store.record_list(&prefix).unwrap_or_default();
             let hit = crate::unit_verbs::records_wire::run(inputs, &job);
@@ -285,7 +285,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             line(b"ERROR: embedded newline in --ref (one line)", sink);
             return 1;
         }
-        if let Some(rc) = refs_wire::ok(root, &lbl, r, &unit, sink) {
+        if let Some(rc) = refs_wire::ok(inputs, &lbl, r, &unit, sink) {
             return rc;
         }
     }

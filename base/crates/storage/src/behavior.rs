@@ -990,6 +990,151 @@ fn bh_debug() -> bool {
     !env_bytes("CTX_BEHAVIOR_DEBUG").is_empty()
 }
 
+/// The posix reference check over one step's exit code and stderr: posix must hold what the
+/// step holds and refuse what it refuses, with one function-and-code line on a refusal and
+/// silence on a hold; the cannot-run reason when the reference contradicts the step, else none.
+fn bh_reference_refusal(
+    id: &str,
+    title: &str,
+    intent: Intent,
+    rc: i32,
+    err: &[u8],
+) -> Option<Vec<u8>> {
+    let at = q(&[b"step ", id.as_bytes(), b" (", title.as_bytes(), b")"]);
+    if intent == Intent::Hold && rc != 0 {
+        return Some(q(&[
+            b"posix refused ",
+            &at,
+            b", which it must hold; nothing is proven",
+        ]));
+    }
+    if intent == Intent::Refuse && rc == 0 {
+        return Some(q(&[
+            b"posix held ",
+            &at,
+            b", which it must refuse; nothing is proven",
+        ]));
+    }
+    let (n, code, func) = bh_shape(err);
+    if rc == 0 {
+        if n != 0 {
+            return Some(q(&[
+                b"posix wrote to stderr while it held ",
+                &at,
+                b"; nothing is proven",
+            ]));
+        }
+    } else if n != 1 || code.is_empty() || func.is_empty() {
+        return Some(q(&[
+            b"posix refused ",
+            &at,
+            b" without one line naming its function and code; nothing is proven",
+        ]));
+    }
+    None
+}
+
+/// One step as the loop judges it: the step itself, the driver name, both sides' exit codes, and
+/// the posix reference's stderr.
+struct BhStepCheck<'a> {
+    st: &'a Step,
+    name: &'a [u8],
+    xa: i32,
+    xb: i32,
+    err_a: &'a [u8],
+}
+
+/// One step's verdict: the posix reference contradicted the step (cannot run with the reason),
+/// the candidate differs (with the differs line), or both sides answer alike.
+enum BhVerdict {
+    CannotRun(Vec<u8>),
+    Differs(Vec<u8>),
+    Same,
+}
+
+/// The difference between the two stderr shapes as the loop words it: the line count, the
+/// refusing function, or the refusal code, or none when they are alike.
+fn bh_stderr_diff(err_a: &[u8], err_b: &[u8]) -> Option<Vec<u8>> {
+    let (na, ca, fa) = bh_shape(err_a);
+    let (nb, cb, fb) = bh_shape(err_b);
+    if na != nb {
+        Some(format!("stderr lines, {na} on posix, {nb} on ").into_bytes())
+    } else if fa != fb {
+        let fb = if fb.is_empty()
+            || !fb
+                .iter()
+                .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+        {
+            b"another function".to_vec()
+        } else {
+            fb
+        };
+        Some(q(&[
+            b"the refusal names ",
+            &fa,
+            b" on posix, ",
+            &fb,
+            b" on ",
+        ]))
+    } else if ca != cb {
+        Some(q(&[
+            b"the refusal code is ",
+            &ca,
+            b" on posix, ",
+            if cb.is_empty() { b"none" } else { &cb },
+            b" on ",
+        ]))
+    } else {
+        None
+    }
+}
+
+/// The loop's per-step guard and comparison: the posix reference must hold what the step holds
+/// and refuse what it refuses, in the one line shape, before anything is compared. `compare` is
+/// false after a first difference under a run without --all, when only that guard runs. The
+/// candidate's stdout sizes and stderr are read through the closures only when the comparison
+/// reaches them.
+fn bh_step_verdict(
+    check: &BhStepCheck<'_>,
+    compare: bool,
+    out_sizes: &dyn Fn() -> Option<(u64, u64)>,
+    err_b: &dyn Fn() -> Vec<u8>,
+) -> BhVerdict {
+    let (st, xa, xb) = (check.st, check.xa, check.xb);
+    if let Some(why) = bh_reference_refusal(st.id, st.title, st.intent, xa, check.err_a) {
+        return BhVerdict::CannotRun(why);
+    }
+    if !compare {
+        return BhVerdict::Same;
+    }
+    let what: Option<Vec<u8>> = if xa != xb {
+        Some(format!("exit code {xa} on posix, {xb} on ").into_bytes())
+    } else {
+        let out_diff = if st.mode == Mode::Full {
+            out_sizes()
+        } else {
+            None
+        };
+        if let Some((sa, sb)) = out_diff {
+            Some(format!("stdout differs, {sa} bytes on posix, {sb} on ").into_bytes())
+        } else {
+            bh_stderr_diff(check.err_a, &err_b())
+        }
+    };
+    match what {
+        Some(what) => BhVerdict::Differs(q(&[
+            b"driver behavior: differs at step ",
+            st.id.as_bytes(),
+            b" (",
+            st.title.as_bytes(),
+            b"): ",
+            &what,
+            check.name,
+        ])),
+        None => BhVerdict::Same,
+    }
+}
+
 /// The refusal when the resolver's answer is not the configured driver. The default names no
 /// path, so the install's message and the conformance check stay path-free; the test seam adds
 /// both paths for the hosted log.
@@ -1711,96 +1856,39 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         let (Some(&xa), Some(&xb)) = (ra.get(k), rb.get(k)) else {
             bh_cannot(&q(&[b"a scratch workspace did not answer ", &at]))
         };
-        match st.intent {
-            Intent::Hold if xa != 0 => bh_cannot(&q(&[
-                b"posix refused ",
-                &at,
-                b", which it must hold; nothing is proven",
-            ])),
-            Intent::Refuse if xa == 0 => bh_cannot(&q(&[
-                b"posix held ",
-                &at,
-                b", which it must refuse; nothing is proven",
-            ])),
-            _ => {}
-        }
         let file = |o: &[u8], ext: &[u8]| q(&[o, b"/", st.id.as_bytes(), ext]);
-        let (na, ca, fa) = bh_shape(&tool::slurp(&file(&oa, b".err")));
-        if xa == 0 {
-            if na != 0 {
-                bh_cannot(&q(&[
-                    b"posix wrote to stderr while it held ",
-                    &at,
-                    b"; nothing is proven",
-                ]));
-            }
-        } else if na != 1 || ca.is_empty() || fa.is_empty() {
-            bh_cannot(&q(&[
-                b"posix refused ",
-                &at,
-                b" without one line naming its function and code; nothing is proven",
-            ]));
-        }
-        if first.is_some() && !all {
-            continue;
-        }
-        let read = |p: &[u8]| std::fs::read(path_of(p));
-        let size = |p: &[u8]| std::fs::metadata(path_of(p)).map(|m| m.len()).unwrap_or(0);
-        let (outa, outb) = (file(&oa, b".out"), file(&ob, b".out"));
-        let what: Option<Vec<u8>> = if xa != xb {
-            Some(format!("exit code {xa} on posix, {xb} on ").into_bytes())
-        } else if st.mode == Mode::Full
-            && !matches!((read(&outa), read(&outb)), (Ok(x), Ok(y)) if x == y)
-        {
-            Some(
-                format!(
-                    "stdout differs, {} bytes on posix, {} on ",
-                    size(&outa),
-                    size(&outb)
-                )
-                .into_bytes(),
-            )
-        } else {
-            let (nb, cb, fb) = bh_shape(&tool::slurp(&file(&ob, b".err")));
-            if na != nb {
-                Some(format!("stderr lines, {na} on posix, {nb} on ").into_bytes())
-            } else if fa != fb {
-                let fb = if fb.is_empty()
-                    || !fb
-                        .iter()
-                        .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
-                {
-                    b"another function".to_vec()
-                } else {
-                    fb
-                };
-                Some(q(&[
-                    b"the refusal names ",
-                    &fa,
-                    b" on posix, ",
-                    &fb,
-                    b" on ",
-                ]))
-            } else if ca != cb {
-                Some(q(&[
-                    b"the refusal code is ",
-                    &ca,
-                    b" on posix, ",
-                    if cb.is_empty() { b"none" } else { &cb },
-                    b" on ",
-                ]))
-            } else {
+        let err_a = tool::slurp(&file(&oa, b".err"));
+        let compare = first.is_none() || all;
+        let out_sizes = || -> Option<(u64, u64)> {
+            let read = |p: &[u8]| std::fs::read(path_of(p));
+            let size = |p: &[u8]| std::fs::metadata(path_of(p)).map(|m| m.len()).unwrap_or(0);
+            let (outa, outb) = (file(&oa, b".out"), file(&ob, b".out"));
+            if matches!((read(&outa), read(&outb)), (Ok(x), Ok(y)) if x == y) {
                 None
+            } else {
+                Some((size(&outa), size(&outb)))
             }
         };
-        let Some(what) = what else { continue };
-        let line = q(&[b"driver behavior: differs at ", &at, b": ", &what, &bh.name]);
-        if first.is_none() {
-            first = Some(line.clone());
-        }
-        if all {
-            lines.extend_from_slice(&line);
-            lines.push(b'\n');
+        let err_b = || tool::slurp(&file(&ob, b".err"));
+        let check = BhStepCheck {
+            st,
+            name: &bh.name,
+            xa,
+            xb,
+            err_a: &err_a,
+        };
+        match bh_step_verdict(&check, compare, &out_sizes, &err_b) {
+            BhVerdict::CannotRun(why) => bh_cannot(&why),
+            BhVerdict::Same => continue,
+            BhVerdict::Differs(line) => {
+                if first.is_none() {
+                    first = Some(line.clone());
+                }
+                if all {
+                    lines.extend_from_slice(&line);
+                    lines.push(b'\n');
+                }
+            }
         }
     }
     let Some(first) = first else {
@@ -1824,7 +1912,97 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{bh_card_has, bh_shape, bh_writers_answer, Long, STEPS};
+    use super::{
+        bh_card_has, bh_reference_refusal, bh_shape, bh_step_verdict, bh_writers_answer,
+        BhStepCheck, BhVerdict, Intent, Long, STEPS,
+    };
+
+    #[test]
+    fn the_reference_guard_answers_cannot_run_for_a_refusing_or_noisy_reference() {
+        let refusal = b"store.list: error: refused (ERR_STORAGE_READ)\n";
+        assert_eq!(
+            bh_reference_refusal("h01", "a hold step", Intent::Hold, 2, refusal).as_deref(),
+            Some(
+                &b"posix refused step h01 (a hold step), which it must hold; nothing is proven"[..]
+            )
+        );
+        assert_eq!(
+            bh_reference_refusal("l01", "a refuse step", Intent::Refuse, 0, b"").as_deref(),
+            Some(
+                &b"posix held step l01 (a refuse step), which it must refuse; nothing is proven"[..]
+            )
+        );
+        assert_eq!(
+            bh_reference_refusal("h01", "a hold step", Intent::Hold, 0, b"noise\n").as_deref(),
+            Some(
+                &b"posix wrote to stderr while it held step h01 (a hold step); nothing is proven"[..]
+            )
+        );
+        assert_eq!(
+            bh_reference_refusal("l01", "a refuse step", Intent::Refuse, 2, b"no code\n").as_deref(),
+            Some(
+                &b"posix refused step l01 (a refuse step) without one line naming its function and code; nothing is proven"[..]
+            )
+        );
+        assert!(bh_reference_refusal("h01", "a hold step", Intent::Hold, 0, b"").is_none());
+        assert!(bh_reference_refusal("l01", "a refuse step", Intent::Refuse, 2, refusal).is_none());
+    }
+
+    #[test]
+    fn the_step_verdict_turns_a_refusing_or_holding_reference_into_cannot_run() {
+        let step = |id: &str| STEPS.iter().find(|st| st.id == id).unwrap();
+        let refusal = b"store.put: error: refused (ERR_STORAGE_READ)\n";
+        let none = || -> Option<(u64, u64)> { None };
+        let empty = || -> Vec<u8> { Vec::new() };
+        let hold = step("p01");
+        let check = BhStepCheck {
+            st: hold,
+            name: b"probe",
+            xa: 2,
+            xb: 0,
+            err_a: refusal,
+        };
+        let BhVerdict::CannotRun(why) = bh_step_verdict(&check, true, &none, &empty) else {
+            panic!("a refusing hold reference must read cannot run");
+        };
+        assert_eq!(
+            why,
+            b"posix refused step p01 (put a value), which it must hold; nothing is proven"
+        );
+        let BhVerdict::CannotRun(why) = bh_step_verdict(&check, false, &none, &empty) else {
+            panic!("the reference guard must run after a first difference too");
+        };
+        assert_eq!(
+            why,
+            b"posix refused step p01 (put a value), which it must hold; nothing is proven"
+        );
+        let refuse = step("g00");
+        let check = BhStepCheck {
+            st: refuse,
+            name: b"probe",
+            xa: 0,
+            xb: 0,
+            err_a: b"",
+        };
+        let BhVerdict::CannotRun(why) = bh_step_verdict(&check, true, &none, &empty) else {
+            panic!("a holding refuse reference must read cannot run");
+        };
+        assert_eq!(
+            why,
+            b"posix held step g00 (get of an absent key), which it must refuse; nothing is proven"
+        );
+        let check = BhStepCheck {
+            st: hold,
+            name: b"probe",
+            xa: 0,
+            xb: 0,
+            err_a: b"",
+        };
+        assert!(matches!(
+            bh_step_verdict(&check, true, &none, &empty),
+            BhVerdict::Same
+        ));
+    }
 
     #[test]
     fn the_step_set_holds_96_unconditional_and_8_conditional_steps_with_unique_ids() {

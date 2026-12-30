@@ -67,8 +67,7 @@ fn session_answer(
     args: &[&str],
     payload: &[(&str, &str)],
 ) -> String {
-    let root = sb.to_string_lossy().into_owned().into_bytes();
-    let store = ctx_record::store::Store::open(&root, b"unit");
+    let store = support::store(sb, b"unit");
     let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
     let mut p: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
     for (k, v) in payload {
@@ -95,8 +94,7 @@ fn session_answer(
 /// One reading door the support harness does not route, called in process over the case's
 /// drawer with its one newline, as support::ok answers a routed function.
 fn session_read(sb: &std::path::Path, verb: &str, unit: &str, args: &[&str]) -> String {
-    let root = sb.to_string_lossy().into_owned().into_bytes();
-    let store = ctx_record::store::Store::open(&root, b"unit");
+    let store = support::store(sb, b"unit");
     let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
     let answered = match verb {
         "session.list" => ctx_record::sessions_door::list_call(store, unit.as_bytes(), &args),
@@ -498,8 +496,7 @@ fn session_board_refuses_an_argument_it_does_not_take() {
 #[test]
 fn the_stamp_door_refuses_an_argument_it_does_not_take() {
     let sb = seed("extra-session-stamp");
-    let root = sb.to_string_lossy().into_owned().into_bytes();
-    let store = ctx_record::store::Store::open(&root, b"unit");
+    let store = support::store(&sb, b"unit");
     let f = ctx_record::sessions_door::stamp_call(
         store,
         U.as_bytes(),
@@ -519,8 +516,7 @@ fn the_stamp_door_refuses_an_argument_it_does_not_take() {
 #[test]
 fn the_refs_door_refuses_a_malformed_unit() {
     let sb = seed("malformed-refs");
-    let root = sb.to_string_lossy().into_owned().into_bytes();
-    let store = ctx_record::store::Store::open(&root, b"unit");
+    let store = support::store(&sb, b"unit");
     let f = ctx_record::sessions_door::refs_call(
         store,
         U.as_bytes(),
@@ -540,8 +536,7 @@ fn the_refs_door_refuses_a_malformed_unit() {
 #[test]
 fn the_close_door_refuses_an_argument_it_does_not_take() {
     let sb = seed("extra-session-close");
-    let root = sb.to_string_lossy().into_owned().into_bytes();
-    let store = ctx_record::store::Store::open(&root, b"unit");
+    let store = support::store(&sb, b"unit");
     let f = ctx_record::sessions_door::close_call(
         store,
         U.as_bytes(),
@@ -561,8 +556,7 @@ fn the_close_door_refuses_an_argument_it_does_not_take() {
 #[test]
 fn the_reopen_door_refuses_a_missing_unit() {
     let sb = seed("missing-session-reopen");
-    let root = sb.to_string_lossy().into_owned().into_bytes();
-    let store = ctx_record::store::Store::open(&root, b"unit");
+    let store = support::store(&sb, b"unit");
     let f = ctx_record::sessions_door::reopen_call(store, b"", &[], &HashMap::new())
         .err()
         .expect("a missing unit refuses");
@@ -1670,8 +1664,7 @@ fn session_refs_to_builds_the_refs_to_job_and_puts_its_answer_back() {
             ("attention", "the fixture"),
         ],
     );
-    let root = sb.to_string_lossy().into_owned().into_bytes();
-    let store = ctx_record::store::Store::open(&root, b"unit");
+    let store = support::store(&sb, b"unit");
     let set = ctx_record::sessions_door::refs_call(
         store,
         b"v",

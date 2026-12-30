@@ -1,10 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { it, describe, beforeAll, expect } from 'vitest';
 import { ctx } from '../support/ctx';
 import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
-import { fileKey } from '../support/keys';
 import { holdMove, moveToken } from '../support/locks';
 import { placedName } from '../support/native';
 import { fresh, seed } from '../support/snapshot';
@@ -59,18 +58,39 @@ describe('the resolver', { concurrent: true }, () => {
     expect((await rsv(fresh(posix), args)).code).toBe(rc);
   });
 
-  it('[the-engine-r15, the-engine-r21] refuses require and has rc 2 ERR_DRIVER_NOT_FOUND for a removed bundled driver, whatever fresh verdict it cached', async () => {
+  it('[the-engine-r15, the-engine-r21] refuses require and has rc 2 ERR_DRIVER_NOT_FOUND for a removed extension driver, whatever fresh verdict it cached, and names no drawer path', async () => {
     const sb = fresh(posix, 'copy');
-    expect((await rsv(sb, ['require', 'store'])).code).toBe(0);
-    const cached = verdicts(sb).filter((v) => v.endsWith('.require.store'));
+    const dir = join(sb, '.contexture/extensions/storage/drivers/gone');
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(driverPath(sb, 'posix'), join(dir, placedName('driver')));
+    const gone = 'gone';
+    const env = { CTX_STORAGE_DRIVER: gone };
+    expect((await rsv(sb, ['require', 'store'], '', env)).code).toBe(0);
+    const cached = verdicts(sb).filter((v) => v.includes('.require.'));
     expect(cached).toHaveLength(1);
     utimesSync(join(sb, '.contexture/tmp/driver-verdicts', cached[0]), FUTURE, FUTURE);
-    const driver = driverPath(sb, 'posix');
-    rmSync(driver);
-    for (const args of [['require', 'store'], ['has', 'store']]) {
-      const r = await rsv(sb, args);
-      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', `driver-resolver: ERROR: driver executable '${driver}' not found or not executable (ERR_DRIVER_NOT_FOUND)\n`]);
+    rmSync(join(dir, placedName('driver')));
+    for (const args of [['require', 'store'], ['has', 'store'], ['store.list', 'unit']]) {
+      const r = await rsv(sb, args, '', env);
+      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', notFound(gone)]);
+      expect(r.stderr, args.join(' ')).not.toContain(sb);
     }
+  });
+
+  it('[the-engine-r15, the-engine-r19] require and has answer the core posix driver rc 0 with the placed posix driver removed and need no verdict', async () => {
+    const sb = fresh(posix, 'copy');
+    rmSync(driverPath(sb, 'posix'));
+    const cases: readonly [string[], number][] = [
+      [['require', 'store'], 0],
+      [['has', 'store'], 0],
+      [['has', 'store.changelog'], 1],
+    ];
+    for (const [args, rc] of cases) {
+      const r = await rsv(sb, args);
+      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([rc, '', '']);
+    }
+    expect(verdicts(sb)).toEqual([]);
+    expect((await rsv(sb, ['resolve', 'posix'])).stdout).toBe(`${driverPath(sb, 'posix')}\n`);
   });
 
 
@@ -136,23 +156,20 @@ describe('the resolver', { concurrent: true }, () => {
 
 
 
-    it('[the-engine-r19] the base mirror\'s posix driver serves a drawer without its storage core beside a base folder, and refuses once that posix is gone', async () => {
+    it('[the-engine-r19] the core posix driver serves a drawer whose storage core moved under a base folder and keeps serving after a mirror driver is deleted', async () => {
       const sb = fresh(posix, 'copy');
       mkdirSync(join(sb, 'base/.contexture'), { recursive: true });
       renameSync(join(sb, '.contexture/storage'), join(sb, 'base/.contexture/storage'));
       const mirror = join(sb, 'base/.contexture/storage/scripts/driver-resolver');
       const run = (args: string[], input = '') => exec(mirror, args, { cwd: sb, input, env: { CTX_ROOT: sb } });
-      // the base mirror is named from the walked drawer, and a placed entry carries the host's
-      // name: Windows answers driver.exe, spelled with forward slashes as the resolver does
-      const mirrorDriver = placedName(`${fileKey(sb)}/.contexture/../base/.contexture/storage/drivers/posix/driver`);
       const r = await run(['resolve', 'posix']);
-      expect([r.code, r.stdout, r.stderr]).toEqual([0, `${mirrorDriver}\n`, '']);
+      expect([r.code, r.stdout, r.stderr]).toEqual([0, `${driverPath(sb, 'posix')}\n`, '']);
       answer(await run(['store.put', 'unit', 'unit/probe/x'], 'mirrored\n'), 'store.put');
       expect((await run(['store.list', 'unit'])).stdout).toBe(listAnswer('unit', ['unit/probe/x']));
-      rmSync(mirrorDriver);
-      const gone = await run(['store.list', 'unit']);
-      expect([gone.code, gone.stdout]).toEqual([2, '']);
-      expect(gone.stderr).toMatch(/^driver-resolver: ERROR: driver 'posix' executable not found at .* \(ERR_DRIVER_NOT_FOUND\)\n$/);
+      rmSync(placedName(join(sb, 'base/.contexture/storage/drivers/posix/driver')));
+      const after = await run(['store.list', 'unit']);
+      expect([after.code, after.stdout, after.stderr]).toEqual([0, listAnswer('unit', ['unit/probe/x']), '']);
+      expect((await run(['store.get', 'unit', 'unit/probe/x'])).stdout).toBe('mirrored\n');
     });
 
 

@@ -193,7 +193,7 @@ fn the_plan_answers_the_named_segments_and_a_failed_state_read_is_the_storage_re
 
 // TR-40 [the-record-r-swp02]
 #[test]
-fn the_whole_namespace_takes_today_s_two_listings_and_labels_a_segment_without_a_unit_apart() {
+fn the_whole_namespace_takes_one_listing_and_labels_a_segment_without_a_unit_apart() {
     let j = plan_job(&[], true, true);
     match j.decide(&Data::default()) {
         Decision::Lacked(lack) => assert_eq!(
@@ -205,19 +205,6 @@ fn the_whole_namespace_takes_today_s_two_listings_and_labels_a_segment_without_a
         other => panic!("expected the first listing, got {other:?}"),
     }
     let data = Data::with(vec![listing(&[b"a/state", b"a/backlog", b"x/old.md"])]);
-    match j.decide(&data) {
-        Decision::Lacked(lack) => assert_eq!(
-            lack,
-            ctx_core::contract::Lacked::Prefix {
-                prefix: Key::new(Vec::new())
-            }
-        ),
-        other => panic!("expected the second listing, got {other:?}"),
-    }
-    let data = Data::with(vec![
-        listing(&[b"a/state", b"a/backlog", b"x/old.md"]),
-        listing(&[b"a/state"]),
-    ]);
     let plan = match j.decide(&data) {
         Decision::Planned(p) => p,
         other => panic!("expected the whole plan, got {other:?}"),

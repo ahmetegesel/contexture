@@ -1,17 +1,14 @@
-//! The loop's storage layer: the namespace and workspace the caller names and the configured
-//! driver reached through the storage core's resolver exactly as the module library reached it.
-//! It moved here from the record crate; the old path re-uses it, and every storage gate stays in
-//! the resolver.
+//! The loop's storage layer: the namespace, the storage opened for the workspace, and the edge
+//! option values one app read once. Every call goes through the opened front door in process:
+//! no process is started for the file driver and no environment value is read per call.
 
-use std::io::Write;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ctx_core::contract::ResolverAnswer;
-use ctx_storage::sys::{
-    dirname, env_bytes, is_file, logical, os_bytes, path_of, placed, q, searchable, self_path,
-    shell_pwd, status_rc,
-};
+use ctx_storage::front::{Admission, FrontEdge, Opened, OpenedCall};
+use ctx_storage::posix::{Nonce, Sink};
+use ctx_storage::stop::Stop;
+use ctx_storage::sys::{dirname, is_file, logical, q, self_path};
 
 /// The record layer's one refusal carrier: the exit code and the one stderr line every caller
 /// prints. The operation refusals and the text views' refusals are this one type.
@@ -52,105 +49,110 @@ impl std::fmt::Display for Fail {
 
 impl std::error::Error for Fail {}
 
-/// The storage child a call is waiting for, registered for the app's signal cleanup until the
-/// call returns.
-struct Flight(i32);
-
-impl Flight {
-    fn new(child: &std::process::Child) -> Flight {
-        let pid = child.id() as i32;
-        crate::clean::child(pid);
-        Flight(pid)
-    }
-}
-
-impl Drop for Flight {
-    fn drop(&mut self) {
-        crate::clean::release_child(self.0);
-    }
-}
-
-/// The record layer's store handle: the namespace the caller answers for, its workspace root,
-/// the drawer's resolver when one is installed, and the warning a call relays after its answer.
+/// The record layer's store handle: the namespace the caller answers for, the storage opened
+/// for its workspace, the app's edge option values, the migration's freeze token, the help
+/// override, the warning a call relays, and the per-store nonce sequence.
 pub struct Store {
     pub ns: Vec<u8>,
-    pub root: Vec<u8>,
-    resolver: Option<Vec<u8>>,
-    /// The migration's freeze token, passed to the resolver child alone for this store's calls
-    /// and never put in the process environment or handed to hooks and installers.
+    opened: Opened,
+    edge: FrontEdge,
+    /// The migration's freeze token, passed to this store's calls alone and never put in the
+    /// process environment or handed to hooks and installers.
     freeze: Option<Vec<u8>>,
+    help: Option<bool>,
     /// The warning the last store call relayed, extended when a read comes from the deprecated
     /// fallback root; a caller clears it before a read it judges.
     pub notice: std::cell::RefCell<Vec<u8>>,
-}
-
-fn resolver(root: &[u8]) -> Option<Vec<u8>> {
-    let env = env_bytes("CTX_STORE_RESOLVER");
-    if !env.is_empty() {
-        return Some(env);
-    }
-    [
-        placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])),
-        placed(&q(&[
-            root,
-            b"/base/.contexture/storage/scripts/driver-resolver",
-        ])),
-    ]
-    .into_iter()
-    .find(|p| searchable(p))
+    nonce: std::cell::Cell<Nonce>,
 }
 
 impl Store {
-    /// The store of the caller's argv0 path: its unit namespace and workspace root.
+    /// The store of the caller's argv0 path over the opened storage and edge values.
     ///
     /// # Errors
     ///
     /// Returns [`Fail`] when the caller path names no module namespace.
-    pub fn new(argv0: &std::ffi::OsString) -> Result<Store, Fail> {
-        let root = store_root();
+    pub fn new(
+        opened: &Opened,
+        edge: &FrontEdge,
+        argv0: &std::ffi::OsString,
+    ) -> Result<Store, Fail> {
         let ns = namespace_of(&self_path(argv0))?;
-        let r = resolver(&root);
-        if r.is_none() {
-            return Ok(Store {
-                ns,
-                root,
-                resolver: None,
-                freeze: None,
-                notice: std::cell::RefCell::new(Vec::new()),
-            });
-        }
-        Ok(Store {
-            ns,
-            root,
-            resolver: r,
-            freeze: None,
-            notice: std::cell::RefCell::new(Vec::new()),
-        })
+        Ok(Store::open(opened, edge, &ns))
     }
 
-    /// The store of a namespace the caller names: a builtin verb answering for its own module
-    /// in process, the data program's argv0 path never needed.
-    pub fn open(root: &[u8], ns: &[u8]) -> Store {
+    /// The store of a namespace the caller names over the opened storage and edge values: a
+    /// builtin verb answering for its own module in process, the data program's argv0 path never
+    /// needed.
+    pub fn open(opened: &Opened, edge: &FrontEdge, ns: &[u8]) -> Store {
         Store {
             ns: ns.to_vec(),
-            root: root.to_vec(),
-            resolver: resolver(root),
+            opened: opened.clone(),
+            edge: edge.clone(),
             freeze: None,
+            help: None,
             notice: std::cell::RefCell::new(Vec::new()),
+            nonce: std::cell::Cell::new(Nonce::edge(edge.nonce_seed)),
         }
     }
 
-    /// A copy of this store carrying the migration's freeze token as a value: its resolver
-    /// child receives `CTX_STORAGE_MOVE` for this store's calls alone, the process environment
-    /// untouched and every hook and installer started elsewhere seeing no token.
-    pub fn with_freeze(&self, token: Option<Vec<u8>>) -> Store {
+    /// The workspace root the opened storage holds.
+    pub fn root(&self) -> &[u8] {
+        &self.opened.root
+    }
+
+    pub(crate) fn opened(&self) -> &Opened {
+        &self.opened
+    }
+
+    pub(crate) fn edge(&self) -> &FrontEdge {
+        &self.edge
+    }
+
+    pub(crate) fn next_nonce(&self) -> Nonce {
+        let nonce = self.nonce.get();
+        let mut next = nonce;
+        let _ = next.tail();
+        self.nonce.set(next);
+        nonce
+    }
+
+    fn copy(&self) -> Store {
         Store {
             ns: self.ns.clone(),
-            root: self.root.clone(),
-            resolver: self.resolver.clone(),
-            freeze: token,
+            opened: self.opened.clone(),
+            edge: self.edge.clone(),
+            freeze: self.freeze.clone(),
+            help: self.help,
             notice: std::cell::RefCell::new(Vec::new()),
+            nonce: std::cell::Cell::new(self.nonce.get()),
         }
+    }
+
+    /// A copy of this store carrying the migration's freeze token as a value: its calls receive
+    /// the token for this store's calls alone, the process environment untouched and every hook
+    /// and installer started elsewhere seeing no token.
+    pub fn with_freeze(&self, token: Option<Vec<u8>>) -> Store {
+        let mut copy = self.copy();
+        copy.freeze = token;
+        copy
+    }
+
+    /// A copy of this store carrying a help mode override for its calls: the migrate planning
+    /// reads under the dry or real mode as a call value without touching the process environment.
+    pub fn with_help(&self, help: bool) -> Store {
+        let mut copy = self.copy();
+        copy.help = Some(help);
+        copy
+    }
+
+    /// A copy of this store carrying a stop value for its calls: the stop rides this copy's edge
+    /// for this store's calls alone, the process environment untouched and every other store
+    /// keeping its own stop.
+    pub fn with_stop(&self, stop: Stop) -> Store {
+        let mut copy = self.copy();
+        copy.edge.stop = stop;
+        copy
     }
 
     /// The configured driver's read only probe of what the namespace's storage holds beyond
@@ -158,7 +160,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the probe.
+    /// Returns [`Fail`] when the driver refuses the probe.
     pub fn leftovers(&self) -> Result<Vec<u8>, Fail> {
         self.call(b"storage.leftovers", &[], b"")
     }
@@ -167,74 +169,41 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the probe.
+    /// Returns [`Fail`] when the driver refuses the probe.
     pub fn health(&self) -> Result<Vec<u8>, Fail> {
         self.call(b"storage.health", &[], b"")
     }
 
     fn call(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Fail> {
-        let Some(r) = &self.resolver else {
+        let mut argv: Vec<Vec<u8>> = Vec::with_capacity(args.len() + 2);
+        argv.push(method.to_vec());
+        argv.push(self.ns.clone());
+        argv.extend(args.iter().map(|a| a.to_vec()));
+        let mut reader: &[u8] = input;
+        let answer = self.opened.call(
+            &self.edge,
+            OpenedCall {
+                admission: Admission::Module,
+                args: &argv,
+                input: &mut reader,
+                move_token: self.freeze.clone().unwrap_or_default(),
+                help: self.help,
+                env_driver: None,
+                nonce: self.next_nonce(),
+                arm: None,
+                driver: None,
+                out: Sink::capture(),
+                err: Sink::capture(),
+            },
+        );
+        if answer.rc != 0 {
             return Err(Fail {
-                rc: 2,
-                stderr: q(&[
-                    method,
-                    b": error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n",
-                ]),
-            });
-        };
-        let mut c = Command::new(path_of(r));
-        c.arg(path_of(method)).arg(path_of(&self.ns));
-        for a in args {
-            c.arg(path_of(a));
-        }
-        c.current_dir(path_of(&self.root))
-            .env("CTX_ROOT", path_of(&self.root))
-            .env_remove("CTX_DIR");
-        match &self.freeze {
-            Some(t) => {
-                c.env("CTX_STORAGE_MOVE", path_of(t));
-            }
-            None => {
-                c.env_remove("CTX_STORAGE_MOVE");
-            }
-        }
-        c.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        ctx_storage::entry::child(&mut c);
-        let mut child = match c.spawn() {
-            Ok(c) => c,
-            Err(e) => {
-                return Err(Fail {
-                    rc: spawn_rc(&e),
-                    stderr: q(&[method, b": error: ", e.to_string().as_bytes(), b"\n"]),
-                });
-            }
-        };
-        let flight = Flight::new(&child);
-        if let Some(mut si) = child.stdin.take() {
-            let _sigpipe = ctx_storage::sys::ignore_sigpipe_guarded();
-            let _ = si.write_all(input);
-        }
-        let out = match child.wait_with_output() {
-            Ok(o) => o,
-            Err(e) => {
-                return Err(Fail {
-                    rc: 1,
-                    stderr: q(&[method, b": error: ", e.to_string().as_bytes(), b"\n"]),
-                })
-            }
-        };
-        drop(flight);
-        let rc = status_rc(out.status);
-        if rc != 0 {
-            return Err(Fail {
-                rc,
-                stderr: out.stderr,
+                rc: answer.rc,
+                stderr: answer.stderr,
             });
         }
-        self.notice.borrow_mut().extend_from_slice(&out.stderr);
-        Ok(out.stdout)
+        self.notice.borrow_mut().extend_from_slice(&answer.stderr);
+        Ok(answer.stdout)
     }
 
     /// One key's raw value; None when the store does not hold it.
@@ -377,7 +346,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the batch.
+    /// Returns [`Fail`] when the driver refuses the batch.
     pub fn batch(&self, input: &[u8]) -> Result<(), Fail> {
         self.call(b"store.batch", &[], input).map(|_| ())
     }
@@ -400,7 +369,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the write.
+    /// Returns [`Fail`] when the driver refuses the write.
     pub fn record_put(&self, key: &[u8], value: &[u8]) -> Result<(), Fail> {
         self.call(b"record.put", &[key], value).map(|_| ())
     }
@@ -409,7 +378,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the delete.
+    /// Returns [`Fail`] when the driver refuses the delete.
     pub fn record_delete(&self, key: &[u8]) -> Result<(), Fail> {
         self.call(b"record.delete", &[key], b"").map(|_| ())
     }
@@ -419,7 +388,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the batch.
+    /// Returns [`Fail`] when the driver refuses the batch.
     pub fn record_batch(&self, input: &[u8]) -> Result<(), Fail> {
         self.call(b"record.batch", &[], input).map(|_| ())
     }
@@ -428,7 +397,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the write.
+    /// Returns [`Fail`] when the driver refuses the write.
     pub fn put(&self, key: &[u8], value: &[u8]) -> Result<(), Fail> {
         self.call(b"store.put", &[key], value).map(|_| ())
     }
@@ -438,7 +407,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the condition.
+    /// Returns [`Fail`] when the driver refuses the condition.
     pub fn cond(&self, op: &[u8], key: &[u8], expect: &[u8], value: &[u8]) -> Result<(), Fail> {
         self.call(b"store.cond", &[op, key, expect], value)
             .map(|_| ())
@@ -449,7 +418,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the call.
+    /// Returns [`Fail`] when the driver refuses the call.
     pub fn data(&self, call: &ctx_core::contract::DataCall) -> Result<Vec<u8>, Fail> {
         use ctx_core::contract::DataCall;
         match call {
@@ -471,7 +440,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the search.
+    /// Returns [`Fail`] when the driver refuses the search.
     pub fn search(&self, query: &[u8]) -> Result<Vec<u8>, Fail> {
         self.search_with(b"exact", b"0", query)
     }
@@ -481,41 +450,44 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the search.
+    /// Returns [`Fail`] when the driver refuses the search.
     pub fn search_with(&self, mode: &[u8], limit: &[u8], query: &[u8]) -> Result<Vec<u8>, Fail> {
         let input = q(&[b"query=", &ctx_storage::records::esc(query), b"\n"]);
         self.call(b"store.search", &[mode, limit], &input)
     }
 
     /// The driver's search mode registry, one name TAB description line per mode; the
-    /// resolver's `modes` takes no namespace.
+    /// diagnose `modes` takes no namespace.
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or its `modes` call fails.
+    /// Returns [`Fail`] when the `modes` call fails.
     pub fn modes(&self) -> Result<Vec<u8>, Fail> {
-        let Some(r) = &self.resolver else {
-            return Err(Fail { rc: 2, stderr: b"store.modes: error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
-        };
-        let mut c = Command::new(path_of(r));
-        c.arg("modes")
-            .current_dir(path_of(&self.root))
-            .env("CTX_ROOT", path_of(&self.root))
-            .env_remove("CTX_DIR");
-        c.stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        ctx_storage::entry::child(&mut c);
-        match c.output() {
-            Ok(o) if o.status.success() => Ok(o.stdout),
-            Ok(o) => Err(Fail {
-                rc: o.status.code().unwrap_or(2),
-                stderr: o.stderr,
-            }),
-            Err(e) => Err(Fail {
-                rc: spawn_rc(&e),
-                stderr: q(&[b"store.modes: error: ", e.to_string().as_bytes(), b"\n"]),
-            }),
+        let args = vec![b"modes".to_vec()];
+        let mut reader: &[u8] = b"";
+        let answer = self.opened.call(
+            &self.edge,
+            OpenedCall {
+                admission: Admission::Module,
+                args: &args,
+                input: &mut reader,
+                move_token: Vec::new(),
+                help: self.help,
+                env_driver: None,
+                nonce: self.next_nonce(),
+                arm: None,
+                driver: None,
+                out: Sink::capture(),
+                err: Sink::capture(),
+            },
+        );
+        if answer.rc == 0 {
+            Ok(answer.stdout)
+        } else {
+            Err(Fail {
+                rc: answer.rc,
+                stderr: answer.stderr,
+            })
         }
     }
 
@@ -528,138 +500,97 @@ impl Store {
     /// Returns [`Fail`] when the lock folder cannot be made, its holder pid cannot be written,
     /// or the lock stays held past the wait handed in.
     pub fn lock(&self, who: u32, wait: Duration) -> Result<LibLock, Fail> {
-        LibLock::take_waiting(&self.root, &self.ns, who, wait)
+        LibLock::take_waiting(self.root(), &self.ns, who, wait)
     }
 
-    /// The resolver the configuration hook asks: the given one when it is executable, else the
-    /// drawer's placed resolver, else the base mirror's, exactly today's hook's lookup.
-    fn hook_resolver(&self) -> Option<Vec<u8>> {
-        let given = env_bytes("CTX_STORE_RESOLVER");
-        if !given.is_empty() && searchable(&given) && is_file(&given) {
-            return Some(given);
-        }
-        [
-            placed(&q(&[
-                &self.root,
-                b"/.contexture/storage/scripts/driver-resolver",
-            ])),
-            placed(&q(&[
-                &self.root,
-                b"/base/.contexture/storage/scripts/driver-resolver",
-            ])),
-        ]
-        .into_iter()
-        .find(|c| is_file(c) && searchable(c))
-    }
-
-    /// One configuration hook call: the tool beside the resolver, run from the workspace root
-    /// with no CTX_STORAGE_ variable and no CTX_DIR, its CTX_ROOT and CTX_STORE_WORKSPACE the
-    /// root, its stdin inherited or null as today's hook started it, its stderr dropped.
-    fn hook_call(&self, tool: &[u8], args: &[&[u8]], inherit_stdin: bool) -> ResolverAnswer {
-        let Some(rsv) = self.hook_resolver() else {
-            return ResolverAnswer {
-                code: 2,
-                out: Vec::new(),
-                err: Vec::new(),
-            };
-        };
-        let prog = placed(&q(&[&dirname(&rsv), b"/", tool]));
-        let mut c = Command::new(path_of(&prog));
-        for a in args {
-            c.arg(path_of(a));
-        }
-        for (k, _) in std::env::vars_os() {
-            let k = os_bytes(&k);
-            if k.strip_prefix(b"CTX_STORAGE_")
-                .is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'))
-            {
-                c.env_remove(path_of(&k));
-            }
-        }
-        c.env_remove("CTX_DIR")
-            .env("CTX_ROOT", path_of(&self.root))
-            .env("CTX_STORE_WORKSPACE", path_of(&self.root))
-            .current_dir(path_of(&self.root));
-        c.stdin(if inherit_stdin {
-            Stdio::inherit()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-        ctx_storage::entry::child(&mut c);
-        match c.output() {
-            Ok(o) => ResolverAnswer {
-                code: o.status.code().unwrap_or(2),
-                out: o.stdout,
-                err: Vec::new(),
+    /// One configuration hook call in process: the store's opened workspace with no
+    /// `CTX_STORAGE_DRIVER` value, no freeze token, and the edge's help mode, its driver
+    /// stderr kept for the configuration hook's relay.
+    fn hook_call(&self, args: Vec<Vec<u8>>) -> ResolverAnswer {
+        let mut reader: &[u8] = b"";
+        let answer = self.opened.call(
+            &self.edge,
+            OpenedCall {
+                admission: Admission::Module,
+                args: &args,
+                input: &mut reader,
+                move_token: Vec::new(),
+                help: None,
+                env_driver: Some(Vec::new()),
+                nonce: self.next_nonce(),
+                arm: None,
+                driver: None,
+                out: Sink::capture(),
+                err: Sink::capture(),
             },
-            Err(e) => ResolverAnswer {
-                code: spawn_rc(&e),
-                out: Vec::new(),
-                err: Vec::new(),
-            },
+        );
+        ResolverAnswer {
+            code: answer.rc,
+            out: answer.stdout,
+            err: answer.stderr,
         }
     }
 
-    /// Whether the configured driver resolves at all: today's hook's `driver-resolver resolve`.
+    /// Whether the configured driver resolves at all, as a value call.
     pub fn resolve_driver(&self, driver: &[u8]) -> ResolverAnswer {
-        self.hook_call(b"driver-resolver", &[b"resolve", driver], true)
+        self.hook_call(vec![b"resolve".to_vec(), driver.to_vec()])
     }
 
-    /// The storage move's state: today's hook's `driver-resolver move-state`.
+    /// The storage move's state as a value call.
     pub fn move_state(&self) -> ResolverAnswer {
-        self.hook_call(b"driver-resolver", &[b"move-state"], true)
+        self.hook_call(vec![b"move-state".to_vec()])
     }
 
-    /// The storage core's declaration listing: today's hook's `store-data --list`.
+    /// The storage core's declaration listing: the hook's `store-data --list`.
     pub fn declaration_list(&self) -> ResolverAnswer {
-        self.hook_call(b"store-data", &[b"--list"], true)
+        let answer = ctx_storage::store_data::answer(Some(self.root()), b"", &[b"--list"]);
+        ResolverAnswer {
+            code: answer.rc,
+            out: answer.stdout,
+            err: Vec::new(),
+        }
     }
 
-    /// One namespace's keys through one driver: today's hook's
-    /// `driver-resolver --driver=<driver> store.list <namespace>`.
+    /// One namespace's keys through one driver as a value call:
+    /// `--driver=<driver> store.list <namespace>`.
     pub fn driver_keys(&self, driver: &[u8], namespace: &[u8]) -> ResolverAnswer {
         let opt = q(&[b"--driver=", driver]);
-        self.hook_call(b"driver-resolver", &[&opt, b"store.list", namespace], false)
+        self.hook_call(vec![opt, b"store.list".to_vec(), namespace.to_vec()])
     }
 
     /// Whether the driver declares a capability.
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the capability probe fails.
+    /// Returns [`Fail`] when the capability probe fails other than by absence.
     pub fn has(&self, cap: &[u8]) -> Result<bool, Fail> {
-        let Some(r) = &self.resolver else {
-            return Err(Fail { rc: 2, stderr: b"store.has: error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
-        };
-        let mut c = Command::new(path_of(r));
-        c.arg("has")
-            .arg(path_of(cap))
-            .current_dir(path_of(&self.root))
-            .env("CTX_ROOT", path_of(&self.root))
-            .env_remove("CTX_DIR");
-        c.stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
-        ctx_storage::entry::child(&mut c);
-        match c.output() {
-            Ok(o) => {
-                if o.status.success() {
-                    Ok(true)
-                } else if o.status.code() == Some(1) {
-                    Ok(false)
-                } else {
-                    Err(Fail {
-                        rc: 2,
-                        stderr: o.stderr,
-                    })
-                }
-            }
-            Err(e) => Err(Fail {
-                rc: spawn_rc(&e),
-                stderr: q(&[b"store.has: error: ", e.to_string().as_bytes(), b"\n"]),
-            }),
+        let args = vec![b"has".to_vec(), cap.to_vec()];
+        let mut reader: &[u8] = b"";
+        let answer = self.opened.call(
+            &self.edge,
+            OpenedCall {
+                admission: Admission::Module,
+                args: &args,
+                input: &mut reader,
+                move_token: Vec::new(),
+                help: self.help,
+                env_driver: None,
+                nonce: self.next_nonce(),
+                arm: None,
+                driver: None,
+                out: Sink::capture(),
+                err: Sink::capture(),
+            },
+        );
+        if answer.rc == 0 {
+            Ok(true)
+        } else if answer.rc == 1 {
+            Ok(false)
+        } else {
+            Err(Fail {
+                rc: 2,
+                stderr: answer.stderr,
+            })
         }
     }
 
@@ -667,7 +598,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the driver refuses the promotion.
+    /// Returns [`Fail`] when the driver refuses the promotion.
     pub fn promote(&self, prefix: &[u8]) -> Result<Vec<u8>, Fail> {
         self.call(b"store.promote", &[prefix], b"")
     }
@@ -676,89 +607,32 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when the resolver is absent or the sweep refuses.
+    /// Returns [`Fail`] when the sweep refuses.
     pub fn sweep(&self, args: &[&[u8]]) -> Result<Vec<u8>, Fail> {
         self.call(b"storage.sweep", args, b"")
     }
 
-    /// The storage core's data reader, found beside the resolver, under the drawer, or in the
-    /// mirror: its answer, or the refusal line it printed.
+    /// The storage core's data reader as a value function: its answer, or the refusal line the
+    /// reader answered.
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when no data reader is installed or its call fails.
+    /// Returns [`Fail`] when the reader's call fails.
     pub fn data_reader(&self, ns: &[u8], flag: &[u8]) -> Result<Vec<u8>, Fail> {
-        let mut paths: Vec<Vec<u8>> = Vec::new();
-        if let Some(r) = &self.resolver {
-            paths.push(placed(&q(&[&dirname(r.as_slice()), b"/store-data"])));
-        }
-        paths.push(placed(&q(&[
-            &self.root,
-            b"/.contexture/storage/scripts/store-data",
-        ])));
-        paths.push(placed(&q(&[
-            &self.root,
-            b"/base/.contexture/storage/scripts/store-data",
-        ])));
-        let Some(p) = paths.into_iter().find(|p| searchable(p)) else {
-            return Err(Fail { rc: 2, stderr: b"store-data: error: the storage core data reader is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
-        };
-        let mut c = Command::new(path_of(&p));
-        c.arg(path_of(ns)).arg(path_of(flag));
-        c.current_dir(path_of(&self.root))
-            .env("CTX_STORE_WORKSPACE", path_of(&self.root))
-            .env("CTX_ROOT", path_of(&self.root))
-            .env_remove("CTX_DIR");
-        c.stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        ctx_storage::entry::child(&mut c);
-        let child = c.spawn().map_err(|e| Fail {
-            rc: spawn_rc(&e),
-            stderr: q(&[b"store-data: error: ", e.to_string().as_bytes(), b"\n"]),
-        })?;
-        let flight = Flight::new(&child);
-        let out = child.wait_with_output().map_err(|e| Fail {
-            rc: spawn_rc(&e),
-            stderr: q(&[b"store-data: error: ", e.to_string().as_bytes(), b"\n"]),
-        })?;
-        drop(flight);
-        if !out.status.success() {
+        let answer = ctx_storage::store_data::answer(Some(self.root()), b"", &[ns, flag]);
+        if answer.rc != 0 {
             return Err(Fail {
-                rc: out.status.code().unwrap_or(2),
-                stderr: out.stderr,
+                rc: answer.rc,
+                stderr: answer.stderr,
             });
         }
-        Ok(out.stdout)
+        Ok(answer.stdout)
     }
 }
 
-/// The library lock a write holds from its read to its commit; removed on drop, a signal
-/// included by the run's cleanup list.
 /// The library lock a write holds from its read to its commit: the turn's namespace filling,
 /// removed on drop, a signal included by the run's cleanup list.
 pub use crate::turn::LibLock;
-
-pub fn store_root() -> Vec<u8> {
-    let r = env_bytes("CTX_STORE_ROOT");
-    if !r.is_empty() {
-        return r;
-    }
-    match ctx_storage::drawer::find(&shell_pwd()) {
-        Ok(dir) => ctx_storage::drawer::workspace_root(&dir),
-        Err(_) => ctx_storage::drawer::locate(&shell_pwd())
-            .map(|dir| ctx_storage::drawer::workspace_root(&dir))
-            .unwrap_or_else(shell_pwd),
-    }
-}
-
-fn spawn_rc(e: &std::io::Error) -> i32 {
-    if e.kind() == std::io::ErrorKind::NotFound {
-        127
-    } else {
-        126
-    }
-}
 
 /// The keys of a store.list answer, one per line, as u_keys_parse read them.
 pub fn parse_keys(ans: &[u8]) -> Vec<Vec<u8>> {
@@ -808,7 +682,7 @@ fn find_from(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 }
 
 /// The batched get's argument budget in bytes: the keys and one separator byte each stay under
-/// this, leaving room for the resolver path and the call's own words below the Windows command
+/// this, leaving room for the call's own words below the Windows command
 /// line limit of 32,767 UTF-16 units (UTF-8 bytes bound the UTF-16 units of every key).
 pub const GET_ARGV_BUDGET: usize = 16 * 1024;
 
@@ -1178,4 +1052,44 @@ fn namespace_of(me: &[u8]) -> Result<Vec<u8>, Fail> {
         rc: 1,
         stderr: b"unit: error: the calling script sits in no module folder (no folder above it holds a module manifest), so it has no namespace (ERR_INVALID_ARGUMENT)\n".to_vec(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_get_many;
+
+    const MALFORMED: &[u8] = b"store.get: error: the get answer is malformed (ERR_STORAGE_READ)\n";
+
+    fn asked() -> [&'static [u8]; 2] {
+        [b"u/a", b"u/b"]
+    }
+
+    #[test]
+    fn decode_get_many_refuses_every_malformed_answer_shape() {
+        for body in [
+            "{\"namespace\":\"unit\",\"items\":[{\"key\":\"u/a\",\"value\":\"a\"}]}",
+            "{\"namespace\":\"unit\",\"items\":[{\"key\":\"u/wrong\",\"value\":\"a\"},{\"key\":\"u/b\",\"missing\":true}]}",
+            "{\"namespace\":\"unit\",\"items\":[{\"key\":\"u/a\",\"value_b64\":\"!!!\"},{\"key\":\"u/b\",\"missing\":true}]}",
+            "{\"namespace\":\"unit\",\"items\":[{\"key\":\"u/a\",\"missing\":true,\"value\":\"x\"},{\"key\":\"u/b\",\"missing\":true}]}",
+            "{\"namespace\":\"unit\",\"items\":[{\"key\":\"u/a\",\"value\":\"unterminated",
+        ] {
+            let fail = decode_get_many(body.as_bytes(), &asked())
+                .expect_err("the malformed answer is refused");
+            assert_eq!(fail.rc, 2, "{body}");
+            assert_eq!(fail.stderr, MALFORMED, "{body}");
+        }
+        let ans = b"{\"namespace\":\"unit\",\"items\":[{\"key\":\"u/a\",\"missing\":true},{\"key\":\"u/b\",\"value\":\"\\u00e7\\ud83d\\ude00\"}]}".as_slice();
+        assert_eq!(
+            decode_get_many(ans, &asked()).expect("the decoded answer"),
+            vec![None, Some("\u{e7}\u{1f600}".as_bytes().to_vec())]
+        );
+        let ans = b"{\"namespace\":\"unit\",\"items\":[{\"key\":\"u/a\",\"value_b64\":\"YQBi/w==\"},{\"key\":\"u/b\",\"value\":\"hello\\nworld\\t\\\"q\\\"\\\\slash\"}]}".as_slice();
+        assert_eq!(
+            decode_get_many(ans, &asked()).expect("the decoded answer"),
+            vec![
+                Some(b"a\0b\xff".to_vec()),
+                Some(b"hello\nworld\t\"q\"\\slash".to_vec())
+            ]
+        );
+    }
 }

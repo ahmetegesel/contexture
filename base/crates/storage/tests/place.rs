@@ -9,8 +9,8 @@
 mod place_common;
 
 use place_common::{
-    data_file, external_driver, gate_scratch, os_args, posix_child, resolver, s, scratch, END,
-    START,
+    data_file, external_driver, gate_scratch, os_args, posix_child, real_posix, resolver, s,
+    scratch, END, START,
 };
 use std::io::Write;
 use std::path::Path;
@@ -355,8 +355,9 @@ fn resolver_door_storage_place_refuses_an_unreadable_declaration() {
     let _ = std::fs::remove_dir_all(&sb);
 }
 
-// an unknown configured driver and a missing driver executable refuse rc 2 with the resolver's
-// existing lines
+// an unknown configured driver and a missing or non-executable extension driver refuse rc 2 with
+// the resolver's path-free line; posix with no placed file answers storage.place equal to the
+// placed case
 #[test]
 fn resolver_door_storage_place_refuses_unknown_and_missing_drivers_rc2() {
     let sb = scratch("place-ghost");
@@ -375,22 +376,58 @@ fn resolver_door_storage_place_refuses_unknown_and_missing_drivers_rc2() {
     );
     let _ = std::fs::remove_dir_all(&sb);
 
-    let sb = scratch("place-missing-posix");
+    let sb = scratch("place-bare-posix");
     data_file(&sb, "unit", "root: .contexture/unit\nkey: <id>\n");
+    let (rc, out, err) = resolver(&sb, &["storage.place", "unit"], b"");
+    assert_eq!(rc, 0, "{}", s(&err));
+    assert_eq!(err, b"");
+    assert_eq!(
+        out,
+        b"{\"namespace\":\"unit\",\"root\":\".contexture/unit\"}\n"
+    );
+    real_posix(&sb);
+    let placed = resolver(&sb, &["storage.place", "unit"], b"");
+    assert_eq!(placed.0, rc);
+    assert_eq!(placed.1, out);
+    assert_eq!(placed.2, err);
+    let _ = std::fs::remove_dir_all(&sb);
+
+    let sb = scratch("place-missing-gone");
+    data_file(&sb, "unit", "root: .contexture/unit\nkey: <id>\n");
+    std::fs::write(
+        sb.join(".contexture/config"),
+        "record.format: 1\nstorage.driver: gone\n",
+    )
+    .expect("test setup or child");
+    let root = s(sb.to_string_lossy().as_bytes());
     let (rc, out, err) = resolver(&sb, &["storage.place", "unit"], b"");
     assert_eq!(rc, 2);
     assert!(out.is_empty());
-    let line = s(&err);
-    assert!(
-        line.starts_with("driver-resolver: ERROR: driver 'posix' executable not found at "),
-        "{line}"
+    assert_eq!(
+        s(&err),
+        "driver-resolver: ERROR: storage driver 'gone' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n"
     );
-    assert!(
-        line.contains("storage/drivers/posix/driver")
-            || line.contains("storage\\drivers\\posix\\driver"),
-        "{line}"
-    );
-    assert!(line.ends_with(" (ERR_DRIVER_NOT_FOUND)\n"), "{line}");
+    assert!(!s(&err).contains(&root), "{}", s(&err));
+    assert!(!s(&err).contains(".contexture"), "{}", s(&err));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = sb.join(".contexture/extensions/storage/drivers/gone");
+        std::fs::create_dir_all(&dir).expect("test setup or child");
+        let driver = dir.join("driver");
+        std::fs::write(&driver, b"#!/bin/sh\nexit 0\n").expect("test setup or child");
+        std::fs::set_permissions(&driver, std::fs::Permissions::from_mode(0o644))
+            .expect("test setup or child");
+        let (rc, out, err) = resolver(&sb, &["storage.place", "unit"], b"");
+        assert_eq!(rc, 2);
+        assert!(out.is_empty());
+        assert_eq!(
+            s(&err),
+            "driver-resolver: ERROR: storage driver 'gone' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n"
+        );
+        assert!(!s(&err).contains(&root), "{}", s(&err));
+    }
     let _ = std::fs::remove_dir_all(&sb);
 }
 

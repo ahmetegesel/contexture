@@ -251,23 +251,29 @@ fn the_load_job_asks_the_state_then_the_three_parts_and_answers_the_selection_an
 }
 
 #[test]
-fn a_failed_state_call_is_read_once_more_as_todays_fallback_did() {
-    let mut data = Data::new();
-    data.add(Ask::Group {
+fn a_failed_state_call_refuses_at_once_with_its_storage_line() {
+    let failed = ReadFailed {
+        code: 2,
+        line: b"store.get: error: cannot read key 'u/state' (ERR_STORAGE_READ)\n".to_vec(),
+    };
+    let data = Data::with(vec![Ask::Group {
         keys: main_keys(),
-        answer: GroupAnswer::Failed(ReadFailed {
-            code: 2,
-            line: b"store.get: error: cannot read key 'u/state' (ERR_STORAGE_READ)\n".to_vec(),
-        }),
-    });
+        answer: GroupAnswer::Failed(failed.clone()),
+    }]);
     let Job::Load(j) = load_job() else {
         panic!("expected the load job")
     };
-    let first = decide_load(&j, &data);
-    assert_eq!(lacked(first), Lacked::Group { keys: main_keys() });
-    group(&mut data, main_keys(), vec![Some(state())]);
-    let second = decide_load(&j, &data);
-    assert_eq!(lacked(second), Lacked::Group { keys: part_keys() });
+    let r = refused(decide_load(&j, &data));
+    assert_eq!(r.function, Function::SessionLoad);
+    assert_eq!(r.code.as_bytes(), ERR_STORAGE_READ.as_bytes());
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: failed.code,
+            line: failed.line.clone(),
+        }
+    );
 }
 
 #[test]
@@ -484,7 +490,7 @@ fn the_load_job_keeps_main_s_read_order_and_rounds_with_refs_and_an_absent_ref()
 }
 
 #[test]
-fn a_failed_four_key_ref_group_falls_back_to_the_state_and_three_parts_in_today_s_order() {
+fn a_failed_four_key_ref_group_refuses_with_the_storage_line() {
     let job = load_job();
     let Job::Load(j) = &job else {
         panic!("expected the load job")
@@ -499,9 +505,17 @@ fn a_failed_four_key_ref_group_falls_back_to_the_state_and_three_parts_in_today_
         "r1/knowledge".to_string(),
         "r1/journal".to_string(),
     ];
-    let (data, rounds, calls, decision) =
-        drive_grouped(|d| decide_load(j, d), &values, Some(&fail));
-    planned(decision);
+    let (_, rounds, calls, decision) = drive_grouped(|d| decide_load(j, d), &values, Some(&fail));
+    let r = refused(decision);
+    assert_eq!(r.function, Function::SessionLoad);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line: b"store.get: error: cannot read (ERR_STORAGE_READ)\n".to_vec(),
+        }
+    );
     let u = unit();
     let want: Vec<Vec<Key>> = vec![
         vec![Key::unit_part(&u, &Part::state())],
@@ -513,22 +527,9 @@ fn a_failed_four_key_ref_group_falls_back_to_the_state_and_three_parts_in_today_
             unit_key("r1", "knowledge"),
             unit_key("r1", "journal"),
         ],
-        vec![unit_key("r1", "state")],
-        vec![unit_key("r1", "backlog")],
-        vec![unit_key("r1", "knowledge")],
-        vec![unit_key("r1", "journal")],
     ];
     assert_eq!(calls, want);
-    assert_eq!(rounds, 9);
-    let answer = match job.answer(&data, &Plan::read(), &Landing::all()) {
-        Some(Answer::Loaded {
-            wire, selection, ..
-        }) => (wire, selection),
-        other => panic!("expected a loaded answer, got {other:?}"),
-    };
-    assert_eq!(answer.1.refs.len(), 1);
-    assert!(answer.1.refs[0].present);
-    assert!(String::from_utf8_lossy(&answer.0).contains("\"unit\":\"r1\",\"present\":true"));
+    assert_eq!(rounds, 5);
 }
 
 // TC24 [the-engine-r9]
@@ -651,7 +652,7 @@ fn a_missing_ref_unit_stops_at_its_state_and_reads_no_later_unit() {
 }
 
 #[test]
-fn a_failed_four_key_ref_group_in_the_refs_form_falls_back_in_today_s_order() {
+fn a_failed_four_key_ref_group_in_the_refs_form_refuses_with_the_storage_line() {
     let job = Job::LoadRefs(LoadRefs {
         caller: Caller::default(),
         units: vec![b"a".to_vec()],
@@ -667,9 +668,18 @@ fn a_failed_four_key_ref_group_in_the_refs_form_falls_back_in_today_s_order() {
         "a/knowledge".to_string(),
         "a/journal".to_string(),
     ];
-    let (data, rounds, calls, decision) =
+    let (_, rounds, calls, decision) =
         drive_grouped(|d| decide_load_refs(j, d), &values, Some(&fail));
-    planned(decision);
+    let r = refused(decision);
+    assert_eq!(r.function, Function::SessionRefLoad);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line: b"store.get: error: cannot read (ERR_STORAGE_READ)\n".to_vec(),
+        }
+    );
     let want: Vec<Vec<Key>> = vec![
         vec![unit_key("a", "state")],
         vec![
@@ -678,21 +688,9 @@ fn a_failed_four_key_ref_group_in_the_refs_form_falls_back_in_today_s_order() {
             unit_key("a", "knowledge"),
             unit_key("a", "journal"),
         ],
-        vec![unit_key("a", "state")],
-        vec![unit_key("a", "backlog")],
-        vec![unit_key("a", "knowledge")],
-        vec![unit_key("a", "journal")],
     ];
     assert_eq!(calls, want);
-    assert_eq!(rounds, 7);
-    let answer = match job.answer(&data, &Plan::read(), &Landing::all()) {
-        Some(Answer::RefLoaded { wire, selection }) => (wire, selection),
-        other => panic!("expected a ref answer, got {other:?}"),
-    };
-    assert_eq!(answer.1.refs.len(), 1);
-    assert!(answer.1.refs[0].present);
-    assert_eq!(answer.1.refs[0].entries.len(), 1);
-    assert!(String::from_utf8_lossy(&answer.0).contains("\"board\":"));
+    assert_eq!(rounds, 3);
 }
 
 #[test]
@@ -989,7 +987,7 @@ fn board_wire_of(backlog: &[u8], journal: &[u8]) -> Vec<u8> {
         },
         Ask::RhythmInForce {
             name: None,
-            answer: ctx_core::contract::RhythmInForce::Absent,
+            answer: Ok(ctx_core::contract::RhythmInForce::Absent),
         },
     ]);
     let job = ctx_core::job::Board {

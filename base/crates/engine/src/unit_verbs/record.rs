@@ -230,7 +230,7 @@ pub fn run_waiting(
     // today's ref shape and suggestion check runs before the record call; the core re-checks the
     // shape for a door's payload and asks each target's owner, where today's app walked them
     for r in &refs {
-        if let Some(rc) = refs_wire::ok(root, b"record", r, unit, sink) {
+        if let Some(rc) = refs_wire::ok(inputs, b"record", r, unit, sink) {
             return rc;
         }
     }
@@ -280,7 +280,7 @@ pub fn run_waiting(
     // today's target check ran here, before the refs were staged and so before the lock; the
     // command line keeps that place and its owner cache, and the core's address question serves a
     // door's unread list
-    if let Some(rc) = refs_wire::exist(root, b"record", &refs, sink) {
+    if let Some(rc) = refs_wire::exist(inputs, b"record", &refs, sink) {
         return rc;
     }
     let ref_slices: Vec<&[u8]> = refs.iter().map(|r| r.as_slice()).collect();
@@ -348,8 +348,8 @@ pub fn run_waiting(
     // the moved path owns the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
-    let store = Store::open(root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin.clone(), wait).run(&job) {
         Outcome::Answered {
             answer, landing, ..

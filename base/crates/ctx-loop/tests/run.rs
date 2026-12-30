@@ -4,61 +4,14 @@
 
 #![cfg(test)]
 
-mod common;
+pub mod common;
 
 use std::time::{Duration, Instant};
 
 use ctx_core::contract::{Landed, RefusalKind};
 use ctx_core::job::{Add, Caller, Job, Refs};
 use ctx_loop::run::{Loop, Outcome};
-use ctx_loop::store::Store;
 use ctx_storage::sys::{is_dir, mkdir_p, path_of, q, remove_tree};
-
-const RESOLVER: &str = r##"use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
-use std::path::PathBuf;
-
-fn log(root: &PathBuf, line: &str) {
-    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(root.join("calls")) {
-        let _ = f.write_all(line.as_bytes());
-    }
-}
-
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let method = args.get(0).map(String::as_str).unwrap_or("");
-    let root = PathBuf::from(std::env::var("CTX_ROOT").unwrap_or_default());
-    log(&root, &format!("storage {}\n", method));
-    if method == "store.get" {
-        let pid = root.join(".contexture/tmp/locks/unit/u.lock/pid");
-        let holder = match fs::read_to_string(&pid) {
-            Ok(text) => format!("holder={}\n", text.trim_end_matches('\n')),
-            Err(_) => "holder=gone\n".to_string(),
-        };
-        log(&root, &holder);
-        let mut items = Vec::new();
-        for key in args.iter().skip(2) {
-            if key == "u/state" {
-                items.push("{\"key\":\"u/state\",\"value\":\"status: ACTIVE\\n\"}".to_string());
-            } else {
-                items.push(format!("{{\"key\":\"{}\",\"missing\":true}}", key));
-            }
-        }
-        println!("{{\"namespace\":\"unit\",\"items\":[{}]}}", items.join(","));
-        std::process::exit(0);
-    }
-    if method == "store.batch" {
-        let mut sink = Vec::new();
-        let _ = std::io::stdin().read_to_end(&mut sink);
-        if root.join("refuse-batch").exists() {
-            eprintln!("store.batch: error: the batch refused (ERR_STORAGE_WRITE)");
-            std::process::exit(2);
-        }
-        std::process::exit(0);
-    }
-    std::process::exit(1);
-}
-"##;
 
 const CTX: &str = r##"use std::fs::OpenOptions;
 use std::io::Write;
@@ -104,12 +57,18 @@ fn scratch(name: &str) -> Vec<u8> {
     ]);
     remove_tree(&root);
     mkdir_p(&root);
+    common::init_workspace(&root);
+    common::declare(
+        &root,
+        "unit",
+        "root: .contexture/units\nsuffix: .md\nkey: <unit...>\n",
+    );
+    common::plant(&root, b".contexture/units/u/state.md", b"status: ACTIVE\n");
     root
 }
 
 fn drawer(name: &str) -> (Vec<u8>, Vec<u8>) {
     let root = scratch(name);
-    common::place(&root, "resolver", RESOLVER);
     let bin = q(&[
         &root,
         b"/.contexture/ctx",
@@ -134,7 +93,7 @@ fn add(refs: &[&[u8]]) -> Job {
 
 fn calls(root: &[u8]) -> Vec<String> {
     std::fs::read_to_string(path_of(&q(&[root, b"/calls"])))
-        .expect("the calls")
+        .unwrap_or_default()
         .lines()
         .map(str::to_string)
         .collect()
@@ -144,7 +103,7 @@ fn calls(root: &[u8]) -> Vec<String> {
 fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() {
     let (root, bin) = drawer("dedup");
     let run = Loop::new(
-        Store::open(&root, b"unit"),
+        common::store(&root, b"unit"),
         4242,
         bin,
         ctx_storage::LOCK_WAIT,
@@ -163,18 +122,16 @@ fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() 
         }
         other => panic!("expected the address refusal, got {other:?}"),
     }
-    // the turn is taken before the first read with the who handed in; the unit read comes first;
-    // the duplicate has#x is asked once; missing#y follows; no write and no hook after the refusal
+    // the duplicate has#x is asked once; missing#y follows; no write lands
     assert_eq!(
         calls(&root),
         vec![
-            "storage store.get",
-            "holder=4242",
-            "ctx _owner has",
-            "ctx has get x",
-            "ctx _owner missing",
+            "ctx _owner has".to_string(),
+            "ctx has get x".to_string(),
+            "ctx _owner missing".to_string(),
         ]
     );
+    assert!(!path_of(&q(&[&root, b"/.contexture/units/u/backlog.md"])).exists());
     remove_tree(&root);
 }
 
@@ -182,7 +139,7 @@ fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() 
 fn a_landed_plan_gives_the_turn_back_and_tells_no_hook_it_does_not_name() {
     let (root, bin) = drawer("landed");
     let run = Loop::new(
-        Store::open(&root, b"unit"),
+        common::store(&root, b"unit"),
         4242,
         bin,
         ctx_storage::LOCK_WAIT,
@@ -198,51 +155,53 @@ fn a_landed_plan_gives_the_turn_back_and_tells_no_hook_it_does_not_name() {
     assert_eq!(
         calls(&root),
         vec![
-            "storage store.get",
-            "holder=4242",
-            "ctx _owner has",
-            "ctx has get x",
-            "ctx _owner has",
-            "ctx has get y",
-            "storage store.batch",
+            "ctx _owner has".to_string(),
+            "ctx has get x".to_string(),
+            "ctx _owner has".to_string(),
+            "ctx has get y".to_string(),
         ]
     );
+    let backlog =
+        std::fs::read_to_string(path_of(&q(&[&root, b"/.contexture/units/u/backlog.md"])))
+            .expect("the landed backlog");
+    assert!(backlog.contains("@task t1"), "{backlog}");
     assert!(!path_of(&q(&[&root, b"/.contexture/tmp/locks/unit/u.lock"])).exists());
     remove_tree(&root);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_refused_landing_tells_no_hook() {
+    use std::os::unix::fs::PermissionsExt;
     let (root, bin) = drawer("refused");
-    // the marker is not a program: the resolver reads its presence, never runs it
-    std::fs::write(path_of(&q(&[&root, b"/refuse-batch"])), b"").expect("the marker");
+    let units = q(&[&root, b"/.contexture/units/u"]);
+    std::fs::set_permissions(path_of(&units), std::fs::Permissions::from_mode(0o555))
+        .expect("the read-only folder");
     let run = Loop::new(
-        Store::open(&root, b"unit"),
+        common::store(&root, b"unit"),
         4242,
         bin,
         ctx_storage::LOCK_WAIT,
     );
     let out = run.run(&add(&[b"has#x"]));
+    std::fs::set_permissions(path_of(&units), std::fs::Permissions::from_mode(0o755))
+        .expect("restore the folder mode");
     match out {
         Outcome::LandingRefused { refusal, landing } => {
             assert_eq!(refusal.code.as_bytes(), b"ERR_STORAGE_WRITE");
-            assert_eq!(
-                refusal.kind,
-                RefusalKind::LandingFailed {
-                    line: b"store.batch: error: the batch refused (ERR_STORAGE_WRITE)\n".to_vec(),
+            match &refusal.kind {
+                RefusalKind::LandingFailed { line } => {
+                    let text = String::from_utf8_lossy(line);
+                    assert!(text.starts_with("store.batch: error: action "), "{text}");
+                    assert!(text.contains("ERR_STORAGE_WRITE"), "{text}");
                 }
-            );
-            assert_eq!(
-                landing.writes,
-                Landed::NotAtAll {
-                    refusal: refusal.clone()
-                }
-            );
+                other => panic!("expected a landing failure, got {other:?}"),
+            }
+            assert!(matches!(landing.writes, Landed::NotAtAll { .. }));
         }
         other => panic!("expected the refused landing, got {other:?}"),
     }
     let lines = calls(&root);
-    assert!(lines.iter().any(|l| l == "storage store.batch"));
     assert!(!lines.iter().any(|l| l.starts_with("ctx _hooks")));
     remove_tree(&root);
 }
@@ -257,7 +216,7 @@ fn the_loop_hands_a_short_wait_to_a_write_jobs_turn() {
     let holder = format!("{}\n", std::process::id()).into_bytes();
     std::fs::write(path_of(&q(&[&at, b"/pid"])), &holder).expect("the holder");
     let run = Loop::new(
-        Store::open(&root, b"unit"),
+        common::store(&root, b"unit"),
         4242,
         Vec::new(),
         Duration::from_millis(150),

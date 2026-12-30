@@ -584,7 +584,7 @@ fn a_stage_that_cannot_be_rolled_back_stays_and_refuses_the_write() {
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
     fs::set_permissions(&x, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(o.status.code(), Some(2));
-    assert_eq!(String::from_utf8_lossy(&o.stderr), "store.put: error: the batch a dead writer left in namespace 'm' cannot be rolled back (ERR_STORAGE_WRITE)\n");
+    assert_eq!(String::from_utf8_lossy(&o.stderr), "store.put: error: the batch a dead writer left in namespace 'm' cannot be rolled back (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'm' could not be rolled back; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n");
     assert!(
         s.join("log").is_file(),
         "the stage keeps its log for the next writer"

@@ -695,7 +695,7 @@ fn alias_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         return 1;
     }
     let prefix = cat(&[unit, b"/finding/"]);
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     let keys = store.record_list(&prefix).unwrap_or_default();
     let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
     let vals = store.record_get_many(&refs).unwrap_or_default();
@@ -842,7 +842,12 @@ fn parse_flags(
 }
 
 /// check_refs: each ref one line, a full address, its target existing.
-fn check_refs(root: &[u8], refs: &[Vec<u8>], unit: &[u8], sink: &mut Output) -> Option<i32> {
+fn check_refs(
+    inputs: &crate::inputs::Inputs,
+    refs: &[Vec<u8>],
+    unit: &[u8],
+    sink: &mut Output,
+) -> Option<i32> {
     for r in refs {
         if r.contains(&b'\r') {
             line(
@@ -854,11 +859,11 @@ fn check_refs(root: &[u8], refs: &[Vec<u8>], unit: &[u8], sink: &mut Output) -> 
         if let Some(rc) = write_wire::no_nl(b"--ref", r, sink) {
             return Some(rc);
         }
-        if let Some(rc) = refs_wire::ok(root, b"finding", r, unit, sink) {
+        if let Some(rc) = refs_wire::ok(inputs, b"finding", r, unit, sink) {
             return Some(rc);
         }
     }
-    refs_wire::exist(root, b"finding", refs, sink)
+    refs_wire::exist(inputs, b"finding", refs, sink)
 }
 
 fn stage_refs(
@@ -911,7 +916,7 @@ fn add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i
         );
         return 1;
     }
-    if let Some(rc) = check_refs(root, &f.refs, unit, sink) {
+    if let Some(rc) = check_refs(inputs, &f.refs, unit, sink) {
         return rc;
     }
     if let Some(rc) = write_wire::no_nl(b"--supersedes", &f.supersedes, sink) {
@@ -1015,7 +1020,7 @@ fn update(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -
         );
         return 1;
     }
-    if let Some(rc) = check_refs(root, &f.refs, unit, sink) {
+    if let Some(rc) = check_refs(inputs, &f.refs, unit, sink) {
         return rc;
     }
     if f.summary.is_empty() && f.refs.is_empty() {
@@ -1091,7 +1096,7 @@ fn supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output
         );
         return 1;
     }
-    if let Some(rc) = check_refs(root, &f.refs, unit, sink) {
+    if let Some(rc) = check_refs(inputs, &f.refs, unit, sink) {
         return rc;
     }
     let mut p = Payload::new(b"finding");
@@ -1259,8 +1264,8 @@ struct Ran {
 
 /// The loop's run turned into the app's facts.
 fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered {
             answer, landing, ..
@@ -1317,8 +1322,8 @@ fn write_job(
     ok_line: &[u8],
     sink: &mut Output,
 ) -> i32 {
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered {
             answer, landing, ..

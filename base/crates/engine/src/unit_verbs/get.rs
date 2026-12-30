@@ -149,7 +149,7 @@ fn cross_store(
         }
         return Ok(out);
     }
-    if let Some((why, at)) = removal_answer(&inputs.root, b"store", path) {
+    if let Some((why, at)) = removal_answer(inputs, b"store", path) {
         let (container, name) = match path.iter().position(|&c| c == b'/') {
             Some(p) => (&path[..p], &path[p + 1..]),
             None => (path, &b""[..]),
@@ -167,10 +167,10 @@ fn cross_docs(
     json: bool,
 ) -> Result<Vec<u8>, (i32, Vec<u8>)> {
     let path = raw.strip_prefix(b"docs#").unwrap_or_default();
-    let Some(key) = docs_record_key(&inputs.root, path) else {
+    let Some(key) = docs_record_key(inputs, path) else {
         return Err(names_nothing(raw));
     };
-    let store = ctx_loop::store::Store::open(&inputs.root, b"docs");
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"docs");
     if let Ok(Some(bytes)) = store.record_get(&key) {
         if json {
             let mut o = b"{\"address\":".to_vec();
@@ -184,7 +184,7 @@ fn cross_docs(
         ensure_newline(&mut out);
         return Ok(out);
     }
-    if let Some((why, at)) = removal_answer(&inputs.root, b"docs", &key) {
+    if let Some((why, at)) = removal_answer(inputs, b"docs", &key) {
         return Ok(removed_piece(raw, b"docs", path, &why, &at, json));
     }
     Err(names_nothing(raw))
@@ -250,8 +250,12 @@ fn removed_piece(
 }
 
 /// The standing removal record's why and at for one owner record key, when one parses.
-fn removal_answer(root: &[u8], ns: &[u8], key: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
-    let store = ctx_loop::store::Store::open(root, ns);
+fn removal_answer<V: crate::inputs::EdgeValues>(
+    values: &V,
+    ns: &[u8],
+    key: &[u8],
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let store = ctx_loop::store::Store::open(values.workspace(), values.edge(), ns);
     let removal_key = ctx_core::record_write::plan::removal_read_key(key);
     let bytes = store.record_get(&removal_key).ok().flatten()?;
     let parsed = ctx_core::record_write::plan::removed_answer(
@@ -373,7 +377,7 @@ fn pct_decode(raw: &[u8]) -> Vec<u8> {
 
 /// Map one docs path after `docs#` to its record key under the docs namespace, the same renaming
 /// and container mapping the docs module's addresses use.
-fn docs_record_key(root: &[u8], path: &[u8]) -> Option<Vec<u8>> {
+fn docs_record_key<V: crate::inputs::EdgeValues>(values: &V, path: &[u8]) -> Option<Vec<u8>> {
     let segs: Vec<Vec<u8>> = path.split(|&c| c == b'/').map(pct_decode).collect();
     if segs.is_empty() || segs.iter().any(Vec::is_empty) {
         return None;
@@ -450,7 +454,8 @@ fn docs_record_key(root: &[u8], path: &[u8]) -> Option<Vec<u8>> {
                 let mut prefix =
                     ctx_core::record_write::rename::normalize_name(&join(&[repo, slug]));
                 prefix.push(b'/');
-                let store = ctx_loop::store::Store::open(root, b"docs");
+                let store =
+                    ctx_loop::store::Store::open(values.workspace(), values.edge(), b"docs");
                 let keys = store.list(&prefix).ok()?;
                 return keys
                     .into_iter()
@@ -845,6 +850,15 @@ fn cut_object(answer: &[u8], want: usize) -> Option<Vec<u8>> {
 mod tests {
     use super::{cut_object, docs_record_key};
 
+    fn key_at(root: &[u8], path: &[u8]) -> Option<Vec<u8>> {
+        let d = crate::listing::Drawer {
+            dir: [root, b"/.contexture"].concat(),
+            root: root.to_vec(),
+        };
+        let app = crate::inputs::app(&d);
+        docs_record_key(&app, path)
+    }
+
     #[test]
     fn an_items_object_is_cut_whole() {
         let a = br#"{"items":[{"slug":"a","what":"x"},{"slug":"b","refs":[1,2]}],"next":1}"#;
@@ -858,27 +872,27 @@ mod tests {
     #[test]
     fn docs_addresses_map_to_their_record_keys() {
         assert_eq!(
-            docs_record_key(b"/none", b"workspace/handbook").unwrap(),
+            key_at(b"/none", b"workspace/handbook").unwrap(),
             b"workspace/handbook".to_vec()
         );
         assert_eq!(
-            docs_record_key(b"/none", b"workspace/conventions/rule/rust/tests").unwrap(),
+            key_at(b"/none", b"workspace/conventions/rule/rust/tests").unwrap(),
             b"workspace/conventions/rule/rust-tests".to_vec()
         );
         assert_eq!(
-            docs_record_key(b"/none", b"workspace/handbook/pitfalls/P1").unwrap(),
+            key_at(b"/none", b"workspace/handbook/pitfalls/P1").unwrap(),
             b"workspace/handbook/pitfalls/P1".to_vec()
         );
         assert_eq!(
-            docs_record_key(b"/none", b"workspace/handbook/pitfalls/first%20run").unwrap(),
+            key_at(b"/none", b"workspace/handbook/pitfalls/first%20run").unwrap(),
             b"workspace/handbook/pitfalls/first-run".to_vec()
         );
         assert_eq!(
-            docs_record_key(b"/none", b"workspace/store/store-p1").unwrap(),
+            key_at(b"/none", b"workspace/store/store-p1").unwrap(),
             b"workspace/store/pitfalls/store-p1".to_vec()
         );
         assert_eq!(
-            docs_record_key(
+            key_at(
                 b"/none",
                 b"workspace/system-map/dependency_rules/system-map-d-k7m2q"
             )
@@ -886,9 +900,9 @@ mod tests {
             b"workspace/system-map/dependency_rules/system-map-d-k7m2q".to_vec()
         );
         assert_eq!(
-            docs_record_key(b"/none", b"workspace/handbook/header").unwrap(),
+            key_at(b"/none", b"workspace/handbook/header").unwrap(),
             b"workspace/handbook".to_vec()
         );
-        assert!(docs_record_key(b"/none", b"workspace/handbook/unknown/x").is_none());
+        assert!(key_at(b"/none", b"workspace/handbook/unknown/x").is_none());
     }
 }

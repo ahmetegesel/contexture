@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
@@ -26,6 +27,7 @@ const EXT = '.contexture/extensions/storage/drivers';
 const resolver = (sb: string) => join(sb, '.contexture/storage/scripts/driver-resolver');
 const rsv = (sb: string, args: string[], input = '', env: Record<string, string> = {}) => exec(resolver(sb), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
 const extPath = (sb: string, name: string) => join(sb, EXT, name, 'driver');
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const notFound = (name: string) => `driver-resolver: ERROR: storage driver '${name}' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n`;
 const malformed = (name: string) => `driver-resolver: ERROR: malformed storage driver name '${name}' (letters, digits, dot, underscore, hyphen; not opening with a dot) (ERR_INVALID_ARGUMENT)\n`;
 
@@ -95,7 +97,13 @@ describe('the resolver', { concurrent: true }, () => {
     expect(dispatch.length).toBe(1);
     const before = readFileSync(join(sb, '.contexture/tmp/driver-verdicts', dispatch[0]));
     for (const caps of [['store'], ['search.mode.exact', 'store'], ['store', 'search.mode.exact']]) expect((await rsv(sb, [`--driver=${w}`, 'require', ...caps])).code).toBe(0);
-    expect(verdicts(sb).filter((v) => v.includes('.require.')).map((v) => v.replace(/^.*\.require\./, ''))).toEqual(['search.mode.exact+store', 'store']);
+    const dir = join(sb, '.contexture/tmp/driver-verdicts');
+    const requires = verdicts(sb).filter((v) => v.includes('.require.'));
+    expect(requires).toHaveLength(2);
+    expect(requires.map((v) => readFileSync(join(dir, v), 'utf8')).sort()).toEqual([
+      `declares ${extPath(sb, w)}: search.mode.exact+store\n`,
+      `declares ${extPath(sb, w)}: store\n`,
+    ]);
     expect(readFileSync(join(sb, '.contexture/tmp/driver-verdicts', dispatch[0])).equals(before)).toBe(true);
     wrap(extPath(sb, w), driverPath(sb, 'posix'), { store: [] });
     expect((await rsv(sb, [`--driver=${w}`, 'require', 'store'])).code).toBe(0);
@@ -127,7 +135,7 @@ describe('the resolver', { concurrent: true }, () => {
     const w = plant(sb, 'old', driverPath(sb, 'posix'), { contract: '3', store: SEVEN });
     const dir = join(sb, '.contexture/tmp/driver-verdicts');
     mkdirSync(dir, { recursive: true });
-    const file = join(dir, extPath(sb, w).replace(/\//g, '_'));
+    const file = join(dir, `v2-${sha256(extPath(sb, w))}`);
     writeFileSync(file, `verified ${extPath(sb, w)}\n`);
     utimesSync(file, MID, MID);
     answer(await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']), 'store.list');

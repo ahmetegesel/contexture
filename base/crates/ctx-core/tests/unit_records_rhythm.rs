@@ -53,7 +53,7 @@ impl Fake {
 
 fn rj(operands: &[&str], stdin: &str) -> RecordJob {
     RecordJob {
-        caller: Caller::given(b"test".to_vec()),
+        caller: Caller::module(b"test".to_vec()),
         operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
         flags: Vec::new(),
         stdin: stdin.as_bytes().to_vec(),
@@ -199,6 +199,10 @@ fn write_replaces_with_version_plus_one_and_one_trace_holding_the_old_bytes() {
     assert!(trace.contains("record: \"rhythm#work\"\n"), "{trace}");
     assert!(trace.contains("version: \"1\"\n"), "{trace}");
     assert!(trace.contains("change: \"not_said\"\n"), "{trace}");
+    assert!(
+        trace.contains("\nchange: \"not_said\"\ncaller: \"module:test\"\nfingerprint: "),
+        "{trace}"
+    );
     assert!(!trace.contains("\nwhy: "), "{trace}");
     assert!(!trace.contains("\nunit: "), "{trace}");
     assert!(!trace.contains("\nscope: "), "{trace}");
@@ -268,6 +272,10 @@ fn remove_marks_out_of_use_with_one_trace_keeps_the_record_and_writes_no_removal
     );
     let trace = trace_value(&plan, "_trace/work/1").expect("one trace holding version 1");
     assert!(trace.contains("record: \"rhythm#work\"\n"), "{trace}");
+    assert!(
+        trace.contains("\nchange: \"not_said\"\ncaller: \"module:test\"\nfingerprint: "),
+        "{trace}"
+    );
     assert!(trace.contains("whole ::\n"), "{trace}");
     assert!(plan
         .writes
@@ -408,6 +416,10 @@ fn write_repairs_a_malformed_workspace_record_with_one_trace_keeping_the_old_byt
     let trace = trace_value(&plan, "_trace/work/1").expect("one trace holding the raw old bytes");
     assert!(trace.contains("record: \"rhythm#work\"\n"), "{trace}");
     assert!(trace.contains("version: \"1\"\n"), "{trace}");
+    assert!(
+        trace.contains("\nchange: \"not_said\"\ncaller: \"module:test\"\nfingerprint: "),
+        "{trace}"
+    );
     assert!(
         trace.contains("whole ::\n  not a rhythm record\n"),
         "{trace}"

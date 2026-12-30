@@ -84,11 +84,11 @@ impl Fake {
                         .contains_key(a.strip_prefix(b"unit#").unwrap_or(a));
                 Ask::Address {
                     address: address.clone(),
-                    outcome: if seen {
+                    answer: Ok(if seen {
                         AddressOutcome::Seen
                     } else {
                         AddressOutcome::Missing
-                    },
+                    }),
                 }
             }
             other => panic!("unsupported lack {other:?}"),
@@ -98,7 +98,7 @@ impl Fake {
 
 fn rj(operands: &[&str], flags: Flags) -> RecordJob {
     RecordJob {
-        caller: Caller::given(b"test".to_vec()),
+        caller: Caller::module(b"test".to_vec()),
         operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
         flags: flags
             .iter()

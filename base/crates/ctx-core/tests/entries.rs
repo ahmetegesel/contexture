@@ -6,8 +6,9 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    Answer, Ask, Data, Decision, Field, Function, GroupAnswer, Lacked, Landing, Refusal,
-    RefusalKind, RhythmAnswer, RhythmStep, TurnSet, Unit,
+    Answer, Ask, Data, Decision, Field, Function, GroupAnswer, Lacked, Landing, ReadCall,
+    ReadFailed, ReadFailure, Refusal, RefusalKind, RhythmAnswer, RhythmStep, TurnSet, Unit,
+    ERR_STORAGE_READ,
 };
 use ctx_core::job::{CloserSpec, Closers, Job, Listed, RawCloser, Record, Refs, Rhythm};
 use ctx_core::model::{entry_json, Art, BlockKind, Closer, Kind};
@@ -104,7 +105,7 @@ fn rhythm_data(steps: &[(u64, &str, &str)]) -> Data {
     let mut d = data("ACTIVE", "A2", EMPTY_JOURNAL);
     d.add(Ask::Rhythm {
         name: b"probe".to_vec(),
-        answer: RhythmAnswer::Steps {
+        answer: Ok(RhythmAnswer::Steps {
             declared: b"probe".to_vec(),
             steps: steps
                 .iter()
@@ -114,7 +115,7 @@ fn rhythm_data(steps: &[(u64, &str, &str)]) -> Data {
                     outcome: outcome.as_bytes().to_vec(),
                 })
                 .collect(),
-        },
+        }),
     });
     d
 }
@@ -202,7 +203,7 @@ fn record_appends_the_fields_in_todays_order() {
         ),
         Ask::Address {
             address: ctx_core::contract::Ref::new(b"file#./README").expect("the ref"),
-            outcome: ctx_core::contract::AddressOutcome::Seen,
+            answer: Ok(ctx_core::contract::AddressOutcome::Seen),
         },
     ]);
     let p = planned(Job::Record(job).decide(&d));
@@ -336,7 +337,7 @@ fn record_refuses_the_rhythm_values_todays_stamp_check_refused() {
     let mut d = data("ACTIVE", "A2", EMPTY_JOURNAL);
     d.add(Ask::Rhythm {
         name: b"nosuch".to_vec(),
-        answer: RhythmAnswer::Missing,
+        answer: Ok(RhythmAnswer::Missing),
     });
     assert_eq!(
         refused(Job::Record(job).decide(&d)).kind,
@@ -351,14 +352,14 @@ fn record_refuses_the_rhythm_values_todays_stamp_check_refused() {
     let mut d = data("ACTIVE", "A2", EMPTY_JOURNAL);
     d.add(Ask::Rhythm {
         name: b"b".to_vec(),
-        answer: RhythmAnswer::Steps {
+        answer: Ok(RhythmAnswer::Steps {
             declared: b"beta".to_vec(),
             steps: vec![RhythmStep {
                 step: 1,
                 gate: b"X".to_vec(),
                 outcome: Vec::new(),
             }],
-        },
+        }),
     });
     assert_eq!(
         refused(Job::Record(job).decide(&d)).kind,
@@ -619,7 +620,7 @@ fn record_asks_each_refs_address_before_its_checks() {
     let mut seen = data("ACTIVE", "A2", EMPTY_JOURNAL);
     seen.add(Ask::Address {
         address: asked,
-        outcome: ctx_core::contract::AddressOutcome::Seen,
+        answer: Ok(ctx_core::contract::AddressOutcome::Seen),
     });
     let plan = planned(Job::Record(job.clone()).decide(&seen));
     assert!(String::from_utf8_lossy(&journal_of(&plan)).contains("  REF: \"file#./README\"\n"));
@@ -627,7 +628,7 @@ fn record_asks_each_refs_address_before_its_checks() {
     let mut gone = data("ACTIVE", "A2", EMPTY_JOURNAL);
     gone.add(Ask::Address {
         address: ctx_core::contract::Ref::new(b"file#./README").expect("the ref"),
-        outcome: ctx_core::contract::AddressOutcome::Missing,
+        answer: Ok(ctx_core::contract::AddressOutcome::Missing),
     });
     assert_eq!(
         refused(Job::Record(job).decide(&gone)).kind,
@@ -1324,4 +1325,35 @@ fn record_lands_every_full_address_shape_as_its_own_ref_line_as_written() {
         .map(|r| format!("  REF: \"{}\"", String::from_utf8_lossy(r)))
         .collect();
     assert_eq!(got, want);
+}
+
+#[test]
+fn a_failed_rhythm_read_is_carried_under_the_entry_record_function() {
+    let job = Record {
+        rhythm: Some(Rhythm::Stamped(b"probe 1 OPEN".to_vec())),
+        ..record()
+    };
+    let f = ReadFailed {
+        code: 2,
+        line: b"store.list: error: driver refused (ERR_STORAGE_READ)\n".to_vec(),
+    };
+    let mut d = data("ACTIVE", "A2", EMPTY_JOURNAL);
+    d.add(Ask::Rhythm {
+        name: b"probe".to_vec(),
+        answer: Err(ReadFailure {
+            call: ReadCall::List,
+            failed: f.clone(),
+        }),
+    });
+    let r = refused(Job::Record(job).decide(&d));
+    assert_eq!(r.function, Function::EntryRecord);
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::List,
+            code: f.code,
+            line: f.line.clone(),
+        }
+    );
 }

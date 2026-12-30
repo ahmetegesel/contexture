@@ -9,12 +9,10 @@
 use std::collections::HashSet;
 use std::fs;
 
+use super::call::Waits;
 use super::write::prune;
-use super::{q, state, tmp_found, Drv, WRITE};
-use crate::sys::{
-    alive_since, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree,
-    same_dir,
-};
+use super::{q, tmp_found, Drv, End, WRITE};
+use crate::sys::{alive_since, is_dir, is_link, lstat, names, path_of, same_dir};
 use crate::text::line_escape as escape;
 
 pub(crate) const LOG: &[u8] = b"log";
@@ -120,6 +118,32 @@ pub(crate) struct Log {
     pub roots: [Vec<u8>; 2],
     pub recs: Vec<Rec>,
     pub mark: &'static [u8],
+    pub waits: Waits,
+}
+
+fn move_with(from: &[u8], to: &[u8], waits: Waits) -> bool {
+    match crate::sys::replace_with(from, to, waits.sharing_budget, waits.sharing_cap) {
+        Ok(()) => true,
+        Err(e) if e.raw_os_error() == Some(crate::sys::CROSS_VOLUME) => {
+            crate::sys::copy_tree(from, to)
+                && crate::sys::remove_tree_with(from, waits.sharing_budget, waits.sharing_cap)
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(unix)]
+fn same_file(a: &[u8], b: &[u8]) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (lstat(a), lstat(b)) {
+        (Some(x), Some(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_file(_a: &[u8], _b: &[u8]) -> bool {
+    false
 }
 
 impl Log {
@@ -147,12 +171,16 @@ impl Log {
             match &r.bak {
                 Some(b) => {
                     let b = q(&[&self.stage, b"/", b]);
-                    if lstat(&b).is_some() && !move_entry(&b, &p) {
+                    if lstat(&b).is_some() && !same_file(&b, &p) && !move_with(&b, &p, self.waits) {
                         ok = false;
                     }
                 }
                 None if r.kind == b'p' && file(&p) => {
-                    let _ = crate::sys::remove_file(&p);
+                    let _ = crate::sys::remove_file_with(
+                        &p,
+                        self.waits.sharing_budget,
+                        self.waits.sharing_cap,
+                    );
                     ok &= !file(&p);
                 }
                 None => {}
@@ -193,15 +221,17 @@ impl Log {
             self.prune();
         }
         self.mark == GONE
-            || crate::sys::replace(
+            || crate::sys::replace_with(
                 &q(&[&self.stage, b"/", self.mark]),
                 &q(&[&self.stage, b"/", GONE]),
+                self.waits.sharing_budget,
+                self.waits.sharing_cap,
             )
             .is_ok()
     }
 }
 
-impl Drv {
+impl Drv<'_> {
     /// The namespace's roots, absolute, the fallback empty when none is declared.
     pub(crate) fn roots(&self) -> [Vec<u8>; 2] {
         [
@@ -219,10 +249,10 @@ impl Drv {
     /// spelling, since every spelling shares the one namespace lock. Another namespace's or
     /// workspace's stage and a folder holding no native log are never among them.
     fn stages(&self) -> Vec<(Vec<u8>, Log)> {
-        let Some(base) = tmp_found(&self.ws) else {
+        let Some(base) = tmp_found(&self.ws, &self.fallback_tmp) else {
             return Vec::new();
         };
-        let own = state().stage.clone();
+        let own = self.held.with(|st| st.stage.clone());
         let mut found = names(&base).unwrap_or_default();
         found.sort();
         let mut logs = Vec::new();
@@ -245,10 +275,23 @@ impl Drv {
                     roots: self.roots(),
                     recs,
                     mark,
+                    waits: self.waits,
                 },
             ));
         }
         logs
+    }
+
+    /// Whether a stage header's writer counts as dead: a header pid equal to the call's own is
+    /// dead only when this process's in-flight batch list does not name its stage, and any
+    /// other pid counts dead when it no longer names the process that wrote the stage.
+    fn dead(&self, pid: &[u8], stage: &[u8]) -> bool {
+        if pid == self.pid.as_slice() {
+            let key = crate::registry::identity(stage);
+            !crate::registry::batch_in_flight(&key)
+        } else {
+            !alive_since(pid, stage)
+        }
     }
 
     /// Every stage of this namespace and workspace whose writer is dead: the lock's pid rule, a
@@ -257,7 +300,7 @@ impl Drv {
     fn dead_stages(&self) -> Vec<Log> {
         self.stages()
             .into_iter()
-            .filter(|(pid, log)| dead(pid, &log.stage))
+            .filter(|(pid, log)| self.dead(pid, &log.stage))
             .map(|(_, log)| log)
             .collect()
     }
@@ -276,16 +319,16 @@ impl Drv {
     /// left as it stands. A live writer's stage holding its header alone is a batch still
     /// staging or waiting for the lock, and stays. A stage that cannot be settled refuses the
     /// call, so no write lands over a half rolled back batch. The tail closes the refusal.
-    pub(crate) fn recover(&self, tail: &[u8]) {
+    pub(crate) fn recover(&mut self, tail: &[u8]) -> Result<(), End> {
         let (settle, live): (Vec<_>, Vec<_>) = self
             .stages()
             .into_iter()
-            .partition(|(pid, log)| dead(pid, &log.stage));
+            .partition(|(pid, log)| self.dead(pid, &log.stage));
         if let Some((pid, _)) = live
             .iter()
             .find(|(_, log)| !log.recs.is_empty() || log.mark != LOG)
         {
-            self.refuse(
+            return Err(self.refuse(
                 2,
                 "ERR_STORAGE_LOCKED",
                 &q(&[
@@ -296,10 +339,11 @@ impl Drv {
                     b" is live but holds no lock, so it is left as it is; retry once that process ends",
                     tail,
                 ]),
-            );
+            ));
         }
         if !settle_all(settle.into_iter().map(|(_, log)| log).collect()) {
-            self.refuse(
+            self.retain_lock_notice();
+            return Err(self.refuse(
                 2,
                 WRITE,
                 &q(&[
@@ -307,29 +351,28 @@ impl Drv {
                     &self.sd.ns,
                     b"' cannot be rolled back",
                 ]),
-            );
+            ));
         }
+        Ok(())
     }
 
     /// A data read's recovery: when a dead writer's stage of the namespace stands, the lock is
     /// taken once without waiting and the stage settled as a writer settles it, so a read never
     /// serves a batch its dead writer left half done. A lock a live writer holds is left to that
-    /// writer, which settles the stage once it wins; a lock or a rollback that cannot be had
-    /// leaves the read to answer from what the store holds. In help mode (CTX_HELP=1) a read
-    /// settles nothing, since help writes nothing.
-    pub(crate) fn recover_for_read(&self) {
-        if env_bytes("CTX_HELP") == b"1" || self.dead_stages().is_empty() || !self.try_lock() {
-            return;
+    /// writer, which settles the stage once it wins; a rollback that cannot be had keeps the
+    /// lock and stage, records the naming notice, and leaves the read to answer from what the
+    /// store holds. In help mode (CTX_HELP=1) a read settles nothing, since help writes nothing.
+    pub(crate) fn recover_for_read(&mut self) -> Result<(), End> {
+        if self.help || self.dead_stages().is_empty() || !self.try_lock() {
+            return Ok(());
         }
-        self.settle_dead();
-        self.unlock();
+        if self.settle_dead() {
+            self.unlock();
+        } else {
+            self.retain_lock_notice();
+        }
+        Ok(())
     }
-}
-
-/// A stage header's writer counts as dead: the pid is the call's own, or the pid no longer names
-/// the process that wrote the stage (its file's time tells a reused pid off unix).
-fn dead(pid: &[u8], stage: &[u8]) -> bool {
-    pid == std::process::id().to_string().as_bytes() || !alive_since(pid, stage)
 }
 
 /// Each log settled and its stage removed; false when one could not be settled, which stays.
@@ -337,7 +380,7 @@ fn settle_all(logs: Vec<Log>) -> bool {
     let mut ok = true;
     for log in logs {
         if log.settle() {
-            remove_stage(&log.stage);
+            remove_stage(&log.stage, log.waits);
         } else {
             ok = false;
         }
@@ -347,15 +390,23 @@ fn settle_all(logs: Vec<Log>) -> bool {
 
 /// The stage removed: every entry but its marker, then the marker, then the folder, so a removal
 /// stopped midway leaves the marker for the next writer.
-pub(crate) fn remove_stage(stage: &[u8]) {
+pub(crate) fn remove_stage(stage: &[u8], waits: Waits) {
     let marks = [LOG, DONE, GONE];
     for n in names(stage).unwrap_or_default() {
         if !marks.contains(&n.as_slice()) {
-            remove_tree(&q(&[stage, b"/", &n]));
+            crate::sys::remove_tree_with(
+                &q(&[stage, b"/", &n]),
+                waits.sharing_budget,
+                waits.sharing_cap,
+            );
         }
     }
     for m in marks {
-        let _ = crate::sys::remove_file(&q(&[stage, b"/", m]));
+        let _ = crate::sys::remove_file_with(
+            &q(&[stage, b"/", m]),
+            waits.sharing_budget,
+            waits.sharing_cap,
+        );
     }
     if is_dir(stage) {
         let _ = fs::remove_dir(path_of(stage));

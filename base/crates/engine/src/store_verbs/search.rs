@@ -103,7 +103,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         );
     }
     let fanout = !ctx_storage::sys::env_bytes("CTX_SEARCH_FANOUT").is_empty();
-    let store = Store::open(&inputs.root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     let migrated_live: Vec<Vec<u8>> = match wire::migrated_declarations(&store, &lbl, sink) {
         Ok(v) => v
             .into_iter()

@@ -927,7 +927,7 @@ fn the_freeze_drain_probes_the_workspaces_own_declared_namespaces() {
 /// executable file another test thread's child could inherit. It appends each invocation's
 /// arguments to the log and answers plain facts lines for every asked namespace.
 fn counting_driver(sb: &[u8], log: &[u8], tag: &str) -> Vec<u8> {
-    let folder = q(&[sb, b"/.contexture/storage/drivers/posix"]);
+    let folder = q(&[sb, b"/.contexture/extensions/storage/drivers/counting"]);
     let _ = remove_tree(&folder);
     assert!(mkdir_p(&folder));
     let suffix = std::env::consts::EXE_SUFFIX;
@@ -1020,6 +1020,7 @@ fn the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_nam
         .args(["--exact", "resolver_move_child", "--quiet", "--nocapture"])
         .current_dir(path_of(&root))
         .env("CTX_WAITS_RESOLVER_ARGS", args)
+        .env("CTX_STORAGE_DRIVER", "counting")
         .env("CTX_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
         .env(
             "TMPDIR",
@@ -1027,7 +1028,6 @@ fn the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_nam
         )
         .env_remove("CTX_DIR")
         .env_remove("CTX_STORE_WORKSPACE")
-        .env_remove("CTX_STORAGE_DRIVER")
         .env_remove("CTX_MODULE")
         .output()
         .expect("the resolver move child");
@@ -1090,6 +1090,7 @@ fn the_freeze_drain_starts_no_source_driver_when_no_namespace_is_declared() {
         .args(["--exact", "resolver_move_child", "--quiet", "--nocapture"])
         .current_dir(path_of(&root))
         .env("CTX_WAITS_RESOLVER_ARGS", args)
+        .env("CTX_STORAGE_DRIVER", "counting")
         .env("CTX_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
         .env(
             "TMPDIR",
@@ -1097,7 +1098,6 @@ fn the_freeze_drain_starts_no_source_driver_when_no_namespace_is_declared() {
         )
         .env_remove("CTX_DIR")
         .env_remove("CTX_STORE_WORKSPACE")
-        .env_remove("CTX_STORAGE_DRIVER")
         .env_remove("CTX_MODULE")
         .output()
         .expect("the resolver move child");

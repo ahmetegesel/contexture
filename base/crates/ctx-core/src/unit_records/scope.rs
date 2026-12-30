@@ -2,10 +2,10 @@
 //! decisions over the job and the data handed in, with answers rebuilt from the plan and data.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, HookTell, Landing, Plan, Unit, ERR_ENTITY_EXISTS,
+    Answer, Data, Decision, Function, HookTell, Landing, Plan, Refusal, Unit, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
-use crate::job::{JoinedKind, JoinedRecordJob, RecordJob};
+use crate::job::{Caller, JoinedKind, JoinedRecordJob, RecordJob};
 use crate::record_write::mechanical::Change;
 use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Decl, Record};
@@ -116,6 +116,7 @@ pub(crate) fn stamp_plan(
     function: Function,
     now: &[u8],
     today: &[u8],
+    caller: &Caller,
 ) -> Result<Option<RecordPlan>, Decision> {
     let Some(rs) = stamp else {
         return Ok(None);
@@ -134,6 +135,7 @@ pub(crate) fn stamp_plan(
         scope: None,
         now,
         today,
+        caller,
     };
     stamp_unit_plan(data, &base, old_refs, &rs.stamp).map(Some)
 }
@@ -156,14 +158,28 @@ fn answer_in_hand(data: &Data, unit: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-pub(crate) fn stamp_gate(job: &RecordJob, data: &Data, act: &[u8]) -> Option<Vec<u8>> {
-    let raw = job.flag(b"rhythm")?;
-    let stamp = crate::unit_records::stamp::parse_stamp_flag(raw)?;
+pub(crate) fn stamp_gate(
+    job: &RecordJob,
+    data: &Data,
+    function: Function,
+    act: &[u8],
+) -> Result<Option<Vec<u8>>, Decision> {
+    let Some(raw) = job.flag(b"rhythm") else {
+        return Ok(None);
+    };
+    let Some(stamp) = crate::unit_records::stamp::parse_stamp_flag(raw) else {
+        return Ok(None);
+    };
     match data.rhythm_in_force(Some(&stamp.name)) {
-        Some(crate::contract::RhythmInForce::Steps { steps, .. }) => {
-            crate::unit_records::stamp::check_stamp_against(&stamp, steps, act).ok()
+        Some(Err(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            f.call,
+            f.failed.clone(),
+        ))),
+        Some(Ok(crate::contract::RhythmInForce::Steps { steps, .. })) => {
+            Ok(crate::unit_records::stamp::check_stamp_against(&stamp, steps, act).ok())
         }
-        _ => None,
+        _ => Ok(None),
     }
 }
 
@@ -455,6 +471,7 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&scope_key),
         now,
         today,
+        caller: &job.caller,
     };
     match plan_fields(data, &sb, &actions, refs, None, None, None) {
         Ok(p) => plans.push(p),
@@ -484,6 +501,7 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&prec.key),
             now,
             today,
+            caller: &job.caller,
         };
         let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
         match plan_fields(data, &pb, &pactions, refs, None, None, None) {
@@ -491,7 +509,7 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
             Err(d) => return d,
         }
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -520,7 +538,13 @@ pub fn answer_scope_begin(
     let scope = job.operand(1)?.to_vec();
     let objective = job.flag(b"objective")?;
     let later = job.has_flag(b"later");
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_BEGIN);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeBegin,
+        unit_text::ACT_SCOPE_BEGIN,
+    )
+    .ok()?;
     let prefix = unit_prefix(&unit, b"scope");
     let keys = prefix_keys(data, &prefix);
     let mut scopes: Vec<ScopeRec> = Vec::new();
@@ -694,6 +718,7 @@ pub fn decide_scope_turn_to(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
     let mut plans = Vec::new();
@@ -701,7 +726,7 @@ pub fn decide_scope_turn_to(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -721,7 +746,13 @@ pub fn answer_scope_turn_to(
     }
     let unit = unit_slug(job.operand(0)?)?;
     let scope = job.operand(1)?.to_vec();
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_TURN_TO);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeTurnTo,
+        unit_text::ACT_SCOPE_TURN_TO,
+    )
+    .ok()?;
     let prefix = unit_prefix(&unit, b"scope");
     let keys = prefix_keys(data, &prefix);
     let mut scopes: Vec<ScopeRec> = Vec::new();
@@ -828,6 +859,7 @@ pub fn decide_scope_park(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![Action::Set(b"status".to_vec(), b"waiting".to_vec())];
     let mut plans = Vec::new();
@@ -835,7 +867,7 @@ pub fn decide_scope_park(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -858,7 +890,13 @@ pub fn answer_scope_park(
         Some(s) => s,
         None => answer_in_hand(data, &unit)?,
     };
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_PARK);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopePark,
+        unit_text::ACT_SCOPE_PARK,
+    )
+    .ok()?;
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
@@ -1039,7 +1077,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_digest(d);
             }
             let key = crate::unit_records::record_name(&[&unit, b"entry", slug]);
-            let bytes = match need_value(data, &key) {
+            let bytes = match need_value(data, &key, function) {
                 Ok(Some(b)) => b,
                 Ok(None) => return refuse_digest(d),
                 Err(d) => return d,
@@ -1068,6 +1106,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![
         Action::Set(b"status".to_vec(), b"concluded".to_vec()),
@@ -1111,6 +1150,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&key),
                 now,
                 today,
+                caller: &job.caller,
             };
             let eactions = vec![
                 Action::Set(b"status".to_vec(), b"digested".to_vec()),
@@ -1122,7 +1162,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
             }
         }
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1159,7 +1199,13 @@ pub fn answer_scope_conclude(
         found?
     };
     let outcome = job.flag(b"outcome")?;
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_CONCLUDE);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeConclude,
+        unit_text::ACT_SCOPE_CONCLUDE,
+    )
+    .ok()?;
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
@@ -1363,6 +1409,7 @@ pub fn decide_scope_drop(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![
         Action::Set(b"status".to_vec(), b"dropped".to_vec()),
@@ -1373,7 +1420,7 @@ pub fn decide_scope_drop(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1404,7 +1451,13 @@ pub fn answer_scope_drop(
         }
         None => return None,
     };
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_DROP);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeDrop,
+        unit_text::ACT_SCOPE_DROP,
+    )
+    .ok()?;
     let out = unit_text::scope_drop_answer(&scope, filled, why, gate.as_deref());
     Some(record_answer(Function::RecordScopeDrop, out, Vec::new()))
 }
@@ -1503,6 +1556,7 @@ pub fn decide_scope_reopen(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &job.caller,
     };
     let actions = vec![Action::Set(b"status".to_vec(), b"waiting".to_vec())];
     let mut plans = Vec::new();
@@ -1510,7 +1564,7 @@ pub fn decide_scope_reopen(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1549,7 +1603,13 @@ pub fn answer_scope_reopen(
     let alias_not_said = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG)
         && changed.is_none()
         && wrong.is_none();
-    let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_REOPEN);
+    let gate = stamp_gate(
+        job,
+        data,
+        Function::RecordScopeReopen,
+        unit_text::ACT_SCOPE_REOPEN,
+    )
+    .ok()?;
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
@@ -1820,6 +1880,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(
                 data,
@@ -1878,6 +1939,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             let actions = vec![Action::Set(b"part_of".to_vec(), value)];
             match plan_fields(
@@ -1917,6 +1979,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_fields(
                 data,
@@ -1947,6 +2010,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
                 scope: Some(&rec.key),
                 now,
                 today,
+                caller: &job.caller,
             };
             match plan_granular(
                 data,
@@ -1967,7 +2031,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
             );
         }
     }
-    match stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match stamp_plan(data, &ctx, &stamp, function, now, today, &job.caller) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -2336,6 +2400,7 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
             scope: Some(&scope_key),
             now,
             today,
+            caller: &base.caller,
         };
         match plan_fields(data, &sb, &actions, refs, None, None, None) {
             Ok(p) => plans.push(p),
@@ -2364,6 +2429,7 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
                 scope: Some(&prec.key),
                 now,
                 today,
+                caller: &base.caller,
             };
             let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
             match plan_fields(data, &pb, &pactions, prefs, None, None, None) {
@@ -2371,7 +2437,15 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
                 Err(d) => return d,
             }
         }
-        match stamp_plan(data, &ctx, &stamp, Function::RecordScopeBegin, now, today) {
+        match stamp_plan(
+            data,
+            &ctx,
+            &stamp,
+            Function::RecordScopeBegin,
+            now,
+            today,
+            &base.caller,
+        ) {
             Ok(Some(p)) => plans.push(p),
             Ok(None) => {}
             Err(d) => return d,
@@ -2480,6 +2554,7 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
         scope: Some(&rec.key),
         now,
         today,
+        caller: &base.caller,
     };
     match plan_fields(
         data,
@@ -2493,7 +2568,15 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    match stamp_plan(data, &ctx, &stamp, Function::RecordScopeUpdate, now, today) {
+    match stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        Function::RecordScopeUpdate,
+        now,
+        today,
+        &base.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -2603,7 +2686,14 @@ pub fn answer_scope_join(
     if j.acts.len() >= 2 {
         out.extend_from_slice(&unit_text::acts_landed(j.acts.len()));
     }
-    if let Some(g) = stamp_gate(base, data, unit_text::ACT_SCOPE_UPDATE) {
+    if let Some(g) = stamp_gate(
+        base,
+        data,
+        Function::RecordScopeUpdate,
+        unit_text::ACT_SCOPE_UPDATE,
+    )
+    .ok()?
+    {
         out.extend_from_slice(&g);
     }
     Some(record_answer(Function::RecordScopeUpdate, out, Vec::new()))
@@ -2691,7 +2781,7 @@ pub fn answer_scope_update(
         )
     };
     let refs = referrers(data, &address);
-    let gate = stamp_gate(job, data, act);
+    let gate = stamp_gate(job, data, Function::RecordScopeUpdate, act).ok()?;
     let unchanged = plan.put(&crate::contract::Key::new(key.clone())).is_none();
     let out = if unchanged {
         unit_text::update_answer_unchanged(

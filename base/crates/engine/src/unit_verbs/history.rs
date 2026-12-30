@@ -125,7 +125,7 @@ fn store_history(inputs: &crate::inputs::Inputs, raw: &[u8], sink: &mut Output) 
     let path = raw.strip_prefix(b"store#").unwrap_or_default();
     let segs: Vec<&[u8]> = path.split(|&c| c == b'/').collect();
     let valid = !path.is_empty() && segs.len() == 2 && segs.iter().all(|s| !s.is_empty());
-    let store = Store::open(&inputs.root, b"store");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"store");
     if valid && segs.first().is_some_and(|s| *s == b"containers") {
         if let Some(name) = segs.get(1) {
             return declaration_history(&store, raw, name, sink);

@@ -479,7 +479,10 @@ fn each_distinct_owner_is_asked_once_and_all_owners_are_asked_before_the_refusal
                 } else {
                     AddressOutcome::NoGetVerb
                 };
-                d.add(Ask::Address { address, outcome });
+                d.add(Ask::Address {
+                    address,
+                    answer: Ok(outcome),
+                });
             }
             other => {
                 assert_eq!(
@@ -515,7 +518,7 @@ fn every_address_is_asked_before_a_refusal_is_chosen_in_value_order() {
     assert_eq!(first.as_bytes(), b"unit#u/task/missing");
     d.add(Ask::Address {
         address: first,
-        outcome: AddressOutcome::Missing,
+        answer: Ok(AddressOutcome::Missing),
     });
     let second = match decide_ref_check(&job, &d) {
         Decision::Lacked(Lacked::Address { address }) => address,
@@ -524,7 +527,7 @@ fn every_address_is_asked_before_a_refusal_is_chosen_in_value_order() {
     assert_eq!(second.as_bytes(), b"quiet#x");
     d.add(Ask::Address {
         address: second,
-        outcome: AddressOutcome::Seen,
+        answer: Ok(AddressOutcome::Seen),
     });
     let r = refused(decide_ref_check(&job, &d));
     assert_kind(
@@ -562,7 +565,7 @@ fn a_missing_walk_target_refuses_as_ref_check_missing_with_its_own_values() {
         let mut d = Data::new();
         d.add(Ask::Address {
             address: Ref::new(value).expect("a full address"),
-            outcome: AddressOutcome::Missing,
+            answer: Ok(AddressOutcome::Missing),
         });
         let r = refused(decide_ref_check(&job, &d));
         assert_kind(
@@ -591,7 +594,7 @@ fn an_uninstalled_owner_refuses_as_ref_check_owner_not_installed() {
         let mut d = Data::new();
         d.add(Ask::Address {
             address: Ref::new(value).expect("a full address"),
-            outcome: AddressOutcome::NoSuchOwner,
+            answer: Ok(AddressOutcome::NoSuchOwner),
         });
         let r = refused(decide_ref_check(&job, &d));
         assert_kind(
@@ -616,7 +619,7 @@ fn an_owner_without_a_get_verb_refuses_as_ref_check_owner_no_get_verb() {
         let mut d = Data::new();
         d.add(Ask::Address {
             address: Ref::new(value).expect("a full address"),
-            outcome: AddressOutcome::NoGetVerb,
+            answer: Ok(AddressOutcome::NoGetVerb),
         });
         let r = refused(decide_ref_check(&job, &d));
         assert_kind(
@@ -986,7 +989,7 @@ fn ref_data(answers: &[(&[u8], AddressOutcome)]) -> Data {
         if let Ok(r) = Ref::new(v) {
             d.add(Ask::Address {
                 address: r,
-                outcome: *outcome,
+                answer: Ok(*outcome),
             });
         }
     }

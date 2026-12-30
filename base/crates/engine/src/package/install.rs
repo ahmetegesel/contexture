@@ -225,10 +225,10 @@ struct In {
     dump_ns: Vec<Vec<u8>>,
 }
 
-pub fn main(root: &[u8], args: &[OsString], sink: &mut Output) -> i32 {
+pub fn main(root: &[u8], app: &crate::inputs::App, args: &[OsString], sink: &mut Output) -> i32 {
     super::traps();
     let mut i = In::default();
-    let rc = match i.run(root, args, sink) {
+    let rc = match i.run(root, app, args, sink) {
         Ok(()) => 0,
         Err(Stop::Exit(rc)) => rc,
         Err(Stop::Sig(c)) => i.on_sig(c, sink),
@@ -349,7 +349,13 @@ impl In {
         })
     }
 
-    fn run(&mut self, root: &[u8], args: &[OsString], sink: &mut Output) -> S<()> {
+    fn run(
+        &mut self,
+        root: &[u8],
+        app: &crate::inputs::App,
+        args: &[OsString],
+        sink: &mut Output,
+    ) -> S<()> {
         let [arg] = args else {
             say(L, b"usage: extension-install <extension-root>", sink);
             return Err(Stop::Exit(1));
@@ -382,7 +388,7 @@ impl In {
             .ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root]), sink))?;
         // a machine-installed workspace keeps no runtime copy in the drawer: the drawer entry
         // when present, else the running binary, handed to the install's hooks as CTX_BIN
-        self.ctx_bin = ctx_storage::drawer::engine_bin(&under(&self.ws, b".contexture"));
+        self.ctx_bin = app.ctx_bin.clone();
         self.ext = under(&self.ws, b".contexture/extensions");
         self.state_root = q(&[&self.ext, b"/.state"]);
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
@@ -501,7 +507,15 @@ impl In {
             }
         }
         self.read_manifest(sink)?;
-        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"install", sink)?;
+        settle::settle(
+            &self.ws,
+            app,
+            &self.state_root,
+            &self.pkg,
+            L,
+            b"install",
+            sink,
+        )?;
         if exists(&self.state_file) {
             if !is_file(&self.state_file) {
                 return Err(die(
@@ -524,7 +538,7 @@ impl In {
         check()?;
         self.host_ok(sink)?;
         self.programs_ok(sink)?;
-        self.preflight(sink)?;
+        self.preflight(app, sink)?;
         check()?;
         if self.m.kind != b"driver" {
             self.phase = b"pre";
@@ -534,7 +548,7 @@ impl In {
             self.driver_pre(sink)?;
         }
         check()?;
-        self.land(sink)?;
+        self.land(app, sink)?;
         Ok(())
     }
 
@@ -776,7 +790,7 @@ impl In {
         }
     }
 
-    fn preflight(&mut self, sink: &mut Output) -> S<()> {
+    fn preflight(&mut self, app: &crate::inputs::App, sink: &mut Output) -> S<()> {
         let mut specials = Vec::new();
         let mut files = Vec::new();
         if !walk(&self.payload, b".", &mut specials, &mut files) {
@@ -899,7 +913,7 @@ impl In {
         self.drivers = drivers;
         self.names(sink)?;
         self.reinstall_data(sink)?;
-        self.containers_plan(sink)?;
+        self.containers_plan(app, sink)?;
         self.dropped_answer(sink)?;
         self.map = self
             .files
@@ -1077,19 +1091,19 @@ impl In {
     /// The extension's rhythm records and its modules' declaration records, written untraced
     /// after the overlay lands and before the module hooks run, with one clock reading. A rerun
     /// keeps unchanged records' bytes; changed ones replace theirs untraced.
-    fn write_records(&mut self, sink: &mut Output) -> S<()> {
+    fn write_records(&mut self, app: &crate::inputs::App, sink: &mut Output) -> S<()> {
         let now = ctx_storage::sys::universal_now();
         let rhythms = self.rhythms.clone();
         let have_record = self.have_record;
-        rhythm_records::write_extension_rhythms(&self.ws, &self.pkg, &rhythms, have_record, &now)
+        rhythm_records::write_extension_rhythms(app, &self.pkg, &rhythms, have_record, &now)
             .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
         for plan in self.decls.clone() {
-            let store = Store::open(&self.ws, &plan.ns);
+            let store = Store::open(&app.opened, &app.edge, &plan.ns);
             rhythm_records::put_content(&store, &plan.key, &plan.content, &now)
                 .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
         }
         for (ns, key) in self.stale_decls.clone() {
-            let store = Store::open(&self.ws, &ns);
+            let store = Store::open(&app.opened, &app.edge, &ns);
             rhythm_records::delete_if_present(&store, &key)
                 .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
         }
@@ -1431,7 +1445,7 @@ impl In {
     /// validated before any write, the installed name its record or --as gives it, and the
     /// clash a live declaration of another name or owner makes, folded ASCII case; a dropped
     /// declaration is free and no name is renamed automatically.
-    fn containers_plan(&mut self, sink: &mut Output) -> S<()> {
+    fn containers_plan(&mut self, app: &crate::inputs::App, sink: &mut Output) -> S<()> {
         for (orig, _) in &self.caliases {
             if !self.m.containers.iter().any(|c| c.name == *orig) {
                 return Err(die(
@@ -1449,7 +1463,7 @@ impl In {
         if self.m.containers.is_empty() && !self.have_record {
             return Ok(());
         }
-        let store = Store::open(&self.ws, swire::NS);
+        let store = Store::open(&app.opened, &app.edge, swire::NS);
         let keys = match swire::keys(&store, b"containers/", L, sink) {
             Ok(v) => v,
             Err(rc) => return Err(Stop::Exit(rc)),
@@ -1699,6 +1713,7 @@ impl In {
         name: &[u8],
         file: &[u8],
         now: &[u8],
+        app: &crate::inputs::App,
         sink: &mut Output,
     ) -> S<()> {
         let path = q(&[&self.pkg_root, b"/", file]);
@@ -1731,7 +1746,7 @@ impl In {
         let minting = core.value(b"minting");
         let fields = core.values(b"fields");
         let key = q(&[b"_decl/", name]);
-        let store = Store::open(&self.ws, swire::NS);
+        let store = Store::open(&app.opened, &app.edge, swire::NS);
         let old_raw = match store.record_get(&key) {
             Ok(v) => v,
             Err(f) => return Err(Stop::Exit(swire::frame(L, &f, sink))),
@@ -1845,12 +1860,12 @@ impl In {
 
     /// The containers' declarations written with this extension as their owner, through the
     /// store's internal entry: after the overlay's commit, before the module hooks run.
-    fn declare_containers(&mut self, sink: &mut Output) -> S<()> {
+    fn declare_containers(&mut self, app: &crate::inputs::App, sink: &mut Output) -> S<()> {
         let cons = self.cons.clone();
         let now = ctx_storage::sys::universal_now();
         for c in cons {
             if c.migrated {
-                self.write_migrated_declaration(&c.name, &c.file, &now, sink)?;
+                self.write_migrated_declaration(&c.name, &c.file, &now, app, sink)?;
                 continue;
             }
             let file = q(&[&self.pkg_root, b"/", &c.file]);
@@ -2266,7 +2281,8 @@ impl In {
                 .find_map(|l| l.strip_prefix(b"store-data: ").map(<[u8]>::to_vec))
                 .unwrap_or_default()
         };
-        let (rc, new_rows, new_err) = ctx_storage::store_data::call(&sw, &[b"--list"]);
+        let new = ctx_storage::store_data::list(&sw);
+        let (rc, new_rows, new_err) = (new.rc, new.stdout, new.stderr);
         if rc != 0 {
             let rc = if rc == 1 { 1 } else { 2 };
             return Err(die(L, rc, &q(&[b"a module data file of the extension cannot be read, so its storage roots cannot be checked (", &why(&new_err), b")"]), sink));
@@ -2287,7 +2303,7 @@ impl In {
             }
         }
         own.extend(self.kept_return.iter().map(|(_, kn)| kn.clone()));
-        let (_, kept_rows, _) = ctx_storage::store_data::call(&self.ws, &[b"--retained"]);
+        let kept_rows = ctx_storage::store_data::retained(&self.ws).stdout;
         let kept_pkg = |ns: &[u8]| -> Vec<u8> {
             ctx_storage::datafile::records(&kept_rows)
                 .into_iter()
@@ -2296,7 +2312,8 @@ impl In {
                 .and_then(|f| f.get(1).map(|v| v.to_vec()))
                 .unwrap_or_default()
         };
-        let (rc, old_rows, old_err) = ctx_storage::store_data::call(&self.ws, &[b"--list"]);
+        let old = ctx_storage::store_data::list(&self.ws);
+        let (rc, old_rows, old_err) = (old.rc, old.stdout, old.stderr);
         if rc != 0 {
             let mut left = Vec::new();
             for l in ctx_storage::datafile::records(&old_err) {
@@ -2974,7 +2991,7 @@ impl In {
 
     /// The overlay, its record, its stash, and the kept data taken back; then the driver run's
     /// steps, the part hooks, the extension hook, and the compose.
-    fn land(&mut self, sink: &mut Output) -> S<()> {
+    fn land(&mut self, app: &crate::inputs::App, sink: &mut Output) -> S<()> {
         let sr = self.state_root.clone();
         if !self.make_dir(&sr) {
             return Err(self.rollback(b"cannot create .contexture/extensions/.state", 2, sink));
@@ -3135,8 +3152,8 @@ impl In {
         if self.m.kind == b"driver" {
             self.driver_past(sink)?;
         }
-        self.write_records(sink)?;
-        self.declare_containers(sink)?;
+        self.write_records(app, sink)?;
+        self.declare_containers(app, sink)?;
         self.drop_deleted(sink)?;
         check()?;
         for (_, mname) in self.inames.clone() {

@@ -20,26 +20,30 @@
 //! batch back, removes the temps and the stage, releases the lock, and exits 129, 130, or 143.
 
 mod batch;
+mod call;
+pub(crate) mod held;
 mod read;
 pub(crate) use read::b64;
+mod signal;
 mod sweep;
 mod undo;
 mod walk;
 mod write;
 
+pub use crate::stop::{Stop, StopPoint};
+pub use call::{Answer, Call, Nonce, Sink, Waits, Workspace};
+pub(crate) use call::{End, FreezeGate};
 pub use write::{take_namespace_lock, NamespaceLockFail};
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
-use std::io::Write;
-use std::sync::{Mutex, MutexGuard, Once};
+use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::drawer::LookupError;
 use crate::store_data;
-use crate::sys::{
-    dirname, env_bytes, is_dir, is_root, mkdir_p, os_bytes, path_of, shell_pwd, stdout_writer,
-    writable,
-};
+use crate::sys::{env_bytes, is_dir, mkdir_p, os_bytes, path_of, writable};
 
 pub(crate) const READ: &str = "ERR_STORAGE_READ";
 pub(crate) const WRITE: &str = "ERR_STORAGE_WRITE";
@@ -49,119 +53,50 @@ pub(crate) const EXISTS: &str = "ERR_ENTITY_EXISTS";
 
 pub(crate) use crate::sys::q;
 
-/// What a call holds that its cleanup gives back: the namespace lock, its temps, a batch's stage
-/// folder, and a batch's undo log from its records' write to the stage's removal.
-struct State {
-    ws: Vec<u8>,
-    lock: Option<Vec<u8>>,
-    temps: Vec<Vec<u8>>,
-    stage: Option<Vec<u8>>,
-    undo: Option<undo::Log>,
+/// The system temp's contexture folder for one user from the edge's TMPDIR and USER values.
+pub fn fallback_tmp_value(tmpdir: &[u8], user: &[u8]) -> Vec<u8> {
+    let base: &[u8] = if tmpdir.is_empty() { b"/tmp" } else { tmpdir };
+    q(&[base, b"/contexture-", user])
 }
 
-static STATE: Mutex<State> = Mutex::new(State {
-    ws: Vec::new(),
-    lock: None,
-    temps: Vec::new(),
-    stage: None,
-    undo: None,
-});
-static TRAPS: Once = Once::new();
-
-fn state() -> MutexGuard<'static, State> {
-    crate::lock::held(&STATE)
+/// The system temp's contexture folder for this user, read at the shell edge.
+pub(crate) fn edge_fallback_tmp() -> Vec<u8> {
+    fallback_tmp_value(&env_bytes("TMPDIR"), &env_bytes("USER"))
 }
 
-/// The system temp's contexture folder for this user.
-fn tmp_fallback() -> Vec<u8> {
-    let mut base = env_bytes("TMPDIR");
-    if base.is_empty() {
-        base = b"/tmp".to_vec();
-    }
-    q(&[&base, b"/contexture-", &env_bytes("USER")])
-}
-
-/// The drawer's scratch folder when it is (or can be made) a writable folder, else the system
-/// temp's contexture folder for this user.
-pub(crate) fn tmp_dir(ws: &[u8]) -> Vec<u8> {
+/// The drawer's scratch folder when it is (or can be made) a writable folder, else the fallback
+/// temp folder handed in.
+pub(crate) fn tmp_dir(ws: &[u8], fallback_tmp: &[u8]) -> Vec<u8> {
     let t = q(&[ws, b"/.contexture/tmp"]);
     if (is_dir(&t) && writable(&t)) || (mkdir_p(&t) && writable(&t)) {
         return t;
     }
-    let d = tmp_fallback();
-    mkdir_p(&d);
-    d
+    mkdir_p(fallback_tmp);
+    fallback_tmp.to_vec()
 }
 
 /// The folder tmp_dir answers when it already stands, read without making either, so a read
 /// writes nothing to find it; none when neither stands.
-pub(crate) fn tmp_found(ws: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn tmp_found(ws: &[u8], fallback_tmp: &[u8]) -> Option<Vec<u8>> {
     let t = q(&[ws, b"/.contexture/tmp"]);
     if is_dir(&t) && writable(&t) {
         return Some(t);
     }
-    let d = tmp_fallback();
-    is_dir(&d).then_some(d)
+    is_dir(fallback_tmp).then(|| fallback_tmp.to_vec())
 }
 
-/// The lock folder beside the drawer's scratch folder, made when absent.
-pub fn lock_dir(ws: &[u8]) -> Vec<u8> {
-    let d = q(&[&tmp_dir(ws), b"/locks"]);
+/// The lock folder beside the drawer's scratch folder, made when absent, over a fallback temp
+/// folder handed in.
+pub(crate) fn lock_dir_of(ws: &[u8], fallback_tmp: &[u8]) -> Vec<u8> {
+    let d = q(&[&tmp_dir(ws, fallback_tmp), b"/locks"]);
     mkdir_p(&d);
     d
 }
 
-fn unlock(st: &mut State) {
-    let Some(lock) = st.lock.take() else { return };
-    crate::lockdir::release(&lock, std::process::id().to_string().as_bytes());
-    let base = lock_dir(&st.ws);
-    let mut p = dirname(&lock);
-    while p != base && !is_root(&p) {
-        if std::fs::remove_dir(path_of(&p)).is_err() {
-            break;
-        }
-        p = dirname(&p);
-    }
-}
-
-/// What the call holds given back: a batch's log settled (rolled back, or its committed prune
-/// finished), its stage removed unless the rollback failed, which keeps the stage and its log
-/// for the next writer, then the temps and the lock.
-fn cleanup(st: &mut State) {
-    let settled = st
-        .undo
-        .take()
-        .is_none_or(|log| log.settle() || log.mark != undo::LOG);
-    for t in std::mem::take(&mut st.temps) {
-        let _ = crate::sys::remove_file(&t);
-    }
-    if let Some(s) = st.stage.take() {
-        if settled {
-            undo::remove_stage(&s);
-        }
-    }
-    unlock(st);
-}
-
-fn on_signal(code: i32) -> ! {
-    let mut st = state();
-    cleanup(&mut st);
-    crate::sys::exit_now(code)
-}
-
-/// The call ends: what it holds given back, then the exit code.
-pub(crate) fn finish(code: i32) -> ! {
-    let mut st = state();
-    cleanup(&mut st);
-    let _ = std::io::stderr().flush();
-    std::process::exit(code)
-}
-
-/// The workspace root: the shared drawer lookup from the logical working folder, which the
-/// resolver's validated CTX_DIR and the walk make one.
-fn find_workspace_root() -> Result<Vec<u8>, crate::drawer::LookupError> {
-    let dir = crate::drawer::find(&shell_pwd())?;
-    Ok(crate::drawer::workspace_root(&dir))
+/// The lock folder over the product fallback: a wrapper for tests and other callers outside the
+/// file driver's call path, which hands the workspace value in.
+pub fn lock_dir(ws: &[u8]) -> Vec<u8> {
+    lock_dir_of(ws, &edge_fallback_tmp())
 }
 
 /// The namespace declaration's facts as the data reader answers them.
@@ -179,7 +114,7 @@ pub(crate) struct Sd {
 /// Folder listings a read-only walk reuses within the call.
 type FolderCache = HashMap<Vec<u8>, Option<HashSet<Vec<u8>>>>;
 
-pub(crate) struct Drv {
+pub(crate) struct Drv<'a> {
     pub fname: Vec<u8>,
     pub ws: Vec<u8>,
     /// the name the driver answers under: the folder name of its part, posix for the core entry
@@ -188,47 +123,140 @@ pub(crate) struct Drv {
     /// the core entry, which keeps every declared root where its declaration names it
     pub place: Vec<u8>,
     pub sd: Sd,
-    /// the namespace lock's wait, handed in by the driver entry
-    wait: Duration,
+    /// the namespace lock's wait, handed in by the workspace value
+    pub wait: Duration,
+    pub waits: Waits,
+    pub fallback_tmp: Vec<u8>,
+    pub workspace: Result<Workspace, LookupError>,
+    pub input: &'a mut dyn Read,
+    pub help: bool,
+    pub move_token: Vec<u8>,
+    pub stop: Stop,
+    pub pid: Vec<u8>,
+    pub start_token: Option<u64>,
+    pub nonce: Nonce,
+    pub local_time: fn(&str) -> Vec<u8>,
+    pub arm: Option<&'a (dyn Fn() + Sync)>,
     /// a key served from the fallback root: one notice line after an rc 0 read
     pub fb_served: bool,
-    out: Option<Box<dyn Write>>,
+    pub out: Sink,
+    pub err: Sink,
     /// folder listings a read only walk reuses within the call
-    cache: Option<FolderCache>,
+    pub cache: Option<FolderCache>,
+    pub held: held::Guard,
+    change: u64,
+    track: bool,
+    freeze: Option<FreezeGate>,
 }
 
-impl Drv {
-    fn new(fname: &[u8], wait: Duration, name: &[u8], place: &[u8]) -> Self {
+impl<'a> Drv<'a> {
+    fn new(call: Call<'a>, wait: Duration) -> Self {
+        Self::new_gated(call, wait, None)
+    }
+
+    fn new_gated(call: Call<'a>, wait: Duration, freeze: Option<FreezeGate>) -> Self {
+        let fname = call.args.first().cloned().unwrap_or_default();
+        let Call {
+            workspace,
+            name,
+            place,
+            input,
+            help,
+            move_token,
+            scratch_root: _,
+            stop,
+            pid,
+            start_token,
+            nonce,
+            local_time,
+            arm,
+            out,
+            err,
+            ..
+        } = call;
+        let (ws, fallback_tmp, waits) = match &workspace {
+            Ok(w) => (w.root.clone(), w.fallback_tmp.clone(), w.waits),
+            Err(_) => (Vec::new(), Vec::new(), Waits::product()),
+        };
+        let held = held::Guard::new(&ws, &fallback_tmp, &pid, waits);
+        let track = arm.is_some() || crate::registry::app_handled();
         Drv {
-            fname: fname.to_vec(),
-            ws: Vec::new(),
-            name: name.to_vec(),
-            place: place.to_vec(),
+            fname,
+            ws,
+            name,
+            place,
             sd: Sd::default(),
             wait,
+            waits,
+            fallback_tmp,
+            workspace,
+            input,
+            help,
+            move_token,
+            stop,
+            pid,
+            start_token,
+            nonce,
+            local_time,
+            arm,
             fb_served: false,
-            out: None,
+            out,
+            err,
             cache: None,
+            held,
+            change: crate::registry::change_id(),
+            track,
+            freeze,
         }
     }
 
-    /// The one fixed stderr line of a refusal, then the call ends.
-    pub fn refuse(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
+    /// Registers the guard cell cleanup hold when the shell or app handler is armed.
+    pub(crate) fn ensure_hold(&self) {
+        if self.track {
+            self.held.ensure_hold();
+        }
+    }
+
+    /// Records that a batch that could not be rolled back keeps its lock and stage and names
+    /// itself.
+    pub(crate) fn retain_lock_notice(&mut self) {
+        let ns = self.sd.ns.clone();
+        self.held.with(|st| {
+            st.retain_lock = true;
+            if st.notice.is_none() {
+                st.notice = Some(held::notice_line(&ns));
+            }
+        });
+    }
+
+    fn into_answer(mut self, end: End) -> Answer {
+        self.settle();
+        let stdout = self.out.bytes();
+        let stderr = self.err.bytes();
+        Answer {
+            rc: end.0,
+            stdout,
+            stderr,
+        }
+    }
+
+    /// The one fixed stderr line of a refusal, then its exit code.
+    pub fn refuse(&mut self, rc: i32, code: &str, msg: &[u8]) -> End {
         let line = crate::fail::Refusal::new(rc, code, msg).render(&self.fname);
-        let _ = std::io::stderr().write_all(&line);
-        finish(rc)
+        let _ = self.err.write_all(&line);
+        End(rc)
     }
 
     /// A batch's one failure line, framed by its action.
     pub fn batch_refuse(
-        &self,
+        &mut self,
         rc: i32,
         n: usize,
         op: &[u8],
         key: &[u8],
         code: &str,
         msg: &[u8],
-    ) -> ! {
+    ) -> End {
         let line = q(&[
             b"store.batch: error: action ",
             n.to_string().as_bytes(),
@@ -242,25 +270,20 @@ impl Drv {
             code.as_bytes(),
             b")\n",
         ]);
-        let _ = std::io::stderr().write_all(&line);
-        finish(rc)
+        let _ = self.err.write_all(&line);
+        End(rc)
     }
 
     /// Bytes of the answer on stdout; an output that refuses them refuses the call rc 2.
-    pub fn answer(&mut self, b: &[u8]) {
-        if self.out.is_none() {
-            match stdout_writer() {
-                Ok(w) => self.out = Some(w),
-                Err(_) => self.refuse(2, WRITE, b"the answer cannot be written"),
-            }
+    pub fn answer(&mut self, b: &[u8]) -> Result<(), End> {
+        if self.out.write_all(b).is_err() {
+            return Err(self.refuse(2, WRITE, b"the answer cannot be written"));
         }
-        if self.out.as_mut().is_some_and(|w| w.write_all(b).is_err()) {
-            self.refuse(2, WRITE, b"the answer cannot be written");
-        }
+        Ok(())
     }
 
     /// The one notice line of a read that served a key from the fallback root.
-    pub fn notice(&self) {
+    pub fn notice(&mut self) {
         if self.fb_served {
             let line = q(&[
                 &self.fname,
@@ -268,7 +291,22 @@ impl Drv {
                 &self.sd.ns,
                 b"' was read from its deprecated fallback root\n",
             ]);
-            let _ = std::io::stderr().write_all(&line);
+            let _ = self.err.write_all(&line);
+        }
+    }
+
+    /// The call's end once it answered: what it holds given back, then rc 0.
+    pub fn done(&mut self) -> End {
+        self.settle();
+        End(0)
+    }
+
+    /// Gives back what the call holds now, then appends the retained notice line when the
+    /// call failed to roll a batch back.
+    pub fn settle(&mut self) {
+        self.held.settle();
+        if let Some(line) = self.held.take_notice() {
+            let _ = self.err.write_all(&line);
         }
     }
 
@@ -276,14 +314,19 @@ impl Drv {
     /// validating or refusing them: the front door validated the declaration already. From here
     /// a hangup, interrupt, or termination cleans up and exits 129, 130, or 143. A data read
     /// first settles a batch a dead writer left.
-    pub fn store_data(&mut self, fname: &[u8], ns: &[u8]) {
+    pub fn store_data(&mut self, fname: &[u8], ns: &[u8]) -> Result<(), End> {
         self.fname = fname.to_vec();
-        let ws = match find_workspace_root() {
-            Ok(ws) => ws,
-            Err(e) => self.refuse(e.rc(), e.code(), &e.message()),
+        let lookup = match &self.workspace {
+            Ok(w) => Ok(w.root.clone()),
+            Err(e) => Err((e.rc(), e.code(), e.message())),
         };
-        state().ws = ws.clone();
-        TRAPS.call_once(|| crate::sys::on_signals(on_signal));
+        let ws = match lookup {
+            Ok(ws) => ws,
+            Err((rc, code, msg)) => return Err(self.refuse(rc, code, &msg)),
+        };
+        if let Some(arm) = self.arm {
+            arm();
+        }
         let with_unsearched = matches!(fname, b"storage.leftovers" | b"storage.sweep");
         let f = store_data::raw_facts(&ws, ns, with_unsearched);
         self.sd = Sd {
@@ -301,9 +344,12 @@ impl Drv {
             }
         }
         self.ws = ws;
+        let ns = self.sd.ns.clone();
+        self.held.with(|st| st.ns = ns);
         if matches!(fname, b"store.list" | b"store.get" | b"store.scan") {
-            self.recover_for_read();
+            self.recover_for_read()?;
         }
+        Ok(())
     }
 
     /// The posix mapping of a validated key in the root.
@@ -323,11 +369,14 @@ impl Drv {
     /// locks stands, its holder pid lives and equals the token the resolver passed on
     /// (CTX_STORAGE_MOVE), and the marker names this driver as the target.
     pub fn move_own(&self) -> bool {
-        let token = env_bytes("CTX_STORAGE_MOVE");
+        let token = &self.move_token;
         if token.is_empty() || !token.iter().all(u8::is_ascii_digit) {
             return false;
         }
-        let mark = q(&[&lock_dir(&self.ws), b"/storage-moving"]);
+        let mark = q(&[
+            &lock_dir_of(&self.ws, &self.fallback_tmp),
+            b"/storage-moving",
+        ]);
         if !is_dir(&mark) {
             return false;
         }
@@ -336,9 +385,13 @@ impl Drv {
             b.split(|&c| c == b'\n').next().unwrap_or_default().to_vec()
         };
         let pid = first(b"pid");
-        pid == token
-            && first(b"target") == self.name
+        pid.as_slice() == token.as_slice()
+            && first(b"target").as_slice() == self.name.as_slice()
             && crate::sys::alive_since(&pid, &q(&[&mark, b"/pid"]))
+    }
+
+    pub fn out_write(&mut self, b: &[u8]) -> std::io::Result<()> {
+        self.out.write_all(b)
     }
 }
 
@@ -346,10 +399,9 @@ pub(crate) use crate::text::driver_esc as esc;
 
 /// Lines of the standard input as the shell's read -r gives them: split at newlines, a last
 /// line without one still read, NUL bytes dropped.
-pub(crate) fn stdin_lines() -> Vec<Vec<u8>> {
-    use std::io::Read;
+pub(crate) fn stdin_lines(input: &mut dyn Read) -> Vec<Vec<u8>> {
     let mut all = Vec::new();
-    let _ = std::io::stdin().lock().read_to_end(&mut all);
+    let _ = input.read_to_end(&mut all);
     all.retain(|&c| c != 0);
     let mut lines: Vec<Vec<u8>> = all.split(|&c| c == b'\n').map(|l| l.to_vec()).collect();
     if lines.last().is_some_and(|l| l.is_empty()) {
@@ -361,6 +413,45 @@ pub(crate) fn stdin_lines() -> Vec<Vec<u8>> {
 /// The payload decode of the batch's key= and the search's query=: \n, \t, \r, and any other
 /// escaped byte as itself, a lone trailing backslash dropped.
 pub(crate) use crate::text::unescape;
+
+/// Runs one file driver call over the values handed in. Answers the exit code, the answer's
+/// bytes, and the error's bytes; ends no process; the guard gives back what the call held on
+/// every way out, a panic included, rolling back before it releases the lock.
+pub fn call(call: Call<'_>) -> Answer {
+    call_gated(call, None)
+}
+
+/// Runs one file driver call with the front door's freeze gate carried in, checked again after
+/// the in-memory driver wait and before the namespace lock is taken on disk.
+pub(crate) fn call_gated(call: Call<'_>, gate: Option<FreezeGate>) -> Answer {
+    let cmd = call.args.first().cloned().unwrap_or_default();
+    let rest: Vec<Vec<u8>> = call.args.iter().skip(1).cloned().collect();
+    let wait = match &call.workspace {
+        Ok(w) => w.waits.lock,
+        Err(_) => Waits::product().lock,
+    };
+    let mut d = match gate {
+        Some(g) => Drv::new_gated(call, wait, Some(g)),
+        None => Drv::new(call, wait),
+    };
+    let end = call::dispatch(&mut d, &cmd, &rest);
+    d.into_answer(end)
+}
+
+/// A failing input reader handed to a direct call or built at the edge when the standard input
+/// cannot be taken: every read answers the same error.
+pub(crate) struct FailingRead {
+    kind: std::io::ErrorKind,
+    msg: String,
+}
+
+impl Read for FailingRead {
+    fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::new(self.kind, self.msg.clone()))
+    }
+}
+
+static EDGE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// The posix driver's entry: the six store functions, and the capability, health, place,
 /// leftovers, sweep, promote, and cond commands, over the namespace the arguments name.
@@ -379,57 +470,57 @@ pub fn main(args: &[OsString]) -> i32 {
 /// the core entry's name and no place.
 pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
-    let cmd = a.first().cloned().unwrap_or_default();
-    let rest: Vec<Vec<u8>> = a.iter().skip(1).cloned().collect();
-    let mut d = Drv::new(&cmd, crate::LOCK_WAIT, name, place);
-    match cmd.as_slice() {
-        b"capability" => {
-            let card = q(&[
-                b"{\"driver\":\"",
-                &esc(&d.name),
-                b"\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}",
-            ]);
-            d.answer(&card);
-            d.answer(b"\n");
-            0
+    let pwd = crate::sys::shell_pwd();
+    let workspace = crate::drawer::find(&pwd).map(|drawer| {
+        let root = crate::drawer::workspace_root(&drawer);
+        Workspace {
+            root,
+            drawer,
+            fallback_tmp: edge_fallback_tmp(),
+            waits: Waits::product(),
         }
-        b"store.list" => read::list(&mut d, &rest),
-        b"store.get" => read::get(&mut d, &rest),
-        b"store.put" => write::put(&mut d, &rest),
-        b"store.delete" => write::delete(&mut d, &rest),
-        b"store.cond" => write::cond(&mut d, &rest),
-        b"store.batch" => batch::batch(&mut d, &rest),
-        b"store.scan" => read::scan(&mut d, &rest),
-        b"store.promote" => write::promote(&mut d, &rest),
-        b"storage.health" | b"storage.leftovers" | b"storage.place" => {
-            if rest.is_empty() {
-                d.refuse(1, INVALID, &q(&[&cmd, b" takes the namespace"]));
-            }
-            if rest.len() > 1 {
-                d.refuse(1, INVALID, &q(&[b"unexpected argument '", &rest[1], b"'"]));
-            }
-            match cmd.as_slice() {
-                b"storage.health" => read::health(&mut d, &rest[0]),
-                b"storage.place" => read::place(&mut d, &rest[0]),
-                _ => sweep::leftovers(&mut d, &rest[0]),
-            }
-        }
-        b"storage.healths" => {
-            if rest.is_empty() {
-                d.refuse(1, INVALID, &q(&[&cmd, b" takes the namespaces"]));
-            }
-            read::healths(&mut d, &rest)
-        }
-        b"storage.sweep" => sweep::sweep(&mut d, &rest),
-        _ => d.refuse(
-            2,
-            "ERR_CAPABILITY_UNSUPPORTED",
-            &q(&[b"unknown function '", &cmd, b"'"]),
-        ),
-    }
-}
-
-/// The call's end once it answered: what it holds given back, then rc 0.
-pub(crate) fn done() -> i32 {
-    finish(0)
+    });
+    let help = env_bytes("CTX_HELP") == b"1";
+    let move_token = env_bytes("CTX_STORAGE_MOVE");
+    let scratch_root = env_bytes("CTX_SCRATCH_ROOT");
+    let stop = Stop::from_edge(&env_bytes("CTX_BATCH_TEST_STOP"));
+    let pid_num = std::process::id();
+    let pid = pid_num.to_string().into_bytes();
+    let start_token = crate::sys::own_start_token();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let seq = EDGE_SEQ.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::Relaxed);
+    let nonce = Nonce::edge(nanos ^ (u64::from(pid_num) << 32) ^ seq);
+    let mut input: Box<dyn Read> = match crate::sys::stdin_reader() {
+        Ok(r) => r,
+        Err(e) => Box::new(FailingRead {
+            kind: e.kind(),
+            msg: e.to_string(),
+        }),
+    };
+    let out = Sink::live(crate::sys::stdout_writer_send());
+    let err = Sink::live(Ok(Box::new(std::io::stderr())));
+    let arm_fn: fn() = signal::arm_hook;
+    let arm: &(dyn Fn() + Sync) = &arm_fn;
+    let c = Call {
+        workspace,
+        name: name.to_vec(),
+        place: place.to_vec(),
+        args: &a,
+        input: &mut *input,
+        help,
+        move_token,
+        scratch_root,
+        stop,
+        pid,
+        start_token,
+        nonce,
+        local_time: crate::sys::local_time,
+        arm: Some(arm),
+        out,
+        err,
+    };
+    call(c).rc
 }

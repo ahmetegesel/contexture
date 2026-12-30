@@ -769,7 +769,7 @@ fn record_landing_refusal_relays_the_store_batch_refusal_line_and_rc() {
         ),
     ];
     for (mode, line, want) in cases {
-        let _wrapped = support::wrapper_mode(mode, line, &case.root);
+        let _wrapped = support::wrapper_mode(&case.root, mode, line, &case.root);
         let (out, err, rc) = case.record(&["r-unit", "--what=never lands"]);
         assert!(
             out.is_empty(),
@@ -3135,6 +3135,7 @@ fn store_check_leftovers_newline_name_sweep_refuses_and_failed_upkeep_frame() {
     store_clean_fixture(&failed);
     {
         let _wrapped = support::wrapper_fail(
+            &failed.root,
             "storage.leftovers",
             "storage.leftovers: error: the driver is gone (ERR_STORAGE_READ)",
             2,
@@ -3150,6 +3151,7 @@ fn store_check_leftovers_newline_name_sweep_refuses_and_failed_upkeep_frame() {
     }
     {
         let _wrapped = support::wrapper_fail(
+            &failed.root,
             "storage.sweep",
             "storage.sweep: error: 1 entry whose name holds a newline lies in the sweep's reach (ERR_STORAGE_READ)",
             2,
@@ -3590,7 +3592,7 @@ fn migrate_refuses_missing_unit_module_data_script_before_the_declaration_read()
     let log = case.root.join("resolver-calls.log");
     std::fs::write(&log, b"").expect("the empty call log");
     let before = case.snapshot_files(".contexture/units");
-    let _wrapped = support::wrapper_log(&log);
+    let _wrapped = support::wrapper_log(&case.root, &log);
     let got = case.migrate(&["--sweep", "--all"]);
     failed(
         "migrate missing data script",
@@ -3927,7 +3929,8 @@ fn migrate_sweep_refusal_midway_prints_stopped_lines_total_stamp_and_keeps_earli
     write_under(&case, ".contexture/units/g-c/notes.txt", b"c");
     let line = "storage.sweep: error: the sweep could not move one of the stray files (3 items swept before it) (ERR_STORAGE_WRITE)";
     let got = {
-        let _wrapped = support::wrapper_fail_on("storage.sweep", "--prefix=g-b/", line, 2);
+        let _wrapped =
+            support::wrapper_fail_on(&case.root, "storage.sweep", "--prefix=g-b/", line, 2);
         case.migrate(&["--sweep", "--all"])
     };
     assert_eq!(got.2, 2, "midway refusal rc, stdout: {}", text(&got.0));
@@ -3992,7 +3995,7 @@ fn migrate_sweep_undeclared_state_precheck_refuses_every_form_before_any_walk() 
     let before = case.snapshot_files(".contexture/units");
     let line = "unit.sweep: error: the installed unit declaration does not declare the state unsearched, so the sweep would take every unit's state for a key outside the document rules; it swept nothing (install the whole unit module first) (ERR_INVALID_ARGUMENT)\n";
     {
-        let _wrapped = support::wrapper_log(&log);
+        let _wrapped = support::wrapper_log(&case.root, &log);
         for args in [
             &["--sweep", "--dry-run", "--all"][..],
             &["--sweep", "--all"][..],
@@ -4049,7 +4052,8 @@ fn migrate_sweep_run_total_adds_items_swept_before_in_delete_and_dry_forms() {
     write_under(&case, ".contexture/units/g-c/notes.txt", b"c");
     let line = "storage.sweep: error: the sweep could not move one of the stray files (3 items swept before it) (ERR_STORAGE_WRITE)";
     let got = {
-        let _wrapped = support::wrapper_fail_on("storage.sweep", "--prefix=g-b/", line, 2);
+        let _wrapped =
+            support::wrapper_fail_on(&case.root, "storage.sweep", "--prefix=g-b/", line, 2);
         case.migrate(&["--sweep", "--delete", "--all"])
     };
     assert_eq!(got.2, 2, "delete midway rc, stdout: {}", text(&got.0));
@@ -4231,7 +4235,7 @@ fn list_nudge_refusing_probe_prints_nothing_marks_day_and_unmarkable_drawer_prob
     let log = case.root.join("resolver-calls.log");
     clear_calls(&log);
     let line = "storage.leftovers: error: the probe refused for the test (ERR_STORAGE_READ)";
-    let _wrapped = support::wrapper_fail_log("storage.leftovers", line, 2, &log);
+    let _wrapped = support::wrapper_fail_log(&case.root, "storage.leftovers", line, 2, &log);
     let got = case.list(&[]);
     assert_eq!(got.2, 0, "refusing probe rc: {}", text(&got.1));
     assert_eq!(text(&got.0), clean, "refusing probe stdout");
@@ -4273,7 +4277,7 @@ fn list_nudge_refusing_probe_prints_nothing_marks_day_and_unmarkable_drawer_prob
     std::fs::create_dir_all(stamp_path(&blocked)).expect("the blocked mark folder");
     let blocked_log = blocked.root.join("resolver-calls.log");
     clear_calls(&blocked_log);
-    let _blocked_wrapped = support::wrapper_log(&blocked_log);
+    let _blocked_wrapped = support::wrapper_log(&blocked.root, &blocked_log);
     let got = blocked.list(&[]);
     assert_eq!(got.2, 0, "unmarkable drawer rc: {}", text(&got.1));
     assert_eq!(text(&got.0), clean, "unmarkable drawer stdout");
@@ -4358,6 +4362,7 @@ fn list_nudge_measure_lands_only_over_listings_own_claim() {
     write_under(&swept, ".contexture/units/ln-a/notes.txt", b"12345");
     {
         let _wrapped = support::wrapper_mutate_leftovers(
+            &swept.root,
             &stamp_path(&swept),
             "sweep_clear",
             "2026-09-27",
@@ -4391,8 +4396,13 @@ fn list_nudge_measure_lands_only_over_listings_own_claim() {
     plant_ln_leftovers(&claimed);
     let other = "2026-09-27 probing 1";
     {
-        let _wrapped =
-            support::wrapper_mutate_leftovers(&stamp_path(&claimed), "claim", other, None);
+        let _wrapped = support::wrapper_mutate_leftovers(
+            &claimed.root,
+            &stamp_path(&claimed),
+            "claim",
+            other,
+            None,
+        );
         let got = claimed.list(&[]);
         assert_eq!(got.2, 0, "claim race rc: {}", text(&got.1));
         assert_eq!(text(&got.0), clean, "claim race stdout");
@@ -4421,7 +4431,7 @@ fn list_nudge_throttles_same_day_and_repeats_on_an_earlier_day() {
     plant_ln_leftovers(&case);
     let log = case.root.join("resolver-calls.log");
     clear_calls(&log);
-    let _wrapped = support::wrapper_log(&log);
+    let _wrapped = support::wrapper_log(&case.root, &log);
     let first = case.list(&[]);
     assert_eq!(first.2, 0, "throttle first rc: {}", text(&first.1));
     assert_eq!(text(&first.0), clean, "throttle first stdout");
@@ -7357,6 +7367,7 @@ fn data_door_get_fingerprint_keeps_earlier_lines_before_a_failing_key_and_its_co
     case.write(".contexture/notes/r1", b"one\n");
     case.write(".contexture/notes/r2", b"two\n");
     let _fail = support::wrapper_fail_on(
+        &case.root,
         "store.get",
         "r2",
         "store.get: error: stubbed store.get failure (ERR_STORAGE_READ)",
@@ -7483,7 +7494,8 @@ fn data_batch_child() {
         root: root_bytes,
     };
     let mut out = ctx_engine::stream::Output::capture();
-    let rc = ctx_engine::data::main(&drawer, &args, &mut out);
+    let app = ctx_engine::inputs::app(&drawer);
+    let rc = ctx_engine::data::main(&drawer, &app, &args, &mut out);
     use std::io::Write;
     let mut stdout = std::io::stdout();
     let _ = stdout.write_all(support::DATA_START);
@@ -9606,7 +9618,6 @@ fn census_required(tables: &CensusTables) -> Vec<String> {
 fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
     use ctx_engine::inputs::Inputs;
     use ctx_engine::stream::Output;
-    let inputs: Inputs = case.inputs();
     let words: Vec<Vec<u8>> = argv.iter().map(|a| a.as_bytes().to_vec()).collect();
     let mut out = Output::capture();
     let module = argv.first().copied().unwrap_or("");
@@ -9619,6 +9630,7 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
     if drawer_hook {
         case.use_noop_drawer_hook();
     }
+    let inputs: Inputs = case.inputs();
     if module == "unit" && verb == "lane" {
         let args = &words[2..];
         let report = args.first().map(Vec::as_slice) == Some(b"report");
@@ -10830,6 +10842,7 @@ fn direct_verb_output_census_refusals() {
         let ns_got;
         {
             let _wrapped = support::wrapper_mode(
+                &rb_ns.root,
                 "own",
                 Some("store.batch: error: the storage layer's namespace 'unit' is locked (60 s timeout) (ERR_STORAGE_LOCKED)"),
                 &rb_ns.root,
@@ -11064,6 +11077,131 @@ fn direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds() {
         units_snapshot(&case),
         before,
         "a refused walk changed a unit artifact"
+    );
+}
+
+fn address_outcome_for(case: &support::Case, value: &[u8]) -> ctx_core::contract::AddressOutcome {
+    let inputs = case.inputs();
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let r = ctx_core::contract::Ref::new(value).expect("a full ref");
+    match ctx_loop::address::answer(&store, &inputs.ctx_bin, &r) {
+        ctx_core::contract::Ask::Address { answer, .. } => answer.expect("the probe answers"),
+        other => panic!("expected an address answer, got {other:?}"),
+    }
+}
+
+#[test]
+fn store_probe_parity_with_ctx_store_get() {
+    let _serial = support::serial();
+    let case = support::case("store-probe-parity");
+    assert_eq!(
+        case.store(
+            "put",
+            &[
+                "containers/notes",
+                "--description=the notes",
+                "--minting=given",
+                "--add-fields=what: required line",
+            ]
+        )
+        .2,
+        0
+    );
+    assert_eq!(case.store("put", &["notes/live", "--what=hello"]).2, 0);
+    assert_eq!(case.store("put", &["notes/gone", "--what=bye"]).2, 0);
+    assert_eq!(case.store("delete", &["notes/gone", "--why=gone"]).2, 0);
+    case.write(
+        ".contexture/store/containers/legacy",
+        b"description: \"the legacy\"\nminting: \"given\"\nfields: \"what: required line\"\nretired: \"r1\"\n",
+    );
+    case.write(".contexture/store/_decl/bad", b"not a record\n");
+    case.write(
+        ".contexture/store/_decl/strict",
+        b"module: \"store\"\nparent: \"\"\nname: \"strict\"\ndescription: \"strict\"\nminting: \"given\"\nfields: \"what: required line\"\n_born: \"2026-12-25T09:00:00.000000Z\"\n_changed: \"2026-12-25T09:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    case.write(".contexture/store/strict/s1", b"broken line\n");
+    case.write(".contexture/store/ghost/g1", b"what: \"ghost\"\n");
+    let cases: &[(&str, bool)] = &[
+        ("store#notes/live", true),
+        ("store#notes/gone", true),
+        ("store#legacy/r1", true),
+        ("store#containers/notes", true),
+        ("store#containers/nope", false),
+        ("store#notes/nope", false),
+        ("store#notes/live/extra", false),
+        ("store#notes/", false),
+        ("store#/notes/live", false),
+        ("store#containers", false),
+        ("store#notes", false),
+        ("store#ghost/g1", false),
+        ("store#bad/x", false),
+        ("store#strict/s1", false),
+        ("store#--help", false),
+    ];
+    for (value, seen) in cases {
+        let raw = value.strip_prefix("store#").expect("a store path");
+        let got = case.store_raw("get", &[raw.as_bytes().to_vec()]);
+        let engine_seen = got.2 == 0;
+        let probe = address_outcome_for(&case, value.as_bytes());
+        let want_probe = if *seen {
+            ctx_core::contract::AddressOutcome::Seen
+        } else {
+            ctx_core::contract::AddressOutcome::Missing
+        };
+        assert_eq!(
+            engine_seen,
+            *seen,
+            "{value}: engine store get rc {} stderr {}",
+            got.2,
+            text(&got.1)
+        );
+        assert_eq!(probe, want_probe, "{value}: local store probe");
+    }
+}
+
+#[test]
+fn a_write_whose_refs_are_core_owners_starts_no_reference_child() {
+    let _serial = support::serial();
+    let case = seed_ref_case("core-ref-zero-child");
+    assert_eq!(
+        case.store(
+            "put",
+            &[
+                "containers/crate",
+                "--description=crate",
+                "--minting=given",
+                "--add-fields=what: required line",
+            ]
+        )
+        .2,
+        0
+    );
+    assert_eq!(case.store("put", &["crate/r1", "--what=hello"]).2, 0);
+    let child_log = case.root.join("children.log");
+    let child_text = child_log.to_string_lossy().into_owned();
+    let _env = support::set_env("CTX_TEST_CHILD_LOG", &child_text);
+    let baseline = case.task(&["add", "e3-unit", "plain-task", "--objective=no refs"]);
+    assert_eq!(baseline.2, 0, "baseline task rc: {}", text(&baseline.1));
+    let base_children = std::fs::read_to_string(&child_log)
+        .unwrap_or_default()
+        .lines()
+        .count();
+    let _ = std::fs::remove_file(&child_log);
+    let with_refs = case.task(&[
+        "add",
+        "e3-unit",
+        "core-refs-task",
+        "--objective=core refs",
+        "--refs=unit#e3-unit/task/e3-task, store#crate/r1",
+    ]);
+    assert_eq!(with_refs.2, 0, "core refs task rc: {}", text(&with_refs.1));
+    let ref_children = std::fs::read_to_string(&child_log)
+        .unwrap_or_default()
+        .lines()
+        .count();
+    assert_eq!(
+        ref_children, base_children,
+        "a write whose refs are core owners started a reference child: baseline {base_children}, with refs {ref_children}"
     );
 }
 
@@ -14203,5 +14341,257 @@ fn help_usage_alias_resolution_gone_lines_texts_and_refusals_answer_as_built() {
     assert_eq!(
         String::from_utf8_lossy(out.err_text()),
         "refused: rhythm write: the text is no rhythm, line 5: the stamp line reads not as the generated hint for work; write @rhythm work at column 0 with use when, activation, and numbered steps (stdin)\n"
+    );
+}
+
+// S4-B app threading: the app values are built once at the edge, every store opens over them,
+// and the private door hands the app's ctx binary value to its checked reference walk.
+#[test]
+fn app_edge_snapshots_env_and_verbs_hold_the_handed_inputs() {
+    let _serial = support::serial();
+    let case = support::case("app-edge-snapshot");
+    case.unit("snap-u");
+    let _posix = support::set_env("CTX_STORAGE_DRIVER", "posix");
+    let app = ctx_engine::inputs::app(&case.drawer);
+    let inputs = case.inputs();
+    let _other = support::set_env("CTX_STORAGE_DRIVER", "ghost");
+    let gathered = ctx_engine::inputs::gather(&app);
+    assert_eq!(app.edge.env_driver, b"posix".to_vec(), "edge snapshot");
+    assert_eq!(gathered.storage_driver, b"posix".to_vec(), "gather driver");
+    assert_eq!(gathered.opened.root, case.root_bytes, "gather root");
+    let store = ctx_loop::store::Store::open(&app.opened, &app.edge, b"unit");
+    assert!(store.list(b"").is_ok(), "store from app values reads");
+    let mut out = ctx_engine::stream::Output::capture();
+    let rc = ctx_engine::unit_verbs::list::run(&inputs, &[], &mut out);
+    assert_eq!(rc, 0, "list rc, stderr: {}", text(out.err_text()));
+    assert!(text(out.out_text()).contains("snap-u"), "list answer");
+}
+
+#[test]
+fn app_sources_open_every_store_from_the_app_values() {
+    fn rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("source folder") {
+            let p = entry.expect("source entry").path();
+            if p.is_dir() {
+                rs_files(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    rs_files(&manifest.join("src"), &mut files);
+    rs_files(&manifest.join("../record/src"), &mut files);
+    for f in &files {
+        let src = std::fs::read_to_string(f).expect("source read");
+        let rel = f.display().to_string();
+        for banned in [
+            "Store::open(&inputs.root",
+            "Store::open(root,",
+            "Store::open(&d.root",
+            "Store::open(ws,",
+            "Store::open(&self.ws",
+            "Store::open(&self.d.root",
+            "store_data::call(",
+        ] {
+            assert!(!src.contains(banned), "{rel} still holds {banned}");
+        }
+    }
+    let engine = manifest.join("src");
+    let inputs_rs = std::fs::read_to_string(engine.join("inputs.rs")).expect("inputs.rs");
+    assert!(inputs_rs.contains("pub struct App {"));
+    assert!(inputs_rs.contains("pub fn app(d: &Drawer) -> App {"));
+    assert!(inputs_rs.contains("pub fn gather(app: &App) -> Inputs {"));
+    let ctx_rs = std::fs::read_to_string(engine.join("ctx.rs")).expect("ctx.rs");
+    assert!(ctx_rs.contains("let app = crate::inputs::app(d);"));
+    assert!(!ctx_rs.contains("inputs::gather(&d.root"));
+    let migrate_rs = std::fs::read_to_string(engine.join("migrate.rs")).expect("migrate.rs");
+    assert_eq!(migrate_rs.matches(".with_help(dry)").count(), 2);
+    assert!(!migrate_rs.contains("set_var(\"CTX_HELP\""));
+    assert!(!migrate_rs.contains("remove_var(\"CTX_HELP\""));
+    let record_lib =
+        std::fs::read_to_string(manifest.join("../record/src/lib.rs")).expect("record lib.rs");
+    assert!(record_lib.contains("Store::new(&opened, &edge, argv0)"));
+    assert!(record_lib.contains("store_root()"));
+    let search_rs = std::fs::read_to_string(engine.join("search.rs")).expect("search.rs");
+    let modes = search_rs
+        .split("fn modes_list(")
+        .nth(1)
+        .and_then(|s| s.split("/// The registry's names").next())
+        .expect("modes_list slice");
+    assert!(modes.contains("store.modes()"));
+    assert!(!modes.contains("Command::new"));
+    let unit_search_rs =
+        std::fs::read_to_string(engine.join("unit_verbs/search.rs")).expect("unit search.rs");
+    let umodes = unit_search_rs
+        .split("fn modes(inputs:")
+        .nth(1)
+        .expect("unit modes slice");
+    assert!(umodes.contains("store.modes()"));
+    assert!(!umodes.contains("Command::new"));
+    let verbs_rs =
+        std::fs::read_to_string(engine.join("package/verbs.rs")).expect("package verbs.rs");
+    let kept = verbs_rs
+        .split("fn kept(&self)")
+        .nth(1)
+        .and_then(|s| s.split("fn list(&self").next())
+        .expect("kept slice");
+    assert!(kept.contains("store_data::retained"));
+    assert!(!kept.contains("store-data"));
+}
+
+#[test]
+fn app_migrate_dry_run_reads_through_the_case_store() {
+    let _serial = support::serial();
+    let case = support::case("app-migrate-dry");
+    case.unit("mig-u");
+    let got = case.cli(&["migrate", "--dry-run"]);
+    assert_eq!(got.2, 0, "migrate dry rc, stderr: {}", text(&got.1));
+    assert!(text(&got.0).contains("dry run:"), "migrate dry stdout");
+    assert!(
+        text(&got.0).contains("u: unit 1"),
+        "migrate dry plan reads the unit through the opened store: {}",
+        text(&got.0)
+    );
+}
+
+#[test]
+fn app_private_door_record_write_uses_the_app_ctx_bin_for_extension_refs() {
+    let _serial = support::serial();
+    let case = support::case("data-ctx-bin");
+    plant_notes_data(&case);
+    case.write(
+        ".contexture/notes/_decl/note",
+        b"module: \"notes\"\nparent: \"\"\nname: \"note\"\ndescription: \"a note in notes\"\nminting: \"given\"\nfields: \"what: required block\"\n_born: \"2026-12-25T09:00:00.000000Z\"\n_changed: \"2026-12-25T09:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    case.write(
+        ".contexture/units/e3-unit.md",
+        record_unit_with_stamp("e3-unit", None).as_bytes(),
+    );
+    let declared = case.store(
+        "put",
+        &[
+            "containers/crate",
+            "--description=crate",
+            "--minting=given",
+            "--add-fields=what: required line",
+        ],
+    );
+    assert_eq!(declared.2, 0, "store declare rc: {}", text(&declared.1));
+    let written = case.store("put", &["crate/r1", "--what=hello"]);
+    assert_eq!(written.2, 0, "store put rc: {}", text(&written.1));
+    let fake = support::fake_owner_ctx();
+    let name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
+    let dest = case.root.join(".contexture").join(name);
+    std::fs::copy(&fake, &dest).expect("the fake ctx entry");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))
+            .expect("the fake ctx mode");
+    }
+    case.write("note.txt", b"local file\n");
+    let log = case.root.join("fake-ctx.log");
+    let log_text = log.to_string_lossy().into_owned();
+    let _log_env = support::set_env("CTX_FAKE_CTX_LOG", &log_text);
+    let created = support::data_door_child(
+        &case,
+        "notes",
+        &["record-write"],
+        b"item=record\ncontainer=note\naddress=d1\nif-version=absent\nwhat ::\n  the body\nref: \"docs#workspace/the-record/the-record-r999\"\n",
+    );
+    assert_eq!(created.2, 0, "extension ref rc: {}", text(&created.1));
+    assert_eq!(text(&created.1), "", "extension ref stderr");
+    let calls = text(&std::fs::read(&log).unwrap_or_default());
+    assert!(
+        calls.lines().any(|l| l == "_owner docs"),
+        "owner class call: {calls}"
+    );
+    assert!(
+        calls
+            .lines()
+            .any(|l| l.starts_with("docs get workspace/the-record/the-record-r999")),
+        "owner get call: {calls}"
+    );
+    std::fs::remove_file(&log).expect("the fake ctx log cleared");
+    let core = support::data_door_child(
+        &case,
+        "notes",
+        &["record-write"],
+        b"item=record\ncontainer=note\naddress=d2\nif-version=absent\nwhat ::\n  the body\nref: \"file#./note.txt\"\n",
+    );
+    assert_eq!(core.2, 0, "core ref rc: {}", text(&core.1));
+    assert_eq!(text(&core.1), "", "core ref stderr");
+    assert!(
+        !log.exists(),
+        "a core reference started the ctx: {}",
+        text(&std::fs::read(&log).unwrap_or_default())
+    );
+    let unit_and_store = support::data_door_child(
+        &case,
+        "notes",
+        &["record-write"],
+        b"item=record\ncontainer=note\naddress=d3\nif-version=absent\nwhat ::\n  the body\nref: \"unit#e3-unit\"\nref: \"store#crate/r1\"\n",
+    );
+    assert_eq!(
+        unit_and_store.2,
+        0,
+        "core unit/store refs rc: {}",
+        text(&unit_and_store.1)
+    );
+    assert_eq!(text(&unit_and_store.1), "", "core unit/store refs stderr");
+    assert!(
+        !log.exists(),
+        "core unit/store references started the ctx: {}",
+        text(&std::fs::read(&log).unwrap_or_default())
+    );
+}
+
+#[test]
+fn app_search_modes_and_diagnose_answer_through_the_opened_store() {
+    let _serial = support::serial();
+    let case = support::case("app-modes");
+    let modes = case.cli(&["search", "--modes"]);
+    assert_eq!(modes.2, 0, "search modes rc, stderr: {}", text(&modes.1));
+    assert!(
+        text(&modes.0).contains("exact      a case-insensitive substring"),
+        "search modes registry: {}",
+        text(&modes.0)
+    );
+    let diag = case.cli(&["unit", "diagnose"]);
+    assert_eq!(diag.2, 0, "diagnose rc, stderr: {}", text(&diag.1));
+    assert!(
+        text(&diag.0).contains("search modes:"),
+        "diagnose modes line: {}",
+        text(&diag.0)
+    );
+}
+
+#[test]
+fn app_migrate_dry_run_leaves_a_dead_writers_batch() {
+    let _serial = support::serial();
+    let case = support::case("app-migrate-dead");
+    case.unit("u");
+    let planted = case.root.join(".contexture/units/u/planted.txt");
+    std::fs::write(&planted, b"planted\n").expect("the planted file");
+    let stage = case.root.join(".contexture/tmp/store-batch.dry-read");
+    std::fs::create_dir_all(&stage).expect("the dead stage");
+    let log = format!(
+        "posix-batch 1 99999999 unit {}\np - .contexture/units/u/planted.txt\n",
+        case.root.display()
+    );
+    std::fs::write(stage.join("log"), log.as_bytes()).expect("the dead batch log");
+    let got = case.cli(&["migrate", "--dry-run"]);
+    assert_eq!(got.2, 0, "migrate dry rc, stderr: {}", text(&got.1));
+    assert!(
+        planted.exists(),
+        "the dry run settled the dead batch's file"
+    );
+    assert!(stage.is_dir(), "the dry run removed the dead batch stage");
+    assert_eq!(
+        text(&std::fs::read(stage.join("log")).expect("the log")),
+        log,
+        "the dry run changed the dead batch log"
     );
 }

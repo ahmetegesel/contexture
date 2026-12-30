@@ -272,7 +272,7 @@ fn unique_units(units: &[Vec<u8>]) -> Vec<Vec<u8>> {
 fn plan_segments(job: &SweepPlan, data: &Data) -> Result<Vec<SweepSegment>, Box<Refusal>> {
     if job.all {
         let listing = Key::new(Vec::new());
-        let keys = match data.prefix_at(&listing, 0) {
+        let keys = match data.prefix(&listing) {
             Some(ListAnswer::Keys(keys)) => keys,
             Some(ListAnswer::Failed(f)) => {
                 return Err(Box::new(Refusal::unreadable(
@@ -286,18 +286,7 @@ fn plan_segments(job: &SweepPlan, data: &Data) -> Result<Vec<SweepSegment>, Box<
         if job.record {
             return Ok(record_segments(keys));
         }
-        let second = match data.prefix_at(&listing, 1) {
-            Some(ListAnswer::Keys(keys)) => keys,
-            Some(ListAnswer::Failed(f)) => {
-                return Err(Box::new(Refusal::unreadable(
-                    Function::UnitSweep,
-                    ReadCall::List,
-                    f.clone(),
-                )))
-            }
-            None => return Err(Box::new(listing_missing())),
-        };
-        return Ok(segments_of(keys, &units_of(second)));
+        return Ok(segments_of(keys, &units_of(keys)));
     }
     let mut segments = Vec::new();
     for unit in &unique_units(&job.units) {
@@ -361,7 +350,7 @@ pub fn decide_sweep_plan(job: &SweepPlan, data: &Data) -> Decision {
     }
     if job.all {
         let listing = Key::new(Vec::new());
-        match data.prefix_at(&listing, 0) {
+        match data.prefix(&listing) {
             None => return Decision::Lacked(Lacked::Prefix { prefix: listing }),
             Some(ListAnswer::Failed(f)) => {
                 return Decision::refused(Refusal::unreadable(
@@ -371,20 +360,6 @@ pub fn decide_sweep_plan(job: &SweepPlan, data: &Data) -> Decision {
                 ))
             }
             Some(ListAnswer::Keys(_)) => {}
-        }
-        if !job.record {
-            let listing = Key::new(Vec::new());
-            match data.prefix_at(&listing, 1) {
-                None => return Decision::Lacked(Lacked::Prefix { prefix: listing }),
-                Some(ListAnswer::Failed(f)) => {
-                    return Decision::refused(Refusal::unreadable(
-                        Function::UnitSweep,
-                        ReadCall::List,
-                        f.clone(),
-                    ))
-                }
-                Some(ListAnswer::Keys(_)) => {}
-            }
         }
         return match plan_segments(job, data) {
             Ok(_) => Decision::Planned(Plan::read()),

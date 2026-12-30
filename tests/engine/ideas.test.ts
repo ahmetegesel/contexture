@@ -419,6 +419,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
       `at: "${at}"`,
       'change: "not_said"',
       'part: "status"',
+      'caller: "module:ideas"',
       'fingerprint: "c530456e5e3ae91ed3e9885318ec1e114a1ce2771dff475b33ed5a33444c3b51"',
       'whole ::',
       '  what ::',
@@ -435,7 +436,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     plant(sb, 'another', old);
     await must(ideas(sb, ['drop', 'another', '--reason=met elsewhere']));
     const dropTrace = readFileSync(join(dataRoot(sb), '_trace/another/1'), 'utf8');
-    expect(dropTrace).toContain('\npart: "status"\nfingerprint: ');
+    expect(dropTrace).toContain('\npart: "status"\ncaller: "module:ideas"\nfingerprint: ');
   });
 
   it('pick and drop refuse a missing pair, a missing idea, and an idea that is not OPEN, writing nothing', async () => {

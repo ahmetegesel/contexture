@@ -100,8 +100,9 @@ Migrates the workspace's record to this ctx's format: a shell-era drawer's forma
 drawer whose runtime entries are links that still resolve but are not the anchor shape, the
 seven as absolute links of their own, takes the one absolute link `.contexture/runtime` and the
 seven entries relative to it, record.format staying 1; a drawer whose seven relative links hang
-on a missing or dangling anchor cannot read its record, and this verb refuses naming the one
-re-point), the
+on a missing or dangling anchor still reads and writes its record, since the core file driver is
+called in process, but this verb refuses before the plan naming the one re-point, because the
+freeze it holds and the hooks it runs start through the placed storage tools), the
 record's root move (every unit still in the storage layer's deprecated root moves whole), the
 pointer rewrite (every REF and REFS value in an old form becomes its full address), and the
 format stamp (record.format 1 and the writing ctx version). The format 0 step backs the runtime
@@ -352,7 +353,13 @@ fn warn(msg: &[u8], sink: &mut Output) {
     sink.put(To::Err, &q(&[b"ctx migrate: note: ", msg, b"\n"]));
 }
 
-pub fn main(d: &Drawer, format: u64, args: &[OsString], sink: &mut Output) -> i32 {
+pub fn main(
+    d: &Drawer,
+    app: &crate::inputs::App,
+    format: u64,
+    args: &[OsString],
+    sink: &mut Output,
+) -> i32 {
     // The freeze's pass is a value handed to the migration's resolver child alone, never an
     // inherited environment token; clear any ambient one so no child sees it.
     std::env::remove_var("CTX_STORAGE_MOVE");
@@ -409,18 +416,20 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString], sink: &mut Output) -> i3
         return refuse_now(1, INVALID, &line, sink);
     }
     if format == 0 || state.pending() {
-        shell_era(d, dry, &state, sink)
+        shell_era(d, app, dry, &state, sink)
     } else {
-        // The one re-point is the unix link shape's remedy: a Windows drawer's entries are plain
-        // files that hold their own bytes, so a missing anchor leaves the record readable and the
-        // plan runs without the anchor step rather than refusing.
+        // The one re-point is the unix link shape's remedy: record reads and writes need no
+        // anchor, since the core file driver is called in process, but the freeze and hooks this
+        // verb starts through the placed entries do; on Windows the entries are plain files that
+        // hold their own bytes, so a missing anchor leaves those started tools able to run and
+        // the plan runs without the anchor step rather than refusing.
         #[cfg(unix)]
         if let Some(line) = crate::anchor::repair_line(&d.dir) {
             return refuse_now(2, b"ERR_DRIVER_NOT_FOUND", &line, sink);
         }
         #[cfg(not(unix))]
         let _ = crate::anchor::repair_line(&d.dir);
-        current(d, dry, &state, sink)
+        current(d, app, dry, &state, sink)
     }
 }
 
@@ -865,7 +874,14 @@ fn configured_driver_extension_refusal(d: &Drawer, sink: &mut Output) -> Result<
     ))
 }
 
-fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan, i32> {
+fn plan(
+    store: &Store,
+    d: &Drawer,
+    app: &crate::inputs::App,
+    state: &State,
+    dry: bool,
+    sink: &mut Output,
+) -> Result<Plan, i32> {
     configured_driver_extension_refusal(d, sink)?;
     let keys = collect_keys(store, sink)?;
     let mut root_units: Vec<Vec<u8>> = Vec::new();
@@ -911,7 +927,7 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
             if from_fallback(store) && !root_units.iter().any(|u| u == unit) {
                 root_units.push(unit.clone());
             }
-            let (_, count) = rewrite_text(&bytes, unit, &d.root);
+            let (_, count) = rewrite_text(&bytes, unit, app);
             if count > 0 {
                 rewrites.push(Held {
                     unit: unit.clone(),
@@ -955,9 +971,11 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
     let records_plan = if shell.is_none() {
         Some(records::plan_records(
             d,
+            app,
             store,
             &keys,
             format,
+            dry,
             state.exists(),
             sink,
         )?)
@@ -1363,24 +1381,15 @@ fn both_refusal(units: &[Vec<u8>], sink: &mut Output) -> i32 {
 }
 
 /// The current-format or resumed run's plan and dry run.
-fn current(d: &Drawer, dry: bool, state: &State, sink: &mut Output) -> i32 {
-    let store = Store::open(&d.root, b"unit");
-    // A dry run is the write-free proof: the plan's reads must not settle a dead writer's batch,
-    // which the storage read does under help mode (CTX_HELP=1) as help writes nothing. A real
-    // run clears an inherited help mode so its own reads recover as a writer does.
-    let saved_help = std::env::var_os("CTX_HELP");
-    if dry {
-        std::env::set_var("CTX_HELP", "1");
-    } else {
-        std::env::remove_var("CTX_HELP");
-    }
-    let planned = plan(&store, d, state, sink);
-    if dry {
-        match saved_help {
-            Some(v) => std::env::set_var("CTX_HELP", v),
-            None => std::env::remove_var("CTX_HELP"),
-        }
-    }
+fn current(
+    d: &Drawer,
+    app: &crate::inputs::App,
+    dry: bool,
+    state: &State,
+    sink: &mut Output,
+) -> i32 {
+    let store = Store::open(&app.opened, &app.edge, b"unit").with_help(dry);
+    let planned = plan(&store, d, app, state, dry, sink);
     let p = match planned {
         Ok(p) => p,
         Err(rc) => return rc,
@@ -1421,18 +1430,18 @@ fn current(d: &Drawer, dry: bool, state: &State, sink: &mut Output) -> i32 {
         }
         return 0;
     }
-    run(d, &store, p, sink)
+    run(d, app, &store, p, sink)
 }
 
 /// The shell era drawer's plan and dry run.
-fn shell_era(d: &Drawer, dry: bool, state: &State, sink: &mut Output) -> i32 {
-    let store = Store::open(&d.root, b"unit");
-    let saved_help = std::env::var_os("CTX_HELP");
-    if dry {
-        std::env::set_var("CTX_HELP", "1");
-    } else {
-        std::env::remove_var("CTX_HELP");
-    }
+fn shell_era(
+    d: &Drawer,
+    app: &crate::inputs::App,
+    dry: bool,
+    state: &State,
+    sink: &mut Output,
+) -> i32 {
+    let store = Store::open(&app.opened, &app.edge, b"unit").with_help(dry);
     // A transplanted drawer can carry its runtime entries as plain files holding the target
     // text (a unix drawer carried through git with core.symlinks false), so no storage child
     // runs before the format 0 step reseeds the machine runtime. The format 0 step plans alone
@@ -1441,14 +1450,8 @@ fn shell_era(d: &Drawer, dry: bool, state: &State, sink: &mut Output) -> i32 {
     let planned = if deferred {
         plan_shell_only(d, state, sink)
     } else {
-        plan(&store, d, state, sink)
+        plan(&store, d, app, state, dry, sink)
     };
-    if dry {
-        match saved_help {
-            Some(v) => std::env::set_var("CTX_HELP", v),
-            None => std::env::remove_var("CTX_HELP"),
-        }
-    }
     let p = match planned {
         Ok(p) => p,
         Err(rc) => return rc,
@@ -1473,7 +1476,7 @@ fn shell_era(d: &Drawer, dry: bool, state: &State, sink: &mut Output) -> i32 {
         }
         return 0;
     }
-    run(d, &store, p, sink)
+    run(d, app, &store, p, sink)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2872,6 +2875,7 @@ fn ensure_parent(at: &[u8]) -> bool {
 
 fn backup(
     d: &Drawer,
+    app: &crate::inputs::App,
     store: &Store,
     state: &State,
     p: &Plan,
@@ -2958,7 +2962,7 @@ fn backup(
             continue;
         }
         let at = q(&[&dir, b"/extensions/", &f.module]);
-        backup_namespace(&d.root, &f.module, &at, sink)?;
+        backup_namespace(app, &f.module, &at, sink)?;
     }
     if let Some(shell) = &p.shell {
         let rt = q(&[&dir, b"/runtime"]);
@@ -3040,13 +3044,13 @@ fn backup(
         backup_loaders(lp, &dir, sink)?;
     }
     if let Some(rec) = &p.records {
-        records::backup_records(d, rec, &dir, sink)?;
+        records::backup_records(d, app, rec, &dir, sink)?;
     }
     state.set_backup(&dir);
     Ok(dir)
 }
 
-fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
+fn run(d: &Drawer, app: &crate::inputs::App, store: &Store, p: Plan, sink: &mut Output) -> i32 {
     if !p.both_roots.is_empty() {
         return both_refusal(&p.both_roots, sink);
     }
@@ -3175,7 +3179,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
         }
         return 0;
     }
-    let backup_dir = match backup(d, store, &state, &p, sink) {
+    let backup_dir = match backup(d, app, store, &state, &p, sink) {
         Ok(b) => b,
         Err(rc) => {
             if let Some(mut f) = freeze {
@@ -3206,7 +3210,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
                 }
             },
             Step::RootMove => root_move(&frozen_store, &p, sink),
-            Step::PointerRewrite => pointer_rewrite(d, &frozen_store, &p, sink),
+            Step::PointerRewrite => pointer_rewrite(d, app, &frozen_store, &p, sink),
             Step::FormatZero => {
                 // The format 0 step's extension reinstalls write their own records through the
                 // shared store, which carries no migration freeze token; release the freeze
@@ -3220,12 +3224,12 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
                         );
                     }
                 }
-                format_zero(d, &p, &backup_dir, &state, sink)
+                format_zero(d, app, &p, &backup_dir, &state, sink)
             }
             Step::Records => {
                 let token = freeze.as_ref().map(|f| f.token().to_vec());
                 match &p.records {
-                    Some(rec) => records::run_records(d, rec, &state, token.as_deref(), sink),
+                    Some(rec) => records::run_records(d, app, rec, &state, token.as_deref(), sink),
                     None => 0,
                 }
             }
@@ -3247,13 +3251,15 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             Step::Cleanup => {
                 let token = freeze.as_ref().map(|f| f.token().to_vec());
                 match &p.records {
-                    Some(rec) => records::cleanup_old(d, rec, &backup_dir, token.as_deref(), sink),
+                    Some(rec) => {
+                        records::cleanup_old(d, app, rec, &backup_dir, token.as_deref(), sink)
+                    }
                     None => 0,
                 }
             }
             Step::ExtensionFormats => {
                 let token = freeze.as_ref().map(|f| f.token().to_vec());
-                extension_formats(d, &p, &backup_dir, token.as_deref(), sink)
+                extension_formats(d, app, &p, &backup_dir, token.as_deref(), sink)
             }
         };
         if outcome != 0 {
@@ -3352,7 +3358,13 @@ fn root_move(store: &Store, p: &Plan, sink: &mut Output) -> i32 {
     0
 }
 
-fn pointer_rewrite(d: &Drawer, store: &Store, p: &Plan, sink: &mut Output) -> i32 {
+fn pointer_rewrite(
+    _d: &Drawer,
+    app: &crate::inputs::App,
+    store: &Store,
+    p: &Plan,
+    sink: &mut Output,
+) -> i32 {
     let mut values = 0usize;
     for h in &p.rewrites {
         let Ok(Some(bytes)) = store.get(&h.key) else {
@@ -3363,7 +3375,7 @@ fn pointer_rewrite(d: &Drawer, store: &Store, p: &Plan, sink: &mut Output) -> i3
                 sink,
             );
         };
-        let (after, count) = rewrite_text(&bytes, &h.unit, &d.root);
+        let (after, count) = rewrite_text(&bytes, &h.unit, app);
         if count > 0 {
             if let Err(f) = store.put(&h.key, &after) {
                 return relay(&q(&[b"cannot write '", &h.key, b"' rewritten"]), &f, sink);
@@ -3537,8 +3549,13 @@ fn stamp_record(file: &[u8], module: &[u8], n: &[u8], sink: &mut Output) -> Resu
 
 /// One module's namespace written whole under the backup: every key and its raw value, the
 /// relative path under the module's folder. A list or read failure stops before the hook.
-fn backup_namespace(root: &[u8], module: &[u8], dir: &[u8], sink: &mut Output) -> Result<(), i32> {
-    let store = Store::open(root, module);
+fn backup_namespace(
+    app: &crate::inputs::App,
+    module: &[u8],
+    dir: &[u8],
+    sink: &mut Output,
+) -> Result<(), i32> {
+    let store = Store::open(&app.opened, &app.edge, module).with_help(false);
     let keys = match store.list(b"") {
         Ok(k) => k,
         Err(f) => {
@@ -3601,6 +3618,7 @@ fn backup_namespace(root: &[u8], module: &[u8], dir: &[u8], sink: &mut Output) -
 /// only writes the number, no hook.
 fn extension_formats(
     d: &Drawer,
+    app: &crate::inputs::App,
     p: &Plan,
     backup_dir: &[u8],
     token: Option<&[u8]>,
@@ -3660,7 +3678,7 @@ fn extension_formats(
                 sink,
             );
         }
-        let lists = match upgrade::land_lists(d, &f.module, token, &stdout, sink) {
+        let lists = match upgrade::land_lists(d, app, &f.module, token, &stdout, sink) {
             Ok(n) => n,
             Err(rc) => return rc,
         };
@@ -3691,7 +3709,14 @@ fn extension_formats(
 /// them in favor of the machine payload's texts and links, refresh the extension lines, reinstall
 /// the installed extensions without their old hooks, seed the LF block, stamp the format, rewrite
 /// the loaders to ctx compose, and recompose.
-fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State, sink: &mut Output) -> i32 {
+fn format_zero(
+    d: &Drawer,
+    app: &crate::inputs::App,
+    p: &Plan,
+    backup_dir: &[u8],
+    state: &State,
+    sink: &mut Output,
+) -> i32 {
     let Some(shell) = &p.shell else {
         return refuse_now(2, UNSUPPORTED, b"the format 0 step has no plan", sink);
     };
@@ -3788,7 +3813,7 @@ fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State, sink: &mu
             b"\n",
         ]),
     );
-        let reinstalled = reinstall(d, shell, sink);
+        let reinstalled = reinstall(d, app, shell, sink);
         if reinstalled != 0 {
             return reinstalled;
         }
@@ -3924,7 +3949,15 @@ fn rewrite_extension_lines(d: &Drawer, shell: &Shell, sink: &mut Output) -> Resu
 
 /// Reinstalls each installed extension from its source without its old hooks, keeping its data;
 /// an unmet need leaves it uninstalled with its data kept and named.
-fn reinstall(d: &Drawer, shell: &Shell, sink: &mut Output) -> i32 {
+fn reinstall(d: &Drawer, app: &crate::inputs::App, shell: &Shell, sink: &mut Output) -> i32 {
+    let mut edge = app.edge.clone();
+    edge.help = false;
+    let quiet = crate::inputs::App {
+        opened: app.opened.clone(),
+        edge,
+        ctx_bin: app.ctx_bin.clone(),
+    };
+    let app = &quiet;
     std::env::set_var(SKIP_HOOKS, "1");
     let mut done = 0usize;
     let mut unmet = 0usize;
@@ -3948,7 +3981,7 @@ fn reinstall(d: &Drawer, shell: &Shell, sink: &mut Output) -> i32 {
         if cfg!(windows) && shipped(&e.name) {
             std::env::set_var("CTX_PACKAGE_DATA", "keep");
             let arg = OsString::from(String::from_utf8_lossy(&e.name).into_owned());
-            let urc = crate::package::uninstall::main(&d.root, &[arg], sink);
+            let urc = crate::package::uninstall::main(&d.root, app, &[arg], sink);
             std::env::remove_var("CTX_PACKAGE_DATA");
             if urc != 0 {
                 std::env::remove_var(SKIP_HOOKS);
@@ -3989,12 +4022,16 @@ fn reinstall(d: &Drawer, shell: &Shell, sink: &mut Output) -> i32 {
             std::env::remove_var(SKIP_HOOKS);
             return rc;
         }
-        let rc =
-            crate::package::verbs::main(d, &[b"install".to_vec(), install_source.clone()], sink);
+        let rc = crate::package::verbs::main(
+            d,
+            app,
+            &[b"install".to_vec(), install_source.clone()],
+            sink,
+        );
         if rc == 3 {
             std::env::set_var("CTX_PACKAGE_DATA", "keep");
             let arg = OsString::from(String::from_utf8_lossy(&e.name).into_owned());
-            let urc = crate::package::uninstall::main(&d.root, &[arg], sink);
+            let urc = crate::package::uninstall::main(&d.root, app, &[arg], sink);
             std::env::remove_var("CTX_PACKAGE_DATA");
             if urc != 0 {
                 std::env::remove_var(SKIP_HOOKS);
@@ -4065,7 +4102,7 @@ fn reinstall(d: &Drawer, shell: &Shell, sink: &mut Output) -> i32 {
 /// The migration's one token rewrite: every REF and REFS value in an old form becomes its full
 /// address, the rest of the line byte for byte. The token class table is the write check's own
 /// suggestion, so a write's suggestion and the migration's rewrite name the same address.
-fn rewrite_text(bytes: &[u8], unit: &[u8], root: &[u8]) -> (Vec<u8>, usize) {
+fn rewrite_text(bytes: &[u8], unit: &[u8], app: &crate::inputs::App) -> (Vec<u8>, usize) {
     let mut out = Vec::with_capacity(bytes.len());
     let mut count = 0usize;
     let mut start = 0usize;
@@ -4076,7 +4113,7 @@ fn rewrite_text(bytes: &[u8], unit: &[u8], root: &[u8]) -> (Vec<u8>, usize) {
             .map(|i| start + i + 1)
             .unwrap_or(bytes.len());
         let line = &bytes[start..end];
-        let (rewritten, n) = rewrite_line(line, unit, root);
+        let (rewritten, n) = rewrite_line(line, unit, app);
         out.extend_from_slice(&rewritten);
         count += n;
         start = end;
@@ -4084,7 +4121,7 @@ fn rewrite_text(bytes: &[u8], unit: &[u8], root: &[u8]) -> (Vec<u8>, usize) {
     (out, count)
 }
 
-fn rewrite_line(line: &[u8], unit: &[u8], root: &[u8]) -> (Vec<u8>, usize) {
+fn rewrite_line(line: &[u8], unit: &[u8], app: &crate::inputs::App) -> (Vec<u8>, usize) {
     let (body, ending) = match line.strip_suffix(b"\n") {
         Some(b) => match b.strip_suffix(b"\r") {
             Some(x) => (x, &line[x.len()..]),
@@ -4093,10 +4130,10 @@ fn rewrite_line(line: &[u8], unit: &[u8], root: &[u8]) -> (Vec<u8>, usize) {
         None => (line, &line[line.len()..]),
     };
     if let Some(v) = body.strip_prefix(b"  REF:") {
-        return rewrite_value(body, b"  REF:".len(), v, unit, root, ending);
+        return rewrite_value(body, b"  REF:".len(), v, unit, app, ending);
     }
     if let Some(v) = body.strip_prefix(b"  REFS:") {
-        return rewrite_refs(body, b"  REFS:".len(), v, unit, root, ending);
+        return rewrite_refs(body, b"  REFS:".len(), v, unit, app, ending);
     }
     (line.to_vec(), 0)
 }
@@ -4108,7 +4145,7 @@ fn rewrite_value(
     at: usize,
     value: &[u8],
     unit: &[u8],
-    root: &[u8],
+    app: &crate::inputs::App,
     ending: &[u8],
 ) -> (Vec<u8>, usize) {
     let lead = value.len() - value.trim_ascii_start().len();
@@ -4124,7 +4161,7 @@ fn rewrite_value(
     if token.is_empty() {
         return (q(&[body, ending]), 0);
     }
-    let Some(full) = crate::unit_verbs::refs_wire::suggest(root, token, unit) else {
+    let Some(full) = crate::unit_verbs::refs_wire::suggest(app, token, unit) else {
         return (q(&[body, ending]), 0);
     };
     if full == token {
@@ -4151,7 +4188,7 @@ fn rewrite_refs(
     at: usize,
     value: &[u8],
     unit: &[u8],
-    root: &[u8],
+    app: &crate::inputs::App,
     ending: &[u8],
 ) -> (Vec<u8>, usize) {
     let lead = value.len() - value.trim_ascii_start().len();
@@ -4191,7 +4228,7 @@ fn rewrite_refs(
         let replaced = if token.is_empty() {
             None
         } else {
-            crate::unit_verbs::refs_wire::suggest(root, token, unit)
+            crate::unit_verbs::refs_wire::suggest(app, token, unit)
                 .filter(|full| full.as_slice() != token)
         };
         match replaced {
@@ -4500,17 +4537,26 @@ mod tests {
         assert_ne!(source_at(b"/w", b"C:/catalog"), b"/w/C:/catalog".to_vec());
     }
 
+    fn test_app(root: &[u8]) -> crate::inputs::App {
+        let d = crate::listing::Drawer {
+            dir: [root, b"/.contexture"].concat(),
+            root: root.to_vec(),
+        };
+        crate::inputs::app(&d)
+    }
+
     #[test]
     fn a_ref_and_a_refs_value_take_their_full_addresses() {
+        let app = test_app(b"/w");
         let body = b"@entry 2026-01-01-x\n  ANCHOR: A1\n  WHAT: \"text\"\n  REF: \"journal#old\"\n  REF: \"unit#u/task/kept\"\n  REF: \"a bare word\"\n";
-        let (out, n) = rewrite_text(body, b"u", b"/w");
+        let (out, n) = rewrite_text(body, b"u", &app);
         assert_eq!(n, 1);
         let text = String::from_utf8_lossy(&out);
         assert!(text.contains("REF: \"unit#u/entry/old\""));
         assert!(text.contains("REF: \"unit#u/task/kept\""));
         assert!(text.contains("REF: \"a bare word\""));
         let refs = b"  REFS: [unit#u/task/a, backlog#t, file#./x.sh]\n";
-        let (out, n) = rewrite_text(refs, b"u", b"/w");
+        let (out, n) = rewrite_text(refs, b"u", &app);
         assert_eq!(n, 1);
         assert_eq!(
             String::from_utf8_lossy(&out),
@@ -4520,7 +4566,8 @@ mod tests {
 
     #[test]
     fn a_crlf_line_keeps_its_ending() {
-        let (out, n) = rewrite_text(b"  REF: \"knowledge#K\"\r\n", b"u", b"/w");
+        let app = test_app(b"/w");
+        let (out, n) = rewrite_text(b"  REF: \"knowledge#K\"\r\n", b"u", &app);
         assert_eq!(n, 1);
         assert_eq!(out, b"  REF: \"unit#u/finding/K\"\r\n".to_vec());
     }

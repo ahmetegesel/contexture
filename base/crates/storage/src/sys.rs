@@ -822,8 +822,29 @@ pub fn temp_tail() -> Vec<u8> {
 /// Returns the operating system's error when the rename cannot be made, off unix after the
 /// sharing-violation retries are spent.
 pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
+    replace_with(
+        from,
+        to,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// A rename with the sharing retry's budget and backoff cap handed in as values.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the rename cannot be made, off unix after the
+/// sharing-violation retries are spent.
+pub fn replace_with(
+    from: &[u8],
+    to: &[u8],
+    budget: std::time::Duration,
+    cap: std::time::Duration,
+) -> std::io::Result<()> {
     #[cfg(unix)]
     {
+        let _ = (budget, cap);
         fs::rename(path_of(from), path_of(to))
     }
     #[cfg(windows)]
@@ -835,10 +856,10 @@ pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
                 Ok(()) => return Ok(()),
                 Err(e)
                     if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
-                        && start.elapsed() < std::time::Duration::from_secs(2) =>
+                        && start.elapsed() < budget =>
                 {
                     std::thread::sleep(wait);
-                    wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                    wait = (wait * 2).min(cap);
                 }
                 Err(e) => return Err(e),
             }
@@ -849,10 +870,26 @@ pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
 /// mv: a rename, or across file systems a copy of the entry (its mode and times kept) and the
 /// removal of the source.
 pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
-    match replace(from, to) {
+    move_entry_with(
+        from,
+        to,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// mv with the sharing retry's budget and backoff cap handed in as values: a rename, or across
+/// file systems a copy of the entry and the removal of the source under the same values.
+pub fn move_entry_with(
+    from: &[u8],
+    to: &[u8],
+    budget: std::time::Duration,
+    cap: std::time::Duration,
+) -> bool {
+    match replace_with(from, to, budget, cap) {
         Ok(()) => true,
         Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => {
-            copy_tree(from, to) && remove_tree(from)
+            copy_tree(from, to) && remove_tree_with(from, budget, cap)
         }
         Err(_) => false,
     }
@@ -860,8 +897,18 @@ pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
 
 /// rm -f of one file, off unix under the same retry as a replace.
 pub fn remove_file(p: &[u8]) -> bool {
+    remove_file_with(
+        p,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// rm -f of one file with the sharing retry's budget and backoff cap handed in as values.
+pub fn remove_file_with(p: &[u8], budget: std::time::Duration, cap: std::time::Duration) -> bool {
     #[cfg(unix)]
     {
+        let _ = (budget, cap);
         match fs::remove_file(path_of(p)) {
             Ok(()) => true,
             Err(e) => e.kind() == std::io::ErrorKind::NotFound,
@@ -877,10 +924,10 @@ pub fn remove_file(p: &[u8]) -> bool {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
                 Err(e)
                     if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
-                        && start.elapsed() < std::time::Duration::from_secs(2) =>
+                        && start.elapsed() < budget =>
                 {
                     std::thread::sleep(wait);
-                    wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                    wait = (wait * 2).min(cap);
                 }
                 Err(_) => return false,
             }
@@ -960,15 +1007,24 @@ pub fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
 
 /// rm -rf of one entry: a folder with everything below it, a link as a link.
 pub fn remove_tree(p: &[u8]) -> bool {
+    remove_tree_with(
+        p,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// rm -rf of one entry with the sharing retry's budget and backoff cap handed in as values.
+pub fn remove_tree_with(p: &[u8], budget: std::time::Duration, cap: std::time::Duration) -> bool {
     match lstat(p) {
         None => true,
-        Some(m) if m.file_type().is_dir() => remove_dir_all_retry(p),
-        Some(_) => remove_file(p),
+        Some(m) if m.file_type().is_dir() => remove_dir_all_retry(p, budget, cap),
+        Some(_) => remove_file_with(p, budget, cap),
     }
 }
 
 #[cfg(windows)]
-fn remove_dir_all_retry(p: &[u8]) -> bool {
+fn remove_dir_all_retry(p: &[u8], budget: std::time::Duration, cap: std::time::Duration) -> bool {
     let start = std::time::Instant::now();
     let mut wait = std::time::Duration::from_millis(1);
     loop {
@@ -977,10 +1033,10 @@ fn remove_dir_all_retry(p: &[u8]) -> bool {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
             Err(e)
                 if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
-                    && start.elapsed() < std::time::Duration::from_secs(2) =>
+                    && start.elapsed() < budget =>
             {
                 std::thread::sleep(wait);
-                wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                wait = (wait * 2).min(cap);
             }
             Err(_) => return false,
         }
@@ -988,7 +1044,7 @@ fn remove_dir_all_retry(p: &[u8]) -> bool {
 }
 
 #[cfg(not(windows))]
-fn remove_dir_all_retry(p: &[u8]) -> bool {
+fn remove_dir_all_retry(p: &[u8], _budget: std::time::Duration, _cap: std::time::Duration) -> bool {
     fs::remove_dir_all(path_of(p)).is_ok()
 }
 
@@ -1331,54 +1387,62 @@ pub fn signal_loop(_handler: fn(i32)) {}
 /// writer cleans up before it dies; a child still starts in the caller's entry state.
 #[cfg(unix)]
 pub fn ignore_sigpipe() {
-    extern "C" {
-        fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
-    }
-    // SAFETY: sets one signal's action to ignore
-    unsafe {
-        signal(13, 1);
-    }
+    let _ = sigpipe_ignore();
 }
 
 /// SIGPIPE set aside off unix: Windows has none, so nothing is changed.
 #[cfg(not(unix))]
 pub fn ignore_sigpipe() {}
 
-/// The process's SIGPIPE disposition held for a scoped write: the action in force before the
-/// ignore was set, restored when this guard drops so the caller's policy survives the write.
-pub struct SigpipeGuard {
-    #[cfg(unix)]
-    prev: usize,
-}
-
-/// SIGPIPE ignored until the returned guard drops: the previous action returns on every path,
-/// including a panic, and off unix nothing is changed.
 #[cfg(unix)]
-pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
+fn sigpipe_action(handler: usize) -> usize {
     extern "C" {
         fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
     }
-    // SAFETY: sets one signal's action to ignore and returns the action it replaced
-    let prev = unsafe { signal(13, 1) };
-    SigpipeGuard { prev }
+    // SAFETY: sets one signal's action to the given handler or reads it by setting and restoring
+    unsafe { signal(13, handler) }
+}
+
+/// SIGPIPE set to ignore: the action in force before it returns.
+#[cfg(unix)]
+pub(crate) fn sigpipe_ignore() -> usize {
+    sigpipe_action(1)
+}
+
+/// The process's SIGPIPE action restored to the one read before the ignore was set.
+#[cfg(unix)]
+pub(crate) fn sigpipe_restore(prev: usize) {
+    let _ = sigpipe_action(prev);
 }
 
 /// SIGPIPE set aside off unix: Windows has none, so nothing is changed.
 #[cfg(not(unix))]
-pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
-    SigpipeGuard {}
+pub(crate) fn sigpipe_ignore() -> usize {
+    0
 }
 
-#[cfg(unix)]
+/// SIGPIPE restored off unix: Windows has none, so nothing is changed.
+#[cfg(not(unix))]
+pub(crate) fn sigpipe_restore(_prev: usize) {}
+
+/// The process's SIGPIPE disposition held for a scoped write: counted for the process through
+/// the registry, so nested and parallel guards restore the prior action only when the last
+/// guard drops.
+pub struct SigpipeGuard {
+    _private: (),
+}
+
+/// SIGPIPE ignored until the returned guard drops: the first guard sets ignore and records the
+/// prior action, and the prior action returns only when the last guard drops, so the caller's
+/// policy survives every path including a panic; off unix nothing is changed.
+pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
+    crate::registry::acquire_sigpipe_guard();
+    SigpipeGuard { _private: () }
+}
+
 impl Drop for SigpipeGuard {
     fn drop(&mut self) {
-        extern "C" {
-            fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
-        }
-        // SAFETY: restores the action read before the ignore was set
-        unsafe {
-            signal(13, self.prev);
-        }
+        crate::registry::release_sigpipe_guard();
     }
 }
 
@@ -1667,6 +1731,29 @@ pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
     Ok(Box::new(std::io::stdout()))
 }
 
+/// The standard output as a sendable writer for the shell's live answer sink.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the standard output's descriptor cannot be taken.
+#[cfg(unix)]
+pub fn stdout_writer_send() -> std::io::Result<Box<dyn std::io::Write + Send>> {
+    use std::os::fd::AsFd;
+    Ok(Box::new(fs::File::from(
+        std::io::stdout().as_fd().try_clone_to_owned()?,
+    )))
+}
+
+/// The standard output as a sendable writer on a host without unix descriptors.
+///
+/// # Errors
+///
+/// This arm builds the handle and never fails.
+#[cfg(not(unix))]
+pub fn stdout_writer_send() -> std::io::Result<Box<dyn std::io::Write + Send>> {
+    Ok(Box::new(std::io::stdout()))
+}
+
 /// The standard input as a reader reporting every refused read: the std handle reads a bad
 /// descriptor as an empty input, which would stage a closed input as an empty value.
 ///
@@ -1908,6 +1995,12 @@ pub struct Found {
 #[cfg(windows)]
 const POSIX_TOOLS: &[&[u8]] = &[b"sh", b"bash", b"awk", b"gawk", b"sed", b"env"];
 
+/// The shell's program name for a script with no `#!` line.
+#[cfg(windows)]
+pub fn shell_name() -> &'static [u8] {
+    POSIX_TOOLS[0]
+}
+
 #[cfg(any(windows, test))]
 fn eq_ci(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y))
@@ -1916,6 +2009,14 @@ fn eq_ci(a: &[u8], b: &[u8]) -> bool {
 /// bare name on PATH.
 #[cfg(unix)]
 pub fn which(name: &[u8]) -> Option<Found> {
+    which_with(&crate::front::EnvPaths::default(), name)
+}
+
+/// The unix twin of the value-taking Windows program lookup: the name itself, no environment
+/// value read.
+#[cfg(unix)]
+pub fn which_with(env: &crate::front::EnvPaths, name: &[u8]) -> Option<Found> {
+    let _ = env;
     (!name.is_empty()).then(|| Found {
         path: name.to_vec(),
         root: None,
@@ -1927,11 +2028,17 @@ pub fn which(name: &[u8]) -> Option<Found> {
 /// WSL launchers.
 #[cfg(windows)]
 pub fn which(name: &[u8]) -> Option<Found> {
+    which_with(&edge_env_paths(), name)
+}
+
+/// The value-taking Windows program lookup over the edge paths handed in.
+#[cfg(windows)]
+pub fn which_with(env: &crate::front::EnvPaths, name: &[u8]) -> Option<Found> {
     if name.is_empty() {
         return None;
     }
     if POSIX_TOOLS.contains(&name) {
-        if let Some(root) = git_root() {
+        if let Some(root) = git_root(env) {
             let p = q(&[&root, b"/usr/bin/", name, b".exe"]);
             if is_file(&p) {
                 return Some(Found {
@@ -1941,10 +2048,12 @@ pub fn which(name: &[u8]) -> Option<Found> {
             }
         }
     }
-    let exts = pathext();
-    for dir in env_bytes("PATH").split(|&c| c == b';') {
+    let exts = pathext(env.pathext.as_deref());
+    for dir in env.path.as_deref().unwrap_or(&[]).split(|&c| c == b';') {
         let dir = strip_quotes(dir);
-        if dir.is_empty() || (POSIX_TOOLS.contains(&name) && is_system32(dir)) {
+        if dir.is_empty()
+            || (POSIX_TOOLS.contains(&name) && is_system32_with(dir, env.system_root.as_deref()))
+        {
             continue;
         }
         if let Some(p) = find_in(dir, name, &exts) {
@@ -1964,6 +2073,25 @@ pub fn which(_name: &[u8]) -> Option<Found> {
     None
 }
 
+#[cfg(not(any(unix, windows)))]
+pub fn which_with(env: &crate::front::EnvPaths, name: &[u8]) -> Option<Found> {
+    let _ = (env, name);
+    None
+}
+
+#[cfg(windows)]
+fn edge_env_paths() -> crate::front::EnvPaths {
+    let opt = |name: &str| {
+        let v = env_bytes(name);
+        (!v.is_empty()).then_some(v)
+    };
+    crate::front::EnvPaths {
+        path: opt("PATH"),
+        pathext: opt("PATHEXT"),
+        system_root: opt("SystemRoot"),
+    }
+}
+
 #[cfg(windows)]
 fn strip_quotes(d: &[u8]) -> &[u8] {
     let d = d.strip_prefix(b"\"").unwrap_or(d);
@@ -1971,9 +2099,9 @@ fn strip_quotes(d: &[u8]) -> &[u8] {
 }
 
 #[cfg(windows)]
-fn pathext() -> Vec<Vec<u8>> {
-    let raw = env_bytes("PATHEXT");
+fn pathext(raw: Option<&[u8]>) -> Vec<Vec<u8>> {
     let v: Vec<Vec<u8>> = raw
+        .unwrap_or(&[])
         .split(|&c| c == b';')
         .filter(|e| !e.is_empty())
         .map(|e| e.to_vec())
@@ -2032,9 +2160,15 @@ fn same_folder_path(dir: &[u8], want: &[u8]) -> bool {
 }
 
 /// The folder Windows keeps its own tools in, whose bash.exe is the WSL launcher.
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 fn is_system32(dir: &[u8]) -> bool {
-    let root = slashed(&env_bytes("SystemRoot"));
+    let root = env_bytes("SystemRoot");
+    is_system32_with(dir, Some(&root))
+}
+
+#[cfg(windows)]
+fn is_system32_with(dir: &[u8], root: Option<&[u8]>) -> bool {
+    let root = slashed(root.unwrap_or(&[]));
     if root.is_empty() {
         return false;
     }
@@ -2045,10 +2179,13 @@ fn is_system32(dir: &[u8]) -> bool {
 /// git.exe on PATH under cmd, bin, usr/bin or mingw64/bin; a git elsewhere (a shim) is passed
 /// over so the next PATH entry is tried.
 #[cfg(windows)]
-fn git_root() -> Option<Vec<u8>> {
-    let exts = pathext();
+fn git_root(env: &crate::front::EnvPaths) -> Option<Vec<u8>> {
+    let exts = pathext(env.pathext.as_deref());
     let base = |p: &[u8]| p.rsplit(|&c| c == b'/').next().unwrap_or(p).to_vec();
-    for dir in env_bytes("PATH")
+    for dir in env
+        .path
+        .as_deref()
+        .unwrap_or(&[])
         .split(|&c| c == b';')
         .map(strip_quotes)
         .filter(|d| !d.is_empty())
@@ -2076,39 +2213,50 @@ fn git_root() -> Option<Vec<u8>> {
 
 /// The child's PATH with the Git for Windows root's usr/bin first, the caller's form kept; a
 /// PATH already opening there stays as it is.
+#[cfg(windows)]
 pub fn child_path(c: &mut Command, root: &[u8]) {
-    #[cfg(windows)]
-    {
-        let old = env_bytes("PATH");
-        let want = q(&[root, b"/usr/bin"]);
-        let first = slashed(
-            old.split(|&b| b == b';' || b == b':')
-                .next()
-                .unwrap_or_default(),
-        );
-        if eq_ci(&first, &slashed(&want)) || eq_ci(&first, b"/usr/bin") {
-            return;
-        }
-        let win: Vec<u8> = want
-            .iter()
-            .map(|&b| if b == b'/' { b'\\' } else { b })
-            .collect();
-        let sep = if old.contains(&b';') || !old.starts_with(b"/") {
-            b';'
-        } else {
-            b':'
-        };
-        let mut v = win;
-        if !old.is_empty() {
-            v.push(sep);
-            v.extend_from_slice(&old);
-        }
-        c.env("PATH", path_of(&v));
+    let path = env_bytes("PATH");
+    child_path_with(c, root, Some(&path));
+}
+
+/// The value-taking child_path over the PATH handed in.
+#[cfg(windows)]
+pub fn child_path_with(c: &mut Command, root: &[u8], path: Option<&[u8]>) {
+    let old = path.unwrap_or(&[]);
+    let want = q(&[root, b"/usr/bin"]);
+    let first = slashed(
+        old.split(|&b| b == b';' || b == b':')
+            .next()
+            .unwrap_or_default(),
+    );
+    if eq_ci(&first, &slashed(&want)) || eq_ci(&first, b"/usr/bin") {
+        return;
     }
-    #[cfg(not(windows))]
-    {
-        let _ = (c, root);
+    let win: Vec<u8> = want
+        .iter()
+        .map(|&b| if b == b'/' { b'\\' } else { b })
+        .collect();
+    let sep = if old.contains(&b';') || !old.starts_with(b"/") {
+        b';'
+    } else {
+        b':'
+    };
+    let mut v = win;
+    if !old.is_empty() {
+        v.push(sep);
+        v.extend_from_slice(old);
     }
+    c.env("PATH", path_of(&v));
+}
+
+#[cfg(not(windows))]
+pub fn child_path(c: &mut Command, root: &[u8]) {
+    let _ = (c, root);
+}
+
+#[cfg(not(windows))]
+pub fn child_path_with(c: &mut Command, root: &[u8], path: Option<&[u8]>) {
+    let _ = (c, root, path);
 }
 
 /// The first line of a file, at most 512 bytes, empty when it cannot be read.
@@ -2147,8 +2295,26 @@ fn first_line(file: &[u8]) -> Vec<u8> {
 /// Off unix, returns the missing interpreter's name bytes when a shebang names a program that
 /// is nowhere; on unix the command is always built and the error is never returned.
 pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
+    #[cfg(windows)]
+    {
+        program_with(&edge_env_paths(), file)
+    }
+    #[cfg(not(windows))]
+    {
+        program_with(&crate::front::EnvPaths::default(), file)
+    }
+}
+
+/// The value-taking program resolution over the edge paths handed in.
+///
+/// # Errors
+///
+/// Off unix, returns the missing interpreter's name bytes when a shebang names a program that
+/// is nowhere; on unix the command is always built and the error is never returned.
+pub fn program_with(env: &crate::front::EnvPaths, file: &[u8]) -> Result<Command, Vec<u8>> {
     #[cfg(unix)]
     {
+        let _ = env;
         Ok(Command::new(path_of(file)))
     }
     #[cfg(windows)]
@@ -2170,21 +2336,21 @@ pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
         if let Some((interp, arg)) = shebang(&head) {
             if program_name(&interp) == b"env" {
                 return match env_program(&arg) {
-                    Some(p) => run_with(&p, &[], file),
-                    None => run_through_sh(file),
+                    Some(p) => run_with(env, &p, &[], file),
+                    None => run_through_sh(env, file),
                 };
             }
             return if arg.is_empty() {
-                run_with(&interp, &[], file)
+                run_with(env, &interp, &[], file)
             } else {
-                run_with(&interp, &[arg], file)
+                run_with(env, &interp, &[arg], file)
             };
         }
-        run_through_sh(file)
+        run_through_sh(env, file)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = file;
+        let _ = (env, file);
         Err(b"sh".to_vec())
     }
 }
@@ -2192,9 +2358,14 @@ pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
 /// The interpreter run with its one argument and the file, through `which`; a path of its own
 /// when the PATH lacks it and the file stands there.
 #[cfg(windows)]
-fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Vec<u8>> {
+fn run_with(
+    env: &crate::front::EnvPaths,
+    interp: &[u8],
+    extra: &[Vec<u8>],
+    file: &[u8],
+) -> Result<Command, Vec<u8>> {
     let name = program_name(interp);
-    let found = which(&name).or_else(|| {
+    let found = which_with(env, &name).or_else(|| {
         let p = interp.to_vec();
         is_file(&p).then_some(Found {
             path: p,
@@ -2204,7 +2375,7 @@ fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Ve
     let Some(f) = found else { return Err(name) };
     let mut c = Command::new(path_of(&f.path));
     if let Some(root) = &f.root {
-        child_path(&mut c, root);
+        child_path_with(&mut c, root, env.path.as_deref());
     }
     for a in extra {
         c.arg(path_of(a));
@@ -2215,13 +2386,13 @@ fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Ve
 
 /// The file read by sh, from the Git for Windows root first.
 #[cfg(windows)]
-fn run_through_sh(file: &[u8]) -> Result<Command, Vec<u8>> {
-    let Some(f) = which(b"sh") else {
+fn run_through_sh(env: &crate::front::EnvPaths, file: &[u8]) -> Result<Command, Vec<u8>> {
+    let Some(f) = which_with(env, POSIX_TOOLS[0]) else {
         return Err(b"sh".to_vec());
     };
     let mut c = Command::new(path_of(&f.path));
     if let Some(root) = &f.root {
-        child_path(&mut c, root);
+        child_path_with(&mut c, root, env.path.as_deref());
     }
     c.arg(path_of(file));
     Ok(c)
@@ -2514,6 +2685,86 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&path)
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_sigpipe_guard_is_counted_and_restores_only_when_the_last_guard_drops() {
+        use std::sync::mpsc;
+        extern "C" {
+            fn signal(signum: i32, handler: usize) -> usize;
+        }
+        let read_default = || {
+            // SAFETY: setting the ignore action returns the action in force before it
+            let prev = unsafe { signal(13, 1) };
+            // SAFETY: restore the action read
+            unsafe { signal(13, prev) };
+            prev
+        };
+        // SAFETY: reads and saves the process's SIGPIPE action for restore at the test's end
+        let saved = unsafe { signal(13, 1) };
+        // SAFETY: sets the default action so an early restore is visible
+        unsafe { signal(13, 0) };
+
+        let outer = super::ignore_sigpipe_guarded();
+        let inner = super::ignore_sigpipe_guarded();
+        assert_eq!(read_default(), 1, "both guards set the ignore action");
+        drop(outer);
+        assert_eq!(
+            read_default(),
+            1,
+            "the action stays ignored while one guard remains"
+        );
+        drop(inner);
+        assert_eq!(
+            read_default(),
+            0,
+            "the prior action returns only when the last guard drops"
+        );
+
+        let (acquired_tx, acquired_rx) = mpsc::channel();
+        let mut releases = Vec::new();
+        let mut handles = Vec::new();
+        for _ in 0..3 {
+            let acquired = acquired_tx.clone();
+            let (release_tx, release_rx) = mpsc::channel::<()>();
+            let (done_tx, done_rx) = mpsc::channel::<()>();
+            handles.push((
+                std::thread::spawn(move || {
+                    let guard = super::ignore_sigpipe_guarded();
+                    let _ = acquired.send(());
+                    let _ = release_rx.recv();
+                    drop(guard);
+                    let _ = done_tx.send(());
+                }),
+                done_rx,
+            ));
+            releases.push(release_tx);
+        }
+        for _ in 0..3 {
+            acquired_rx
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("a guard acquired");
+        }
+        assert_eq!(read_default(), 1, "parallel guards set the ignore action");
+        for (index, release) in releases.into_iter().enumerate() {
+            let _ = release.send(());
+            handles[index]
+                .1
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("a guard dropped");
+            let want = if index == 2 { 0 } else { 1 };
+            assert_eq!(
+                read_default(),
+                want,
+                "the restore waits for the last parallel guard"
+            );
+        }
+        for (handle, _) in handles {
+            handle.join().expect("the guard thread");
+        }
+        // SAFETY: restores the process's saved SIGPIPE action
+        unsafe { signal(13, saved) };
     }
 
     #[cfg(windows)]

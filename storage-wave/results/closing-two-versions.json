@@ -1,0 +1,4767 @@
+{
+  "schema": "storage-wave-two-versions/1",
+  "unit": "storage-inside-the-process",
+  "step": "closing-task-one",
+  "lane": "t1-build-merge",
+  "cut": "a3bf6b29",
+  "date": "2026-12-29T12:36:46.983Z",
+  "worktree_head": "c14e2d5df57a5e4a0e034b1b0ec712cf8a48afd7",
+  "worktree": ".",
+  "provenance": {
+    "measurement_head": "c14e2d5df57a5e4a0e034b1b0ec712cf8a48afd7",
+    "measurement_head_note": "git HEAD when the tool ran; the after binary is a release build of the product source at this head, storage-wave edits not changing the product binary",
+    "after_path_note": "after.path is the release build of ctx the run used; a release build of ctx at measurement_head has after.sha256"
+  },
+  "binaries": {
+    "before": {
+      "path": ".contexture/tmp/storage-inside-the-process/program-of-before/ctx-a3bf6b29",
+      "sha256": "64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93",
+      "pinned_sha256": "64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93",
+      "matches_pin": true,
+      "bytes": 8118560,
+      "mode": "444",
+      "mode_after": "444",
+      "sha256_after": "64c28ba7f3035013040912373e68ff0e31dee3ac0dbdacf42048f96e32329c93",
+      "unchanged_readonly": true
+    },
+    "after": {
+      "path": "target/release/ctx",
+      "sha256": "f4567abc659ca2efaed250d39aeb740c7c37a3a077ce84889bb958ea2d9b90c4",
+      "bytes": 8452016
+    }
+  },
+  "invocation": {
+    "argv": [
+      "--before=.contexture/tmp/storage-inside-the-process/program-of-before/ctx-a3bf6b29",
+      "--after=target/release/ctx",
+      "--scratch=.contexture/tmp/t1-build-merge/two-versions/run",
+      "--out=storage-wave/results/closing-two-versions.json"
+    ],
+    "scratch": ".contexture/tmp/t1-build-merge/two-versions/run",
+    "only": [
+      "solo",
+      "concurrent",
+      "kills",
+      "forms"
+    ]
+  },
+  "environment": {
+    "old": {
+      "executable": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/ctx",
+      "driver_resolver": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+      "CTX_STORE_RESOLVER": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+      "behavior": "old ctx and resolver launched from old tree; workspace driver copy of the program of before runs as the old resolver child"
+    },
+    "new": {
+      "executable": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/ctx",
+      "driver_resolver": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+      "CTX_STORE_RESOLVER": "unset",
+      "behavior": "new ctx and resolver launched from new tree with CTX_STORE_RESOLVER unset; file driver called in process"
+    },
+    "workspace": {
+      "format": 2,
+      "notes_namespace": "root .contexture/notes, suffix .md, key <p...>",
+      "store_container": "notes declared in store namespace _decl/notes",
+      "unit_declarations": "_decl/unit, _decl/unit/scope, _decl/unit/note and demo unit record",
+      "seeded_keys": [
+        "seed-get",
+        "seed-del",
+        "seed-list-a",
+        "seed-list-b",
+        "old-del",
+        "new-del"
+      ],
+      "old_driver_copy": "template .contexture/storage/drivers/posix/driver is a plain copy of the program of before"
+    },
+    "child_env": "built fresh per command: PATH, HOME, USER, TZ, LC_ALL, TMPDIR, TEMP, TMP inside scratch, CTX_CEILING_DIRECTORIES=<workspace>; no CTX_DIR, CTX_ROOT, CTX_STORE_ROOT, CTX_HELP, CTX_STORAGE_MOVE, CTX_SCRATCH_ROOT",
+    "batch_test_stop": "CTX_BATCH_TEST_STOP=action:1 on killed batch legs only"
+  },
+  "normalization": "record tree excludes .contexture/tmp; normalized tree replaces RFC3339 UTC timestamps with <TIMESTAMP> and fingerprint lines with <FINGERPRINT>; raw driver rows compare exact bytes, record-plan rows compare normalized tree bytes and exact stdout/stderr",
+  "selected_legs": [
+    "solo",
+    "concurrent",
+    "kills",
+    "forms"
+  ],
+  "solo": {
+    "rows": [
+      {
+        "name": "store.put",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "solo-put"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "a12d9c69cc0ec0c42210bc2458eade4b336e42c3595a523b11cc1d21cf7aa7d4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 245.271,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 245.383,
+          "tree_exact_sha256": "eabfe8ffcbfdfb68d321fee5cd5a9115452e5efaaff6c8c661311eca25c4c34a",
+          "tree_normalized_sha256": "68140c625643763fe753fa29ef14f684905e87df220b34a3492083d83b8fe16f",
+          "tree_files": 17
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "solo-put"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "a12d9c69cc0ec0c42210bc2458eade4b336e42c3595a523b11cc1d21cf7aa7d4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 96.241,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 96.265,
+          "tree_exact_sha256": "eabfe8ffcbfdfb68d321fee5cd5a9115452e5efaaff6c8c661311eca25c4c34a",
+          "tree_normalized_sha256": "68140c625643763fe753fa29ef14f684905e87df220b34a3492083d83b8fe16f",
+          "tree_files": 17
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "eabfe8ffcbfdfb68d321fee5cd5a9115452e5efaaff6c8c661311eca25c4c34a",
+        "old_tree_normalized_sha256": "68140c625643763fe753fa29ef14f684905e87df220b34a3492083d83b8fe16f",
+        "new_tree_exact_sha256": "eabfe8ffcbfdfb68d321fee5cd5a9115452e5efaaff6c8c661311eca25c4c34a",
+        "new_tree_normalized_sha256": "68140c625643763fe753fa29ef14f684905e87df220b34a3492083d83b8fe16f",
+        "timing_ms": {
+          "old": 264.01,
+          "new": 120.784
+        }
+      },
+      {
+        "name": "store.get",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "seed-get"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 11,
+              "stdout_sha256": "1bf858a2d4931d62cbfd25ceff050638838cd4168a10defd9354a0e0eb41beb9",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 120.565,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 120.607,
+          "tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+          "tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+          "tree_files": 16
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "seed-get"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 11,
+              "stdout_sha256": "1bf858a2d4931d62cbfd25ceff050638838cd4168a10defd9354a0e0eb41beb9",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.975,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 4.994,
+          "tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+          "tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+          "tree_files": 16
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+        "old_tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+        "new_tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+        "new_tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+        "timing_ms": {
+          "old": 134.346,
+          "new": 18.917
+        }
+      },
+      {
+        "name": "store.list",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 101,
+              "stdout_sha256": "47d388681cd760d412c3d57f2532ed75f830768a392666ac53cee716847405ba",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 128.871,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 128.89,
+          "tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+          "tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+          "tree_files": 16
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 101,
+              "stdout_sha256": "47d388681cd760d412c3d57f2532ed75f830768a392666ac53cee716847405ba",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.715,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 5.76,
+          "tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+          "tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+          "tree_files": 16
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+        "old_tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+        "new_tree_exact_sha256": "f13c44627c14bd732cdb07350619345e03df2b43fa094b6d3d861229facf1311",
+        "new_tree_normalized_sha256": "45d35a1955e28038e5ba41fa3ad2cf9df8584640921f28fd811672804caead2f",
+        "timing_ms": {
+          "old": 143.922,
+          "new": 20.51
+        }
+      },
+      {
+        "name": "store.delete",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "seed-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "fe550737e4eff8af271240e1c395310da177d45ecf892f3812187ae19089c788",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 131.452,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 131.474,
+          "tree_exact_sha256": "9d4b9eb244e9820af0cb9ea819e3983c39613589bd66fdd915bba7f456b24437",
+          "tree_normalized_sha256": "00f0cc9cc60a9f99aaba517c6c511d6236bd8e8b1bd748e0df2e692bfd9f2542",
+          "tree_files": 15
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "seed-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 39,
+              "stdout_sha256": "fe550737e4eff8af271240e1c395310da177d45ecf892f3812187ae19089c788",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.298,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 5.322,
+          "tree_exact_sha256": "9d4b9eb244e9820af0cb9ea819e3983c39613589bd66fdd915bba7f456b24437",
+          "tree_normalized_sha256": "00f0cc9cc60a9f99aaba517c6c511d6236bd8e8b1bd748e0df2e692bfd9f2542",
+          "tree_files": 15
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "9d4b9eb244e9820af0cb9ea819e3983c39613589bd66fdd915bba7f456b24437",
+        "old_tree_normalized_sha256": "00f0cc9cc60a9f99aaba517c6c511d6236bd8e8b1bd748e0df2e692bfd9f2542",
+        "new_tree_exact_sha256": "9d4b9eb244e9820af0cb9ea819e3983c39613589bd66fdd915bba7f456b24437",
+        "new_tree_normalized_sha256": "00f0cc9cc60a9f99aaba517c6c511d6236bd8e8b1bd748e0df2e692bfd9f2542",
+        "timing_ms": {
+          "old": 151.132,
+          "new": 18.561
+        }
+      },
+      {
+        "name": "store.batch",
+        "normalized_tree": false,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 34,
+              "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 140.885,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 140.911,
+          "tree_exact_sha256": "35c2066d921f01c3b1539aa34719709a65cd77febadda4d23822e6f9dc717fe8",
+          "tree_normalized_sha256": "b447179f0352d41cd4a1f9cd788a06a965ae93a05ca20040f7eab3a0b4cc9305",
+          "tree_files": 18
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 34,
+              "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 15.233,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 15.27,
+          "tree_exact_sha256": "35c2066d921f01c3b1539aa34719709a65cd77febadda4d23822e6f9dc717fe8",
+          "tree_normalized_sha256": "b447179f0352d41cd4a1f9cd788a06a965ae93a05ca20040f7eab3a0b4cc9305",
+          "tree_files": 18
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": true,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [],
+        "old_tree_exact_sha256": "35c2066d921f01c3b1539aa34719709a65cd77febadda4d23822e6f9dc717fe8",
+        "old_tree_normalized_sha256": "b447179f0352d41cd4a1f9cd788a06a965ae93a05ca20040f7eab3a0b4cc9305",
+        "new_tree_exact_sha256": "35c2066d921f01c3b1539aa34719709a65cd77febadda4d23822e6f9dc717fe8",
+        "new_tree_normalized_sha256": "b447179f0352d41cd4a1f9cd788a06a965ae93a05ca20040f7eab3a0b4cc9305",
+        "timing_ms": {
+          "old": 156.1,
+          "new": 32.533
+        }
+      },
+      {
+        "name": "unit.note-add",
+        "normalized_tree": true,
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/ctx",
+              "args": [
+                "unit",
+                "note",
+                "add",
+                "demo",
+                "--what=hello from two-versions",
+                "--about=none"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 229,
+              "stdout_sha256": "f7a8a2ab0556207d3ae925f3d228655c282e474a8226b654be4bd432d202e8df",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 303.342,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 303.359,
+          "tree_exact_sha256": "36d7c215fdede7e63b2847d6d92ea17f9386ab90d70917651308b698bfd1c942",
+          "tree_normalized_sha256": "c321c6ac541a7fc720474378622f8f0f1cf2b345c39f01207203d2c29dd30401",
+          "tree_files": 17
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/ctx",
+              "args": [
+                "unit",
+                "note",
+                "add",
+                "demo",
+                "--what=hello from two-versions",
+                "--about=none"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 229,
+              "stdout_sha256": "f7a8a2ab0556207d3ae925f3d228655c282e474a8226b654be4bd432d202e8df",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 129.82,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 129.838,
+          "tree_exact_sha256": "0c915011c2c0bef1ef74dcbf603e73deeebf30cec5678d4f56aef02781c567a9",
+          "tree_normalized_sha256": "c321c6ac541a7fc720474378622f8f0f1cf2b345c39f01207203d2c29dd30401",
+          "tree_files": 17
+        },
+        "outputs_equal": true,
+        "diff_stdout": false,
+        "diff_stderr": false,
+        "diff_rc": false,
+        "tree_exact_equal": false,
+        "tree_normalized_equal": true,
+        "tree_equal": true,
+        "tree_diff": [
+          "differs: .contexture/units/demo/note/n1.md"
+        ],
+        "old_tree_exact_sha256": "36d7c215fdede7e63b2847d6d92ea17f9386ab90d70917651308b698bfd1c942",
+        "old_tree_normalized_sha256": "c321c6ac541a7fc720474378622f8f0f1cf2b345c39f01207203d2c29dd30401",
+        "new_tree_exact_sha256": "0c915011c2c0bef1ef74dcbf603e73deeebf30cec5678d4f56aef02781c567a9",
+        "new_tree_normalized_sha256": "c321c6ac541a7fc720474378622f8f0f1cf2b345c39f01207203d2c29dd30401",
+        "timing_ms": {
+          "old": 313.907,
+          "new": 146.951
+        }
+      }
+    ],
+    "green": true
+  },
+  "concurrent": {
+    "batch_actions": 800,
+    "solo_writers": {
+      "old": {
+        "commands": [
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "old-put-1"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 140.714,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "old-put-2"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 13.866,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.delete",
+              "notes",
+              "old-del"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 38,
+            "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 9.822,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+            "args": [
+              "store.batch",
+              "notes"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 36,
+            "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 94.015,
+            "timed_out": false,
+            "stderr_preview": ""
+          }
+        ],
+        "elapsed_ms": 258.524,
+        "tree_exact_sha256": "78497b9ef364787358e156f871368e22594115e57c881df1b0e456a416dd4d6f",
+        "tree_normalized_sha256": "45e258bf9c8625185fd950740b5c101822619e63d136d530efdb9f37e309b585"
+      },
+      "new": {
+        "commands": [
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "new-put-1"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 3.93,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.put",
+              "notes",
+              "new-put-2"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 40,
+            "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 2.751,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.delete",
+              "notes",
+              "new-del"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 38,
+            "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 2.526,
+            "timed_out": false,
+            "stderr_preview": ""
+          },
+          {
+            "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+            "args": [
+              "store.batch",
+              "notes"
+            ],
+            "rc": 0,
+            "signal": null,
+            "stdout_bytes": 36,
+            "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+            "stderr_bytes": 0,
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 80.096,
+            "timed_out": false,
+            "stderr_preview": ""
+          }
+        ],
+        "elapsed_ms": 89.357,
+        "tree_exact_sha256": "8b99690041f28caed30379327881e68a9abcf6e5b8a630d8d0c4da2c38d65f52",
+        "tree_normalized_sha256": "683352ebd6927cd3bb001785f32035ab8f74d6f5b588b941ecf8151ecc83e0f1"
+      }
+    },
+    "sequential": {
+      "normal": {
+        "tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 160.665,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.481,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.829,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 85.815,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 259.856
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.535,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.185,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.688,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 86.603,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 96.041
+        }
+      },
+      "fallback": {
+        "tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 168.899,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 7.635,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.177,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 87.519,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 270.308
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.516,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.22,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.592,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 83.972,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 93.354
+        }
+      }
+    },
+    "rounds": [
+      {
+        "mode": "normal",
+        "round": 1,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 155.958,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.567,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.795,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 87.82,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 254.205
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.376,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.847,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.978,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 85.005,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 95.246
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.86,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.118,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.768,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.506,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.567,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.044,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r1/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r1/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r1/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 254.504,
+          "old_writer": 254.205,
+          "new_writer": 95.246
+        },
+        "writer_spans_ms": {
+          "old_start": 0.072,
+          "new_start": 0.75,
+          "old_end": 254.276,
+          "new_end": 95.995,
+          "overlap": 95.246
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 2,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 149.304,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.723,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.484,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 88.787,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 248.344
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.593,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.981,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.818,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 82.396,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 92.815
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.955,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.267,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.63,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.397,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.878,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.054,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r2/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r2/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r2/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 249.219,
+          "old_writer": 248.344,
+          "new_writer": 92.815
+        },
+        "writer_spans_ms": {
+          "old_start": 0.64,
+          "new_start": 0.001,
+          "old_end": 248.984,
+          "new_end": 92.816,
+          "overlap": 92.176
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 3,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 160.953,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.746,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.673,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 87.551,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 258.971
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.926,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.688,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.325,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 84.223,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 96.201
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.422,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.333,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.596,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.575,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.29,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.996,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r3/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r3/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r3/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 259.222,
+          "old_writer": 258.971,
+          "new_writer": 96.201
+        },
+        "writer_spans_ms": {
+          "old_start": 0.002,
+          "new_start": 0.659,
+          "old_end": 258.973,
+          "new_end": 96.859,
+          "overlap": 96.201
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 4,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 140.166,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.666,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.591,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 86.806,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 237.274
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.1,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.805,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.814,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 86.985,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 97.727
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.231,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.098,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.653,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.54,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.482,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.112,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r4/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r4/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r4/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 238.131,
+          "old_writer": 237.274,
+          "new_writer": 97.727
+        },
+        "writer_spans_ms": {
+          "old_start": 0.636,
+          "new_start": 0.001,
+          "old_end": 237.911,
+          "new_end": 97.728,
+          "overlap": 97.092
+        }
+      },
+      {
+        "mode": "normal",
+        "round": 5,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 140.593,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.508,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.546,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 92.813,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 243.503
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.044,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.953,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.328,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 86.05,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 95.414
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.051,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.991,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.528,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.446,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.68,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.329,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r5/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r5/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-normal-r5/ws/.contexture/tmp/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 243.73,
+          "old_writer": 243.503,
+          "new_writer": 95.414
+        },
+        "writer_spans_ms": {
+          "old_start": 0.001,
+          "new_start": 0.549,
+          "old_end": 243.504,
+          "new_end": 95.964,
+          "overlap": 95.414
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 1,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 155.924,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.702,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.409,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 87.825,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 253.91
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.556,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.6,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.486,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 84.747,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 95.414
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.862,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.235,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.576,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.453,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.229,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.032,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r1/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r1/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r1/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 254.148,
+          "old_writer": 253.91,
+          "new_writer": 95.414
+        },
+        "writer_spans_ms": {
+          "old_start": 0.001,
+          "new_start": 0.646,
+          "old_end": 253.911,
+          "new_end": 96.06,
+          "overlap": 95.414
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 2,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 153.655,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.791,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.608,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 88.191,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 252.29
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.555,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.834,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.259,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 84.213,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 94.907
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.831,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.973,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.475,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.411,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.184,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.028,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r2/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r2/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r2/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 253.417,
+          "old_writer": 252.29,
+          "new_writer": 94.907
+        },
+        "writer_spans_ms": {
+          "old_start": 0.863,
+          "new_start": 0.001,
+          "old_end": 253.152,
+          "new_end": 94.907,
+          "overlap": 94.045
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 3,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 145.032,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.568,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.455,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 87.493,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 242.607
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.934,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.059,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.405,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 83.348,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 93.767
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.884,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.084,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.56,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.467,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.357,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.092,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r3/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r3/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r3/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 242.863,
+          "old_writer": 242.607,
+          "new_writer": 93.767
+        },
+        "writer_spans_ms": {
+          "old_start": 0.001,
+          "new_start": 0.612,
+          "old_end": 242.608,
+          "new_end": 94.379,
+          "overlap": 93.767
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 4,
+        "first_started": "new",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 152.735,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.552,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.742,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 86.34,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 249.426
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.063,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.951,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.42,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 103.907,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 114.4
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.21,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.583,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.634,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.55,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.673,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.167,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r4/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r4/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r4/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 250.239,
+          "old_writer": 249.426,
+          "new_writer": 114.4
+        },
+        "writer_spans_ms": {
+          "old_start": 0.618,
+          "new_start": 0.001,
+          "old_end": 250.043,
+          "new_end": 114.4,
+          "overlap": 113.783
+        }
+      },
+      {
+        "mode": "fallback",
+        "round": 5,
+        "first_started": "old",
+        "old": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "19efa35a876669f25dfbed856aafc4327d570a328f67d0ddcdce5de73e71e4fa",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 141.169,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "old-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "a01fe6d6b74d7c603164bbe819f0ee1925c1d6929174ec73ce7b0808d8c4f981",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 5.608,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "old-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "2d972462a1825940c53eac665af056db6d79dc3d2d2504099d405d6c01fb48d0",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.871,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 88.152,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 239.86
+        },
+        "new": {
+          "commands": [
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "980ed7ddcd0cc40504db3c1d6db956ddb4fbb29377cd3350fbbd3d5090c5a68c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.065,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.put",
+                "notes",
+                "new-put-2"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 40,
+              "stdout_sha256": "53933f0b2b66096f938a14b1a3a15c446f5949dfd514c6d3e4ae6841057c461a",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.885,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.delete",
+                "notes",
+                "new-del"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 38,
+              "stdout_sha256": "05c5bd3737e18a9b65ecc83f74745658696ad9b934fa1da2ad05339f14a17080",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.72,
+              "timed_out": false,
+              "stderr_preview": ""
+            },
+            {
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.batch",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 36,
+              "stdout_sha256": "9b55e05c60673abd71772a777780694c2a6dfac6297438df38f3573a2d9539f4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 82.877,
+              "timed_out": false,
+              "stderr_preview": ""
+            }
+          ],
+          "elapsed_ms": 92.581
+        },
+        "old_matches_solo": true,
+        "new_matches_solo": true,
+        "both_exit_zero": true,
+        "final_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "final_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "sequential_tree_exact_sha256": "0df944c1b90400e2b06d8faa952fd46ef1a514c79bc56f824120457e609716f5",
+        "sequential_tree_normalized_sha256": "821d3a71e3dfe16f851728d90ec06ca814716ba5c81cca07b81f0ed010e17ed3",
+        "tree_equal": true,
+        "tree_normalized_equal": true,
+        "tree_diff": [],
+        "keys_exact": true,
+        "keys_problems": [],
+        "key_count": 1608,
+        "cross_reads": {
+          "rows": [
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "1e9e79d3e43a3ce542d1b354e800606da7675767b53385b38c46d7d72387cfa1",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.015,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "against": "new",
+              "op": "store.get",
+              "key": "new-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "new-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "ce54670058f683a7d3552d1e805c23d26b0c45a83500f0a304ac77897a9017a4",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 4.525,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-put-1",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-put-1"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 12,
+              "stdout_sha256": "4100a2aabbe2a25054c1bf26d84261d284fcc785d463d75f63a900954e77da19",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.713,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "against": "old",
+              "op": "store.get",
+              "key": "old-b-001",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.get",
+                "notes",
+                "old-b-001"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 14,
+              "stdout_sha256": "bf0ee91e1e443f80599eea597de94c3887f1ddb8f60a807b3402458039fe9568",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 2.618,
+              "timed_out": false,
+              "stderr_preview": "",
+              "matches": true
+            },
+            {
+              "reader": "old",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 6.04,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            },
+            {
+              "reader": "new",
+              "op": "store.list",
+              "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+              "args": [
+                "store.list",
+                "notes"
+              ],
+              "rc": 0,
+              "signal": null,
+              "stdout_bytes": 19329,
+              "stdout_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "duration_ms": 3.171,
+              "timed_out": false,
+              "stderr_preview": "",
+              "expected_sha256": "9e49de6cbb329fca1e4518a2c1c48d8fbac7f1faf78e817f5519293534fc0dc3",
+              "matches": true
+            }
+          ],
+          "equal": true
+        },
+        "reads_equal": true,
+        "leftovers": {
+          "locks_left": [],
+          "stages_left": [],
+          "scanned": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r5/ws/.contexture/tmp",
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r5/tmp/contexture-ahmetegesel"
+          ],
+          "guard_files": [
+            ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/concurrent-fallback-r5/tmp/contexture-ahmetegesel/locks/store-notes.lock.take"
+          ]
+        },
+        "timing_ms": {
+          "total": 240.084,
+          "old_writer": 239.86,
+          "new_writer": 92.581
+        },
+        "writer_spans_ms": {
+          "old_start": 0.001,
+          "new_start": 0.6,
+          "old_end": 239.86,
+          "new_end": 93.181,
+          "overlap": 92.581
+        }
+      }
+    ],
+    "green": true
+  },
+  "old_killed_new_recovers": {
+    "leg": "old_killed_new_recovers",
+    "killed": "old",
+    "recoverer": "new",
+    "batch_actions": 2,
+    "killed_batch": {
+      "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+      "args": [
+        "store.batch",
+        "notes"
+      ],
+      "rc": -1,
+      "signal": "SIGKILL",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "duration_ms": 307.759,
+      "timed_out": false,
+      "stderr_preview": "",
+      "wait_ms": 149.613,
+      "held_ready": true,
+      "alive_at_stop": true,
+      "group_killed": true,
+      "process_gone": true,
+      "lock_remained": true,
+      "stage_remained": true,
+      "lock_pid_bytes": "20847\n",
+      "header": "posix-batch 1 20847 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws\n"
+    },
+    "left_form": {
+      "pid": 20847,
+      "header_line": "posix-batch 1 20847 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "20847",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws",
+      "header_workspace_matches": true,
+      "pid_file": "20847\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws/.contexture/tmp/store-batch.y5uifX",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "before_recovery_keys": {
+      "a": true,
+      "b": false
+    },
+    "recovery_solo": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "new-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "e7c86d578fc7d1f5fbba1b044dfcbfc44a9845018bc67fe84e78f0fbabb5e8ab",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 14.873,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 19.967,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 34.909
+    },
+    "recovery": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "new-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "e7c86d578fc7d1f5fbba1b044dfcbfc44a9845018bc67fe84e78f0fbabb5e8ab",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 8.081,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 13.841,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 21.97
+    },
+    "recovery_matches_solo": true,
+    "killed_keys_after": {
+      "a": false,
+      "b": false,
+      "all_or_nothing": true
+    },
+    "recovery_writes_exact": true,
+    "leftovers": {
+      "locks_left": [],
+      "stages_left": [],
+      "scanned": [
+        ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws/.contexture/tmp",
+        ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/tmp/contexture-ahmetegesel"
+      ],
+      "guard_files": [
+        ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws/.contexture/tmp/locks/store-notes.lock.take"
+      ]
+    },
+    "cross_reads": {
+      "old_get": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "new-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "f49f1de21e69791278517984b543a00452f25ffb152b6bf309dd0d7c7de226b7",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 9.438,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_get": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "new-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "f49f1de21e69791278517984b543a00452f25ffb152b6bf309dd0d7c7de226b7",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 3.925,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "old_list": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "8d88212b208018d5d46919d72824cd527b1dc63beeabc4f18f6033b40ae82150",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 9.164,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_list": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "8d88212b208018d5d46919d72824cd527b1dc63beeabc4f18f6033b40ae82150",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 3.633,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "expected_list_sha256": "8d88212b208018d5d46919d72824cd527b1dc63beeabc4f18f6033b40ae82150",
+      "equal_bytes": true
+    },
+    "reads_equal": true,
+    "process_gone": true,
+    "timing_ms": {
+      "total_ms": 401.264,
+      "kill_wait_ms": 149.613,
+      "recovery_ms": 21.97
+    },
+    "checks": {
+      "held_and_killed": true,
+      "process_gone": true,
+      "lock_stage_remain": true,
+      "disk_form": true,
+      "partial_before_recovery": true,
+      "recovery_exit_solo_bytes": true,
+      "killed_all_or_nothing": true,
+      "recovery_writes_exact": true,
+      "no_leftovers": true,
+      "reads_equal": true
+    }
+  },
+  "new_killed_old_recovers": {
+    "leg": "new_killed_old_recovers",
+    "killed": "new",
+    "recoverer": "old",
+    "batch_actions": 2,
+    "killed_batch": {
+      "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+      "args": [
+        "store.batch",
+        "notes"
+      ],
+      "rc": -1,
+      "signal": "SIGKILL",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "duration_ms": 164.641,
+      "timed_out": false,
+      "stderr_preview": "",
+      "wait_ms": 10.484,
+      "held_ready": true,
+      "alive_at_stop": true,
+      "group_killed": true,
+      "process_gone": true,
+      "lock_remained": true,
+      "stage_remained": true,
+      "lock_pid_bytes": "20860\n",
+      "header": "posix-batch 1 20860 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws\n"
+    },
+    "left_form": {
+      "pid": 20860,
+      "header_line": "posix-batch 1 20860 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "20860",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws",
+      "header_workspace_matches": true,
+      "pid_file": "20860\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws/.contexture/tmp/store-batch.MudTHh",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "before_recovery_keys": {
+      "a": true,
+      "b": false
+    },
+    "recovery_solo": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "old-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "98a00e21807b4e45e65ebd5ed7b795c1cd4e0e116064bfce958249bd6bb70b2a",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 170.169,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 27.22,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 197.497
+    },
+    "recovery": {
+      "commands": [
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.put",
+            "notes",
+            "old-after-kill-put"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 49,
+          "stdout_sha256": "98a00e21807b4e45e65ebd5ed7b795c1cd4e0e116064bfce958249bd6bb70b2a",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 133.312,
+          "timed_out": false,
+          "stderr_preview": ""
+        },
+        {
+          "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+          "args": [
+            "store.batch",
+            "notes"
+          ],
+          "rc": 0,
+          "signal": null,
+          "stdout_bytes": 34,
+          "stdout_sha256": "336e4f810d22071cd7b52376c73583faafba98087c10b7e8fe77dd9f203912f3",
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 25.931,
+          "timed_out": false,
+          "stderr_preview": ""
+        }
+      ],
+      "elapsed_ms": 159.631
+    },
+    "recovery_matches_solo": true,
+    "killed_keys_after": {
+      "a": false,
+      "b": false,
+      "all_or_nothing": true
+    },
+    "recovery_writes_exact": true,
+    "leftovers": {
+      "locks_left": [],
+      "stages_left": [],
+      "scanned": [
+        ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws/.contexture/tmp",
+        ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/tmp/contexture-ahmetegesel"
+      ],
+      "guard_files": [
+        ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws/.contexture/tmp/locks/store-notes.lock.take"
+      ]
+    },
+    "cross_reads": {
+      "old_get": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "old-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "66ff6d0b0c7b53e33fdf0400a39468c517903bfbb33d688b356928cebee74259",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 11.987,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_get": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.get",
+          "notes",
+          "old-after-kill-put"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 19,
+        "stdout_sha256": "66ff6d0b0c7b53e33fdf0400a39468c517903bfbb33d688b356928cebee74259",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 4,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "old_list": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/old/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "d00c40e087738eea635e3c6f2d7d40db218a84e7cb6e3a06a258f929972d8640",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 9.524,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "new_list": {
+        "command": ".contexture/tmp/t1-build-merge/two-versions/run/work/trees/new/driver-resolver",
+        "args": [
+          "store.list",
+          "notes"
+        ],
+        "rc": 0,
+        "signal": null,
+        "stdout_bytes": 160,
+        "stdout_sha256": "d00c40e087738eea635e3c6f2d7d40db218a84e7cb6e3a06a258f929972d8640",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 3.574,
+        "timed_out": false,
+        "stderr_preview": ""
+      },
+      "expected_list_sha256": "d00c40e087738eea635e3c6f2d7d40db218a84e7cb6e3a06a258f929972d8640",
+      "equal_bytes": true
+    },
+    "reads_equal": true,
+    "process_gone": true,
+    "timing_ms": {
+      "total_ms": 573.213,
+      "kill_wait_ms": 10.484,
+      "recovery_ms": 159.631
+    },
+    "checks": {
+      "held_and_killed": true,
+      "process_gone": true,
+      "lock_stage_remain": true,
+      "disk_form": true,
+      "partial_before_recovery": true,
+      "recovery_exit_solo_bytes": true,
+      "killed_all_or_nothing": true,
+      "recovery_writes_exact": true,
+      "no_leftovers": true,
+      "reads_equal": true
+    }
+  },
+  "disk_form_interchange": {
+    "old_left": {
+      "pid": 20847,
+      "header_line": "posix-batch 1 20847 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "20847",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws",
+      "header_workspace_matches": true,
+      "pid_file": "20847\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-old/ws/.contexture/tmp/store-batch.y5uifX",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "new_left": {
+      "pid": 20860,
+      "header_line": "posix-batch 1 20860 notes /Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws\n",
+      "header_tokens": [
+        "posix-batch",
+        "1",
+        "20860",
+        "notes",
+        "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws"
+      ],
+      "header_ok": true,
+      "header_reason": "parsed",
+      "version": "1",
+      "namespace": "notes",
+      "header_workspace": "/Users/ahmetegesel/Projects/contexture/.worktrees/storage-inside-the-process/.contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws",
+      "header_workspace_matches": true,
+      "pid_file": "20860\n",
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "pid_file_reason": "one pid field and newline",
+      "lock_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws/.contexture/tmp/locks/store-notes.lock",
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_folder": ".contexture/tmp/t1-build-merge/two-versions/run/work/runs/kill-new/ws/.contexture/tmp/store-batch.MudTHh",
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "old_shape": {
+      "token0": "posix-batch",
+      "token1": "1",
+      "token3": "notes",
+      "token_count": 5,
+      "header_ok": true,
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "new_shape": {
+      "token0": "posix-batch",
+      "token1": "1",
+      "token3": "notes",
+      "token_count": 5,
+      "header_ok": true,
+      "pid_file_ok": true,
+      "pid_file_exact": true,
+      "lock_entries": [
+        "pid"
+      ],
+      "stage_entries": [
+        "log",
+        "val.2"
+      ]
+    },
+    "stage_entries_equal": true,
+    "lock_entries_equal": true,
+    "version_is_1_both": true,
+    "namespace_is_notes_both": true,
+    "header_five_tokens_both": true,
+    "pid_file_one_field_both": true,
+    "workspace_matches_both": true,
+    "same_forms": true
+  },
+  "cleanup": {
+    "scratch": ".contexture/tmp/t1-build-merge/two-versions/run",
+    "removed": true
+  },
+  "checks": {
+    "green": 91,
+    "red": 0
+  },
+  "failures": [],
+  "all_green": true
+}

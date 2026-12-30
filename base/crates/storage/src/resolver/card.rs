@@ -1,9 +1,11 @@
 //! The capability card: its readers (desc_field, desc_modes, driver_caps), the contract 6
-//! handshake every driver but the core posix path proves before it serves, the require and has
-//! probes, and the verdicts cached in the drawer's scratch while fresh.
+//! handshake every driver but the core posix driver proves before it serves, posix skipped by
+//! name, the require and has probes, and the verdicts extension drivers cache in the drawer's
+//! scratch under bounded path and capability fingerprints while fresh.
 
-use super::{err_line, held, Res};
-use crate::sys::{find, is_file, mkdir_p, mktemp, path_of, placed, q, searchable};
+use crate::front::Front;
+use crate::posix::End;
+use crate::sys::{find, is_file, mkdir_p, path_of, q, searchable};
 
 const STORE_FUNCTIONS: &[u8] = b"list get put delete batch scan";
 
@@ -300,17 +302,26 @@ fn verify_card(card: &[u8], name: &[u8]) -> Result<(), Vec<u8>> {
     Ok(())
 }
 
-/// A path as one verdict file name: every slash an underscore.
+/// The refusal line for an extension driver whose executable cannot be found or run: names the
+/// driver and no path.
+fn missing_executable_line(name: &[u8]) -> Vec<u8> {
+    q(&[
+        b"driver-resolver: ERROR: driver '",
+        name,
+        b"' executable not found or not executable (ERR_DRIVER_NOT_FOUND)",
+    ])
+}
+
+/// A driver path as a bounded verdict file name: v2- and the lowercase SHA-256 hex of the
+/// path bytes.
 fn verdict_key(path: &[u8]) -> Vec<u8> {
-    path.iter()
-        .map(|&c| {
-            if c == b'/' || c == b':' || c == b'\\' {
-                b'_'
-            } else {
-                c
-            }
-        })
-        .collect()
+    q(&[b"v2-", &crate::sha256::hex(path)])
+}
+
+/// A require verdict file name: the driver path's bounded key, then .require. and the
+/// lowercase SHA-256 hex of the sorted capability tag.
+fn require_key(path: &[u8], tag: &[u8]) -> Vec<u8> {
+    q(&[&verdict_key(path), b".require.", &crate::sha256::hex(tag)])
 }
 
 #[cfg(unix)]
@@ -332,15 +343,22 @@ fn newer(a: &[u8], b: &[u8]) -> bool {
     matches!((mtime(a), mtime(b)), (Some(x), Some(y)) if x > y)
 }
 
-impl Res {
+impl<'a> Front<'a> {
     fn verdicts(&self) -> Vec<u8> {
         q(&[&self.ctx, b"/tmp/driver-verdicts"])
     }
 
-    /// verdict_fresh: the verdict stands while the driver exists and the verdict is strictly
-    /// newer than it, than this resolver, and than the workspace configuration when present.
-    fn verdict_fresh(&self, verdict: &[u8], driver: &[u8]) -> bool {
-        if !(is_file(verdict) && is_file(driver) && newer(verdict, driver)) {
+    /// verdict_fresh: the verdict stands while its bytes are the expected line, the driver
+    /// exists, and the verdict is strictly newer than it, than this resolver, and than the
+    /// workspace configuration when present.
+    fn verdict_fresh(&self, verdict: &[u8], driver: &[u8], expected: &[u8]) -> bool {
+        if !(is_file(verdict) && is_file(driver)) {
+            return false;
+        }
+        if std::fs::read(path_of(verdict)).ok().as_deref() != Some(expected) {
+            return false;
+        }
+        if !newer(verdict, driver) {
             return false;
         }
         if is_file(&self.me) && !newer(verdict, &self.me) {
@@ -356,53 +374,46 @@ impl Res {
         if !mkdir_p(&self.verdicts()) {
             return;
         }
-        let tmp = q(&[file, b".", std::process::id().to_string().as_bytes()]);
+        let tmp = q(&[file, b".", &self.pid]);
         if std::fs::write(path_of(&tmp), line).is_ok() && crate::sys::replace(&tmp, file).is_err() {
             let _ = std::fs::remove_file(path_of(&tmp));
         }
     }
 
-    /// The driver's card: `<driver> capability` from /dev/null, its stderr held in a scratch file
-    /// of the drawer; a failing driver refuses with its first stderr line, else its exit code.
-    fn card(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
-        let errf = {
-            let mut h = held();
-            let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) {
-                mktemp(&q(&[&self.ctx, b"/tmp/cap-err."]))
-            } else {
-                None
-            };
-            h.errf = errf.as_ref().map(|(p, _)| p.clone());
-            errf
-        };
-        let (rc, out) = self.capture(path, errf.as_ref().map(|(_, f)| f));
-        let first = errf.as_ref().map(|(p, _)| {
-            let b = std::fs::read(path_of(p)).unwrap_or_default();
-            let _ = std::fs::remove_file(path_of(p));
-            held().errf = None;
-            let mut l = b.split(|&c| c == b'\n').next().unwrap_or_default().to_vec();
-            l.retain(|&c| c != 0);
-            l
-        });
+    /// The driver's card: `<driver> capability` from /dev/null; a failing driver refuses with
+    /// its first stderr line, else its exit code.
+    fn card(&mut self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, End> {
+        let (rc, out, err) = self.run_driver(path, &[b"capability"], None);
         if rc == 0 {
-            return Ok(out);
+            let mut card = out;
+            card.retain(|&c| c != 0);
+            return Ok(strip_nl(card));
         }
-        match first {
-            Some(l) if !l.is_empty() => err_line(&q(&[
+        let mut first = err
+            .split(|&c| c == b'\n')
+            .next()
+            .unwrap_or_default()
+            .to_vec();
+        first.retain(|&c| c != 0);
+        if !first.is_empty() {
+            let line = q(&[
                 b"driver-resolver: ERROR: capability handshake failed for driver '",
                 name,
                 b"': ",
-                &l,
-            ])),
-            _ => err_line(&q(&[
+                &first,
+            ]);
+            self.err_line(&line);
+        } else {
+            let line = q(&[
                 b"driver-resolver: ERROR: capability handshake failed for driver '",
                 name,
                 b"' with exit code ",
                 rc.to_string().as_bytes(),
                 b" (ERR_DRIVER_PROTOCOL)",
-            ])),
+            ]);
+            self.err_line(&line);
         }
-        Err(())
+        Err(End(2))
     }
 
     /// verify_capabilities: the contract 6 card, the six store data names in the fixed order,
@@ -412,84 +423,81 @@ impl Res {
     ///
     /// # Errors
     ///
-    /// Returns the unit error after the refusal line when the executable is missing or the
+    /// Returns the refusal exit after the refusal line when the executable is missing or the
     /// card breaks the contract.
-    pub fn verify_capabilities(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
-        if !searchable(path) {
-            err_line(&q(&[
-                b"driver-resolver: ERROR: driver executable '",
-                path,
-                b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
-            ]));
-            return Err(());
+    pub fn verify_capabilities(&mut self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, End> {
+        if name != b"posix" && !searchable(path) {
+            let line = missing_executable_line(name);
+            self.err_line(&line);
+            return Err(End(2));
         }
         let card = self.card(path, name)?;
         match verify_card(&card, name) {
             Ok(()) => Ok(card),
             Err(tail) => {
-                err_line(&q(&[b"driver-resolver: ERROR: ", &tail]));
-                Err(())
+                let line = q(&[b"driver-resolver: ERROR: ", &tail]);
+                self.err_line(&line);
+                Err(End(2))
             }
         }
     }
 
-    /// handshake_at_dispatch: every driver but the core posix path proves its card before it
-    /// serves, once per driver change: the verdict stands while fresh.
+    /// handshake_at_dispatch: every driver but the core posix driver, skipped by name, proves its
+    /// card before it serves, once per driver change: the bounded verdict stands while its line
+    /// is the expected one and fresh.
     ///
     /// # Errors
     ///
-    /// Returns the unit error of [`Self::verify_capabilities`] when the driver's card refuses.
-    pub fn handshake_at_dispatch(&self, path: &[u8], name: &[u8]) -> Result<(), ()> {
-        if path == placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])) {
+    /// Returns the refusal exit of [`Self::verify_capabilities`] when the driver's card refuses.
+    pub fn handshake_at_dispatch(&mut self, path: &[u8], name: &[u8]) -> Result<(), End> {
+        if name == b"posix" {
             return Ok(());
         }
         let file = q(&[&self.verdicts(), b"/", &verdict_key(path)]);
-        if self.verdict_fresh(&file, path) {
+        let line = q(&[b"verified ", path, b"\n"]);
+        if self.verdict_fresh(&file, path, &line) {
             return Ok(());
         }
         self.verify_capabilities(path, name)?;
-        self.cache(&file, &q(&[b"verified ", path, b"\n"]));
+        self.cache(&file, &line);
         Ok(())
     }
 
     /// require_caps: Ok(true) when the driver declares every capability, Ok(false) when some
-    /// are missing (named on stderr unless quiet), Err when the driver cannot answer its card. A
-    /// require that passes caches its verdict per driver path and sorted capability set; has
-    /// reads it and writes none.
+    /// are missing (named on stderr unless quiet), Err when the driver cannot answer its card.
+    /// The core posix driver skips searchable, verdict_fresh, and cache; an extension driver's
+    /// require that passes caches its verdict by its driver path and sorted capability set
+    /// fingerprints, and has reads it and writes none.
     ///
     /// # Errors
     ///
-    /// Returns the unit error when the driver cannot answer its card.
+    /// Returns the refusal exit when the driver cannot answer its card.
     pub fn require_caps(
-        &self,
+        &mut self,
         quiet: bool,
         path: &[u8],
         name: &[u8],
         caps: &[Vec<u8>],
-    ) -> Result<bool, ()> {
+    ) -> Result<bool, End> {
         let mut set = caps.to_vec();
         set.sort();
         set.dedup();
         let tag = set.join(&b'+');
-        let file = q(&[
-            &self.verdicts(),
-            b"/",
-            &verdict_key(path),
-            b".require.",
-            &tag,
-        ]);
-        if !searchable(path) {
-            err_line(&q(&[
-                b"driver-resolver: ERROR: driver executable '",
-                path,
-                b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
-            ]));
-            return Err(());
+        let file = q(&[&self.verdicts(), b"/", &require_key(path, &tag)]);
+        let line = q(&[b"declares ", path, b": ", &tag, b"\n"]);
+        let posix = name == b"posix";
+        if !posix {
+            if !searchable(path) {
+                let line = missing_executable_line(name);
+                self.err_line(&line);
+                return Err(End(2));
+            }
+            if self.verdict_fresh(&file, path, &line) {
+                return Ok(true);
+            }
         }
-        if self.verdict_fresh(&file, path) {
-            return Ok(true);
-        }
-        let have = driver_caps(&self.card(path, name)?);
+        let card = self.card(path, name)?;
+        let have = driver_caps(&card);
         let missing: Vec<&Vec<u8>> = set.iter().filter(|c| !have.contains(c)).collect();
         if !missing.is_empty() {
             if !quiet {
@@ -503,12 +511,12 @@ impl Res {
                     line.extend_from_slice(m);
                 }
                 line.extend_from_slice(b" (ERR_CAPABILITY_UNSUPPORTED)");
-                err_line(&line);
+                self.err_line(&line);
             }
             return Ok(false);
         }
-        if !quiet {
-            self.cache(&file, &q(&[b"declares ", path, b": ", &tag, b"\n"]));
+        if !quiet && !posix {
+            self.cache(&file, &line);
         }
         Ok(true)
     }
@@ -565,6 +573,15 @@ mod tests {
     }
 
     #[test]
+    fn the_missing_executable_line_names_the_driver_and_no_path() {
+        assert_eq!(
+            missing_executable_line(b"gone"),
+            b"driver-resolver: ERROR: driver 'gone' executable not found or not executable (ERR_DRIVER_NOT_FOUND)"
+        );
+        assert!(!missing_executable_line(b"gone").contains(&b'/'));
+    }
+
+    #[test]
     fn caps_as_the_card_declares_them() {
         assert_eq!(
             driver_caps(POSIX),
@@ -584,7 +601,33 @@ mod tests {
                 b"search.mode.exact".to_vec()
             ]
         );
-        assert_eq!(verdict_key(b"/a/b/driver"), b"_a_b_driver");
+        assert_eq!(
+            verdict_key(b"/a/b/driver"),
+            b"v2-7ccf78244a4998173fbe96fb0127dbe75fa556b72244402ea068d4c69656c311"
+        );
+    }
+
+    #[test]
+    fn verdict_keys_are_bounded_path_fingerprints() {
+        let key = verdict_key(b"/a/b/driver");
+        assert_eq!(key.len(), 67);
+        assert!(key.starts_with(b"v2-"));
+        let other = verdict_key(b"/a/b/other");
+        assert_eq!(other.len(), 67);
+        assert_ne!(key, other);
+        let long = vec![b'a'; 400];
+        assert_eq!(verdict_key(&long).len(), 67);
+        assert_ne!(verdict_key(&long), key);
+        let require = require_key(&long, b"store");
+        assert!(require.len() <= 140);
+        assert_eq!(require.len(), 67 + b".require.".len() + 64);
+        let mut expected = verdict_key(&long);
+        expected.extend_from_slice(b".require.");
+        expected.extend_from_slice(&crate::sha256::hex(b"store"));
+        assert_eq!(require, expected);
+        let other_tag = require_key(&long, b"search.mode.exact+store");
+        assert!(other_tag.len() <= 140);
+        assert_ne!(require, other_tag);
     }
 
     #[test]

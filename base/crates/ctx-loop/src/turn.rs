@@ -9,16 +9,18 @@ use std::time::{Duration, Instant};
 
 use ctx_core::contract::{TurnSet, Unit};
 use ctx_storage::lockdir;
+use ctx_storage::registry::{self, Floor, Lease};
 use ctx_storage::sys::{alive_since, mkdir_p, path_of, q, remove_tree};
 
 use crate::store::Fail;
 
-/// One unit's turn, held from before the first read to the landing: the lock folder and the unit
-/// it belongs to, removed when the turn drops.
+/// One unit's turn, held from before the first read to the landing: the lock folder, the unit
+/// it belongs to, and the turn floor's lease held until the folder is removed.
 #[derive(Debug)]
 pub struct Turn {
     dir: Vec<u8>,
     unit: Vec<u8>,
+    lease: Option<Lease>,
 }
 
 impl Turn {
@@ -51,9 +53,16 @@ impl Turn {
             });
         }
         let lock = q(&[&dir, b"/", unit, b".lock"]);
-        let deadline = Instant::now() + wait;
+        let lease = match registry::acquire(Floor::Turn, &lock, wait) {
+            Ok(l) => l,
+            Err(_) => return Err(Turn::timeout(unit)),
+        };
+        let deadline = Instant::now() + lease.remaining();
+        let own = who.to_string();
+        let mut first = true;
         let mut missing = 0;
-        while Instant::now() < deadline {
+        while first || Instant::now() < deadline {
+            first = false;
             if std::fs::create_dir(path_of(&lock)).is_ok() {
                 if std::fs::write(
                     path_of(&q(&[&lock, b"/pid"])),
@@ -68,6 +77,7 @@ impl Turn {
                 return Ok(Turn {
                     dir: lock,
                     unit: unit.to_vec(),
+                    lease: Some(lease),
                 });
             }
             let pid = std::fs::read(path_of(&q(&[&lock, b"/pid"]))).unwrap_or_default();
@@ -79,23 +89,33 @@ impl Turn {
                     missing = 0;
                     continue;
                 }
-            } else if alive_since(pid, &q(&[&lock, b"/pid"])) {
+            } else if pid != own.as_bytes() && alive_since(pid, &q(&[&lock, b"/pid"])) {
                 missing = 0;
             } else {
                 remove_tree(&lock);
                 continue;
             }
-
-            std::thread::sleep(Duration::from_millis(100));
+            let left = deadline.saturating_duration_since(Instant::now());
+            let nap = Duration::from_millis(100).min(left);
+            if nap.is_zero() {
+                break;
+            }
+            std::thread::sleep(nap);
         }
-        Err(Fail {
+        drop(lease);
+        Err(Turn::timeout(unit))
+    }
+
+    /// The refusal line a unit turn whose holder kept it through the wait carries.
+    fn timeout(unit: &[u8]) -> Fail {
+        Fail {
             rc: 2,
             stderr: q(&[
                 b"unit: error: the unit lock of '",
                 unit,
                 b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
             ]),
-        })
+        }
     }
 
     /// The refusal line a unit lock whose holder id cannot be written carries.
@@ -117,6 +137,7 @@ impl Drop for Turn {
     fn drop(&mut self) {
         remove_tree(&self.dir);
         crate::clean::release(&self.dir);
+        drop(self.lease.take());
     }
 }
 
@@ -126,6 +147,7 @@ impl Drop for Turn {
 #[derive(Debug)]
 pub struct LibLock {
     dir: Vec<u8>,
+    lease: Option<Lease>,
 }
 
 impl LibLock {
@@ -165,9 +187,16 @@ impl LibLock {
             });
         }
         let lock = q(&[&dir, b"/", namespace, b".lock"]);
-        let deadline = Instant::now() + wait;
+        let lease = match registry::acquire(Floor::Turn, &lock, wait) {
+            Ok(l) => l,
+            Err(_) => return Err(LibLock::timeout(namespace)),
+        };
+        let deadline = Instant::now() + lease.remaining();
+        let own = who.to_string();
+        let mut first = true;
         let mut missing = 0;
-        while Instant::now() < deadline {
+        while first || Instant::now() < deadline {
+            first = false;
             if std::fs::create_dir(path_of(&lock)).is_ok() {
                 if std::fs::write(
                     path_of(&q(&[&lock, b"/pid"])),
@@ -179,7 +208,10 @@ impl LibLock {
                     return Err(LibLock::holder_pid_refusal(namespace));
                 }
                 crate::clean::hold(&lock);
-                return Ok(LibLock { dir: lock });
+                return Ok(LibLock {
+                    dir: lock,
+                    lease: Some(lease),
+                });
             }
             let pid = std::fs::read(path_of(&q(&[&lock, b"/pid"]))).unwrap_or_default();
             let pid = pid.split(|&c| c == b'\n').next().unwrap_or_default();
@@ -190,22 +222,33 @@ impl LibLock {
                     missing = 0;
                     continue;
                 }
-            } else if alive_since(pid, &q(&[&lock, b"/pid"])) {
+            } else if pid != own.as_bytes() && alive_since(pid, &q(&[&lock, b"/pid"])) {
                 missing = 0;
             } else {
                 remove_tree(&lock);
                 continue;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            let left = deadline.saturating_duration_since(Instant::now());
+            let nap = Duration::from_millis(100).min(left);
+            if nap.is_zero() {
+                break;
+            }
+            std::thread::sleep(nap);
         }
-        Err(Fail {
+        drop(lease);
+        Err(LibLock::timeout(namespace))
+    }
+
+    /// The refusal line a library lock whose holder kept it through the wait carries.
+    fn timeout(namespace: &[u8]) -> Fail {
+        Fail {
             rc: 2,
             stderr: q(&[
                 b"lib.lock: error: the library lock of '",
                 namespace,
                 b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
             ]),
-        })
+        }
     }
 
     /// The refusal line a library lock whose holder id cannot be written carries.
@@ -225,6 +268,7 @@ impl Drop for LibLock {
     fn drop(&mut self) {
         remove_tree(&self.dir);
         crate::clean::release(&self.dir);
+        drop(self.lease.take());
     }
 }
 
@@ -236,6 +280,8 @@ impl Drop for LibLock {
 pub struct FileTurn {
     lock: Vec<u8>,
     who: Vec<u8>,
+    wait: Duration,
+    lease: Option<Lease>,
 }
 
 impl FileTurn {
@@ -255,12 +301,33 @@ impl FileTurn {
         }
         let lock = q(&[&dir, b"/config.lock"]);
         let pid = who.to_string();
-        match lockdir::take(&lock, pid.as_bytes(), wait) {
+        let lease = match registry::acquire(Floor::Turn, &lock, wait) {
+            Ok(l) => l,
+            Err(_) => return Err(FileTurn::refusal(lockdir::Fail::Timeout)),
+        };
+        let handed = wait;
+        let remaining = lease.remaining();
+        let wait = if remaining.is_zero() {
+            lockdir::LockSteps::product().poll
+        } else {
+            remaining
+        };
+        let start = ctx_storage::sys::own_start_token();
+        match lockdir::take_steps_owned(
+            &lock,
+            pid.as_bytes(),
+            start,
+            wait,
+            lockdir::LockSteps::product(),
+            Some(pid.as_bytes()),
+        ) {
             Ok(()) => {
                 crate::clean::hold(&lock);
                 Ok(FileTurn {
                     lock,
                     who: pid.into_bytes(),
+                    wait: handed,
+                    lease: Some(lease),
                 })
             }
             Err(fail) => Err(FileTurn::refusal(fail)),
@@ -285,8 +352,14 @@ impl FileTurn {
 
 impl Drop for FileTurn {
     fn drop(&mut self) {
-        lockdir::release(&self.lock, &self.who);
+        lockdir::release_steps(
+            &self.lock,
+            &self.who,
+            self.wait,
+            lockdir::LockSteps::product(),
+        );
         crate::clean::release(&self.lock);
+        drop(self.lease.take());
     }
 }
 
@@ -324,7 +397,7 @@ impl Turns {
                 units.dedup();
                 let mut held = Vec::with_capacity(units.len());
                 for unit in units {
-                    match Turn::take_waiting(&store.root, unit.as_bytes(), who, wait) {
+                    match Turn::take_waiting(store.root(), unit.as_bytes(), who, wait) {
                         Ok(t) => held.push(t),
                         Err(f) => return Err(f),
                     }
@@ -345,7 +418,7 @@ impl Turns {
             TurnSet::File(path) => Ok(Turns {
                 held: Vec::new(),
                 _library: None,
-                _file: Some(FileTurn::take(&store.root, path, who, wait)?),
+                _file: Some(FileTurn::take(store.root(), path, who, wait)?),
             }),
             TurnSet::Namespace(namespace) => {
                 if namespace.as_slice() != store.ns.as_slice() {
@@ -360,7 +433,7 @@ impl Turns {
                         ]),
                     });
                 }
-                let lock = LibLock::take_waiting(&store.root, &store.ns, who, wait)?;
+                let lock = LibLock::take_waiting(store.root(), &store.ns, who, wait)?;
                 Ok(Turns {
                     held: Vec::new(),
                     _library: Some(lock),

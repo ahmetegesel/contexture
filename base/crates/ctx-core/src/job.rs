@@ -27,16 +27,59 @@ pub enum Mode {
     Write,
 }
 
-/// Who is calling the job: a module's own name where the edge was told it, empty where the edge
-/// cannot know, the command line and the unit module's data program. An opaque value no verb
-/// decides on, and a generated id never draws from.
+/// Who is calling the job: a kind and an id, both bytes, and an opaque value no verb decides on,
+/// and a generated id never draws from. The command line and the unit module's data program say
+/// nothing (`none`); a harness hands its own kind and id in; a module's data program is the
+/// `module` kind with the module's installed name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Caller(Bytes);
+pub struct Caller {
+    kind: Bytes,
+    id: Bytes,
+}
 
 impl Caller {
-    /// The caller a data door was told: the module's own name, as the doorway read it once.
-    pub fn given(name: Bytes) -> Caller {
-        Caller(name)
+    /// The caller not said: empty kind and id.
+    pub const fn none() -> Caller {
+        Caller {
+            kind: Vec::new(),
+            id: Vec::new(),
+        }
+    }
+
+    /// One caller pair, as handed in.
+    pub fn new(kind: Bytes, id: Bytes) -> Caller {
+        Caller { kind, id }
+    }
+
+    /// Our harness's caller: the `harness` kind with its own session or writer id.
+    pub fn harness(id: impl Into<Bytes>) -> Caller {
+        Caller::new(b"harness".to_vec(), id.into())
+    }
+
+    /// A module data program's caller: the `module` kind with the module's installed name.
+    pub fn module(name: impl Into<Bytes>) -> Caller {
+        Caller::new(b"module".to_vec(), name.into())
+    }
+
+    /// The caller's kind.
+    pub fn kind(&self) -> &[u8] {
+        &self.kind
+    }
+
+    /// The caller's id.
+    pub fn id(&self) -> &[u8] {
+        self.id.as_slice()
+    }
+
+    /// The one caller line value `kind:id`, when both kind and id are non-empty.
+    pub fn line(&self) -> Option<Vec<u8>> {
+        if self.kind.is_empty() || self.id.is_empty() {
+            return None;
+        }
+        let mut line = self.kind.clone();
+        line.push(b':');
+        line.extend_from_slice(&self.id);
+        Some(line)
     }
 }
 

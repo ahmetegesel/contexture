@@ -142,6 +142,7 @@ pub struct RecordRemove<'a> {
     pub decl: &'a Decl,
     pub old: Option<&'a [u8]>,
     pub reason: &'a [u8],
+    pub caller: Option<&'a [u8]>,
     pub unit: Option<&'a [u8]>,
     pub scope: Option<&'a [u8]>,
     pub now: &'a [u8],
@@ -740,6 +741,7 @@ pub fn plan_remove(w: &RecordRemove<'_>) -> Outcome {
         w.now,
         w.reason,
         old_bytes,
+        w.caller,
         w.unit,
         w.scope,
     );

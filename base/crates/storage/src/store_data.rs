@@ -13,53 +13,35 @@ use crate::datafile::{self, awk_fields, records, RawFacts, Want};
 use crate::drawer::under;
 use crate::flags;
 use crate::keyrule::namespace_ok;
+use crate::posix::Answer;
 use crate::sys::{
     cat, dirname, env_bytes, exists, glob_names, is_dir, is_file, is_root, os_bytes, path_of, q,
     readable, searchable, shell_pwd, stdout_writer,
 };
 
 struct Out {
-    /// none when the standard output cannot be taken as a writer
-    stdout: Option<io::BufWriter<Box<dyn Write>>>,
-    /// the output refused a write, so what the reader got is not the whole answer
-    lost: bool,
-    /// an in process call's answer and refusal lines, in place of the two streams
-    cap: Option<(Vec<u8>, Vec<u8>)>,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
 }
 
 impl Out {
-    fn put(&mut self, b: &[u8]) {
-        if let Some((o, _)) = self.cap.as_mut() {
-            o.extend_from_slice(b);
-            return;
+    fn new() -> Out {
+        Out {
+            stdout: Vec::new(),
+            stderr: Vec::new(),
         }
-        if self.lost {
-            return;
-        }
-        self.lost = match self.stdout.as_mut() {
-            Some(w) => w.write_all(b).is_err(),
-            None => true,
-        };
     }
 
-    fn flush(&mut self) {
-        if let (false, Some(w)) = (self.lost, self.stdout.as_mut()) {
-            self.lost = w.flush().is_err();
-        }
+    fn put(&mut self, b: &[u8]) {
+        self.stdout.extend_from_slice(b);
     }
 
     /// One refusal line, after whatever the answer printed so far, as the shell's streams
     /// interleave.
     fn err(&mut self, m: &[u8]) {
-        let mut line = b"store-data: ".to_vec();
-        line.extend_from_slice(m);
-        line.push(b'\n');
-        if let Some((_, e)) = self.cap.as_mut() {
-            e.extend_from_slice(&line);
-            return;
-        }
-        self.flush();
-        let _ = io::stderr().write_all(&line);
+        self.stderr.extend_from_slice(b"store-data: ");
+        self.stderr.extend_from_slice(m);
+        self.stderr.push(b'\n');
     }
 }
 
@@ -310,15 +292,15 @@ pub fn raw_facts(ws: &[u8], ns: &[u8], with_unsearched: bool) -> RawFacts {
 }
 
 /// The workspace root: the one given (CTX_STORE_WORKSPACE), else the nearest folder holding
-/// .contexture walking up from the working folder, the walk's root tested before it stops, else
-/// the working folder.
-fn workspace(given: Vec<u8>) -> Vec<u8> {
-    let ws = given;
-    if !ws.is_empty() {
-        return ws;
+/// .contexture walking up from the working folder value, the walk's root tested before it stops,
+/// else that working folder.
+fn resolve_workspace(given: Option<&[u8]>, pwd: &[u8]) -> Vec<u8> {
+    if let Some(ws) = given {
+        if !ws.is_empty() {
+            return ws.to_vec();
+        }
     }
-    let pwd = shell_pwd();
-    let mut cur = pwd.clone();
+    let mut cur = pwd.to_vec();
     loop {
         if !cur.is_empty() && is_dir(&under(&cur, b".contexture")) {
             return cur;
@@ -332,42 +314,80 @@ fn workspace(given: Vec<u8>) -> Vec<u8> {
         }
         cur = up;
     }
-    pwd
+    pwd.to_vec()
 }
 
-/// The store-data entry: one namespace's declaration, records, and search answered under the
-/// data reader's calling convention.
-pub fn main(args: &[OsString]) -> i32 {
-    let mut out = Out {
-        stdout: stdout_writer().ok().map(io::BufWriter::new),
-        lost: false,
-        cap: None,
+/// The store-data reader as a value function: one namespace's declaration, records, and search
+/// answered under the data reader's calling convention into a captured answer, with no environment
+/// read inside. `workspace` is the given workspace root, else the walk runs from `pwd`.
+pub fn answer(workspace: Option<&[u8]>, pwd: &[u8], args: &[&[u8]]) -> Answer {
+    let mut out = Out::new();
+    let a: Vec<Vec<u8>> = args.iter().map(|s| s.to_vec()).collect();
+    let rc = run(&a, &mut out, workspace, pwd);
+    Answer {
+        rc,
+        stdout: out.stdout,
+        stderr: out.stderr,
+    }
+}
+
+/// The `--list` listing as a value answer.
+pub fn list(workspace: &[u8]) -> Answer {
+    let args: [&[u8]; 1] = [b"--list"];
+    answer(Some(workspace), b"", &args)
+}
+
+/// The `--retained` listing as a value answer.
+pub fn retained(workspace: &[u8]) -> Answer {
+    let args: [&[u8]; 1] = [b"--retained"];
+    answer(Some(workspace), b"", &args)
+}
+
+/// Writes a reader's captured answer to the live streams: its answer bytes to `out`, its refusal
+/// lines to `err`, and when the answer cannot be written one `store-data: the answer cannot be
+/// written` line and exit code 2.
+pub fn present(answer: Answer, out: io::Result<Box<dyn Write>>, err: &mut dyn Write) -> i32 {
+    let written = if answer.stdout.is_empty() {
+        Ok(())
+    } else {
+        out.and_then(|mut w| w.write_all(&answer.stdout).and_then(|_| w.flush()))
     };
-    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
-    let code = run(&a, &mut out, env_bytes("CTX_STORE_WORKSPACE"));
-    out.flush();
-    if out.lost {
-        out.err(b"the answer cannot be written");
+    if !answer.stderr.is_empty() {
+        let _ = err.write_all(&answer.stderr);
+    }
+    if written.is_err() {
+        let _ = err.write_all(b"store-data: the answer cannot be written\n");
         return 2;
     }
-    code
+    answer.rc
+}
+
+/// The store-data entry: the shell reads `CTX_STORE_WORKSPACE` and the working folder once, calls
+/// the value function, and presents the answer on the live streams.
+pub fn main(args: &[OsString]) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let given = env_bytes("CTX_STORE_WORKSPACE");
+    let given = (!given.is_empty()).then_some(given);
+    let pwd = shell_pwd();
+    let refs: Vec<&[u8]> = a.iter().map(Vec::as_slice).collect();
+    let ans = answer(given.as_deref(), &pwd, &refs);
+    let mut err = io::stderr();
+    present(ans, stdout_writer(), &mut err)
 }
 
 /// The reader called in process as CTX_STORE_WORKSPACE=`<ws>` store-data `<args>`: its exit
 /// code, its answer, and its refusal lines, each opening "store-data: ".
 pub fn call(ws: &[u8], args: &[&[u8]]) -> (i32, Vec<u8>, Vec<u8>) {
-    let mut out = Out {
-        stdout: None,
-        lost: false,
-        cap: Some((Vec::new(), Vec::new())),
+    let pwd = if ws.is_empty() {
+        shell_pwd()
+    } else {
+        Vec::new()
     };
-    let a: Vec<Vec<u8>> = args.iter().map(|s| s.to_vec()).collect();
-    let code = run(&a, &mut out, ws.to_vec());
-    let (o, e) = out.cap.unwrap_or_default();
-    (code, o, e)
+    let ans = answer(Some(ws), &pwd, args);
+    (ans.rc, ans.stdout, ans.stderr)
 }
 
-fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
+fn run(a: &[Vec<u8>], out: &mut Out, workspace: Option<&[u8]>, pwd: &[u8]) -> i32 {
     let first = a.first().cloned().unwrap_or_default();
     let listing = matches!(
         flags::classify(&first),
@@ -419,7 +439,7 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
         }
     }
 
-    let ws = workspace(given_ws);
+    let ws = resolve_workspace(workspace, pwd);
     let d = Drawer::new(&ws);
     if !is_dir(&d.modules) {
         out.err(b"no module drawer at the workspace root");
@@ -433,7 +453,7 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
             value: None
         }
     ) {
-        return retained(&d, out);
+        return retained_reader(&d, out);
     }
     if matches!(
         flags::classify(&first),
@@ -442,7 +462,7 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
             value: None
         }
     ) {
-        return list(&d, out);
+        return list_reader(&d, out);
     }
 
     let ns = first;
@@ -490,7 +510,7 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
 
 /// store-data --retained: namespace TAB package TAB original module name per kept
 /// declaration no module root shadows.
-fn retained(d: &Drawer, out: &mut Out) -> i32 {
+fn retained_reader(d: &Drawer, out: &mut Out) -> i32 {
     let mut left = 0;
     if !d.retained_ok(out, true) {
         return 1;
@@ -549,7 +569,7 @@ fn retained(d: &Drawer, out: &mut Out) -> i32 {
 
 /// store-data --list: namespace TAB root [TAB fallback root] per valid declaration of both
 /// module roots and the kept data, the workspace module serving a name both roots hold.
-fn list(d: &Drawer, out: &mut Out) -> i32 {
+fn list_reader(d: &Drawer, out: &mut Out) -> i32 {
     let mut left = 0;
     let mut seen = b" ".to_vec();
     let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();

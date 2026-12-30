@@ -138,7 +138,7 @@ fn nudge(inputs: &crate::inputs::Inputs) -> Vec<u8> {
         return Vec::new();
     }
     let mut count: Vec<u8> = Vec::new();
-    if let Ok((flat, _, _)) = super::migrate::merged_unit_leftovers(root) {
+    if let Ok((flat, _, _)) = super::migrate::merged_unit_leftovers(inputs) {
         if let Some((items, bytes)) = views::leftovers_items(&flat) {
             count = format!("{} {}", items, bytes).into_bytes();
         }

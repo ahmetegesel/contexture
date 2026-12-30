@@ -17,10 +17,11 @@ use crate::tasks::{fetch, known, parse, unit_of};
 /// rhythm's steps.
 pub(crate) fn current_line(journal: &Art, data: &Data) -> Option<RhythmCurrent> {
     let Some(i) = last_stamp(journal) else {
-        return Some(match data.rhythm_in_force(None)? {
-            RhythmInForce::Absent => RhythmCurrent::Absent,
-            _ => RhythmCurrent::None,
-        });
+        return match data.rhythm_in_force(None)? {
+            Ok(RhythmInForce::Absent) => Some(RhythmCurrent::Absent),
+            Ok(_) => Some(RhythmCurrent::None),
+            Err(_) => None,
+        };
     };
     let item = &journal.items[i];
     let entry = item.slug().to_vec();
@@ -36,16 +37,18 @@ pub(crate) fn current_line(journal: &Art, data: &Data) -> Option<RhythmCurrent> 
         first: first.to_vec(),
     };
     if words.len() != 3 || !ident_valid(words[0]) {
-        return Some(match data.rhythm_in_force(None)? {
-            RhythmInForce::Absent => RhythmCurrent::Absent,
-            _ => stale(),
-        });
+        return match data.rhythm_in_force(None)? {
+            Ok(RhythmInForce::Absent) => Some(RhythmCurrent::Absent),
+            Ok(_) => Some(stale()),
+            Err(_) => None,
+        };
     }
     let (name, step, gate) = (words[0], words[1], words[2]);
     let steps = match data.rhythm_in_force(Some(name))? {
-        RhythmInForce::Absent => return Some(RhythmCurrent::Absent),
-        RhythmInForce::Steps { steps, .. } => steps,
-        RhythmInForce::Present | RhythmInForce::Missing => return Some(stale()),
+        Ok(RhythmInForce::Absent) => return Some(RhythmCurrent::Absent),
+        Ok(RhythmInForce::Steps { steps, .. }) => steps,
+        Ok(RhythmInForce::Present | RhythmInForce::Missing) => return Some(stale()),
+        Err(_) => return None,
     };
     let want: u64 = String::from_utf8_lossy(step).parse().unwrap_or(0);
     let Some(at) = steps.iter().position(|s| s.step == want) else {
@@ -92,15 +95,20 @@ pub(crate) fn asked(stamp: &[u8]) -> Option<Vec<u8>> {
 
 /// ctx rhythm list: the loop's catalog of the workspace's rhythms.
 pub fn decide_rhythm_list(_job: &RhythmList, data: &Data) -> Decision {
-    if data.rhythm_catalog().is_none() {
-        return Decision::Lacked(Lacked::RhythmCatalog);
+    match data.rhythm_catalog() {
+        None => Decision::Lacked(Lacked::RhythmCatalog),
+        Some(Ok(_)) => Decision::Planned(Plan::read()),
+        Some(Err(f)) => Decision::refused(Refusal::unreadable(
+            Function::RhythmList,
+            f.call,
+            f.failed.clone(),
+        )),
     }
-    Decision::Planned(Plan::read())
 }
 
 pub fn answer_rhythm_list(_job: &RhythmList, data: &Data) -> Option<Answer> {
     Some(Answer::RhythmsListed {
-        catalog: data.rhythm_catalog()?.clone(),
+        catalog: data.rhythm_catalog()?.as_ref().ok()?.clone(),
     })
 }
 
@@ -125,7 +133,8 @@ pub fn decide_rhythm_current(job: &CurrentJob, data: &Data) -> Decision {
         .and_then(asked);
     match data.rhythm_in_force(name.as_deref()) {
         None => Decision::Lacked(Lacked::RhythmInForce { name }),
-        Some(_) => Decision::Planned(Plan::read()),
+        Some(Ok(_)) => Decision::Planned(Plan::read()),
+        Some(Err(f)) => Decision::refused(Refusal::unreadable(function, f.call, f.failed.clone())),
     }
 }
 
@@ -151,19 +160,24 @@ pub fn decide_rhythm_show(job: &RhythmShow, data: &Data) -> Decision {
         None => Decision::Lacked(Lacked::RhythmText {
             name: job.name.clone(),
         }),
-        Some(RhythmText::Missing) => Decision::refused(Refusal::new(
+        Some(Err(f)) => Decision::refused(Refusal::unreadable(
+            Function::RhythmShow,
+            f.call,
+            f.failed.clone(),
+        )),
+        Some(Ok(RhythmText::Missing)) => Decision::refused(Refusal::new(
             Function::RhythmShow,
             ERR_ENTITY_NOT_FOUND,
             RefusalKind::NoSuchRhythm {
                 name: job.name.clone(),
             },
         )),
-        Some(RhythmText::Unreadable | RhythmText::Text(_)) => Decision::Planned(Plan::read()),
+        Some(Ok(RhythmText::Unreadable | RhythmText::Text(_))) => Decision::Planned(Plan::read()),
     }
 }
 
 pub fn answer_rhythm_show(job: &RhythmShow, data: &Data) -> Option<Answer> {
-    match data.rhythm_text(&job.name)? {
+    match data.rhythm_text(&job.name)?.as_ref().ok()? {
         RhythmText::Text(body) => Some(Answer::RhythmShown {
             name: job.name.clone(),
             body: body.clone(),

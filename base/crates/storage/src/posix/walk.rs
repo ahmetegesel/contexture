@@ -100,7 +100,7 @@ pub(crate) fn dir_exact(dir: &[u8], rest: &[u8]) -> bool {
     true
 }
 
-impl Drv {
+impl Drv<'_> {
     /// Every key under one root folder, bytewise, only those the module pattern admits and,
     /// with a prefix, those that start with it; a prefix ending on a slash starts the walk at
     /// that folder in its stored spelling (or answers nothing when the root holds no such

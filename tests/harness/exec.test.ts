@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { inject, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { exec } from '../support/exec';
+import { CTX_TEST_CHILD_LOG, CTX_TEST_STORAGE_LOG, exec } from '../support/exec';
 import { fileKey, hostPath } from '../support/keys';
 import { sandbox } from '../support/sandbox';
 
@@ -74,7 +74,17 @@ describe('exec env hygiene', () => {
         : process.platform === 'win32'
           ? WINDOWS_OS.filter((k) => env[k] !== undefined)
           : [];
-    expect(Object.keys(env).sort()).toEqual([...passed, 'CTX_CEILING_DIRECTORIES', 'LC_ALL', 'TMPDIR', 'TEMP', 'TMP', 'CTX_CACHE', ...injected].sort());
+    // a logged run hands every call the child-start channel file; this sandbox has no drawer
+    // resolver, so the call reads as not covered and carries no storage-log channel file
+    const logged = (process.env.CTX_TEST_CALL_LOG ?? '') !== '';
+    const channel = logged ? [CTX_TEST_CHILD_LOG] : [];
+    expect(Object.keys(env).sort()).toEqual([...passed, 'CTX_CEILING_DIRECTORIES', 'LC_ALL', 'TMPDIR', 'TEMP', 'TMP', 'CTX_CACHE', ...injected, ...channel].sort());
+    if (logged) {
+      expect(env[CTX_TEST_CHILD_LOG]?.startsWith(join(process.env.CTX_TEST_CALL_LOG as string, 'children'))).toBe(true);
+    } else {
+      expect(env[CTX_TEST_CHILD_LOG]).toBeUndefined();
+    }
+    expect(env[CTX_TEST_STORAGE_LOG]).toBeUndefined();
     expect(env.LC_ALL).toBe('C');
     expect(env.TMPDIR).toBe(join(sb, '.contexture', 'tmp'));
     expect(env.TEMP).toBe(join(sb, '.contexture', 'tmp'));

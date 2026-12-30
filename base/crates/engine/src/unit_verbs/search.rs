@@ -3,12 +3,10 @@
 //! core decides the scope and asks each unit's module search through the loop, and this file
 //! makes today's rows, their view, and the exit code.
 
-use std::process::{Command, Stdio};
-
 use ctx_core::contract::Answer;
 use ctx_core::job::{Caller, Job, RecordFlag, RecordJob, Search};
 use ctx_storage::flags;
-use ctx_storage::sys::{path_of, placed};
+use ctx_storage::sys::placed;
 
 use crate::stream::Output;
 use crate::views::Inputs;
@@ -119,7 +117,6 @@ fn record_search(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Ou
 }
 
 fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let usage = |rc: i32, sink: &mut Output| -> i32 {
         wire::usage(&[
             b"usage: ctx unit search \"<query>\" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]",
@@ -303,7 +300,7 @@ fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
     }
     if mode != b"exact" {
         if fanout {
-            let ok = modes(root).contains(&mode);
+            let ok = modes(inputs).contains(&mode);
             if !ok {
                 mode = b"exact".to_vec();
             }
@@ -372,22 +369,21 @@ fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
     }
 }
 
-/// The mode names the storage resolver's registry answers, one per line.
-fn modes(root: &[u8]) -> Vec<Vec<u8>> {
-    let r = placed(&[root, b"/.contexture/storage/scripts/driver-resolver"].concat());
+/// The mode names the opened storage's registry answers, one per line.
+fn modes(inputs: &crate::inputs::Inputs) -> Vec<Vec<u8>> {
+    let r = placed(
+        &[
+            &inputs.root[..],
+            b"/.contexture/storage/scripts/driver-resolver",
+        ]
+        .concat(),
+    );
     if !ctx_storage::sys::is_file(&r) {
         return Vec::new();
     }
-    let mut c = Command::new(path_of(&r));
-    ctx_storage::entry::child(&mut c);
-    let out = c
-        .arg("modes")
-        .current_dir(path_of(root))
-        .stdin(Stdio::null())
-        .output();
-    match out {
-        Ok(o) => o
-            .stdout
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"store");
+    match store.modes() {
+        Ok(out) => out
             .split(|&c| c == b'\n')
             .filter(|l| !l.is_empty())
             .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())

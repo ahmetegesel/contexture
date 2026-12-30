@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { CONTRACT, CORE, HOMES, literals, refusalFields, RULE, scan } from './composed-text';
+import { ALLOWED, CONTRACT, CORE, HOMES, literals, refusalFields, RULE, scan } from './composed-text';
 // The composed-text census (finding AMENDED_AFTER_THE_GROUND_PASS, the refusals): the core
 // composes no sentence of a refusal, a notice, or an answer line; the text it rightly composes
 // is stored text and the wire, with named homes. Here are the tree's zero, the homes, the plants,
@@ -39,6 +39,17 @@ describe('the composed-text census: the core composes no sentence outside its na
 
   it('the walk is the census: an absent folder scans nothing, so the floor above reads red', () => {
     expect(scan(sandbox('composed-text-empty')).scanned).toEqual([]);
+  });
+
+  it('the lack-description grammar in the contract is the only allowed text outside the homes, every row lives, and a planted sentence there reads red', () => {
+    const source = readFileSync(join(ROOT, CONTRACT), 'utf8');
+    expect(ALLOWED).toHaveLength(5);
+    expect(ALLOWED.every((a) => a.file === CONTRACT && a.reason.length > 20)).toBe(true);
+    for (const a of ALLOWED) expect(source.includes(a.text), a.text).toBe(true);
+    const p = planted(['let msg = b"the unit is gone";'], CONTRACT);
+    const rest = scan(p.root).remainder;
+    expect(rest).toHaveLength(1);
+    expect(rest[0]!.startsWith(`${CONTRACT}:1: `)).toBe(true);
   });
 
   it('the three named homes are the document model, the entries text, and the wire', () => {

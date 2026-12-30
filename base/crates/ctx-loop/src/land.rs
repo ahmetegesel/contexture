@@ -218,7 +218,7 @@ pub fn land(
     let writes: Vec<&Write> = plan.writes.iter().collect();
     // a workspace file's own writer: the stage beside it and the rename, under the turn's lock
     if let [Write::File { path, text }] = writes.as_slice() {
-        return match crate::file::write(&store.root, path, text, who) {
+        return match crate::file::write(store.root(), path, text, who) {
             Ok(()) => Ok(Landed::All),
             Err(f) => Err(Stopped::Failed(f)),
         };

@@ -8,6 +8,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -61,11 +62,45 @@ fn ctx_bytes(drawer: &Path) -> Vec<u8> {
     ctx_storage::sys::os_bytes(drawer.as_os_str())
 }
 
+struct LiveChild(std::process::Child);
+
+impl Drop for LiveChild {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn live_foreign_child() -> LiveChild {
+    let child = Command::new(std::env::current_exe().expect("the test executable"))
+        .args([
+            "--exact",
+            "holds_its_pid_live_for_the_parent",
+            "--nocapture",
+        ])
+        .env("CTX_CONFIG_WRITER_LIVE_CHILD", "1")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the live child starts");
+    LiveChild(child)
+}
+
+#[test]
+fn holds_its_pid_live_for_the_parent() {
+    if std::env::var_os("CTX_CONFIG_WRITER_LIVE_CHILD").is_none() {
+        return;
+    }
+    std::thread::sleep(Duration::from_secs(30));
+}
+
 #[test]
 fn the_configuration_writer_refuses_a_live_holder_at_the_short_wait_with_the_exact_line() {
     let _serial = serial();
     let drawer = scratch("live");
-    let lock = hold_lock(&drawer, Some(std::process::id()));
+    let child = live_foreign_child();
+    let foreign = child.0.id();
+    let lock = hold_lock(&drawer, Some(foreign));
     let pid_file = lock.join("pid");
     let pid_before = fs::read(&pid_file).expect("the holder pid file");
 

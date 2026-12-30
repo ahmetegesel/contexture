@@ -256,7 +256,10 @@ fn drive(door: &RecordDoor<'_>, fx: &Fixture) -> Decision {
             }
             Decision::Lacked(Lacked::Address { address }) => {
                 let outcome = fx.outcome(address.as_bytes());
-                data.add(Ask::Address { address, outcome });
+                data.add(Ask::Address {
+                    address,
+                    answer: Ok(outcome),
+                });
             }
             other => return other,
         }
@@ -341,6 +344,7 @@ fn door_splits_declared_ref_first_and_built_in_refs_after_and_walks_only_built_i
         wire,
         now: NOW,
         date: DAY,
+        caller: &ctx_core::job::Caller::none(),
     };
     let value = created_bytes(drive(&door, &fx));
     let expected = b"ref: \"extensions\"\nwhy: \"the extension frame\"\nref: \"unit#a/note/n1\"\n_born: \"2026-12-25T09:40:03.120544Z\"\n_changed: \"2026-12-25T09:40:03.120544Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
@@ -354,6 +358,7 @@ fn door_splits_declared_ref_first_and_built_in_refs_after_and_walks_only_built_i
         wire: declared_only_wire,
         now: NOW,
         date: DAY,
+        caller: &ctx_core::job::Caller::none(),
     };
     let no_walk = Fixture::new()
         .put(b"_decl/doc/see_also", Some(&decl))
@@ -396,11 +401,13 @@ fn declared_ref_never_rule_ignores_built_in_refs_and_refuses_a_changed_declared_
         )
     };
     fn door_for(wire: &[u8]) -> RecordDoor<'_> {
+        static NONE: ctx_core::job::Caller = ctx_core::job::Caller::none();
         RecordDoor {
             module: b"docs",
             wire,
             now: NOW,
             date: DAY,
+            caller: &NONE,
         }
     }
 

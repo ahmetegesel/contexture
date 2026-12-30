@@ -107,7 +107,7 @@ fn list_answers_the_loops_catalog_whole() {
     );
     let mut d = Data::new();
     d.add(Ask::RhythmCatalog {
-        catalog: catalog.clone(),
+        catalog: Ok(catalog.clone()),
     });
     let p = match job.decide(&d) {
         Decision::Planned(p) => p,
@@ -132,7 +132,7 @@ fn current_asks_the_rhythm_in_force_once_for_the_last_stamps_name() {
     );
     d.add(Ask::RhythmInForce {
         name: Some(b"probe".to_vec()),
-        answer: steps(),
+        answer: Ok(steps()),
     });
     assert!(matches!(job.decide(&d), Decision::Planned(_)));
 }
@@ -142,7 +142,7 @@ fn current_reads_in_force_at_a_step_past_a_later_unstamped_entry() {
     let mut d = data();
     d.add(Ask::RhythmInForce {
         name: Some(b"probe".to_vec()),
-        answer: steps(),
+        answer: Ok(steps()),
     });
     assert_eq!(
         current_answer(&d),
@@ -167,7 +167,7 @@ fn current_reads_completed_at_the_last_step() {
     let mut d = Data::with(vec![group(Some(state()), Some(last.as_bytes().to_vec()))]);
     d.add(Ask::RhythmInForce {
         name: Some(b"probe".to_vec()),
-        answer: steps(),
+        answer: Ok(steps()),
     });
     assert_eq!(
         current_answer(&d),
@@ -196,7 +196,7 @@ fn current_reads_none_without_a_stamp_and_absent_without_a_source() {
     );
     none.add(Ask::RhythmInForce {
         name: None,
-        answer: RhythmInForce::Present,
+        answer: Ok(RhythmInForce::Present),
     });
     assert_eq!(current_answer(&none), RhythmCurrent::None);
     let mut absent = Data::with(vec![group(
@@ -205,7 +205,7 @@ fn current_reads_none_without_a_stamp_and_absent_without_a_source() {
     )]);
     absent.add(Ask::RhythmInForce {
         name: None,
-        answer: RhythmInForce::Absent,
+        answer: Ok(RhythmInForce::Absent),
     });
     assert_eq!(current_answer(&absent), RhythmCurrent::Absent);
     assert_eq!(
@@ -225,7 +225,7 @@ fn current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp() 
     }
     changed.add(Ask::RhythmInForce {
         name: Some(b"probe".to_vec()),
-        answer: other,
+        answer: Ok(other),
     });
     assert_eq!(
         current_answer(&changed),
@@ -238,7 +238,7 @@ fn current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp() 
     let mut gone = data();
     gone.add(Ask::RhythmInForce {
         name: Some(b"probe".to_vec()),
-        answer: RhythmInForce::Missing,
+        answer: Ok(RhythmInForce::Missing),
     });
     assert!(matches!(current_answer(&gone), RhythmCurrent::Stale { .. }));
     let legacy = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-old\n  ANCHOR: A1\n  WHAT: \"old\"\n  RHYTHM: oldwork\n  THREAD: none\n";
@@ -250,7 +250,7 @@ fn current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp() 
     );
     d.add(Ask::RhythmInForce {
         name: None,
-        answer: RhythmInForce::Present,
+        answer: Ok(RhythmInForce::Present),
     });
     assert_eq!(
         current_answer(&d),
@@ -342,7 +342,9 @@ fn show_answers_the_effective_text_and_refuses_a_missing_copy() {
     let mut d = Data::new();
     d.add(Ask::RhythmText {
         name: b"probe".to_vec(),
-        text: RhythmText::Text(b"@rhythm probe\n  1. GO: the gate\n".to_vec()),
+        text: Ok(RhythmText::Text(
+            b"@rhythm probe\n  1. GO: the gate\n".to_vec(),
+        )),
     });
     let p = match job.decide(&d) {
         Decision::Planned(p) => p,
@@ -358,7 +360,7 @@ fn show_answers_the_effective_text_and_refuses_a_missing_copy() {
     let mut missing = Data::new();
     missing.add(Ask::RhythmText {
         name: b"probe".to_vec(),
-        text: RhythmText::Missing,
+        text: Ok(RhythmText::Missing),
     });
     let r = refused(job.decide(&missing));
     assert_eq!(r.function, Function::RhythmShow);
@@ -376,7 +378,7 @@ fn show_answers_an_unreadable_copy_for_the_apps_silent_second_class() {
     let mut d = Data::new();
     d.add(Ask::RhythmText {
         name: b"probe".to_vec(),
-        text: RhythmText::Unreadable,
+        text: Ok(RhythmText::Unreadable),
     });
     let p = match job.decide(&d) {
         Decision::Planned(p) => p,

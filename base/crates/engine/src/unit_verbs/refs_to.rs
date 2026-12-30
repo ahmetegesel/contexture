@@ -11,7 +11,6 @@ use crate::views::Inputs;
 use super::wire::{self, unknown};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let Some(target) = args.first() else {
         return wire::usage(
             &[
@@ -54,7 +53,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     let has_hash = target.contains(&b'#');
     let compressed = target.starts_with(b"~/") || target.starts_with(b"\"~/");
     if has_hash || compressed {
-        if let Some(rc) = super::refs_wire::ok(root, b"refs-to", &target, b"<unit>", sink) {
+        if let Some(rc) = super::refs_wire::ok(inputs, b"refs-to", &target, b"<unit>", sink) {
             return rc;
         }
     } else if !wire::slug_ok(&target) {

@@ -51,36 +51,36 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
         Lacked::Address { address } => Ok(crate::address::answer(store, bin, address)),
         Lacked::RefFull { value } => Ok(crate::reference::answer(store, bin, value)),
         Lacked::VersionControl => Ok(Ask::VersionControl {
-            branch: crate::vcs::branch(&store.root),
+            branch: crate::vcs::branch(store.root()),
         }),
         Lacked::Rhythm { name } => Ok(Ask::Rhythm {
             name: name.clone(),
-            answer: crate::rhythm::steps(&store.root, name),
+            answer: crate::rhythm::steps(store, name),
         }),
         Lacked::RhythmInForce { name } => Ok(Ask::RhythmInForce {
             name: name.clone(),
-            answer: crate::rhythm::in_force(&store.root, name.as_deref()),
+            answer: crate::rhythm::in_force(store, name.as_deref()),
         }),
         Lacked::RhythmText { name } => Ok(Ask::RhythmText {
             name: name.clone(),
-            text: crate::rhythm::text(&store.root, name),
+            text: crate::rhythm::text(store, name),
         }),
         Lacked::RhythmCatalog => Ok(Ask::RhythmCatalog {
-            catalog: crate::rhythm::catalog(&store.root),
+            catalog: crate::rhythm::catalog(store),
         }),
         Lacked::Descriptor => Ok(Ask::Descriptor {
-            answer: crate::diagnose::call(&store.root, b"capability", &[]),
+            answer: crate::diagnose::call(store, b"capability", &[]),
         }),
         Lacked::Health { namespace } => Ok(Ask::Health {
             namespace: namespace.clone(),
-            answer: crate::diagnose::call(&store.root, b"storage.health", &[namespace]),
+            answer: crate::diagnose::call(store, b"storage.health", &[namespace]),
         }),
         Lacked::Leftovers { namespace } => Ok(Ask::Leftovers {
             namespace: namespace.clone(),
-            answer: crate::diagnose::call(&store.root, b"storage.leftovers", &[namespace]),
+            answer: crate::diagnose::call(store, b"storage.leftovers", &[namespace]),
         }),
         Lacked::Modes => Ok(Ask::Modes {
-            registry: crate::diagnose::modes(&store.root),
+            registry: crate::diagnose::modes(store),
         }),
         Lacked::StoreModes => Ok(Ask::StoreModes {
             answer: match store.modes() {
@@ -102,7 +102,7 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
         }),
         Lacked::File { path } => Ok(Ask::File {
             path: path.clone(),
-            answer: crate::file::read(&store.root, path),
+            answer: crate::file::read(store.root(), path),
         }),
         Lacked::Resolved { driver } => Ok(Ask::Resolved {
             driver: driver.clone(),

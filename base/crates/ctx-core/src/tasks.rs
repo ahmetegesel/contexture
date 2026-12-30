@@ -44,49 +44,19 @@ pub(crate) fn parse(data: &Data, unit: &Unit, p: &Part, block: Option<BlockKind>
     }
 }
 
-/// The reads a verb stands on: the whole group first, today's one batched get; when that call
-/// fails, the state alone and then each part alone, so the storage calls stay today's and a
-/// missing state still answers before an unreadable part. A read that fails is a refusal of the
-/// core's own kind carrying the storage's exit code and line as values, never an absent key.
+/// The reads a verb stands on: the whole group as one batched get; a failed call is refused at
+/// once carrying the storage's exit code and line as values, never read as an absent key.
 fn lacks(data: &Data, unit: &Unit, parts: &[Part], function: Function) -> Result<(), Decision> {
     let keys = keys_of(unit, parts);
     match data.group(&keys) {
-        None => return Err(Decision::Lacked(Lacked::Group { keys })),
-        Some(GroupAnswer::Keys(_)) => return Ok(()),
-        Some(GroupAnswer::Failed(_)) => {}
+        None => Err(Decision::Lacked(Lacked::Group { keys })),
+        Some(GroupAnswer::Keys(_)) => Ok(()),
+        Some(GroupAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            ReadCall::Get,
+            f.clone(),
+        ))),
     }
-    let state = vec![keys[0].clone()];
-    match data.group(&state) {
-        None => return Err(Decision::Lacked(Lacked::Group { keys: state })),
-        Some(GroupAnswer::Failed(f)) => {
-            return Err(Decision::refused(Refusal::unreadable(
-                function,
-                ReadCall::Get,
-                f.clone(),
-            )))
-        }
-        Some(GroupAnswer::Keys(vals)) => {
-            // the state is absent: the unit is not found, and its parts are never read
-            if vals.first().is_none_or(|v| v.is_none()) {
-                return Ok(());
-            }
-        }
-    }
-    for key in &keys[1..] {
-        let one = vec![key.clone()];
-        match data.group(&one) {
-            None => return Err(Decision::Lacked(Lacked::Group { keys: one })),
-            Some(GroupAnswer::Failed(f)) => {
-                return Err(Decision::refused(Refusal::unreadable(
-                    function,
-                    ReadCall::Get,
-                    f.clone(),
-                )))
-            }
-            Some(GroupAnswer::Keys(_)) => {}
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn fetch(

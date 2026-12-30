@@ -1,0 +1,113 @@
+{
+  "set": "everyday",
+  "wall_s": 231.44,
+  "ceiling_summary_line": null,
+  "counter_summary_line": null,
+  "product_calls": 9179,
+  "storage_calls": 16723,
+  "child_starts": 37552,
+  "total_program_starts": 46731,
+  "calls_with_shim": 8545,
+  "storage_entries_equal": 15693,
+  "mismatch_calls": 0,
+  "killed_shim_only_calls": 0,
+  "killed_shim_only_lines": 0,
+  "per_project": {
+    "ast-doc-graph": {
+      "product_calls": 237,
+      "storage_calls": 845,
+      "child_starts": 1779,
+      "files": 14
+    },
+    "base": {
+      "product_calls": 150,
+      "storage_calls": 225,
+      "child_starts": 461,
+      "files": 6
+    },
+    "docs-discipline": {
+      "product_calls": 919,
+      "storage_calls": 2894,
+      "child_starts": 6392,
+      "files": 22
+    },
+    "drivers": {
+      "product_calls": 1473,
+      "storage_calls": 781,
+      "child_starts": 1866,
+      "files": 28
+    },
+    "engine": {
+      "product_calls": 1488,
+      "storage_calls": 2507,
+      "child_starts": 6186,
+      "files": 39
+    },
+    "filters": {
+      "product_calls": 15,
+      "storage_calls": 0,
+      "child_starts": 7,
+      "files": 3
+    },
+    "governance": {
+      "product_calls": 1721,
+      "storage_calls": 109,
+      "child_starts": 226,
+      "files": 9
+    },
+    "harness": {
+      "product_calls": 260,
+      "storage_calls": 498,
+      "child_starts": 1037,
+      "files": 12
+    },
+    "hooks": {
+      "product_calls": 105,
+      "storage_calls": 500,
+      "child_starts": 1253,
+      "files": 5
+    },
+    "integration": {
+      "product_calls": 61,
+      "storage_calls": 155,
+      "child_starts": 315,
+      "files": 2
+    },
+    "laws": {
+      "product_calls": 78,
+      "storage_calls": 3,
+      "child_starts": 6,
+      "files": 10
+    },
+    "packages": {
+      "product_calls": 1156,
+      "storage_calls": 1389,
+      "child_starts": 3642,
+      "files": 35
+    },
+    "store-module": {
+      "product_calls": 130,
+      "storage_calls": 339,
+      "child_starts": 676,
+      "files": 10
+    },
+    "toolchain-filters": {
+      "product_calls": 14,
+      "storage_calls": 0,
+      "child_starts": 14,
+      "files": 2
+    },
+    "unit-record": {
+      "product_calls": 102,
+      "storage_calls": 282,
+      "child_starts": 565,
+      "files": 9
+    },
+    "unit-verbs": {
+      "product_calls": 1270,
+      "storage_calls": 6196,
+      "child_starts": 13127,
+      "files": 40
+    }
+  }
+}

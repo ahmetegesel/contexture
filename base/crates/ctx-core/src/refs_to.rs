@@ -108,16 +108,14 @@ pub(crate) fn listing(data: &Data, function: Function) -> Result<Vec<Bytes>, Dec
 }
 
 /// One key as today's single get: its value, absent, or the storage's failed read refused, never
-/// read as absent. `occurrence` reads a key today's code reads more than once, the referrers'
-/// state.
+/// read as absent.
 pub(crate) fn one(
     data: &Data,
     key: Key,
-    occurrence: usize,
     block: Option<BlockKind>,
     function: Function,
 ) -> Result<Option<Art>, Decision> {
-    match data.group_at(std::slice::from_ref(&key), occurrence) {
+    match data.group(std::slice::from_ref(&key)) {
         None => Err(Decision::Lacked(Lacked::Group { keys: vec![key] })),
         Some(GroupAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
             function,
@@ -147,20 +145,20 @@ struct Gathered<'a> {
     arts: Vec<(Bytes, Parts<'a>)>,
 }
 
-/// A set of keys read in order, each a lone group at its occurrence, as today's single gets
-/// read them: each answered key's bytes or its absence; the rest from the first key not asked
-/// named at once as one lack; or the first failed read refused, never read as absent.
+/// A set of keys read in order, each a lone group: each answered key's bytes or its absence; the
+/// rest from the first key not asked named at once as one lack; or the first failed read refused,
+/// never read as absent.
 fn read_set<'a>(
     data: &'a Data,
-    keys: &[(Key, usize)],
+    keys: &[Key],
     function: Function,
 ) -> Result<Vec<Option<&'a [u8]>>, Decision> {
     let mut values = Vec::with_capacity(keys.len());
-    for (i, (key, occurrence)) in keys.iter().enumerate() {
-        match data.group_at(std::slice::from_ref(key), *occurrence) {
+    for (i, key) in keys.iter().enumerate() {
+        match data.group(std::slice::from_ref(key)) {
             None => {
                 return Err(Decision::Lacked(Lacked::Groups {
-                    groups: keys[i..].iter().map(|(k, _)| vec![k.clone()]).collect(),
+                    groups: keys[i..].iter().map(|k| vec![k.clone()]).collect(),
                 }))
             }
             Some(GroupAnswer::Failed(f)) => {
@@ -189,9 +187,9 @@ fn block_of(part: &[u8]) -> Option<BlockKind> {
 fn gathered(data: &Data, all: bool) -> Result<Gathered<'_>, Decision> {
     let function = Function::SessionRefsTo;
     let candidates = listing(data, function)?;
-    let state_keys: Vec<(Key, usize)> = candidates
+    let state_keys: Vec<Key> = candidates
         .iter()
-        .map(|u| (Key::new(q_join(&[u, b"/state"])), 0))
+        .map(|u| Key::new(q_join(&[u, b"/state"])))
         .collect();
     let states = read_set(data, &state_keys, function)?;
     let mut units = Vec::new();
@@ -229,7 +227,7 @@ fn gathered(data: &Data, all: bool) -> Result<Gathered<'_>, Decision> {
             Some(ListAnswer::Keys(keys)) => keys,
         };
         let mut found: Vec<Bytes> = Vec::new();
-        let mut set: Vec<(Key, usize)> = Vec::new();
+        let mut set: Vec<Key> = Vec::new();
         for k in keys {
             let Some(rel) = k.strip_prefix(prefix.as_bytes()) else {
                 continue;
@@ -248,7 +246,7 @@ fn gathered(data: &Data, all: bool) -> Result<Gathered<'_>, Decision> {
             } else {
                 continue;
             };
-            set.push((Key::new(k.clone()), usize::from(part == b"state")));
+            set.push(Key::new(k.clone()));
             found.push(part);
         }
         let values = read_set(data, &set, function)?;

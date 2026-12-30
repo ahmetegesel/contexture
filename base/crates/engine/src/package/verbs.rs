@@ -508,13 +508,15 @@ struct EntryView {
 
 struct P<'a> {
     d: &'a Drawer,
+    app: &'a crate::inputs::App,
     state: Vec<u8>,
 }
 
-pub fn main(d: &Drawer, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+pub fn main(d: &Drawer, app: &crate::inputs::App, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     crate::children::sweep(&d.tmp(), sink);
     let p = P {
         d,
+        app,
         state: q(&[&d.dir, b"/extensions/.state"]),
     };
     if let Some(k) = p.legacy() {
@@ -2714,24 +2716,14 @@ impl P<'_> {
     /// package_kept_lines: one line per namespace whose data an uninstall kept, read from the
     /// storage core's data reader and counted through the configured driver.
     fn kept(&self) -> Vec<u8> {
-        let sd = placed(&q(&[&self.d.dir, b"/storage/scripts/store-data"]));
         let sc = placed(&q(&[&self.d.dir, b"/storage/scripts/store-clear"]));
-        if !is_file(&sd)
-            || !searchable(&sd)
-            || !is_dir(&q(&[&self.state, b"/retained"]))
+        if !is_dir(&q(&[&self.state, b"/retained"]))
             || !is_dir(&self.d.root)
             || !searchable(&self.d.root)
         {
             return Vec::new();
         }
-        let mut c = Command::new(path_of(&sd));
-        c.arg("--retained")
-            .current_dir(path_of(&self.d.root))
-            .env("PWD", path_of(&self.d.root))
-            .env("CTX_STORE_WORKSPACE", path_of(&self.d.root));
-        let Some((_, listing)) = answer_of(&mut c) else {
-            return Vec::new();
-        };
+        let listing = ctx_storage::store_data::retained(&self.d.root).stdout;
         let mut o = Vec::new();
         for line in listing
             .split(|&c| c == b'\n')
@@ -4739,7 +4731,11 @@ impl P<'_> {
                 }
             }
         }
-        let store = ctx_record::store::Store::open(&self.d.root, crate::store_verbs::wire::NS);
+        let store = ctx_record::store::Store::open(
+            &self.app.opened,
+            &self.app.edge,
+            crate::store_verbs::wire::NS,
+        );
         for r in &lines {
             if r.f.len() != 3 || r.f[0] != b"container" {
                 continue;
@@ -5372,9 +5368,9 @@ impl P<'_> {
         std::env::set_var("CTX_PACKAGE_PIN", path_of(&ans.pin));
         let arg = [path_of(target).into_os_string()];
         if verb == b"install" {
-            super::install::main(&self.d.root, &arg, sink)
+            super::install::main(&self.d.root, self.app, &arg, sink)
         } else {
-            super::uninstall::main(&self.d.root, &arg, sink)
+            super::uninstall::main(&self.d.root, self.app, &arg, sink)
         }
     }
 
@@ -5433,6 +5429,7 @@ impl P<'_> {
             seen.push(name.clone());
             if let Err(Stop::Exit(rc)) = super::settle::settle(
                 &self.d.root,
+                self.app,
                 &self.state,
                 &name,
                 b"extension install",

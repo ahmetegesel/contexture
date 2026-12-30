@@ -530,7 +530,7 @@ fn the_storage_hook_asks_its_resolver_answers_in_todays_order() {
         refusal(&job2, &Data::with(v5)),
         ConfigKind::HookListingFailed { driver } if driver == b"held"
     ));
-    // a failed namespace listing
+    // a failed namespace listing relays the storage's line as a read failure
     let mut v6 = v.clone();
     v6.push(Ask::MoveState {
         answer: resolver(0, "free\n"),
@@ -538,16 +538,27 @@ fn the_storage_hook_asks_its_resolver_answers_in_todays_order() {
     v6.push(Ask::Declarations {
         answer: resolver(0, "unit\tposix\n"),
     });
+    let failed_line = b"store.list: error: driver refused (ERR_STORAGE_READ)\n".to_vec();
     v6.push(Ask::DriverKeys {
         driver: b"held".to_vec(),
         namespace: b"unit".to_vec(),
-        answer: resolver(2, ""),
+        answer: ResolverAnswer {
+            code: 2,
+            out: Vec::new(),
+            err: failed_line.clone(),
+        },
     });
-    assert!(matches!(
-        refusal(&job2, &Data::with(v6)),
-        ConfigKind::HookNamespaceFailed { namespace, driver }
-            if namespace == b"unit" && driver == b"held"
-    ));
+    match job2.decide(&Data::with(v6)) {
+        Decision::Refused(r) => match r.kind {
+            ctx_core::contract::RefusalKind::ReadFailed { call, code, line } => {
+                assert_eq!(call, ctx_core::contract::ReadCall::List);
+                assert_eq!(code, 2);
+                assert_eq!(line, failed_line);
+            }
+            other => panic!("expected the read failure relay, got {other:?}"),
+        },
+        other => panic!("expected a refusal, got {other:?}"),
+    }
     // a namespace whose answer carries no key list
     let mut v7 = v.clone();
     v7.push(Ask::MoveState {

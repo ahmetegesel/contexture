@@ -23,8 +23,12 @@ fn usage(lbl: &[u8], sink: &mut Output) -> i32 {
 /// The store namespace's declared container names and the leftovers its records hold beyond
 /// them: records of no declared container and stray files under a declared container. The
 /// declaration container and the reserved declaration and trace areas are never leftovers.
-fn store_leftovers(root: &[u8], lbl: &[u8], sink: &mut Output) -> Result<StoreLeftovers, i32> {
-    let store = Store::open(root, wire::NS);
+fn store_leftovers(
+    inputs: &crate::inputs::Inputs,
+    lbl: &[u8],
+    sink: &mut Output,
+) -> Result<StoreLeftovers, i32> {
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     let keys = match store.list_checked(b"") {
         Ok(v) => v,
         Err(f) => return Err(wire::frame(lbl, &f, sink)),
@@ -180,7 +184,6 @@ fn container_strays(
 }
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let lbl = b"store check".to_vec();
     let Some(first) = args.first() else {
         return usage(&lbl, sink);
@@ -284,7 +287,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", message, sink);
             }
         };
-        let left = match store_leftovers(root, &lbl, sink) {
+        let left = match store_leftovers(inputs, &lbl, sink) {
             Ok(v) => v,
             Err(rc) => return rc,
         };
@@ -306,7 +309,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             StoreCheckForm::Sweep => {
                 if !dry {
                     let stamp_bytes = stamp.clone().unwrap_or_default();
-                    if let Err(msg) = apply_store_record_sweep(root, &left, del, &stamp_bytes) {
+                    if let Err(msg) =
+                        apply_store_record_sweep(&inputs.root, &left, del, &stamp_bytes)
+                    {
                         return wire::fail(&lbl, 2, b"ERR_STORAGE_WRITE", &msg, sink);
                     }
                 }
@@ -319,7 +324,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             }
         }
     }
-    let store = Store::open(root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     if first.first() == Some(&b'-') || first.contains(&b'/') {
         return usage(&lbl, sink);
     }

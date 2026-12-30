@@ -458,7 +458,7 @@ fn lane_record_of(
     act: &[u8],
 ) -> Result<Option<(Vec<u8>, Record)>, Decision> {
     let key = lane_key_of(unit, lane);
-    let Some(bytes) = need_value(data, &key)? else {
+    let Some(bytes) = need_value(data, &key, function)? else {
         return Ok(None);
     };
     let rec = parsed(&bytes, function, act)?;
@@ -507,7 +507,7 @@ fn find_wait_on_lane(
     let child = lane_child(unit, lane);
     let mut fallback: Option<LaneWait> = None;
     for key in keys {
-        let Some(bytes) = need_value(data, &key)? else {
+        let Some(bytes) = need_value(data, &key, function)? else {
             continue;
         };
         let rec = parsed(&bytes, function, act)?;
@@ -929,6 +929,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&lane_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &lb, &actions, old_refs, None, None, Some(b"brief")) {
@@ -966,6 +967,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&prec.key),
             now,
             today,
+            caller: &job.caller,
         };
         let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
         match plan_fields(data, &sb, &pactions, refs, None, None, None) {
@@ -1005,6 +1007,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&wait_key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields_unwalked(data, &wb, &wait_actions, Vec::new()) {
             Ok(p) => plans.push(p),
@@ -1012,7 +1015,15 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         }
     }
 
-    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+    match crate::unit_records::scope::stamp_plan(
+        data,
+        &ctx,
+        &stamp,
+        function,
+        now,
+        today,
+        &job.caller,
+    ) {
         Ok(Some(p)) => plans.push(p),
         Ok(None) => {}
         Err(d) => return d,
@@ -1086,7 +1097,8 @@ pub fn answer_lane_delegate(
         id.extend_from_slice(n.to_string().as_bytes());
         Some(id)
     };
-    let gate = crate::unit_records::scope::stamp_gate(job, data, act);
+    let gate = crate::unit_records::scope::stamp_gate(job, data, Function::RecordLaneDelegate, act)
+        .ok()?;
     let out = unit_text::lane_delegate_answer(
         &unit,
         &lane,
@@ -1217,6 +1229,7 @@ pub fn decide_lane_record(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&journal_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &b, &actions, refs, None, None, None) {
@@ -1334,6 +1347,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
         scope: Some(&lane_key),
         now,
         today,
+        caller: &job.caller,
     };
     let mut plans = Vec::new();
     match plan_fields(data, &lb, &actions, old_refs, None, None, Some(b"report")) {
@@ -1368,6 +1382,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
             scope: Some(&w.key),
             now,
             today,
+            caller: &job.caller,
         };
         match plan_fields_unwalked(data, &wb, &wait_actions, Vec::new()) {
             Ok(p) => plans.push(p),

@@ -6,7 +6,6 @@
 
 use ctx_core::contract::{Answer, RefusalKind, ERR_ENTITY_NOT_FOUND};
 use ctx_core::job::{Caller, Job, Stamp};
-use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
@@ -66,8 +65,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     // the moved path owns the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
-    let store = Store::open(root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin.clone(), ctx_storage::LOCK_WAIT).run(&job) {
         Outcome::Answered {
             answer,
@@ -75,7 +74,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             tells,
         } => {
             // today's order: the landing, then the point's hooks, then the warning, then the line
-            let told = hooks::tell(&bin, root, &tells);
+            let d = crate::listing::Drawer {
+                dir: inputs.drawer.clone(),
+                root: inputs.root.clone(),
+            };
+            let told = crate::hooks::tell_in_process(&d, &tells, sink);
             if told.iter().any(|h| !h.told) {
                 line(b"ERROR: stamp point failed (block hook)", sink);
                 return 1;

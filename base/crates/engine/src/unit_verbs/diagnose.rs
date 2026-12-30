@@ -213,7 +213,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     if leftovers {
         if let Some(l) = leftover_answer {
             if l.code == 0 {
-                match super::migrate::merged_unit_leftovers_raw(root, &l.out) {
+                match super::migrate::merged_unit_leftovers_raw(inputs, &l.out) {
                     Ok((flat, count, bytes)) => {
                         lo_text = views::leftovers_summary(&flat);
                         // the shell read the probe answer through $(cat), which strips its trailing newlines

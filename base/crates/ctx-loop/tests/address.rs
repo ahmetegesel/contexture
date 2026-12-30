@@ -5,9 +5,12 @@
 
 pub mod common;
 
-use ctx_core::contract::{AddressOutcome, Ask, Ref};
+use std::sync::Arc;
+
+use ctx_core::contract::{AddressOutcome, Ask, ReadCall, Ref};
 use ctx_loop::address::answer;
-use ctx_loop::store::Store;
+use ctx_storage::front::{DriverCall, DriverSeam, DriverValue};
+use ctx_storage::posix::Answer as PosixAnswer;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
 fn scratch(name: &str) -> Vec<u8> {
@@ -86,10 +89,10 @@ fn ref_to(v: &[u8]) -> Ref {
 }
 
 fn outcome(root: &[u8], bin: &[u8], v: &[u8]) -> AddressOutcome {
-    match answer(&Store::open(root, b"unit"), bin, &ref_to(v)) {
-        Ask::Address { address, outcome } => {
+    match answer(&common::store(root, b"unit"), bin, &ref_to(v)) {
+        Ask::Address { address, answer } => {
             assert_eq!(address, ref_to(v));
-            outcome
+            answer.expect("the probe answers")
         }
         other => panic!("expected an address answer, got {other:?}"),
     }
@@ -159,5 +162,52 @@ fn a_door_that_does_not_answer_falls_back_to_the_get_probe() {
     let bin = placed_ctx(&root, "ctx-fallback", CTX_FALLBACK);
     assert_eq!(outcome(&root, &bin, b"has#./x"), AddressOutcome::Seen);
     assert_eq!(outcome(&root, &bin, b"has#nope"), AddressOutcome::Missing);
+    remove_tree(&root);
+}
+
+struct FailingDriver;
+
+impl DriverValue for FailingDriver {
+    fn call(&self, call: DriverCall<'_>) -> PosixAnswer {
+        let method = call.args.first().cloned().unwrap_or_default();
+        let mut stderr = method;
+        stderr.extend_from_slice(b": error: driver refused (ERR_STORAGE_READ)\n");
+        PosixAnswer {
+            rc: 2,
+            stdout: Vec::new(),
+            stderr,
+        }
+    }
+}
+
+#[test]
+fn a_failed_probe_carries_its_read_failure() {
+    let root = scratch("failing-probe");
+    common::init_workspace(&root);
+    let data = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../.contexture/modules/unit/data"
+    ))
+    .expect("the unit data declaration");
+    common::declare(&root, "unit", &data);
+    let (opened, mut edge) = common::opened(&root);
+    edge.driver = Some(DriverSeam(Arc::new(FailingDriver)));
+    let store = ctx_loop::store::Store::open(&opened, &edge, b"unit");
+    let rf = ref_to(b"unit#u/task/t");
+    match answer(&store, b"", &rf) {
+        Ask::Address {
+            address,
+            answer: Err(f),
+        } => {
+            assert_eq!(address, rf);
+            assert_eq!(f.call, ReadCall::List);
+            assert_eq!(f.failed.code, 2);
+            assert_eq!(
+                f.failed.line,
+                b"store.list: error: driver refused (ERR_STORAGE_READ)\n".to_vec()
+            );
+        }
+        other => panic!("expected the failed probe answer, got {other:?}"),
+    }
     remove_tree(&root);
 }

@@ -7,6 +7,7 @@
 //! clock, environment, or process.
 
 use crate::contract::ERR_ENTITY_EXISTS;
+use crate::job::Caller;
 use crate::record_write::mechanical::{Change, MECHANICAL};
 use crate::record_write::trace::{build_trace, TraceSpec};
 use crate::store_rule::key::{namespace_ok, seg_ok};
@@ -604,6 +605,7 @@ pub fn check_declaration_change(
     at: &[u8],
     change: Change,
     why: Option<&[u8]>,
+    caller: &Caller,
 ) -> Result<Option<DeclarationChange>, StoreTextError> {
     let key = old.key()?;
     let kind = declaration_kind(&key);
@@ -627,6 +629,7 @@ pub fn check_declaration_change(
     let version = declaration_version(old);
     let trace_key = declaration_trace_key(&key, version);
     let old_bytes = old.emit();
+    let caller = caller.line();
     let spec = TraceSpec {
         module: &old.module,
         record_name: &key,
@@ -635,7 +638,7 @@ pub fn check_declaration_change(
         change,
         why,
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: None,
         scope: None,
         old_bytes: &old_bytes,

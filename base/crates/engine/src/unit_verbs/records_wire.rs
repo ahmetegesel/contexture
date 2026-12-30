@@ -4,9 +4,8 @@
 //! refused form. The record drawer is the one whose unit namespace holds a top-level unit record;
 //! the old document-shaped drawer keeps the retired verbs' path until the alias family retires it.
 
-use ctx_core::contract::{Answer as CoreAnswer, HookTell, Notice, Refusal};
+use ctx_core::contract::{Answer as CoreAnswer, Ask, HookTell, Notice, Refusal};
 use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
-use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
@@ -148,10 +147,16 @@ pub enum Run {
 /// Run one record job through the shared loop in the unit namespace with the command line's
 /// policy: every address walked through its owner, the hooks told after the answer.
 pub fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Run {
+    run_seeded(inputs, job, Vec::new())
+}
+
+/// Run one record job over asks the app already answered: the seed asks enter the loop's data
+/// before the first decision, so an app-read value answers the job without another storage call.
+pub fn run_seeded(inputs: &crate::inputs::Inputs, job: &Job, seed: Vec<Ask>) -> Run {
     crate::signals::arm();
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
+    match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run_seeded(job, seed) {
         Outcome::Answered {
             answer,
             landing,
@@ -242,8 +247,11 @@ pub fn finish_with(
                 sink.err(&err);
             }
             if !tells.is_empty() {
-                let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-                let told = hooks::tell(&bin, &inputs.root, &tells);
+                let d = crate::listing::Drawer {
+                    dir: inputs.drawer.clone(),
+                    root: inputs.root.clone(),
+                };
+                let told = crate::hooks::tell_in_process(&d, &tells, sink);
                 if let Some(failed) = told.iter().find(|h| !h.told) {
                     let msg = cat(&[
                         b"ERROR: ",
@@ -283,7 +291,7 @@ pub fn finish_with(
 /// Whether the drawer is record-shaped: the unit namespace holds at least one top-level unit
 /// record (a key with no slash), as every drawer the new commands write does.
 pub fn record_world(inputs: &crate::inputs::Inputs) -> bool {
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     if store
         .record_list(b"_decl/unit/")
         .map(|keys| keys.iter().any(|k| k.starts_with(b"_decl/unit/")))
@@ -297,12 +305,29 @@ pub fn record_world(inputs: &crate::inputs::Inputs) -> bool {
     }
 }
 
+/// One unit's raw record bytes, read once for the load page and the board: none when the name
+/// cannot be a unit or the namespace holds no record at that key, or the read's refusal.
+///
+/// # Errors
+///
+/// Returns the storage read's refusal when the read fails for any reason but absence.
+pub fn read_unit_record(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+) -> Result<Option<Vec<u8>>, ctx_loop::store::Fail> {
+    if unit.is_empty() || unit.contains(&b'/') || unit.first() == Some(&b'-') {
+        return Ok(None);
+    }
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    store.record_get(unit)
+}
+
 /// Whether the unit's record exists in the unit namespace.
 pub fn unit_record_exists(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
     if unit.is_empty() || unit.contains(&b'/') || unit.first() == Some(&b'-') {
         return false;
     }
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     matches!(store.record_get(unit), Ok(Some(_)))
 }
 
@@ -312,7 +337,7 @@ pub fn old_state_exists(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
         return false;
     }
     let key = cat(&[unit, b"/state"]);
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     matches!(store.record_get(&key), Ok(Some(_)))
 }
 

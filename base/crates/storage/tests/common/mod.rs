@@ -231,13 +231,18 @@ fn fake_posix_helper() -> PathBuf {
 }
 
 pub fn fake_posix(sb: &Path, files: &[(&str, &[u8])]) {
-    let dir = sb.join(".contexture/storage/drivers/posix");
-    let data = sb.join(".contexture/storage/drivers/posix/driver.d");
+    let dir = sb.join(".contexture/extensions/storage/drivers/fake");
+    let data = sb.join(".contexture/extensions/storage/drivers/fake/driver.d");
     std::fs::create_dir_all(&dir).expect("test setup or child");
     std::fs::create_dir_all(&data).expect("test setup or child");
     for (name, bytes) in files {
         std::fs::write(data.join(name), bytes).expect("test setup or child");
     }
+    std::fs::write(
+        sb.join(".contexture/config"),
+        "record.format: 1\nstorage.driver: fake\n",
+    )
+    .expect("test setup or child");
     let p = dir.join(format!("driver{}", ctx_storage::sys::EXE_SUFFIX));
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let tmp = dir.join(format!(".driver.tmp.{}.{n}", std::process::id()));

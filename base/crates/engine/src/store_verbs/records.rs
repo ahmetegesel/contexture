@@ -108,7 +108,6 @@ fn print_record(container: &[u8], id: &[u8], rec: &[u8], json: bool, l: &Loaded)
 }
 
 pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let lbl = label("get");
     let mut json = false;
     let mut gp: Option<&[u8]> = None;
@@ -187,7 +186,7 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             sink,
         );
     }
-    let store = Store::open(root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     if pc == wire::CONTAINERS {
         let l = match wire::decl_load(&store, &pi, &lbl, sink) {
             Ok(v) => v,
@@ -310,7 +309,6 @@ fn run_get(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Vec<u8>, GetStop
 }
 
 pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let lbl = label("list");
     let mut json = false;
     let mut dropped = false;
@@ -377,7 +375,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output)
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let store = Store::open(root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     if pc != wire::CONTAINERS {
         if dropped {
             return wire::fail(
@@ -736,7 +734,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 sink,
             );
         }
-        let store = Store::open(&inputs.root, wire::NS);
+        let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
         let migrated = match wire::decl_load(&store, &pi, &lbl, sink) {
             Ok(l) => match &l.migrated {
                 Some(raw) => Some(raw.clone()),
@@ -758,7 +756,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         });
         return run_wrote(inputs, &job, sink);
     }
-    let store = Store::open(&inputs.root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     let migrated = match wire::decl_load(&store, &pc, &lbl, sink) {
         Ok(l) => l.migrated,
         Err(rc) => return rc,
@@ -824,7 +822,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         );
     }
     if pc == wire::CONTAINERS {
-        let store = Store::open(&inputs.root, wire::NS);
+        let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
         let migrated = match wire::decl_load(&store, &pi, &lbl, sink) {
             Ok(l) => l.migrated,
             Err(rc) => return rc,
@@ -840,7 +838,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         });
         return run_wrote(inputs, &job, sink);
     }
-    let store = Store::open(&inputs.root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     let migrated = match wire::decl_load(&store, &pc, &lbl, sink) {
         Ok(l) => l.migrated,
         Err(rc) => return rc,
@@ -959,7 +957,7 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
             sink,
         );
     }
-    let store = Store::open(&inputs.root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     let target: &[u8] = if pc == wire::CONTAINERS { &pi } else { &pc };
     let migrated = match wire::decl_load(&store, target, &lbl, sink) {
         Ok(l) => l.migrated,

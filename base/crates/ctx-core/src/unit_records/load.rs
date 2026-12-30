@@ -7,8 +7,8 @@
 use std::cmp::Ordering;
 
 use crate::contract::{
-    Answer, Data, Decision, Function, Lacked, Landing, Plan, RhythmInForce, ERR_ENTITY_NOT_FOUND,
-    ERR_INVALID_ARGUMENT,
+    Answer, Data, Decision, Function, Lacked, Landing, Plan, Refusal, RhythmInForce,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
 use crate::job::RecordJob;
 use crate::load::paginate;
@@ -384,12 +384,17 @@ fn rhythm_line_for(data: &Data, unit: &[u8], unit_rec: &Record) -> Result<Vec<u8
         None => Err(Decision::Lacked(Lacked::RhythmInForce {
             name: Some(st.name.clone()),
         })),
-        Some(RhythmInForce::Steps { steps, .. }) => Ok(current_line_from_steps(
+        Some(Err(f)) => Err(Decision::refused(Refusal::unreadable(
+            Function::RecordLoad,
+            f.call,
+            f.failed.clone(),
+        ))),
+        Some(Ok(RhythmInForce::Steps { steps, .. })) => Ok(current_line_from_steps(
             unit,
             Some(&st),
             Some(steps.as_slice()),
         )),
-        Some(_) => Ok(current_line(unit, Some(&st), None)),
+        Some(Ok(_)) => Ok(current_line(unit, Some(&st), None)),
     }
 }
 
@@ -421,7 +426,7 @@ fn load_master(
     if master == unit {
         return Ok(None);
     }
-    let Some(_master_bytes) = need_value(data, &master)? else {
+    let Some(_master_bytes) = need_value(data, &master, function)? else {
         return Ok(None);
     };
     let mut mscopes = load_scopes(data, &master, function, ACT_LOAD)?;
@@ -467,7 +472,7 @@ fn load_ref_units(
         {
             continue;
         }
-        let Some(_bytes) = need_value(data, name)? else {
+        let Some(_bytes) = need_value(data, name, function)? else {
             continue;
         };
         let mut scopes = load_scopes(data, name, function, ACT_LOAD)?;
@@ -1463,7 +1468,7 @@ struct Built {
 fn build_lane(data: &Data, unit: &[u8], lane: &[u8], unit_rec: &Record) -> Result<Built, Decision> {
     let function = Function::RecordLoad;
     let lane_key = record_name(&[unit, b"lane", lane]);
-    let Some(lane_bytes) = need_value(data, &lane_key)? else {
+    let Some(lane_bytes) = need_value(data, &lane_key, function)? else {
         return Err(refuse_text(
             function,
             ERR_ENTITY_NOT_FOUND,
@@ -1475,7 +1480,7 @@ fn build_lane(data: &Data, unit: &[u8], lane: &[u8], unit_rec: &Record) -> Resul
     let handed_scope = if let Some((owner, name)) = parse_part_of(&handed_from) {
         if owner == unit {
             let key = record_name(&[unit, b"scope", &name]);
-            if let Some(bytes) = need_value(data, &key)? {
+            if let Some(bytes) = need_value(data, &key, function)? {
                 let rec = parsed(&bytes, function, ACT_LOAD)?;
                 Some(ScopeRec {
                     name,

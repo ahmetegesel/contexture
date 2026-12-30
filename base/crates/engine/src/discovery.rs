@@ -443,12 +443,13 @@ pub fn field(bytes: &[u8], key: &[u8]) -> Vec<u8> {
 }
 
 /// The shipped builtin modules, the run module among them: its filters are the binary's, though
-/// it carries no verb.
-pub const BUILTINS: &[&[u8]] = &[b"unit", b"run", b"lane", b"rhythm", b"store"];
+/// it carries no verb. The list is the pure core's one definition, shared with the reference
+/// walk's core owner table.
+pub use ctx_core::owners::BUILTINS;
 
 /// is_builtin: the shipped builtin modules.
 pub fn is_builtin(name: &[u8]) -> bool {
-    BUILTINS.contains(&name)
+    ctx_core::owners::is_builtin(name)
 }
 
 /// The builtin module names as the configuration edge hands them to the core.

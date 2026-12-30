@@ -258,23 +258,6 @@ fn group_first(function: Function, data: &Data, key: &Key) -> Result<Option<Byte
     }
 }
 
-/// One group's `occurrence`th answer, counting from the first ask: delete's declaration is read
-/// twice as today's retire helper read it, so the second read asks again.
-fn group_at(
-    function: Function,
-    data: &Data,
-    key: &Key,
-    occurrence: usize,
-) -> Result<Option<Bytes>, Decision> {
-    match data.group_at(std::slice::from_ref(key), occurrence) {
-        None => Err(Decision::Lacked(Lacked::Group {
-            keys: vec![key.clone()],
-        })),
-        Some(GroupAnswer::Failed(f)) => Err(unreadable(function, ReadCall::StoreGet, f.clone())),
-        Some(GroupAnswer::Keys(values)) => Ok(values.first().and_then(|v| v.clone())),
-    }
-}
-
 fn read_declaration(function: Function, raw: &[u8]) -> Result<Record, Stopped> {
     parse(raw).map_err(|e| grammar(function, e))
 }
@@ -401,9 +384,8 @@ pub fn decide_store_delete(job: &StoreDelete, data: &Data) -> Decision {
             );
         }
     }
-    // today's retire helper read the declaration a second time, after the record's read; the
-    // second answer is the one whose kept text the plan writes
-    let kept = match group_at(function, data, &declaration, 1) {
+    // the declaration's first answer is the one whose kept text the plan writes
+    let kept = match group_first(function, data, &declaration) {
         Err(d) => return d,
         Ok(None) => Record::default(),
         Ok(Some(raw)) => match read_declaration(function, &raw) {
@@ -489,6 +471,7 @@ fn decide_migrated_delete(job: &StoreDelete, raw: &[u8], data: &Data) -> Decisio
     let reason: &[u8] = job.reason.as_slice();
     let fp = fingerprint(&old_bytes);
     let tkey = trace_key(&record_name, old_ver);
+    let caller = job.caller.line();
     let trace_bytes = build_trace(&TraceSpec {
         module: b"store",
         record_name: &record_name,
@@ -497,7 +480,7 @@ fn decide_migrated_delete(job: &StoreDelete, raw: &[u8], data: &Data) -> Decisio
         change: Change::NotSaid,
         why: Some(reason),
         part: None,
-        caller: None,
+        caller: caller.as_deref(),
         unit: None,
         scope: None,
         old_bytes: &old_bytes,
@@ -644,6 +627,7 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
     };
     let head = join(&[name, b"/"]);
     let mut writes: Vec<Write> = Vec::new();
+    let caller = job.caller.line();
     for (i, k) in keys.iter().enumerate() {
         let Some(old_bytes) = values.get(i).and_then(|v| v.clone()) else {
             continue;
@@ -661,7 +645,7 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
             change: Change::NotSaid,
             why: Some(job.reason.as_slice()),
             part: None,
-            caller: None,
+            caller: caller.as_deref(),
             unit: None,
             scope: None,
             old_bytes: &old_bytes,
@@ -690,6 +674,7 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
         &job.now,
         Change::NotSaid,
         Some(job.reason.as_slice()),
+        &job.caller,
     ) {
         Ok(v) => v,
         Err(e) => return Decision::refused(*grammar(function, e)),
@@ -1080,8 +1065,14 @@ fn decide_migrated_change(job: &StoreChange, raw: &[u8]) -> Decision {
     new_dr.minting = minting;
     new_dr.fields = field_lines;
     new_dr.mechanical = migrated_decl_bumped(&dr, &job.now);
-    let decl_change = match check_declaration_change(&dr, &new_dr, &job.now, Change::NotSaid, None)
-    {
+    let decl_change = match check_declaration_change(
+        &dr,
+        &new_dr,
+        &job.now,
+        Change::NotSaid,
+        None,
+        &job.caller,
+    ) {
         Ok(c) => c,
         Err(e) => return Decision::refused(*grammar(function, e)),
     };

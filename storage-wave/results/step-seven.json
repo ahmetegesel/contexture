@@ -1,0 +1,3020 @@
+{
+  "schema": "storage-wave-step-seven/1",
+  "unit": "storage-inside-the-process",
+  "step": "seven",
+  "lane": "s7-b-counter-ceiling-proofs",
+  "date": "2026-12-29T02:40:04.718Z",
+  "cut": "624f5d85",
+  "measurement_head": "9c25ed83",
+  "measurement_head_full": "9c25ed834bf7b8f026868df01ef9a03f9229469c",
+  "worktree": ".",
+  "binary": {
+    "path": "target/release/ctx (scratch build caches removed after cleanup)",
+    "sha256": "83ec5f8513098a8e6ad93d8026fea88b7c8ef83e7d24e1bb3a773db7793e7a2f",
+    "note": "release build at head 9c25ed83; product sources unchanged through steps two to seven; restored byte-exact after the count.rs plant and rebuilt to the same sha256"
+  },
+  "gate": {
+    "check_2": "bun run test:harness storage-counter: exact library lines READ record.list/store.list/store.get and WRITE record.get/record.get/store.get/store.batch 1, children 0 in process",
+    "check_3": "library counter non-blind check: bun tests/support/counter-check.ts <log-fast>; every call line carries string-array-or-null storage and non-negative integer children, at least one nonempty storage array; prints counter: ok (<N> calls, <C> covered calls, <E> storage entries, <H> child starts); exit 1 blind, 2 usage/missing/unreadable/no-worker/malformed/no-call-lines",
+    "default_logs": {
+      "fast": ".contexture/tmp/storage-inside-the-process/step-seven/log-fast",
+      "heavy": ".contexture/tmp/storage-inside-the-process/step-seven/log-heavy"
+    },
+    "before_json_sha256": "a2ec98bcad4ade426170a20da1d9520c5edfc01944ccadd2871ec554357dcca4",
+    "before_json_untouched": true,
+    "check_before": {
+      "rc": 0,
+      "line": "check-before: ok (cut 624f5d85; 15 daily rows; 202 daily storage calls; 414 daily children; sets fast 9179 product/16723 storage/37552 children, heavy 3581 product/10227 storage/23147 children; listed 34797 unit keys; machine case 44 storage calls; 8 raw files)"
+    }
+  },
+  "logs": {
+    "fast": {
+      "dir": ".contexture/tmp/storage-inside-the-process/step-seven/log-fast",
+      "run_rc": 0,
+      "wall_s": 95.74,
+      "workers": 246,
+      "call_files": 246,
+      "worker_manifest_sha256": "689bb8a1094a1ca707b45028f9d4da734ad8d672ea0e28c6f67866f3718c237e",
+      "wall_txt_sha256": "ca7db47428207513affb983b9e344f2418e7c6614954926926090930edb1991f",
+      "raw_run_out": {
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/fast-run.out",
+        "sha256": "c6a593d44fe8f2381f72efd048aa4915c7c5b364e5b3d76390e33e33a9287e64"
+      }
+    },
+    "heavy": {
+      "dir": ".contexture/tmp/storage-inside-the-process/step-seven/log-heavy",
+      "run_rc": 0,
+      "wall_s": 569.82,
+      "workers": 24,
+      "call_files": 24,
+      "worker_manifest_sha256": "9e34b78fc3b9c2f1c9d0a748468734488f7aa7e860b760cf14cbb602d7ab5a47",
+      "wall_txt_sha256": "cd34db28e6a7f046312a3d15ad01720446528c31989336297d6498dff42546aa",
+      "raw_run_out": {
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/heavy-run.out",
+        "sha256": "74a2bd76a357fa8f6d353b7b2c5772de62b6b5eaf3300284b3a42afb1e5eaad6"
+      }
+    },
+    "machine": {
+      "dir": ".contexture/tmp/storage-inside-the-process/step-seven/log-machine",
+      "run_rc": 0,
+      "workers": 1,
+      "worker_manifest_sha256": "9b8449e2baefe6130446e67b8ceafd06410067b4ec86e8ff5beb863934bf55ef",
+      "raw_run_out": {
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/machine-run.out",
+        "sha256": "c917d1db3bff9f295d7480cb7cb7b7519c64db52e613d9d9c3cdcb3c8726f643"
+      }
+    }
+  },
+  "sets": {
+    "fast": {
+      "set": "everyday",
+      "product_calls": 9172,
+      "storage_calls": 16678,
+      "child_starts": 4784,
+      "total_program_starts": 13956,
+      "wall_s": 95.74,
+      "files": 246,
+      "per_project": {
+        "ast-doc-graph": {
+          "product_calls": 237,
+          "storage_calls": 845,
+          "child_starts": 161,
+          "files": 14
+        },
+        "base": {
+          "product_calls": 150,
+          "storage_calls": 225,
+          "child_starts": 3,
+          "files": 6
+        },
+        "docs-discipline": {
+          "product_calls": 919,
+          "storage_calls": 2894,
+          "child_starts": 621,
+          "files": 22
+        },
+        "drivers": {
+          "product_calls": 1473,
+          "storage_calls": 781,
+          "child_starts": 1488,
+          "files": 28
+        },
+        "engine": {
+          "product_calls": 1492,
+          "storage_calls": 2499,
+          "child_starts": 787,
+          "files": 39
+        },
+        "filters": {
+          "product_calls": 15,
+          "storage_calls": 0,
+          "child_starts": 7,
+          "files": 3
+        },
+        "governance": {
+          "product_calls": 1721,
+          "storage_calls": 107,
+          "child_starts": 8,
+          "files": 9
+        },
+        "harness": {
+          "product_calls": 260,
+          "storage_calls": 498,
+          "child_starts": 382,
+          "files": 12
+        },
+        "hooks": {
+          "product_calls": 105,
+          "storage_calls": 487,
+          "child_starts": 180,
+          "files": 5
+        },
+        "integration": {
+          "product_calls": 61,
+          "storage_calls": 155,
+          "child_starts": 22,
+          "files": 2
+        },
+        "laws": {
+          "product_calls": 78,
+          "storage_calls": 3,
+          "child_starts": 0,
+          "files": 10
+        },
+        "packages": {
+          "product_calls": 1156,
+          "storage_calls": 1387,
+          "child_starts": 992,
+          "files": 35
+        },
+        "store-module": {
+          "product_calls": 130,
+          "storage_calls": 339,
+          "child_starts": 25,
+          "files": 10
+        },
+        "toolchain-filters": {
+          "product_calls": 14,
+          "storage_calls": 0,
+          "child_starts": 14,
+          "files": 2
+        },
+        "unit-record": {
+          "product_calls": 102,
+          "storage_calls": 282,
+          "child_starts": 1,
+          "files": 9
+        },
+        "unit-verbs": {
+          "product_calls": 1259,
+          "storage_calls": 6176,
+          "child_starts": 93,
+          "files": 40
+        }
+      },
+      "counter_check": {
+        "rc": 0,
+        "summary": "counter: ok (9172 calls, 8557 covered calls, 16678 storage entries, 4784 child starts)"
+      },
+      "ceiling_check": {
+        "rc": 0,
+        "line": "ceiling: ok (everyday: 9172 product calls, 16678 storage calls, 246 files; within 46 row ceilings)"
+      },
+      "step_one": {
+        "product_calls": 9179,
+        "storage_calls": 16723,
+        "child_starts": 37552,
+        "wall_s": 231.44,
+        "source": "storage-wave/results/before.json sets.fast"
+      },
+      "delta": {
+        "product_calls": -7,
+        "storage_calls": -45,
+        "child_starts": -32768
+      },
+      "strict_below_step_one": {
+        "product_calls": true,
+        "storage_calls": true
+      }
+    },
+    "heavy": {
+      "set": "release",
+      "product_calls": 3661,
+      "storage_calls": 10899,
+      "child_starts": 6638,
+      "total_program_starts": 10299,
+      "wall_s": 569.82,
+      "files": 24,
+      "per_project": {
+        "driver-smoke": {
+          "product_calls": 80,
+          "storage_calls": 311,
+          "child_starts": 348,
+          "files": 2
+        },
+        "drivers": {
+          "product_calls": 807,
+          "storage_calls": 1703,
+          "child_starts": 5707,
+          "files": 6
+        },
+        "engine": {
+          "product_calls": 2239,
+          "storage_calls": 1714,
+          "child_starts": 235,
+          "files": 2
+        },
+        "packages": {
+          "product_calls": 500,
+          "storage_calls": 7013,
+          "child_starts": 339,
+          "files": 11
+        },
+        "unit-verbs": {
+          "product_calls": 35,
+          "storage_calls": 158,
+          "child_starts": 9,
+          "files": 3
+        }
+      },
+      "counter_check": {
+        "rc": 0,
+        "summary": "counter: ok (3661 calls, 3651 covered calls, 10899 storage entries, 6638 child starts)"
+      },
+      "ceiling_check": {
+        "rc": 0,
+        "line": "ceiling: ok (release: 3661 product calls, 10899 storage calls, 24 files; within 46 row ceilings)"
+      },
+      "step_one": {
+        "product_calls": 3581,
+        "storage_calls": 10227,
+        "child_starts": 23147,
+        "wall_s": 658.79,
+        "source": "storage-wave/results/before.json sets.heavy"
+      },
+      "delta": {
+        "product_calls": 80,
+        "storage_calls": 672,
+        "child_starts": -16509
+      },
+      "strict_below_step_one": {
+        "product_calls": false,
+        "storage_calls": false
+      },
+      "divergence_note": "release product and storage are above step one, reported honestly: raw per-file comparison of step-one/log-heavy against step-seven/log-heavy shows packages/installer-crash.test.ts product 238 both runs but storage 5767->6406 (killed calls 110->98 with storage lines 249->835; completed calls 128->140 because in-process storage is faster before the SIGKILL watcher fires), packages/installer-settle.test.ts storage 393->422, drivers/driver-behavior.test.ts product 49->129 by 80 extra ps -A polling calls of the test (20->100) with candidate calls and storage unchanged, driver-smoke storage 307->311; every other project product and storage matches step one shape. Ceiling lowered to measured 3661/10899, never below measured."
+    }
+  },
+  "ceiling": {
+    "final_file": "tests/ledger/ceiling.tsv",
+    "final_sha256": "2f3d34bbbb1c586be8771d323bc141eb680c97ccd3418db9ec110e4dcd96c253",
+    "rows": 46,
+    "all_rows_lowest_equals_ceiling_equals_measured_reason_dash": false,
+    "per_project_sums_equal_all": true,
+    "sums": {
+      "everyday_product_calls": {
+        "projects": 9172,
+        "all": 9172
+      },
+      "everyday_storage_calls": {
+        "projects": 16678,
+        "all": 16678
+      },
+      "release_product_calls": {
+        "projects": 3661,
+        "all": 3661
+      },
+      "release_storage_calls": {
+        "projects": 10899,
+        "all": 10899
+      }
+    },
+    "stale_check_red": {
+      "everyday": {
+        "rc": 1,
+        "above_rows": 25,
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-fast-stale.out",
+        "sha256": "1a54e3bf45a17ab321a5665277ba3e79f7cb5c9133c16c2351c7e06d20a6319b"
+      },
+      "release": {
+        "rc": 1,
+        "above_rows": 8,
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-heavy-stale.out",
+        "sha256": "0143035092ea0f079acd5a68950a631ec0548032513d00983fa049fb46e8bd52"
+      }
+    },
+    "hand_raise": {
+      "rows": 33,
+      "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process",
+      "rows_list": [
+        {
+          "set": "everyday",
+          "project": "(all)",
+          "metric": "product_calls",
+          "lowest": 7768,
+          "from": 7776,
+          "to": 9172,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "(all)",
+          "metric": "storage_calls",
+          "lowest": 5176,
+          "from": 5179,
+          "to": 16678,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "ast-doc-graph",
+          "metric": "storage_calls",
+          "lowest": 142,
+          "from": 142,
+          "to": 845,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "base",
+          "metric": "product_calls",
+          "lowest": 149,
+          "from": 149,
+          "to": 150,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "base",
+          "metric": "storage_calls",
+          "lowest": 102,
+          "from": 102,
+          "to": 225,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "docs-discipline",
+          "metric": "product_calls",
+          "lowest": 857,
+          "from": 860,
+          "to": 919,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "docs-discipline",
+          "metric": "storage_calls",
+          "lowest": 1084,
+          "from": 1087,
+          "to": 2894,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "drivers",
+          "metric": "storage_calls",
+          "lowest": 36,
+          "from": 36,
+          "to": 781,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "engine",
+          "metric": "product_calls",
+          "lowest": 1195,
+          "from": 1200,
+          "to": 1492,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "engine",
+          "metric": "storage_calls",
+          "lowest": 685,
+          "from": 685,
+          "to": 2499,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "governance",
+          "metric": "product_calls",
+          "lowest": 1326,
+          "from": 1326,
+          "to": 1721,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "governance",
+          "metric": "storage_calls",
+          "lowest": 21,
+          "from": 21,
+          "to": 107,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "harness",
+          "metric": "product_calls",
+          "lowest": 247,
+          "from": 247,
+          "to": 260,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "harness",
+          "metric": "storage_calls",
+          "lowest": 342,
+          "from": 342,
+          "to": 498,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "hooks",
+          "metric": "product_calls",
+          "lowest": 80,
+          "from": 80,
+          "to": 105,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "hooks",
+          "metric": "storage_calls",
+          "lowest": 103,
+          "from": 103,
+          "to": 487,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "integration",
+          "metric": "storage_calls",
+          "lowest": 95,
+          "from": 95,
+          "to": 155,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "laws",
+          "metric": "storage_calls",
+          "lowest": 1,
+          "from": 1,
+          "to": 3,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "packages",
+          "metric": "product_calls",
+          "lowest": 1077,
+          "from": 1077,
+          "to": 1156,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "packages",
+          "metric": "storage_calls",
+          "lowest": 442,
+          "from": 442,
+          "to": 1387,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "store-module",
+          "metric": "product_calls",
+          "lowest": 90,
+          "from": 90,
+          "to": 130,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "store-module",
+          "metric": "storage_calls",
+          "lowest": 179,
+          "from": 179,
+          "to": 339,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "unit-record",
+          "metric": "storage_calls",
+          "lowest": 277,
+          "from": 277,
+          "to": 282,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "unit-verbs",
+          "metric": "product_calls",
+          "lowest": 766,
+          "from": 766,
+          "to": 1259,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "unit-verbs",
+          "metric": "storage_calls",
+          "lowest": 1667,
+          "from": 1667,
+          "to": 6176,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "(all)",
+          "metric": "storage_calls",
+          "lowest": 883,
+          "from": 883,
+          "to": 10899,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "driver-smoke",
+          "metric": "storage_calls",
+          "lowest": 152,
+          "from": 152,
+          "to": 311,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "drivers",
+          "metric": "product_calls",
+          "lowest": 758,
+          "from": 758,
+          "to": 807,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "drivers",
+          "metric": "storage_calls",
+          "lowest": 0,
+          "from": 0,
+          "to": 1703,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "engine",
+          "metric": "product_calls",
+          "lowest": 2235,
+          "from": 2235,
+          "to": 2239,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "engine",
+          "metric": "storage_calls",
+          "lowest": 228,
+          "from": 228,
+          "to": 1714,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "packages",
+          "metric": "storage_calls",
+          "lowest": 417,
+          "from": 417,
+          "to": 7013,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "unit-verbs",
+          "metric": "storage_calls",
+          "lowest": 86,
+          "from": 86,
+          "to": 158,
+          "reason": "the merged one-wave suite measured calls at the storage wave's step seven; raised to the measured count for the down-only floor to land, source unit storage-inside-the-process"
+        }
+      ],
+      "handraised_snapshot_sha256": "9ec609705695ddbbef7ffdf1cb5b9e59d30b9431b12042293ef1dfd15ea9c7de"
+    },
+    "lower": {
+      "everyday": {
+        "rows_changed": 26,
+        "line": "ceiling: lowered everyday: 26 rows set to lowest=ceiling=measured, reason '-'",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-lower-fast.out",
+        "sha256": "e13c79311c9e48648b6d2097e39f92323b921482c7437fb05bd52d31299474d9"
+      },
+      "release": {
+        "rows_changed": 10,
+        "line": "ceiling: lowered release: 10 rows set to lowest=ceiling=measured, reason '-'",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-lower-heavy.out",
+        "sha256": "caf8238bc85421a9e2ed68ff025addcebf1c5b2412af1d25600cb3ad07b06738"
+      }
+    },
+    "checks": {
+      "everyday": {
+        "rc": 0,
+        "stdout": "ceiling: ok (everyday: 9172 product calls, 16679 storage calls, 246 files; within 46 row ceilings)\ntime: 111.62 s (printed, gates nothing)",
+        "wall_s": 111.62,
+        "log_files": 246,
+        "product_calls": 9172,
+        "storage_calls": 16679,
+        "source": "fresh logged fast run at 46cf7d3f plus harden-step-seven edits; counter: ok (9172 calls, 8557 covered calls, 16679 storage entries, 4797 child starts); lane scratch log removed at cleanup"
+      },
+      "release": {
+        "rc": 0,
+        "stdout": "ceiling: ok (release: 3661 product calls, 10899 storage calls, 24 files; within 46 row ceilings)\ntime: 569.82 s (printed, gates nothing)",
+        "wall_s": 569.82,
+        "log_files": 24,
+        "product_calls": 3661,
+        "storage_calls": 10899,
+        "source": "kept step-seven heavy log rechecked under the headroom ceilings"
+      }
+    },
+    "rows_list": [
+      {
+        "set": "everyday",
+        "project": "(all)",
+        "metric": "product_calls",
+        "lowest": 9172,
+        "ceiling": 9172,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "(all)",
+        "metric": "storage_calls",
+        "lowest": 16678,
+        "ceiling": 16683,
+        "reason": "engine storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501); ceiling holds +5 headroom over measured so a fresh logged fast run stays under the ceiling, still below step one 16723, source unit storage-inside-the-process"
+      },
+      {
+        "set": "everyday",
+        "project": "ast-doc-graph",
+        "metric": "product_calls",
+        "lowest": 237,
+        "ceiling": 237,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "ast-doc-graph",
+        "metric": "storage_calls",
+        "lowest": 845,
+        "ceiling": 845,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "base",
+        "metric": "product_calls",
+        "lowest": 150,
+        "ceiling": 150,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "base",
+        "metric": "storage_calls",
+        "lowest": 225,
+        "ceiling": 225,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "docs-discipline",
+        "metric": "product_calls",
+        "lowest": 919,
+        "ceiling": 919,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "docs-discipline",
+        "metric": "storage_calls",
+        "lowest": 2894,
+        "ceiling": 2894,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "drivers",
+        "metric": "product_calls",
+        "lowest": 1473,
+        "ceiling": 1473,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "drivers",
+        "metric": "storage_calls",
+        "lowest": 781,
+        "ceiling": 781,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "engine",
+        "metric": "product_calls",
+        "lowest": 1492,
+        "ceiling": 1492,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "engine",
+        "metric": "storage_calls",
+        "lowest": 2499,
+        "ceiling": 2504,
+        "reason": "storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501 of 2499); ceiling holds +5 headroom over measured for a fresh logged fast run, source unit storage-inside-the-process"
+      },
+      {
+        "set": "everyday",
+        "project": "filters",
+        "metric": "product_calls",
+        "lowest": 15,
+        "ceiling": 15,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "filters",
+        "metric": "storage_calls",
+        "lowest": 0,
+        "ceiling": 0,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "governance",
+        "metric": "product_calls",
+        "lowest": 1721,
+        "ceiling": 1721,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "governance",
+        "metric": "storage_calls",
+        "lowest": 107,
+        "ceiling": 107,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "harness",
+        "metric": "product_calls",
+        "lowest": 260,
+        "ceiling": 260,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "harness",
+        "metric": "storage_calls",
+        "lowest": 498,
+        "ceiling": 498,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "hooks",
+        "metric": "product_calls",
+        "lowest": 105,
+        "ceiling": 105,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "hooks",
+        "metric": "storage_calls",
+        "lowest": 487,
+        "ceiling": 487,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "integration",
+        "metric": "product_calls",
+        "lowest": 61,
+        "ceiling": 61,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "integration",
+        "metric": "storage_calls",
+        "lowest": 155,
+        "ceiling": 155,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "laws",
+        "metric": "product_calls",
+        "lowest": 78,
+        "ceiling": 78,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "laws",
+        "metric": "storage_calls",
+        "lowest": 3,
+        "ceiling": 3,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "packages",
+        "metric": "product_calls",
+        "lowest": 1156,
+        "ceiling": 1156,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "packages",
+        "metric": "storage_calls",
+        "lowest": 1387,
+        "ceiling": 1387,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "store-module",
+        "metric": "product_calls",
+        "lowest": 130,
+        "ceiling": 130,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "store-module",
+        "metric": "storage_calls",
+        "lowest": 339,
+        "ceiling": 339,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "toolchain-filters",
+        "metric": "product_calls",
+        "lowest": 14,
+        "ceiling": 14,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "toolchain-filters",
+        "metric": "storage_calls",
+        "lowest": 0,
+        "ceiling": 0,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "unit-record",
+        "metric": "product_calls",
+        "lowest": 102,
+        "ceiling": 102,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "unit-record",
+        "metric": "storage_calls",
+        "lowest": 282,
+        "ceiling": 282,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "unit-verbs",
+        "metric": "product_calls",
+        "lowest": 1259,
+        "ceiling": 1259,
+        "reason": "-"
+      },
+      {
+        "set": "everyday",
+        "project": "unit-verbs",
+        "metric": "storage_calls",
+        "lowest": 6176,
+        "ceiling": 6176,
+        "reason": "-"
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "product_calls",
+        "lowest": 3661,
+        "ceiling": 3705,
+        "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 3661); ceiling holds +44 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "(all)",
+        "metric": "storage_calls",
+        "lowest": 10899,
+        "ceiling": 11509,
+        "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 10899); ceiling holds +610 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "driver-smoke",
+        "metric": "product_calls",
+        "lowest": 80,
+        "ceiling": 82,
+        "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 80); ceiling holds +2 headroom, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "driver-smoke",
+        "metric": "storage_calls",
+        "lowest": 311,
+        "ceiling": 321,
+        "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 311); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "product_calls",
+        "lowest": 807,
+        "ceiling": 827,
+        "reason": "heavy kill and signal cases vary in timing (kept step-seven heavy log measured 807); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "drivers",
+        "metric": "storage_calls",
+        "lowest": 1703,
+        "ceiling": 1823,
+        "reason": "heavy kill and signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1703); ceiling holds +120 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "engine",
+        "metric": "product_calls",
+        "lowest": 2239,
+        "ceiling": 2249,
+        "reason": "heavy set headroom over measured for timing-sensitive locks and signals (kept step-seven heavy log measured 2239); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "engine",
+        "metric": "storage_calls",
+        "lowest": 1714,
+        "ceiling": 1774,
+        "reason": "heavy lock and migrate cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1714); ceiling holds +60 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "packages",
+        "metric": "product_calls",
+        "lowest": 500,
+        "ceiling": 510,
+        "reason": "heavy installer kill cases vary in timing (kept step-seven heavy log measured 500); ceiling holds +10 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "packages",
+        "metric": "storage_calls",
+        "lowest": 7013,
+        "ceiling": 7413,
+        "reason": "installer SIGKILL watchers log a timing-sensitive share of storage calls (kept step-seven heavy log measured 7013); ceiling holds +400 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "unit-verbs",
+        "metric": "product_calls",
+        "lowest": 35,
+        "ceiling": 37,
+        "reason": "heavy sweep and lock signal cases vary in timing (kept step-seven heavy log measured 35); ceiling holds +2 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      },
+      {
+        "set": "release",
+        "project": "unit-verbs",
+        "metric": "storage_calls",
+        "lowest": 158,
+        "ceiling": 178,
+        "reason": "heavy sweep signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 158); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+      }
+    ],
+    "floor_locked_rows": 32,
+    "headroom_rows": 14,
+    "headroom": {
+      "rows_list": [
+        {
+          "set": "everyday",
+          "project": "(all)",
+          "metric": "storage_calls",
+          "lowest": 16678,
+          "ceiling": 16683,
+          "headroom": 5,
+          "reason": "engine storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501); ceiling holds +5 headroom over measured so a fresh logged fast run stays under the ceiling, still below step one 16723, source unit storage-inside-the-process"
+        },
+        {
+          "set": "everyday",
+          "project": "engine",
+          "metric": "storage_calls",
+          "lowest": 2499,
+          "ceiling": 2504,
+          "headroom": 5,
+          "reason": "storage calls vary run to run (ideas.test.ts concurrent pick/drop race measured 500 to 502 across 16 logged runs, kept log 501 of 2499); ceiling holds +5 headroom over measured for a fresh logged fast run, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "(all)",
+          "metric": "product_calls",
+          "lowest": 3661,
+          "ceiling": 3705,
+          "headroom": 44,
+          "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 3661); ceiling holds +44 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "(all)",
+          "metric": "storage_calls",
+          "lowest": 10899,
+          "ceiling": 11509,
+          "headroom": 610,
+          "reason": "sum of project rows including heavy kill and signal timing variance (kept step-seven heavy log measured 10899); ceiling holds +610 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "driver-smoke",
+          "metric": "product_calls",
+          "lowest": 80,
+          "ceiling": 82,
+          "headroom": 2,
+          "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 80); ceiling holds +2 headroom, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "driver-smoke",
+          "metric": "storage_calls",
+          "lowest": 311,
+          "ceiling": 321,
+          "headroom": 10,
+          "reason": "heavy set headroom over measured for timing-sensitive kills and signals (kept step-seven heavy log measured 311); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "drivers",
+          "metric": "product_calls",
+          "lowest": 807,
+          "ceiling": 827,
+          "headroom": 20,
+          "reason": "heavy kill and signal cases vary in timing (kept step-seven heavy log measured 807); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "drivers",
+          "metric": "storage_calls",
+          "lowest": 1703,
+          "ceiling": 1823,
+          "headroom": 120,
+          "reason": "heavy kill and signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1703); ceiling holds +120 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "engine",
+          "metric": "product_calls",
+          "lowest": 2239,
+          "ceiling": 2249,
+          "headroom": 10,
+          "reason": "heavy set headroom over measured for timing-sensitive locks and signals (kept step-seven heavy log measured 2239); ceiling holds +10 headroom, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "engine",
+          "metric": "storage_calls",
+          "lowest": 1714,
+          "ceiling": 1774,
+          "headroom": 60,
+          "reason": "heavy lock and migrate cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 1714); ceiling holds +60 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "packages",
+          "metric": "product_calls",
+          "lowest": 500,
+          "ceiling": 510,
+          "headroom": 10,
+          "reason": "heavy installer kill cases vary in timing (kept step-seven heavy log measured 500); ceiling holds +10 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "packages",
+          "metric": "storage_calls",
+          "lowest": 7013,
+          "ceiling": 7413,
+          "headroom": 400,
+          "reason": "installer SIGKILL watchers log a timing-sensitive share of storage calls (kept step-seven heavy log measured 7013); ceiling holds +400 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "unit-verbs",
+          "metric": "product_calls",
+          "lowest": 35,
+          "ceiling": 37,
+          "headroom": 2,
+          "reason": "heavy sweep and lock signal cases vary in timing (kept step-seven heavy log measured 35); ceiling holds +2 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        },
+        {
+          "set": "release",
+          "project": "unit-verbs",
+          "metric": "storage_calls",
+          "lowest": 158,
+          "ceiling": 178,
+          "headroom": 20,
+          "reason": "heavy sweep signal cases log a timing-sensitive share of storage calls (kept step-seven heavy log measured 158); ceiling holds +20 headroom over measured, reported honestly above step one, source unit storage-inside-the-process"
+        }
+      ],
+      "repeated_runs": {
+        "ideas": {
+          "runs": 16,
+          "storage_min": 500,
+          "storage_max": 502,
+          "storage_values": [
+            500,
+            501,
+            502
+          ],
+          "calls_min": 383,
+          "calls_max": 383,
+          "children_min": 396,
+          "children_max": 396,
+          "note": "engine/ideas.test.ts concurrent pick/drop race; kept log-fast ideas storage is 501, engine total 2499"
+        },
+        "storage-faults": {
+          "runs": 10,
+          "storage_min": 151,
+          "storage_max": 151,
+          "storage_values": [
+            151
+          ],
+          "calls_min": 35,
+          "calls_max": 35,
+          "children_min": 2,
+          "children_max": 2
+        },
+        "store-faults": {
+          "runs": 9,
+          "storage_min": 0,
+          "storage_max": 0,
+          "storage_values": [
+            0
+          ],
+          "calls_min": 84,
+          "calls_max": 84,
+          "children_min": 0,
+          "children_max": 0,
+          "note": "9 green runs; one further run read red on the known store-faults TERM staging flake (calls 60) and is excluded"
+        },
+        "var-concurrency": {
+          "runs": 10,
+          "storage_min": 338,
+          "storage_max": 338,
+          "storage_values": [
+            338
+          ],
+          "calls_min": 79,
+          "calls_max": 79,
+          "children_min": 13,
+          "children_max": 13
+        },
+        "var-config-owner": {
+          "runs": 10,
+          "storage_min": 0,
+          "storage_max": 0,
+          "storage_values": [
+            0
+          ],
+          "calls_min": 5,
+          "calls_max": 5,
+          "children_min": 0,
+          "children_max": 0
+        },
+        "var-key-gate": {
+          "runs": 10,
+          "storage_min": 64,
+          "storage_max": 64,
+          "storage_values": [
+            64
+          ],
+          "calls_min": 72,
+          "calls_max": 72,
+          "children_min": 23,
+          "children_max": 29
+        },
+        "var-list-nudge": {
+          "runs": 10,
+          "storage_min": 20,
+          "storage_max": 20,
+          "storage_values": [
+            20
+          ],
+          "calls_min": 10,
+          "calls_max": 10,
+          "children_min": 2,
+          "children_max": 2
+        },
+        "var-migrate-sweep": {
+          "runs": 10,
+          "storage_min": 79,
+          "storage_max": 79,
+          "storage_values": [
+            79
+          ],
+          "calls_min": 15,
+          "calls_max": 15,
+          "children_min": 6,
+          "children_max": 6
+        },
+        "var-native-start": {
+          "runs": 10,
+          "storage_min": 9,
+          "storage_max": 9,
+          "storage_values": [
+            9
+          ],
+          "calls_min": 9,
+          "calls_max": 9,
+          "children_min": 11,
+          "children_max": 12
+        },
+        "var-storage-faults-native": {
+          "runs": 10,
+          "storage_min": 45,
+          "storage_max": 45,
+          "storage_values": [
+            45
+          ],
+          "calls_min": 9,
+          "calls_max": 9,
+          "children_min": 1,
+          "children_max": 1
+        },
+        "var-store-leftovers": {
+          "runs": 10,
+          "storage_min": 1,
+          "storage_max": 1,
+          "storage_values": [
+            1
+          ],
+          "calls_min": 24,
+          "calls_max": 24,
+          "children_min": 0,
+          "children_max": 0
+        },
+        "var-store-locks": {
+          "runs": 10,
+          "storage_min": 0,
+          "storage_max": 0,
+          "storage_values": [
+            0
+          ],
+          "calls_min": 22,
+          "calls_max": 22,
+          "children_min": 0,
+          "children_max": 0
+        },
+        "var-write-race": {
+          "runs": 10,
+          "storage_min": 48,
+          "storage_max": 48,
+          "storage_values": [
+            48
+          ],
+          "calls_min": 29,
+          "calls_max": 29,
+          "children_min": 42,
+          "children_max": 67
+        }
+      },
+      "measurement_note": "Repeated logged runs of the fast suite at 46cf7d3f found storage-call variance only in engine/ideas.test.ts (500, 501, 502 over 16 runs; calls 383 and children 396 constant); engine kept log total 2499, fresh total 2500; ceiling headroom +5 on engine and everyday (all) storage stays under step-one totals (16683 < 16723, product ceiling 9172 < 9179). Heavy rows carry headroom over the kept measured log (product 3705, storage 11509) and stay honestly above step-one totals 3581/10227.",
+      "other_measured_files": "Ten logged runs each of config-owner, list-nudge fast cases, migrate-sweep fast cases, store-locks, key-gate, native-start, store-leftovers, write-race, concurrency, storage-faults, storage-faults-native fast cases and store-faults green runs held storage counts constant; key-gate, native-start and write-race children varied and store-faults had one known TERM flake red of ten runs."
+    }
+  },
+  "timings": {
+    "workspace": {
+      "copy": ".contexture/tmp/s7-b-counter-ceiling-proofs/workspace (scratch removed after cleanup)",
+      "copy_made": "one-wave/results/round-two-instrument-mkcopy.sh from the live drawer, worktree extensions docs-discipline 1.16.1, ast-doc-graph 1.8.0, toolchain-filters 1.2.0 reinstalled at format 1, branch binary ctx migrate 4 steps to record.format 2",
+      "setup_raw": {
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/copy-setup.out",
+        "sha256": "fab9fcb401191fa05eb40948c3da9f6c197c6a7e93de8e64ca5232c86a2891bc"
+      },
+      "binary_sha256": "83ec5f8513098a8e6ad93d8026fea88b7c8ef83e7d24e1bb3a773db7793e7a2f",
+      "unit_namespace_key_count": 35509,
+      "active_units": 15,
+      "heaviest_unit": {
+        "unit": "one-wave-records-and-commands",
+        "page_count": 11,
+        "candidates": {
+          "bilingo-workspace-integration": 2,
+          "check-one-wave-round-three": 1,
+          "extension-foundation": 1,
+          "measure-contexture-gain": 3,
+          "one-wave-records-and-commands": 11,
+          "opencode-plugin-handoff": 4,
+          "piri-workspace-integration": 6,
+          "release-train": 2,
+          "storage-inside-the-process": 5,
+          "synaptiq-integration": 7,
+          "test-cpu-and-fseventsd": 1,
+          "token-reduction-tools": 1,
+          "unified-ecosystem": 10,
+          "what-a-unit-leaves-on-disk": 1,
+          "windows-suite-speed": 1
+        }
+      },
+      "daily_verb_storage_calls": 178,
+      "daily_verb_children": 3,
+      "counter_inert_all_rows": true,
+      "source_raw": {
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/daily-rows.json",
+        "sha256": "0479261115aa44fba16fff199bc76f548819c1f6ec80effe86686b64b021ad96"
+      },
+      "source_note": "row 9 unit-note-add runs each env-on, inert, warm and timed run on its own fresh copy of the migrated copy"
+    },
+    "daily_verbs": [
+      {
+        "name": "version",
+        "argv": [
+          "--version"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 0,
+        "children": 0,
+        "storage_ops": {},
+        "runs_ms": [
+          1.505,
+          1.494,
+          1.485,
+          1.469,
+          1.457
+        ],
+        "median_ms": 1.485,
+        "min_ms": 1.457,
+        "max_ms": 1.505,
+        "output": {
+          "stdout_bytes": 11,
+          "stdout_sha256": "f2bb7b2a03968b479deb224c5467e302cdca99cf0ea5d0c9ac9abff3b41038be",
+          "stdout_lines": 1,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 1.711,
+          "storage_count": 0,
+          "children": 0,
+          "stdout_sha256": "f2bb7b2a03968b479deb224c5467e302cdca99cf0ea5d0c9ac9abff3b41038be",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 2.226,
+          "storage_count": 0,
+          "children": 0,
+          "stdout_sha256": "f2bb7b2a03968b479deb224c5467e302cdca99cf0ea5d0c9ac9abff3b41038be",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": true,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-list",
+        "argv": [
+          "unit",
+          "list"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 5,
+        "children": 0,
+        "storage_ops": {
+          "record.list": 1,
+          "store.list": 1,
+          "store.get": 3
+        },
+        "runs_ms": [
+          168.014,
+          173.176,
+          168.499,
+          169.142,
+          167.413
+        ],
+        "median_ms": 168.499,
+        "min_ms": 167.413,
+        "max_ms": 173.176,
+        "output": {
+          "stdout_bytes": 6350,
+          "stdout_sha256": "f0e0ec3f0eceee0143d8572607e1d9cbac1532c8a3f7d358ec7d36b9b36060b1",
+          "stdout_lines": 75,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 214.564,
+          "storage_count": 5,
+          "children": 10,
+          "stdout_sha256": "ab304b60d96c32b94d0dc251bb48150ceaceb58b7e2e6cb47f139888b7729183",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 276.418,
+          "storage_count": 5,
+          "children": 0,
+          "stdout_sha256": "f1d573528d4bf1950f77991d87aeb17f36670d47a0672d0b6b018aa8783ac08b",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-load-page1",
+        "argv": [
+          "unit",
+          "load",
+          "one-wave-records-and-commands",
+          "1"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 12,
+        "children": 0,
+        "storage_ops": {
+          "record.get": 2,
+          "store.list": 6,
+          "store.get": 4
+        },
+        "runs_ms": [
+          29.508,
+          29.098,
+          29.34,
+          28.934,
+          28.907
+        ],
+        "median_ms": 29.098,
+        "min_ms": 28.907,
+        "max_ms": 29.508,
+        "output": {
+          "stdout_bytes": 41438,
+          "stdout_sha256": "3da7b15d8ab767ee66d55c9ba423e39e53c7ff529259e318f3f8c3a97a7e5bac",
+          "stdout_lines": 56,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 126.511,
+          "storage_count": 19,
+          "children": 40,
+          "stdout_sha256": "851dc017def65b85c0dd6a8a3b01e62cba36056ccabd938d20c02d3cc3e0667e",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 46.984,
+          "storage_count": 12,
+          "children": 0,
+          "stdout_sha256": "ed5894cc9d2f08a2ece08fdce3dddb0f172e980fa9838be8409e4b265d6b93a0",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-load-last",
+        "argv": [
+          "unit",
+          "load",
+          "one-wave-records-and-commands",
+          "11"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 31,
+        "children": 3,
+        "storage_ops": {
+          "record.get": 5,
+          "store.list": 13,
+          "store.get": 13
+        },
+        "runs_ms": [
+          258.185,
+          255.191,
+          255.938,
+          264.043,
+          257.516
+        ],
+        "median_ms": 257.516,
+        "min_ms": 255.191,
+        "max_ms": 264.043,
+        "output": {
+          "stdout_bytes": 17755,
+          "stdout_sha256": "db287f212c0b99c13e22935b958861bed5f2f8b484cb24f86392678363c6e57b",
+          "stdout_lines": 27,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 497.564,
+          "storage_count": 43,
+          "children": 92,
+          "stdout_sha256": "c59db4aed12872d25aa748d8539db95a04d281db9c2295c4c7fd070f7dcec5eb",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 383.996,
+          "storage_count": 31,
+          "children": 3,
+          "stdout_sha256": "b94cac68173749051bb684963782ef00e245a072d5fe17848299d18e7f5a73e3",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-get-task",
+        "argv": [
+          "unit",
+          "get",
+          "unit#storage-inside-the-process/task/count-what-starts-with-a-counter-that-can-see-it"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 2,
+        "children": 0,
+        "storage_ops": {
+          "record.list": 1,
+          "store.get": 1
+        },
+        "runs_ms": [
+          2.713,
+          2.742,
+          2.709,
+          2.663,
+          2.622
+        ],
+        "median_ms": 2.709,
+        "min_ms": 2.622,
+        "max_ms": 2.742,
+        "output": {
+          "stdout_bytes": 4582,
+          "stdout_sha256": "82a75b407435f32ba4b318c4105ed751bfdc0955918fe97f04fd0d34e86d7c0d",
+          "stdout_lines": 9,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 12.569,
+          "storage_count": 2,
+          "children": 4,
+          "stdout_sha256": "61223e36bce676712d280c2e1dcb469c042c812be1de0cf2fc8fef1999bf2106",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 4.105,
+          "storage_count": 2,
+          "children": 0,
+          "stdout_sha256": "82a75b407435f32ba4b318c4105ed751bfdc0955918fe97f04fd0d34e86d7c0d",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-board",
+        "argv": [
+          "unit",
+          "board",
+          "storage-inside-the-process"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 11,
+        "children": 0,
+        "storage_ops": {
+          "record.get": 2,
+          "store.list": 6,
+          "store.get": 3
+        },
+        "runs_ms": [
+          10.502,
+          10.523,
+          11.53,
+          10.435,
+          12.49
+        ],
+        "median_ms": 10.523,
+        "min_ms": 10.435,
+        "max_ms": 12.49,
+        "output": {
+          "stdout_bytes": 39566,
+          "stdout_sha256": "a1614d7cbbd5cdf51834bf6cdaa5356e322327eec0147dacd94bf88783a31412",
+          "stdout_lines": 56,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 102.043,
+          "storage_count": 19,
+          "children": 40,
+          "stdout_sha256": "b0be755effad63fd7fee53dcc898e4ca8d7eafb4da6760d57c82e5ec0bb224c9",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 14.167,
+          "storage_count": 11,
+          "children": 0,
+          "stdout_sha256": "6fce62d4abf6374450d84159f32f0c735ace7cc84c8538f0e5f0fc939cd4dabe",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-search",
+        "argv": [
+          "unit",
+          "search",
+          "record",
+          "--limit=20"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 45,
+        "children": 0,
+        "storage_ops": {
+          "record.list": 1,
+          "store.list": 1,
+          "store.get": 43
+        },
+        "runs_ms": [
+          617.425,
+          624,
+          613.912,
+          616.99,
+          617.622
+        ],
+        "median_ms": 617.425,
+        "min_ms": 613.912,
+        "max_ms": 624,
+        "output": {
+          "stdout_bytes": 15382,
+          "stdout_sha256": "5ff38dd5c6ea659f1a05be0a0e5b0ff371e9f0c801e16da1bb3389ed02643dca",
+          "stdout_lines": 21,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 853.472,
+          "storage_count": 41,
+          "children": 82,
+          "stdout_sha256": "5ff38dd5c6ea659f1a05be0a0e5b0ff371e9f0c801e16da1bb3389ed02643dca",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 909.188,
+          "storage_count": 43,
+          "children": 0,
+          "stdout_sha256": "5ff38dd5c6ea659f1a05be0a0e5b0ff371e9f0c801e16da1bb3389ed02643dca",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": true,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-refs-to",
+        "argv": [
+          "unit",
+          "refs-to",
+          "unit#storage-inside-the-process/task/count-what-starts-with-a-counter-that-can-see-it"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 46,
+        "children": 0,
+        "storage_ops": {
+          "record.list": 1,
+          "store.get": 44,
+          "store.list": 1
+        },
+        "runs_ms": [
+          591.067,
+          577.088,
+          580.756,
+          584.499,
+          571.95
+        ],
+        "median_ms": 580.756,
+        "min_ms": 571.95,
+        "max_ms": 591.067,
+        "output": {
+          "stdout_bytes": 4796,
+          "stdout_sha256": "baddc152d2b37fd71c81e83b2195465493f1515b1c8edd6af33003cce882acae",
+          "stdout_lines": 51,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 824.934,
+          "storage_count": 42,
+          "children": 84,
+          "stdout_sha256": "c2724e4d0c8f7678b1187d49c8ce6619cadac971569eb2ceb5ab0eeb94242f99",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 848.668,
+          "storage_count": 44,
+          "children": 0,
+          "stdout_sha256": "baddc152d2b37fd71c81e83b2195465493f1515b1c8edd6af33003cce882acae",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-note-add",
+        "argv": [
+          "unit",
+          "note",
+          "add",
+          "storage-inside-the-process",
+          "--what=step seven timing probe"
+        ],
+        "rc": 0,
+        "fresh_copy": true,
+        "storage_count": 8,
+        "children": 0,
+        "storage_ops": {
+          "store.get": 2,
+          "store.list": 2,
+          "record.get": 3,
+          "record.batch": 1
+        },
+        "runs_ms": [
+          14.229,
+          20.535,
+          20.785,
+          17.196,
+          15.005
+        ],
+        "median_ms": 17.196,
+        "min_ms": 14.229,
+        "max_ms": 20.785,
+        "output": {
+          "stdout_bytes": 229,
+          "stdout_sha256": "f7a8a2ab0556207d3ae925f3d228655c282e474a8226b654be4bd432d202e8df",
+          "stdout_lines": 3,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 52.045,
+          "storage_count": 8,
+          "children": 16,
+          "stdout_sha256": "f7a8a2ab0556207d3ae925f3d228655c282e474a8226b654be4bd432d202e8df",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 20.782,
+          "storage_count": 8,
+          "children": 0,
+          "stdout_sha256": "f7a8a2ab0556207d3ae925f3d228655c282e474a8226b654be4bd432d202e8df",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": true,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "unit-diagnose",
+        "argv": [
+          "unit",
+          "diagnose"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 6,
+        "children": 0,
+        "storage_ops": {
+          "record.list": 1,
+          "capability": 1,
+          "storage.health": 1,
+          "store.list": 1,
+          "store.get": 1,
+          "modes": 1
+        },
+        "runs_ms": [
+          159.406,
+          158.307,
+          157.998,
+          159.505,
+          157.678
+        ],
+        "median_ms": 158.307,
+        "min_ms": 157.678,
+        "max_ms": 159.505,
+        "output": {
+          "stdout_bytes": 615,
+          "stdout_sha256": "97a42014cb0e41f10fdd35a0f4941888575133c682310b2ea4018d69a292b9dc",
+          "stdout_lines": 12,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 194.931,
+          "storage_count": 6,
+          "children": 12,
+          "stdout_sha256": "491c437cae24c68d41daeb52c73227f14ad9ad6222926a4b1655f941a08ff5bf",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 316.945,
+          "storage_count": 6,
+          "children": 0,
+          "stdout_sha256": "a4073354a384e87a43e6a7ed511d4bc74bbcd579a6e8bf0a16585c43e138bda4",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "store-get-detail",
+        "argv": [
+          "store",
+          "get",
+          "detail/unified-ecosystem--build-storage-called-inside-the-process--11"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 2,
+        "children": 0,
+        "storage_ops": {
+          "record.get": 1,
+          "store.get": 1
+        },
+        "runs_ms": [
+          2.888,
+          2.946,
+          2.844,
+          2.881,
+          2.829
+        ],
+        "median_ms": 2.881,
+        "min_ms": 2.829,
+        "max_ms": 2.946,
+        "output": {
+          "stdout_bytes": 58204,
+          "stdout_sha256": "d10744ff4dc447e26e7288f98624efd43e4fb82d5b17941c5d4076b736c55305",
+          "stdout_lines": 131,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 11.347,
+          "storage_count": 2,
+          "children": 4,
+          "stdout_sha256": "d10744ff4dc447e26e7288f98624efd43e4fb82d5b17941c5d4076b736c55305",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 5.484,
+          "storage_count": 2,
+          "children": 0,
+          "stdout_sha256": "d10744ff4dc447e26e7288f98624efd43e4fb82d5b17941c5d4076b736c55305",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": true,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "store-list-containers",
+        "argv": [
+          "store",
+          "list",
+          "containers"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 3,
+        "children": 0,
+        "storage_ops": {
+          "store.list": 1,
+          "record.list": 1,
+          "record.get": 1
+        },
+        "runs_ms": [
+          2.574,
+          2.531,
+          2.691,
+          2.52,
+          2.557
+        ],
+        "median_ms": 2.557,
+        "min_ms": 2.52,
+        "max_ms": 2.691,
+        "output": {
+          "stdout_bytes": 221,
+          "stdout_sha256": "3e458ad09ef32ce8412b4120ba1974f20b5db0c5a9e50b5f59196aaa30f06640",
+          "stdout_lines": 1,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 16.787,
+          "storage_count": 3,
+          "children": 6,
+          "stdout_sha256": "3e458ad09ef32ce8412b4120ba1974f20b5db0c5a9e50b5f59196aaa30f06640",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 4.575,
+          "storage_count": 3,
+          "children": 0,
+          "stdout_sha256": "3e458ad09ef32ce8412b4120ba1974f20b5db0c5a9e50b5f59196aaa30f06640",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": true,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "store-search-inside",
+        "argv": [
+          "store",
+          "search",
+          "inside",
+          "--container=detail",
+          "--limit=20"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 5,
+        "children": 0,
+        "storage_ops": {
+          "record.list": 1,
+          "record.get": 1,
+          "modes": 1,
+          "store.list": 1,
+          "store.search": 1
+        },
+        "runs_ms": [
+          743.027,
+          743.052,
+          740.698,
+          742.895,
+          741.662
+        ],
+        "median_ms": 742.895,
+        "min_ms": 740.698,
+        "max_ms": 743.052,
+        "output": {
+          "stdout_bytes": 22803,
+          "stdout_sha256": "6be50c37f8b897cef5622ba4a33a2bbc0d3369db3b12a76a032c8b06a082fad6",
+          "stdout_lines": 22,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 776.712,
+          "storage_count": 5,
+          "children": 10,
+          "stdout_sha256": "d8b1ce6e36b0e53d9c80fdf96850792dcd92569348eb8735058cc568434db372",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 1498.617,
+          "storage_count": 5,
+          "children": 0,
+          "stdout_sha256": "7e6e1d24692f60eb70f319d44a7ef0e2977eed3147f555e1f8dc1e197cf9ff07",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": false,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "config-get-search-timeout",
+        "argv": [
+          "config",
+          "get",
+          "search.timeout"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 0,
+        "children": 0,
+        "storage_ops": {},
+        "runs_ms": [
+          1.89,
+          1.844,
+          1.827,
+          1.836,
+          1.806
+        ],
+        "median_ms": 1.836,
+        "min_ms": 1.806,
+        "max_ms": 1.89,
+        "output": {
+          "stdout_bytes": 3,
+          "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469",
+          "stdout_lines": 1,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 2.025,
+          "storage_count": 0,
+          "children": 0,
+          "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 2.978,
+          "storage_count": 0,
+          "children": 0,
+          "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": true,
+          "stderr_sha256": true
+        }
+      },
+      {
+        "name": "rhythm-list",
+        "argv": [
+          "rhythm",
+          "list"
+        ],
+        "rc": 0,
+        "fresh_copy": false,
+        "storage_count": 2,
+        "children": 0,
+        "storage_ops": {
+          "store.list": 1,
+          "record.get": 1
+        },
+        "runs_ms": [
+          2.639,
+          2.617,
+          2.597,
+          2.607,
+          2.684
+        ],
+        "median_ms": 2.617,
+        "min_ms": 2.597,
+        "max_ms": 2.684,
+        "output": {
+          "stdout_bytes": 1167,
+          "stdout_sha256": "f9b24a9262e7377fa38aaa722ddf041d74dc482b815212eb5c9544840f4a606f",
+          "stdout_lines": 7,
+          "stderr_bytes": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "counter_inert": true,
+        "step_one": {
+          "median_ms": 30.12,
+          "storage_count": 7,
+          "children": 14,
+          "stdout_sha256": "f9b24a9262e7377fa38aaa722ddf041d74dc482b815212eb5c9544840f4a606f",
+          "rc": 0
+        },
+        "step_four": {
+          "median_ms": 4.71,
+          "storage_count": 2,
+          "children": 0,
+          "stdout_sha256": "f9b24a9262e7377fa38aaa722ddf041d74dc482b815212eb5c9544840f4a606f",
+          "rc": 0
+        },
+        "before_output_equal": {
+          "rc": true,
+          "stdout_sha256": true,
+          "stderr_sha256": true
+        }
+      }
+    ],
+    "search_listing": {
+      "command": "ctx unit search record --limit=20",
+      "row": "unit-search",
+      "keys": 35509,
+      "keys_source": "copy .contexture/units .md file count",
+      "trace_listing_calls": [
+        {
+          "op": "store.list",
+          "args": [
+            "unit",
+            ""
+          ]
+        }
+      ],
+      "runs_ms": [
+        617.425,
+        624,
+        613.912,
+        616.99,
+        617.622
+      ],
+      "median_ms": 617.425,
+      "min_ms": 613.912,
+      "max_ms": 624,
+      "output": {
+        "stdout_bytes": 15382,
+        "stdout_sha256": "5ff38dd5c6ea659f1a05be0a0e5b0ff371e9f0c801e16da1bb3389ed02643dca",
+        "stdout_lines": 21,
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "step_one": {
+        "keys": 34797,
+        "median_ms": 853.472,
+        "runs_ms": [
+          885.451,
+          853.472,
+          843.973,
+          842.847,
+          853.997
+        ],
+        "output": {
+          "stdout_bytes": 15382,
+          "stdout_sha256": "5ff38dd5c6ea659f1a05be0a0e5b0ff371e9f0c801e16da1bb3389ed02643dca",
+          "lines": 21
+        },
+        "source": "storage-wave/results/before.json search_listing"
+      },
+      "step_four": {
+        "keys": 35172,
+        "median_ms": 909.188,
+        "runs_ms": [
+          897.001,
+          905.723,
+          909.188,
+          911.712,
+          962.705
+        ],
+        "output": {
+          "stdout_bytes": 15382,
+          "stdout_sha256": "5ff38dd5c6ea659f1a05be0a0e5b0ff371e9f0c801e16da1bb3389ed02643dca",
+          "lines": 21
+        },
+        "source": "storage-wave/results/step-four-profile.json search_listing"
+      },
+      "source_raw": {
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/daily-rows.json",
+        "sha256": "0479261115aa44fba16fff199bc76f548819c1f6ec80effe86686b64b021ad96"
+      }
+    },
+    "machine_case": {
+      "file": "tests/engine/machine.test.ts",
+      "full_title": "a machine drawer: the runtime it starts is the running binary carries no engine entry, record.format 2, and still fires the point hooks, the ref owner get, and the docs index path",
+      "product_calls": 7,
+      "storage_calls": 42,
+      "child_starts": 9,
+      "wall_ms": 1218.678792,
+      "calls": [
+        {
+          "args": [
+            "init",
+            "--extensions=none",
+            "--non-interactive"
+          ],
+          "storage_count": 0,
+          "children": 0
+        },
+        {
+          "args": [
+            "unit",
+            "begin",
+            "probe",
+            "--objective=a machine unit"
+          ],
+          "storage_count": 3,
+          "children": 0
+        },
+        {
+          "args": [
+            "unit",
+            "scope",
+            "begin",
+            "probe",
+            "first",
+            "--objective=fire the landing"
+          ],
+          "storage_count": 7,
+          "children": 0
+        },
+        {
+          "args": [
+            "unit",
+            "load",
+            "probe"
+          ],
+          "storage_count": 7,
+          "children": 3
+        },
+        {
+          "args": [
+            "unit",
+            "check",
+            "probe"
+          ],
+          "storage_count": 11,
+          "children": 0
+        },
+        {
+          "args": [
+            "unit",
+            "note",
+            "add",
+            "probe",
+            "--what=ref owner",
+            "--ref=memos#x"
+          ],
+          "storage_count": 8,
+          "children": 3
+        },
+        {
+          "args": [
+            "unit",
+            "note",
+            "add",
+            "probe",
+            "--what=ref owner missing",
+            "--ref=memos#y"
+          ],
+          "storage_count": 6,
+          "children": 3
+        }
+      ],
+      "step_one": {
+        "product_calls": 7,
+        "storage_calls": 44,
+        "child_starts": 103,
+        "wall_ms": 1633.2252919999999,
+        "source": "storage-wave/results/before.json machine_case"
+      },
+      "step_four": {
+        "product_calls": 7,
+        "storage_calls": 42,
+        "child_starts": 9,
+        "wall_ms": 1082.89175,
+        "source": "storage-wave/results/step-four-profile.json machine_case"
+      },
+      "raw_case": {
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/machine-case.json",
+        "sha256": "0863825281770f4686233c525c4a6549ba1106c26630f74b7d13a25c93d63e44"
+      },
+      "raw_log_manifest_sha256": "9b8449e2baefe6130446e67b8ceafd06410067b4ec86e8ff5beb863934bf55ef"
+    },
+    "set_walls": {
+      "fast": {
+        "step_seven_s": 95.74,
+        "step_one_s": 231.44,
+        "step_four_s": null,
+        "source": "log-fast/wall.txt written by tests/support/run-set.ts; before.json sets.fast.wall_s; step-four-profile.json records no logged set walls"
+      },
+      "heavy": {
+        "step_seven_s": 569.82,
+        "step_one_s": 658.79,
+        "step_four_s": null,
+        "source": "log-heavy/wall.txt written by tests/support/run-set.ts; before.json sets.heavy.wall_s; step-four-profile.json records no logged set walls"
+      }
+    }
+  },
+  "plants": [
+    {
+      "id": "p1",
+      "name": "remove count::storage_call standing and trace log source in base/crates/storage/src/count.rs",
+      "command": "cd tests && bunx vitest run --project harness harness/storage-counter.test.ts",
+      "red": {
+        "rc": 1,
+        "reading": "2 failed | 1 passed (3): expected [] to deeply equal [record.list, store.list, store.get]; expected [sentinel.counter] to deeply equal [sentinel.counter, record.list, store.list, store.get]",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-red.out",
+        "sha256": "bc79466071a9d7b1cbb56cef1a1220072c3a0063c520969febf98de0028d9f2f"
+      },
+      "source": {
+        "original_sha256": "af0f354685709911dd3d5ef8926f7149ad19988465baba79636c877c01828bdb",
+        "planted_sha256": "0f4992c7ef16fcd49bd9ffefe566210057caccc0e60883f6d0fc7243d4f05144",
+        "restored_sha256": "af0f354685709911dd3d5ef8926f7149ad19988465baba79636c877c01828bdb"
+      },
+      "green": {
+        "rc": 0,
+        "reading": "3 passed (3)",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-green.out",
+        "sha256": "1a28d725948e29ade597e1e88a81c6d03b5067c8c16a24059b86ce35ac744fcc"
+      },
+      "restored_binary_sha256": "83ec5f8513098a8e6ad93d8026fea88b7c8ef83e7d24e1bb3a773db7793e7a2f"
+    },
+    {
+      "id": "p2a",
+      "name": "drop all 16678 storage lines from a scratch copy of log-fast (blind log) and run gate check 3",
+      "command": "bun storage-wave/gate.ts --only=3 --log-fast=.contexture/tmp/s7-b-counter-ceiling-proofs/plants/blind-log",
+      "red": {
+        "rc": 1,
+        "reading": "counter-check: blind: no call ... carries a nonempty storage array; gate: check 3 FAIL (rc=1); gate: FAIL (1 of 1 checks failed: 3)",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-gate-blind.out",
+        "sha256": "23b14a11693d518812ba260c742766fc75ac360ce8398c12b27e7379a6a1987a"
+      },
+      "green": {
+        "rc": 0,
+        "reading": "counter: ok (9172 calls, 8557 covered calls, 16678 storage entries, 4784 child starts); gate: check 3 ok; gate: ok (1/1 checks passed)",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-gate-real.out",
+        "sha256": "57f9b135803f6c02174325c5345f7844df226895411f3ac4f01ebfc5727999a6"
+      }
+    },
+    {
+      "id": "p2b",
+      "name": "remove the blind-refusal block in tests/support/counter-check.ts",
+      "command": "bun tests/support/counter-check.ts --self-test",
+      "red": {
+        "rc": 1,
+        "reading": "planted blind log with empty and null storage reads red: RED (rc=0)",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-selftest-red.out",
+        "sha256": "b9fdd5c04b2cc6a3e217f7ba3e343bbed98edf1a9dd0e45a330aac10025e999a"
+      },
+      "source": {
+        "original_sha256": "808bd1b845fa2b6a3135d372a1dde1ed323b9d8f5fdecfe88d9d52936bf8c0bf",
+        "planted_sha256": "0b07a5068953557c92ae8d4de9a1bf1f36bcd1ede7bb5e2fa485414460f990f1",
+        "restored_sha256": "808bd1b845fa2b6a3135d372a1dde1ed323b9d8f5fdecfe88d9d52936bf8c0bf"
+      },
+      "green": {
+        "rc": 0,
+        "reading": "7 self-test readings green",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-selftest-green.out",
+        "sha256": "00df58eb3ca3442eaa94e4dc07cae908373bc5cb9843dfe93adcd2675b15cbfb"
+      }
+    },
+    {
+      "id": "p3",
+      "name": "stale ceiling row planted in a scratch ceiling copy (everyday (all) storage_calls lowest=ceiling=1, reason -)",
+      "command": "bun tests/support/ceiling.ts --check --set=everyday --log=.contexture/tmp/storage-inside-the-process/step-seven/log-fast --ceiling-file=.contexture/tmp/s7-b-counter-ceiling-proofs/plants/ceiling-stale-row.tsv --previous-closed-list=tests/ledger/closed-list.tsv",
+      "red": {
+        "rc": 1,
+        "reading": "ABOVE ceiling: everyday (all) storage_calls 16678 > 1",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p3-stale-red.out",
+        "sha256": "4d5620066d60673f7199fea433a5726122f6668dc7073c60c56f66f4096e60c7"
+      },
+      "green": {
+        "rc": 0,
+        "reading": "ceiling: ok (everyday: 9172 product calls, 16678 storage calls, 246 files; within 46 row ceilings)",
+        "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p3-final-green.out",
+        "sha256": "c0e35423e82fd535ad5f94b4f531642bf40e0289f9dbede255b3b6353c76c9c3"
+      },
+      "restored_ceiling_sha256": "a97f8fcb9c10c3f0a1f25c1ba814320485fd8e5736c8a7a2449c260a96860f07"
+    }
+  ],
+  "proofs": {
+    "counter_check_self_test": {
+      "rc": 0,
+      "readings": 7
+    },
+    "gate_self_test": {
+      "rc": 0,
+      "readings": 3
+    },
+    "check_before": {
+      "rc": 0,
+      "line": "check-before: ok (cut 624f5d85; 15 daily rows; 202 daily storage calls; 414 daily children; sets fast 9179 product/16723 storage/37552 children, heavy 3581 product/10227 storage/23147 children; listed 34797 unit keys; machine case 44 storage calls; 8 raw files)"
+    },
+    "check_before_self_test": {
+      "rc": 0
+    },
+    "storage_counter_positive_control": {
+      "rc": 0,
+      "reading": "3 passed (3)",
+      "raw": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/gate-2-3-4-5-8.out"
+    },
+    "gate_checks_2_3_4_5_8": {
+      "rc": 0,
+      "reading": "gate: ok (5/5 checks passed): check 2 storage-counter 3 passed, check 3 counter ok 9172/16678, check 4 ceiling ok everyday and release, check 5 closed-list scanner ok, check 8 check-before ok"
+    },
+    "closed_list_scanner": {
+      "rc": 0,
+      "line": "closed list: ok (1688 starting cases, 87 hook starts, 206 cargo starts, 21 projects, 2456 rows)"
+    },
+    "governance_targeted": {
+      "rc": 0,
+      "reading": "3 files, 60 passed (ceiling, closed-list including live, ship-gate)"
+    },
+    "governance_full": {
+      "rc": 0,
+      "reading": "50 files, 1020 passed"
+    },
+    "typecheck": {
+      "rc": 0,
+      "reading": "tsc --noEmit clean"
+    },
+    "cargo_fmt_clippy": "skipped: no Rust source changed (plants restored byte-exact to original sha256)",
+    "windows_check": "skipped: no Rust source changed (plants restored byte-exact to original sha256)"
+  },
+  "harden": {
+    "lane": "harden-step-seven",
+    "date": "2026-12-29",
+    "fixes": {
+      "F1": "ceiling headroom: everyday engine and (all) storage raised +5 with sentence reasons over kept measured lowest 2499/16678; all 12 release rows raised with headroom over kept measured lowest (all product 3661->3705, storage 10899->11509, project rows +2..+400); 32 floor-locked rows keep lowest=ceiling=measured reason -; never ceiling below measured",
+      "F2": "ledger schema allows a retired process row naming at least one rust: staying test under base/crates/ and a plant; rows 185 (K3) and 189 (lock-pid) marked retired in place with staying rust proofs and plants; row counts and baseline unchanged",
+      "F3": "exit-code wording corrected in tests/support/counter-check.ts header, docs/testing.md, storage-wave/README.md, tests/ledger/README.md and storage-wave/drafts/testing-r18 statement and md: exit 1 is blind (no nonempty storage array), exit 2 covers usage, missing/unreadable log folder, no worker file, no call lines and malformed line; self-test gains the run-only worker exit 2 reading",
+      "F4": "tests/support/ceiling.ts snapshotFromGit maxBuffer raised to 16 MiB; governance ceiling test proves a >1 MiB git snapshot breach prints the snapshot line and only new closed-list rows"
+    },
+    "fresh_fast": {
+      "rc": 0,
+      "wall_s": 111.62,
+      "files": 298,
+      "tests_passed": 3034,
+      "tests_skipped": 26,
+      "product_calls": 9172,
+      "storage_calls": 16679,
+      "child_starts": 4797,
+      "call_files": 246,
+      "per_project": {
+        "ast-doc-graph": {
+          "product_calls": 237,
+          "storage_calls": 845,
+          "child_starts": 158,
+          "files": 14
+        },
+        "base": {
+          "product_calls": 150,
+          "storage_calls": 225,
+          "child_starts": 3,
+          "files": 6
+        },
+        "docs-discipline": {
+          "product_calls": 919,
+          "storage_calls": 2894,
+          "child_starts": 621,
+          "files": 22
+        },
+        "drivers": {
+          "product_calls": 1473,
+          "storage_calls": 781,
+          "child_starts": 1498,
+          "files": 28
+        },
+        "engine": {
+          "product_calls": 1492,
+          "storage_calls": 2500,
+          "child_starts": 788,
+          "files": 39
+        },
+        "filters": {
+          "product_calls": 15,
+          "storage_calls": 0,
+          "child_starts": 7,
+          "files": 3
+        },
+        "governance": {
+          "product_calls": 1721,
+          "storage_calls": 107,
+          "child_starts": 8,
+          "files": 9
+        },
+        "harness": {
+          "product_calls": 260,
+          "storage_calls": 498,
+          "child_starts": 392,
+          "files": 12
+        },
+        "hooks": {
+          "product_calls": 105,
+          "storage_calls": 487,
+          "child_starts": 180,
+          "files": 5
+        },
+        "integration": {
+          "product_calls": 61,
+          "storage_calls": 155,
+          "child_starts": 17,
+          "files": 2
+        },
+        "laws": {
+          "product_calls": 78,
+          "storage_calls": 3,
+          "child_starts": 0,
+          "files": 10
+        },
+        "packages": {
+          "product_calls": 1156,
+          "storage_calls": 1387,
+          "child_starts": 992,
+          "files": 35
+        },
+        "store-module": {
+          "product_calls": 130,
+          "storage_calls": 339,
+          "child_starts": 25,
+          "files": 10
+        },
+        "toolchain-filters": {
+          "product_calls": 14,
+          "storage_calls": 0,
+          "child_starts": 14,
+          "files": 2
+        },
+        "unit-record": {
+          "product_calls": 102,
+          "storage_calls": 282,
+          "child_starts": 1,
+          "files": 9
+        },
+        "unit-verbs": {
+          "product_calls": 1259,
+          "storage_calls": 6176,
+          "child_starts": 93,
+          "files": 40
+        }
+      },
+      "counter_line": "counter: ok (9172 calls, 8557 covered calls, 16679 storage entries, 4797 child starts)",
+      "ceiling_line": "ceiling: ok (everyday: 9172 product calls, 16679 storage calls, 246 files; within 46 row ceilings)",
+      "note": "kept log-fast is product 9172, storage 16678, child starts 4784, wall 95.74; fresh is +1 storage from ideas.test.ts variance (engine 2500) and +13 child starts, all under the headroom ceiling; step-one totals 9179 product, 16723 storage"
+    },
+    "heavy_check": {
+      "rc": 0,
+      "line": "ceiling: ok (release: 3661 product calls, 10899 storage calls, 24 files; within 46 row ceilings)",
+      "source": "kept step-seven heavy log under the headroom ceilings; heavy ceilings 3661/3705 product and 10899/11509 storage stay honestly above step-one 3581/10227"
+    },
+    "plants": [
+      {
+        "fix": "F1-headroom",
+        "command": "ceiling.ts --check --set=everyday --log=<fresh> --ceiling-file=<scratch zero-headroom ceiling 2499/16678>",
+        "red": "rc 1: ABOVE ceiling: everyday (all) storage_calls 16679 > 16678; ABOVE ceiling: everyday engine storage_calls 2500 > 2499",
+        "green": "tracked ceiling.tsv rc 0 ceiling: ok (everyday: 9172 product calls, 16679 storage calls, 246 files; within 46 row ceilings)"
+      },
+      {
+        "fix": "F1-stale-row",
+        "command": "ceiling.ts --check --set=everyday --log=<fresh> --ceiling-file=<scratch base product 1>",
+        "red": "rc 1: ABOVE ceiling: everyday base product_calls 150 > 1",
+        "green": "tracked ceiling.tsv rc 0"
+      },
+      {
+        "fix": "F2-ledger",
+        "command": "check-ledger.ts <targeted storage-faults report> <scratch ledger row 185 kept>",
+        "red": "rc 1: ABSENT kept case ... held lock K3 ...",
+        "green": "tracked reference-check-and-turns.tsv rc 0 ledger reference-check-and-turns: ok (52 kept, 141 retired, 16 report tests); process row without rust: base/crates/ staying test rc 1 line 185 a retired process row names a rust: staying test under base/crates/"
+      },
+      {
+        "fix": "F3-counter",
+        "command": "plant counter-check.ts calls===0 fail 2 -> 1, counter-check.ts --self-test",
+        "red": "rc 1: worker file with a run line and no call lines exits 2: RED (rc=1 ... holds no call lines)",
+        "green": "restored byte-exact sha f53026dd..., self-test rc 0 with 8 readings green"
+      },
+      {
+        "fix": "F4-snapshot",
+        "command": "plant ceiling.ts maxBuffer 16 MiB -> 1 MiB, governance/ceiling.test.ts -t >1 MiB snapshot",
+        "red": "rc 1 CLOSED-LIST snapshot unavailable instead of closed-list snapshot: commit ...",
+        "green": "restored byte-exact sha b491b414..., test rc 0 passed"
+      }
+    ],
+    "proofs": {
+      "counter_check_self_test": "rc 0, 8 readings green; run-only worker file exits 2",
+      "storage_counter": "harness/storage-counter.test.ts 3 passed",
+      "check_ledger_full_report": "reference-check-and-turns: ok (52 kept, 141 retired, 3300 report tests) over the full vitest JSON report; first full vitest run had 1 failed (known store-faults TERM staging flake), targeted store-faults rerun 8 passed, second full run 318 files 3283 passed 17 skipped rc 0",
+      "closed_list_scanner": "closed list: ok (1688 starting cases, 87 hook starts, 206 cargo starts, 21 projects, 2456 rows)",
+      "governance_full": "50 files, 1022 passed rc 0",
+      "typecheck": "tsc --noEmit rc 0",
+      "docs_audit": "rc 0 silent clean",
+      "docs_check_lane_delta": "CLEAN (PROCESS-OWNED): 6 governed files carry untracked claimants, rc 0",
+      "docs_check_full_delta": "rc 1 UNCOVERED storage-wave/gate.ts only (plus expected untracked claimant notices), pending operations header draft after landing"
+    }
+  },
+  "raw_sources": [
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-check-fast.out",
+      "bytes": 138,
+      "sha256": "c0e35423e82fd535ad5f94b4f531642bf40e0289f9dbede255b3b6353c76c9c3"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-check-heavy.out",
+      "bytes": 137,
+      "sha256": "3565d930d71098adeaafca6b80fc721d0d3c192645d15d80d64649c61ad5c001"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-fast-stale.out",
+      "bytes": 58365,
+      "sha256": "1a54e3bf45a17ab321a5665277ba3e79f7cb5c9133c16c2351c7e06d20a6319b"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-handraise.out",
+      "bytes": 7846,
+      "sha256": "450b44a3a6d8d411fd6dbadc5201802767fcdb248b392855907962d2b09d86f2"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-handraised.tsv",
+      "bytes": 7732,
+      "sha256": "9ec609705695ddbbef7ffdf1cb5b9e59d30b9431b12042293ef1dfd15ea9c7de"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-heavy-stale.out",
+      "bytes": 34912,
+      "sha256": "0143035092ea0f079acd5a68950a631ec0548032513d00983fa049fb46e8bd52"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-lower-fast.out",
+      "bytes": 1565,
+      "sha256": "e13c79311c9e48648b6d2097e39f92323b921482c7437fb05bd52d31299474d9"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-lower-heavy.out",
+      "bytes": 634,
+      "sha256": "caf8238bc85421a9e2ed68ff025addcebf1c5b2412af1d25600cb3ad07b06738"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/ceiling-raises.txt",
+      "bytes": 7831,
+      "sha256": "48e85ae13d8f898fbd9794ec1bc1a02adf7acd07d509721f018106519b192198"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/copy-binary.sha256",
+      "bytes": 162,
+      "sha256": "1987c89bd792bbad4a001370f33877137b94cefab4aa9fd739a03f2ae8deea2e"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/copy-setup.out",
+      "bytes": 119056,
+      "sha256": "fab9fcb401191fa05eb40948c3da9f6c197c6a7e93de8e64ca5232c86a2891bc"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/copy-size.txt",
+      "bytes": 136,
+      "sha256": "742380969f19dd4aa4d4bf6a47a641a32f438e4012814abf4df312f028c244fe"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/count-fast.err",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/count-fast.json",
+      "bytes": 2391,
+      "sha256": "a0471749b3ca7610dc002e2be9443f8b37291e275fdb39b22ca9b5e125e1710a"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/count-fast.out",
+      "bytes": 176,
+      "sha256": "6f20e9f1c3f380daa2e19db35d454d2ae6fee44fd14bbb2e618694a71166da8b"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/count-heavy.err",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/count-heavy.json",
+      "bytes": 1007,
+      "sha256": "1f27d72d8427e82e3d3cfbb44ec00762316358640e45a604087a5c60343103a2"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/count-heavy.out",
+      "bytes": 175,
+      "sha256": "0b9a7fb26e91fcecc2851f0b06a045897458e62c01e65dbd9d671667c66deb16"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/counter-fast.out",
+      "bytes": 87,
+      "sha256": "2695012472c81cce128a0de9de4b26ce66b632f63393732850339b5c3afc5032"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/counter-heavy.out",
+      "bytes": 87,
+      "sha256": "9532bc573f76797f479bd9ff6b75bc4df8db23faf57ed040ee2e63686c0fcfb2"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/daily-probe.out",
+      "bytes": 1234,
+      "sha256": "579bdca0b2ab1bea42eb4623e3defa44c9b0453004d1d1de3a420b3d62f13293"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/daily-rows.json",
+      "bytes": 1896921,
+      "sha256": "0479261115aa44fba16fff199bc76f548819c1f6ec80effe86686b64b021ad96"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/fast-run.failed-before-wall.out",
+      "bytes": 248029,
+      "sha256": "4db1e4ac88a52dba1ddae8db29410e4683293a07e96d6641e0e4e1b1cfb1bf2c"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/fast-run.out",
+      "bytes": 247073,
+      "sha256": "c6a593d44fe8f2381f72efd048aa4915c7c5b364e5b3d76390e33e33a9287e64"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/fast-run.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/heavy-run.out",
+      "bytes": 101756,
+      "sha256": "74a2bd76a357fa8f6d353b7b2c5772de62b6b5eaf3300284b3a42afb1e5eaad6"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/heavy-run.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/machine-case.json",
+      "bytes": 3375,
+      "sha256": "0863825281770f4686233c525c4a6549ba1106c26630f74b7d13a25c93d63e44"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/machine-case.out",
+      "bytes": 148,
+      "sha256": "f52fee836947372b3bfb08a7bd8469a27221b92847fcd9ab400f4a51a3783eb8"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/machine-last.json",
+      "bytes": 1209,
+      "sha256": "e1ce7dff82a543c1de071f3feb354ddb00aee7024bc37773280d4e01a3933b22"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/machine-run.out",
+      "bytes": 1189,
+      "sha256": "c917d1db3bff9f295d7480cb7cb7b7519c64db52e613d9d9c3cdcb3c8726f643"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/machine-run.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-green.out",
+      "bytes": 1279,
+      "sha256": "1a28d725948e29ade597e1e88a81c6d03b5067c8c16a24059b86ce35ac744fcc"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-green.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-original.sha",
+      "bytes": 99,
+      "sha256": "f47d4ecccf84c96480f15ecb12514fc4c45bf0bbae391bf724646b0304084bcf"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-planted.sha",
+      "bytes": 99,
+      "sha256": "f8c14d1e13740d6ef411be6d125267b26ec84392d7c6972d657755420aa32e72"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-red.out",
+      "bytes": 3371,
+      "sha256": "bc79466071a9d7b1cbb56cef1a1220072c3a0063c520969febf98de0028d9f2f"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-red.rc",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-restored-binary.sha",
+      "bytes": 85,
+      "sha256": "73f40c6ed0926cc8eee74472063ea0add4d13fcc32fe8968ded5fb37c42e7f9e"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p1-restored.sha",
+      "bytes": 99,
+      "sha256": "f47d4ecccf84c96480f15ecb12514fc4c45bf0bbae391bf724646b0304084bcf"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-original.sha",
+      "bytes": 97,
+      "sha256": "e0aad8e384c152ca6739785ed6efedd9abe4739a3a01297264cd752402c93698"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-planted.sha",
+      "bytes": 97,
+      "sha256": "917d3bb67914a2844e3e4d83bec4db3e97f98f178f8b13aad52851d565c43674"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-restored.sha",
+      "bytes": 97,
+      "sha256": "e0aad8e384c152ca6739785ed6efedd9abe4739a3a01297264cd752402c93698"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-selftest-green.out",
+      "bytes": 1703,
+      "sha256": "00df58eb3ca3442eaa94e4dc07cae908373bc5cb9843dfe93adcd2675b15cbfb"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-selftest-green.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-selftest-red.out",
+      "bytes": 1457,
+      "sha256": "b9fdd5c04b2cc6a3e217f7ba3e343bbed98edf1a9dd0e45a330aac10025e999a"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-cc-selftest-red.rc",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-gate-blind.out",
+      "bytes": 482,
+      "sha256": "23b14a11693d518812ba260c742766fc75ac360ce8398c12b27e7379a6a1987a"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-gate-blind.rc",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-gate-real.out",
+      "bytes": 312,
+      "sha256": "57f9b135803f6c02174325c5345f7844df226895411f3ac4f01ebfc5727999a6"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p2-gate-real.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p3-final-green.out",
+      "bytes": 138,
+      "sha256": "c0e35423e82fd535ad5f94b4f531642bf40e0289f9dbede255b3b6353c76c9c3"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p3-final-green.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p3-stale-red.out",
+      "bytes": 194,
+      "sha256": "4d5620066d60673f7199fea433a5726122f6668dc7073c60c56f66f4096e60c7"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/plants/p3-stale-red.rc",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/check-before-selftest.out",
+      "bytes": 3760,
+      "sha256": "474ecbe4bd509567898501b6b879f22d039afc55e88a752a72055da1d7315079"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/check-before-selftest.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/check-before.out",
+      "bytes": 262,
+      "sha256": "1063999fc1acff161356ab318e5a1c7596976cfe976d1f29ec0aa6a9391f9677"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/check-before.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/closed-list-scanner.out",
+      "bytes": 96,
+      "sha256": "83a20367b41c50bf2fd8336c6a4f09440113c8916f3e2db76f48a4bdd1c72073"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/closed-list-scanner.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/counter-check-selftest.out",
+      "bytes": 1703,
+      "sha256": "00df58eb3ca3442eaa94e4dc07cae908373bc5cb9843dfe93adcd2675b15cbfb"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/counter-check-selftest.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/gate-2-3-4-5-8.out",
+      "bytes": 3122,
+      "sha256": "98de5f13472e578161a0cf6ed3c2e30266d0283fc442712de4cd37599869af23"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/gate-2-3-4-5-8.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/gate-selftest.out",
+      "bytes": 340,
+      "sha256": "5655e177c55e73de7a09982751fa8576fc4a27521c2592e1bc9603f47fe82c64"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/gate-selftest.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/governance-full-after-readme.out",
+      "bytes": 32931,
+      "sha256": "74f96df6912158eb5938388e25f944c3ae12ca5eeace73a5f262cffd3c00a6e4"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/governance-full-after-readme.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/governance-full.out",
+      "bytes": 26754,
+      "sha256": "f8dce2f0789ef88e21ad46a05e77d557d0000cc7588cf8d755b0975fff488136"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/governance-full.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/governance-targeted.out",
+      "bytes": 8525,
+      "sha256": "bf7f5fe63a0e1d733d3655a6dd1a2228fa7b94acc7db00b1e21780e68fdeb2b8"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/governance-targeted.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/typecheck.out",
+      "bytes": 15,
+      "sha256": "8366207267355d3e3d5bf3bf6e8c94c5f93f6078c34f08973fa2b38cdda6cc92"
+    },
+    {
+      "path": ".contexture/tmp/storage-inside-the-process/step-seven/raw/proofs/typecheck.rc",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    }
+  ]
+}

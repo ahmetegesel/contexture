@@ -64,7 +64,7 @@ pub fn migrate(
     wire: Vec<u8>,
 ) -> Result<Done, Fail> {
     let job = ctx_core::job::Job::Data(ctx_core::job::DataJob {
-        caller: ctx_core::job::Caller::given(namespace.to_vec()),
+        caller: ctx_core::job::Caller::module(namespace.to_vec()),
         namespace: namespace.to_vec(),
         op: ctx_core::job::DataOp::RecordMigrate { wire },
     });

@@ -62,8 +62,8 @@ fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
     // the moved path owns the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
-    let store = Store::open(root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(&job) {
         Outcome::Answered {
             answer,
