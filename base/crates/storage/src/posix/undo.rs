@@ -132,6 +132,20 @@ fn move_with(from: &[u8], to: &[u8], waits: Waits) -> bool {
     }
 }
 
+#[cfg(unix)]
+fn same_file(a: &[u8], b: &[u8]) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (lstat(a), lstat(b)) {
+        (Some(x), Some(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_file(_a: &[u8], _b: &[u8]) -> bool {
+    false
+}
+
 impl Log {
     fn abs(&self, p: &[u8]) -> Vec<u8> {
         q(&[&self.ws, b"/", p])
@@ -157,7 +171,7 @@ impl Log {
             match &r.bak {
                 Some(b) => {
                     let b = q(&[&self.stage, b"/", b]);
-                    if lstat(&b).is_some() && !move_with(&b, &p, self.waits) {
+                    if lstat(&b).is_some() && !same_file(&b, &p) && !move_with(&b, &p, self.waits) {
                         ok = false;
                     }
                 }

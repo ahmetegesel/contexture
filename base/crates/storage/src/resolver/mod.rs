@@ -242,6 +242,7 @@ impl<'a> Front<'a> {
             let mut child = f.start_child(&mut c)?;
             let pid = child.id() as i32;
             if let (Some(inp), Some(mut s)) = (input, child.stdin.take()) {
+                let _sigpipe = crate::sys::ignore_sigpipe_guarded();
                 let _ = s.write_all(inp);
             }
             let out = child.wait_with_output();
@@ -566,6 +567,7 @@ impl<'a> Front<'a> {
         };
         let pid = child.id() as i32;
         if let (Some(inp), Some(mut s)) = (payload.as_deref(), child.stdin.take()) {
+            let _sigpipe = crate::sys::ignore_sigpipe_guarded();
             let _ = s.write_all(inp);
         }
         let out = child.wait_with_output();

@@ -589,6 +589,73 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn batch_failed_put_over_an_existing_file_rolls_back_clean_when_the_backup_is_the_same_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = scratch("same-file-rollback");
+    put(&root, "c/a", "old\n");
+    let c = root.join(".contexture/notes/c");
+    fs::set_permissions(&c, fs::Permissions::from_mode(0o555)).expect("read-only c");
+    if !mode_denies_writes(&c) {
+        fs::set_permissions(&c, fs::Permissions::from_mode(0o755)).expect("restore c");
+        return;
+    }
+    let mut cursor = Cursor::new(b"action=put\nkey=c/a\nvalue_b64=bmV3Cg==\n".to_vec());
+    let answer = direct_full(
+        workspace_value(&root),
+        &["store.batch", "notes"],
+        &mut cursor,
+        Stop::none(),
+        Waits::product(),
+        b"4242",
+        Sink::capture(),
+    );
+    fs::set_permissions(&c, fs::Permissions::from_mode(0o755)).expect("restore c");
+    assert_eq!(
+        answer,
+        answer_fail(
+            2,
+            "store.batch: error: action 1 (put 'c/a'): the storage write of key 'c/a' failed (ERR_STORAGE_WRITE)\n"
+        ),
+        "the unchanged target whose backup is the same file rolls back without a failed-rollback notice"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/c/a")).expect("c/a"),
+        b"old\n",
+        "the old value stays whole"
+    );
+    assert!(stage_names(&root).is_empty(), "the stage is removed");
+    assert!(!lock_path(&root).exists(), "the lock is released");
+    let mut next = Cursor::new(b"next\n".to_vec());
+    let landed = direct_full(
+        workspace_value(&root),
+        &["store.put", "notes", "c/b"],
+        &mut next,
+        Stop::none(),
+        Waits::product(),
+        b"4243",
+        Sink::capture(),
+    );
+    assert_eq!(
+        landed,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"c/b\"}\n".to_vec(),
+            stderr: Vec::new(),
+        },
+        "the next write lands on the released lock"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/c/a")).expect("c/a"),
+        b"old\n"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/c/b")).expect("c/b"),
+        b"next\n"
+    );
+}
+
 fn stop_batch(root: &Path, stop: Stop, hold: Duration) -> (Answer, Duration) {
     let mut waits = Waits::product();
     waits.test_stop_hold = hold;

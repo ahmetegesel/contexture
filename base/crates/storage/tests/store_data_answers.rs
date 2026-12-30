@@ -30,6 +30,10 @@ fn bytes(p: &Path) -> Vec<u8> {
     p.to_string_lossy().as_bytes().to_vec()
 }
 
+fn slash_bytes(p: &Path) -> Vec<u8> {
+    p.to_string_lossy().replace('\\', "/").into_bytes()
+}
+
 fn append(a: &[u8], b: &[u8]) -> Vec<u8> {
     let mut v = a.to_vec();
     v.extend_from_slice(b);
@@ -244,9 +248,9 @@ fn workspace_walk_uses_the_passed_working_folder_when_no_workspace_is_given() {
     data(&root, "m", "key: <a>\n");
     let nested = root.join("a/b");
     std::fs::create_dir_all(&nested).expect("test setup");
-    let ws = bytes(&root);
+    let ws = slash_bytes(&root);
     let explicit = answer(Some(&ws), b"", &[b"m"]);
-    let walked = answer(None, &bytes(&nested), &[b"m"]);
+    let walked = answer(None, &slash_bytes(&nested), &[b"m"]);
     assert_eq!(walked.rc, 0);
     assert!(walked.stderr.is_empty());
     assert_eq!(
