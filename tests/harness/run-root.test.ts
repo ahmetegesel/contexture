@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
+import { prepareRunRoot } from '../support/global-setup';
 import { announceUnmarked, ownerAlive, OWNER_MARK, RUN_PREFIX, sweepDeadRuns, writeOwnerMark } from '../support/run-root';
 import { sandbox } from '../support/sandbox';
 
@@ -81,6 +82,44 @@ describe.concurrent('the run root sweep clears dead runs and leaves everything e
     for (const kept of [releaseGate, instrument, tools, locks, cache, nestedDead, stamp, loader, vitestFile]) {
       expect(existsSync(kept), kept).toBe(true);
     }
+  });
+
+  it('the setup prepares the run root by sweeping, announcing unmarked names once, marking the new root, and tearing down only that root', () => {
+    const scratch = sandbox('run-root-prepare');
+    const dead = makeRun(scratch, 'dead');
+    writeOwnerMark(dead, DEAD_PID, 'dead-start');
+    const live = makeRun(scratch, 'live');
+    writeOwnerMark(live);
+    const unmarked = makeRun(scratch, 'unmarked');
+    const fixed = join(scratch, 'release-gate', 'fast');
+    mkdirSync(fixed, { recursive: true });
+    writeOwnerMark(join(scratch, 'release-gate'), DEAD_PID, 'dead-start');
+    const lines: string[] = [];
+    const write = (line: string): void => {
+      lines.push(line);
+    };
+
+    const first = prepareRunRoot(scratch, write);
+    const second = prepareRunRoot(scratch, write);
+
+    expect(existsSync(dead)).toBe(false);
+    for (const kept of [live, unmarked, fixed]) expect(existsSync(kept), kept).toBe(true);
+    expect(lines).toEqual(['tests: unmarked run folders left in place: vitest-unmarked']);
+    expect(first.root).not.toBe(second.root);
+    for (const root of [first.root, second.root]) {
+      expect(existsSync(root), root).toBe(true);
+      const owner = JSON.parse(readFileSync(join(root, OWNER_MARK), 'utf8')) as { pid: number; start: string };
+      expect(owner.pid).toBeGreaterThan(0);
+      expect(owner.start).not.toBe('');
+      expect(ownerAlive(owner)).toBe(true);
+    }
+    first.teardown();
+    expect(existsSync(first.root)).toBe(false);
+    expect(existsSync(second.root)).toBe(true);
+    for (const kept of [live, unmarked, fixed]) expect(existsSync(kept), kept).toBe(true);
+    second.teardown();
+    expect(existsSync(second.root)).toBe(false);
+    for (const kept of [live, unmarked, fixed]) expect(existsSync(kept), kept).toBe(true);
   });
 
   it('the run setup marks the current run root with a live owner', () => {
