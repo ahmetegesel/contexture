@@ -195,7 +195,7 @@ describe.concurrent('the hook points around the record commands', () => {
     plantRhythms(sb);
     await ok(sb, 'lane', 'delegate', 'zz-unit', 'w', ...laneFlags);
     clearMarker(sb);
-    const report = await run(sb, ['unit', 'lane', 'report', 'zz-unit', 'w'], { input: 'CHANGED :: ok\n' });
+    const report = await run(sb, ['unit', 'lane', 'report', 'zz-unit', 'w'], { input: 'CHANGED :: ok\nLEFT_ON_DISK :: none\n' });
     expect([report.code, report.stderr]).toEqual([0, '']);
     expect(marker(sb)).toEqual([]);
 

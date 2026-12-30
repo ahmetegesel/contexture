@@ -287,7 +287,7 @@ describe('round five lanes', () => {
       // a report section and a journal entry: journal JSON carries its entries in stored field
       // order and report section JSON is the section alone
       const report = await run(sb, ['unit', 'lane', 'report', 'garden', 'silent-lane'], {
-        input: 'RESULT :: 3.3 V supply\n',
+        input: 'RESULT :: 3.3 V supply\nLEFT_ON_DISK :: none\n',
       });
       expect([report.code, report.stderr]).toEqual([0, '']);
       expect(await ok(lane(sb, 'record', 'garden', 'silent-lane', '--what=Read page one', '--slug=first-read'))).toBe(
@@ -587,7 +587,7 @@ describe('round five history and events', () => {
           ...laneFlags(['--goal=New goal', '--report=RESULT :: what it carries']),
         ),
       );
-      await ok(run(sb, ['unit', 'lane', 'report', 'garden', 'l1'], { input: 'RESULT :: 3.3 V supply\n' }));
+      await ok(run(sb, ['unit', 'lane', 'report', 'garden', 'l1'], { input: 'RESULT :: 3.3 V supply\nLEFT_ON_DISK :: none\n' }));
       const briefHistory = await ok(unit(sb, 'history', 'unit#garden/lane/l1/brief'));
       expect(briefHistory).toMatch(
         /^ {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC part brief, not said; before: goal: Old goal branch: /m,
@@ -602,7 +602,7 @@ describe('round five history and events', () => {
       everyLineMarked(sectionHistory);
       const loaded = await ok(unit(sb, 'load', 'garden'));
       expect(loaded).toMatch(
-        /^ {2}wire: lane return on w\d+ \(on lane l1\), \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC: the report of lane l1 \(RESULT\)$/m,
+        /^ {2}wire: lane return on w\d+ \(on lane l1\), \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC: the report of lane l1 \(RESULT, LEFT_ON_DISK\)$/m,
       );
       expect(loaded).toContain('    read at ~/lane/l1/report\n');
     },

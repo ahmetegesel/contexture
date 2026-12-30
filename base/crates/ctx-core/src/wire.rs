@@ -3270,6 +3270,11 @@ pub mod unit_text {
     pub const NEXT_TASK: &[u8] = b"check the address or drop the flag (--task)";
     /// The next hint for a missing --decision reference.
     pub const NEXT_DECISION: &[u8] = b"check the address or drop the flag (--decision)";
+    /// The fixed report section every new lane brief names.
+    pub const LANE_FIXED_REPORT_NAME: &[u8] = b"LEFT_ON_DISK";
+    /// The fixed report section line every new lane brief carries.
+    pub const LANE_FIXED_REPORT_SECTION: &[u8] =
+        b"LEFT_ON_DISK :: what the lane left on disk and how big, and what it removed";
     /// The report text's fixed word for the wait arrival on a lane report landing.
     pub fn lane_report_what(lane: &[u8], sections: &[Vec<u8>]) -> Vec<u8> {
         cat(&[b"the report of lane ", lane, b" (", &join(sections), b")"])
@@ -3323,7 +3328,9 @@ pub mod unit_text {
             unit,
             b" ",
             lane,
-            b" on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; a section answers at unit#",
+            b" on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; one fixed section is ",
+            LANE_FIXED_REPORT_SECTION,
+            b"; a section answers at unit#",
             unit,
             b"/lane/",
             lane,

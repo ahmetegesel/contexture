@@ -904,6 +904,15 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
             value: r,
         });
     }
+    if !sections
+        .iter()
+        .any(|s| s.as_slice() == unit_text::LANE_FIXED_REPORT_NAME)
+    {
+        lines.push(BriefLine {
+            key: b"report".to_vec(),
+            value: unit_text::LANE_FIXED_REPORT_SECTION.to_vec(),
+        });
+    }
     let brief_body = emit_brief(&lines);
 
     let lane_key = lane_key_of(&unit, &lane);
