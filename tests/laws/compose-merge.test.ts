@@ -46,15 +46,18 @@ describe.concurrent('the synthetic merge', () => {
     expect(count(g, /^@module /)).toBe(4);
   });
 
-  it('[modules-r11, modules-r19] writes each preamble from its manifest: the summary, the indented description, the help pointer', () => {
+  it('[modules-r11, modules-r19] writes each preamble from its manifest: the summary, the indented description, and the help pointer only for a module that has commands', () => {
     const g = layer(sb);
     const beta = moduleBlock(g, 'beta');
     expect(beta).toMatch(/^ {2}summary: beta the summary-only fixture module$/m);
     expect(beta).not.toContain('preamble');
-    expect(beta).toMatch(/^ {2}help: ctx beta help$/m);
+    expect(beta).not.toContain('help: ctx beta help');
     expect(moduleBlock(g, 'gamma')).toMatch(/^ {2}Gamma has no laws, only a preamble\.$/m);
+    expect(moduleBlock(g, 'gamma')).not.toContain('help: ctx gamma help');
     expect(g).not.toContain('gamma-law');
     expect(moduleBlock(g, 'alpha')).toMatch(/^ {2}Alpha's preamble: what it is\.$/m);
+    expect(moduleBlock(g, 'alpha')).toMatch(/^ {2}help: ctx alpha help$/m);
+    expect(moduleBlock(g, 'delta')).not.toContain('help: ctx delta help');
   });
 
   it('[modules-r19] orders the preambles after @layout and before @record, workspace modules in byte order then extension modules, and the custom sections after @update', () => {

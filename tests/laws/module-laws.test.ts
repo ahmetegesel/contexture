@@ -56,6 +56,23 @@ describe.concurrent('the module law fragments', () => {
     expect(text).not.toMatch(/^@append @git$/m);
   });
 
+  it('[modules-r12, plugins-r2] moves the worktree removal from the landing to the unit\'s close: the dispatcher reviews and merges, the closer removes the clean worktree by git with no force, keeps the branch, and the git close hook is a voice and no veto', () => {
+    const lane = readFileSync(LANE_LAWS, 'utf8').split('\n').find((l) => l.startsWith('  landing: '));
+    expect(lane).toBeDefined();
+    expect(lane).toContain('the dispatcher owns it: review the branch (or its PR) and merge');
+    expect(lane).toContain("the worktree's removal belongs to whoever closes the unit at the unit's close, never to the landing");
+    expect(lane).toContain('a subagent never merges, removes a worktree, or prunes');
+    expect(lane).not.toContain('remove the worktree, delete the branch');
+    const unit = readFileSync(UNIT_LAWS, 'utf8');
+    const close = unit.split('\n').find((l) => l.startsWith("  worktree at a unit's close: "));
+    expect(close).toBeDefined();
+    expect(close).toContain('whoever closes the unit removes a clean worktree in the same act by git worktree remove .worktrees/<unit> with no force and keeps the branch');
+    expect(close).toContain('a merged branch then deleted by git branch -d unit/<slug>');
+    expect(close).toContain("the removal of a clean worktree at its unit's close is the human's word in advance and needs none at the act");
+    expect(close).toContain("the git extension's close hook is a voice and no veto, listing the worktrees and removing nothing");
+    expect(close).not.toMatch(/ - |—|–/);
+  });
+
   it('[modules-r12, the-record-r-nudge] keeps the sweep consent law in the unit module: its one @laws slug binding every sweep that writes, both forms with or without --delete, to the human\'s word in the session, naming the dry run as the one form run without it, and on the leftovers nudge the dry run shown and the move or the delete asked, naming no storage path and no dash as punctuation', () => {
     const text = readFileSync(UNIT_LAWS, 'utf8');
     expect(lawSlugs(text)).toEqual(['sweep-consent']);

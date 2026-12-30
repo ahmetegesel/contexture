@@ -78,7 +78,7 @@ function shown(paths: string[]): string {
 const RENAME = [0, 89, 0] as const;
 
 const tagParts = (tag: string): number[] | undefined => {
-  const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag);
+  const m = /^v(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(tag);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined;
 };
 
@@ -387,6 +387,8 @@ describe('the ship breath states in a sandbox repository', () => {
     expect(spell('extensions/demo/docs/seed.md', 'v0.87.0')).toBe('plugins/demo/docs/seed.md');
     expect(spell('extensions/demo/manifest', 'v0.89.0')).toBe('extensions/demo/manifest');
     expect(spell('extensions/demo/manifest', 'v0.91.0')).toBe('extensions/demo/manifest');
+    expect(spell('extensions/demo/manifest', 'v0.96.0-windows')).toBe('extensions/demo/manifest');
+    expect(spell('extensions/demo/manifest', 'v0.88.0-windows')).toBe('plugins/demo/manifest');
     expect(spell('extensions/demo/manifest', 'nightly')).toBe('plugins/demo/manifest');
   });
 

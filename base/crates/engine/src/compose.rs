@@ -502,7 +502,9 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>, sink: &mut 
                         g.extend_from_slice(&q(&[b"  ", dl, b"\n"]));
                     }
                 }
-                g.extend_from_slice(&q(&[b"  help: ctx ", name, b" help\n"]));
+                if !m.commands.is_empty() || is_builtin(name) {
+                    g.extend_from_slice(&q(&[b"  help: ctx ", name, b" help\n"]));
+                }
             }
         }
     }
