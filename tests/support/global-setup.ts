@@ -5,6 +5,7 @@ import type { TestProject } from 'vitest/node';
 import { placeFixture } from './fixture';
 import { buildNative } from './native';
 import { ROOT } from './root';
+import { announceUnmarked, sweepDeadRuns, writeOwnerMark } from './run-root';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -99,7 +100,10 @@ export default function setup(project: TestProject): () => void {
   }
   const scratch = join(ROOT, '.contexture', 'tmp');
   mkdirSync(scratch, { recursive: true });
+  const swept = sweepDeadRuns(scratch);
+  announceUnmarked(scratch, swept.unmarked);
   const root = mkdtempSync(join(scratch, 'vitest-'));
+  writeOwnerMark(root);
   project.provide('sandboxRoot', root);
   return () => rmSync(root, { recursive: true, force: true });
 }
