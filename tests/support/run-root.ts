@@ -15,8 +15,8 @@ export interface SweepResult {
   unmarked: string[];
 }
 
-// the host's start time for a live process, normalized so the stored and current readings
-// compare equal; null when the host cannot read it
+// the host's start time for a live process, read with a pinned locale and time zone so the
+// stored and current readings compare as read; null when the host cannot read it
 export function processStart(pid: number): string | null {
   if (!Number.isInteger(pid) || pid <= 0) return null;
   if (process.platform === 'win32') {
@@ -31,7 +31,7 @@ export function processStart(pid: number): string | null {
   }
   const r = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
     encoding: 'utf8',
-    env: { ...process.env, LC_ALL: 'C' },
+    env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' },
   });
   if (r.error || r.status !== 0) return null;
   const out = r.stdout.trim().replace(/\s+/g, ' ');

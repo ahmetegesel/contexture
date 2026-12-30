@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import { prepareRunRoot } from '../support/global-setup';
-import { announceUnmarked, ownerAlive, OWNER_MARK, RUN_PREFIX, sweepDeadRuns, writeOwnerMark } from '../support/run-root';
+import { announceUnmarked, ownerAlive, OWNER_MARK, processStart, RUN_PREFIX, sweepDeadRuns, writeOwnerMark } from '../support/run-root';
 import { sandbox } from '../support/sandbox';
 
 const DEAD_PID = 2_147_483_647;
@@ -14,7 +14,12 @@ function makeRun(scratch: string, name: string): string {
   return dir;
 }
 
-describe.concurrent('the run root sweep clears dead runs and leaves everything else whole', () => {
+function alternateStart(start: string): string {
+  if (process.platform === 'win32') return start.replace(/Z$/, '+00:00');
+  return new Date(`${start} UTC`).toISOString();
+}
+
+describe('the run root sweep clears dead runs and leaves everything else whole', () => {
   it('a dead marked run is removed, a pid-reused mark is removed, and a live marked run stays whole', () => {
     const scratch = sandbox('run-root-dead-live');
     const dead = makeRun(scratch, 'dead');
@@ -33,6 +38,46 @@ describe.concurrent('the run root sweep clears dead runs and leaves everything e
     expect(existsSync(live)).toBe(true);
     expect(existsSync(join(live, 'sandbox.txt'))).toBe(true);
     expect(existsSync(join(live, OWNER_MARK))).toBe(true);
+  });
+
+  it('a live pid whose mark is the same instant in another text form is pid reuse and removed, beside dead and live folders', () => {
+    const scratch = sandbox('run-root-parse');
+    const dead = makeRun(scratch, 'dead');
+    writeOwnerMark(dead, DEAD_PID, 'dead-start');
+    const live = makeRun(scratch, 'live');
+    writeOwnerMark(live);
+    const parseVariant = makeRun(scratch, 'parse-variant');
+    const start = processStart(process.pid);
+    expect(start).not.toBeNull();
+    const variant = alternateStart(start as string);
+    expect(variant).not.toBe(start);
+    writeOwnerMark(parseVariant, process.pid, variant);
+
+    const swept = sweepDeadRuns(scratch);
+
+    expect(swept.removed).toEqual(['vitest-dead', 'vitest-parse-variant']);
+    expect(swept.unmarked).toEqual([]);
+    expect(existsSync(dead)).toBe(false);
+    expect(existsSync(parseVariant)).toBe(false);
+    expect(existsSync(live)).toBe(true);
+    expect(existsSync(join(live, OWNER_MARK))).toBe(true);
+  });
+
+  it('the start reading is pinned to UTC and unchanged when the parent time zone changes', () => {
+    const before = processStart(process.pid);
+    expect(before).not.toBeNull();
+    const saved = process.env.TZ;
+    try {
+      process.env.TZ = 'Pacific/Honolulu';
+      const west = processStart(process.pid);
+      process.env.TZ = 'Asia/Tokyo';
+      const east = processStart(process.pid);
+      expect(west).toBe(before);
+      expect(east).toBe(before);
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
   });
 
   it('an unmarked vitest-* run is left whole and named in one line, once per scratch', () => {
