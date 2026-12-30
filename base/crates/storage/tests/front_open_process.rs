@@ -55,6 +55,10 @@ fn bytes(p: &Path) -> Vec<u8> {
     p.to_string_lossy().as_bytes().to_vec()
 }
 
+fn slash_bytes(p: &Path) -> Vec<u8> {
+    p.to_string_lossy().replace('\\', "/").into_bytes()
+}
+
 fn append(a: &[u8], b: &[u8]) -> Vec<u8> {
     let mut v = a.to_vec();
     v.extend_from_slice(b);
@@ -473,19 +477,25 @@ fn move_take_drain_honors_the_handed_workspace_wait() {
     fs::create_dir_all(&lock).expect("test setup");
     let live = std::process::id().to_string();
     fs::write(lock.join("pid"), format!("{live}\n")).expect("test setup");
-    let mut ws = workspace(&root);
+    let p = slash_bytes(&root);
+    let mut ws = FrontWorkspace {
+        root: p.clone(),
+        drawer: append(&p, b"/.contexture"),
+        fallback_tmp: append(&p, b"/.contexture/tmp"),
+        waits: Waits::product(),
+        place: Vec::new(),
+    };
     ws.waits.lock = Duration::from_millis(150);
     let args = vec![
         b"move-freeze".to_vec(),
         live.into_bytes(),
         b"posix".to_vec(),
     ];
-    let p = bytes(&root);
     let mut input: &[u8] = b"";
     let fc = FrontCall {
         workspace: Ok(ws),
         pwd: p.clone(),
-        me: me(&root),
+        me: append(&p, b"/me"),
         admission: Admission::Module,
         args: &args,
         input: &mut input,

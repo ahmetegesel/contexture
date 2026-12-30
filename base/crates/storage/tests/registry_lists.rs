@@ -879,11 +879,13 @@ fn failed_rollback_keeps_lock_names_itself_and_the_next_change_retries() {
     let _serial = serial();
     let root = scratch("failed-rollback");
     plant(&root, ".contexture/notes/c/a", b"c/a\n");
+    plant(&root, ".contexture/notes/d/x", b"x\n");
     let c = root.join(".contexture/notes/c");
-    fs::set_permissions(&c, fs::Permissions::from_mode(0o555)).expect("read-only c");
-    if fs::write(c.join(".probe"), b"x").is_ok() {
-        fs::set_permissions(&c, fs::Permissions::from_mode(0o755)).expect("restore c");
-        let _ = fs::remove_file(c.join(".probe"));
+    let d = root.join(".contexture/notes/d");
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o555)).expect("read-only d");
+    if fs::write(d.join(".probe"), b"x").is_ok() {
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o755)).expect("restore d");
+        let _ = fs::remove_file(d.join(".probe"));
         return;
     }
     let own = own_pid();
@@ -891,14 +893,22 @@ fn failed_rollback_keeps_lock_names_itself_and_the_next_change_retries() {
     let failed = direct(
         workspace_value(&root),
         &["store.batch", "notes"],
-        b"action=delete\nkey=c/a\n",
+        b"action=delete\nkey=c/a\naction=put\nkey=c/a/b\nvalue_b64=YQ==\naction=delete\nkey=d/x\n",
         short_waits(Duration::from_millis(500)),
         &own,
     );
-    let mut expected = b"store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\n".to_vec();
+    let mut expected = b"store.batch: error: action 3 (delete 'd/x'): the storage remove of key 'd/x' failed (ERR_STORAGE_WRITE)\n".to_vec();
     expected.extend_from_slice(notice);
     assert_eq!(failed.rc, 2);
     assert_eq!(failed.stderr, expected);
+    assert!(
+        !root.join(".contexture/notes/c/a").exists(),
+        "the failed restore leaves c/a uncreated"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/d/x")).expect("d/x"),
+        b"x\n"
+    );
     let stages = stage_dirs(&root);
     assert_eq!(
         stages.len(),
@@ -929,6 +939,7 @@ fn failed_rollback_keeps_lock_names_itself_and_the_next_change_retries() {
         "the change's lease and batch claim are released at its end"
     );
 
+    fs::set_permissions(&c, fs::Permissions::from_mode(0o555)).expect("read-only c");
     let retried = direct(
         workspace_value(&root),
         &["store.put", "notes", "z"],
@@ -941,6 +952,14 @@ fn failed_rollback_keeps_lock_names_itself_and_the_next_change_retries() {
     assert_eq!(retried.rc, 2);
     assert_eq!(retried.stderr, expected_retry);
     assert!(
+        !root.join(".contexture/notes/c/a").exists(),
+        "the retry leaves c/a uncreated in read-only c"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/d/x")).expect("d/x"),
+        b"x\n"
+    );
+    assert!(
         stage.is_dir(),
         "the retry kept the stage while the rollback still fails"
     );
@@ -952,6 +971,7 @@ fn failed_rollback_keeps_lock_names_itself_and_the_next_change_retries() {
     assert_eq!(registry::occupancy(), EMPTY);
 
     fs::set_permissions(&c, fs::Permissions::from_mode(0o755)).expect("restore c");
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o755)).expect("restore d");
     let landed = direct(
         workspace_value(&root),
         &["store.put", "notes", "z"],
@@ -970,6 +990,10 @@ fn failed_rollback_keeps_lock_names_itself_and_the_next_change_retries() {
     assert_eq!(
         fs::read(root.join(".contexture/notes/c/a")).expect("c/a"),
         b"c/a\n"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/d/x")).expect("d/x"),
+        b"x\n"
     );
     assert_eq!(
         fs::read(root.join(".contexture/notes/z")).expect("z"),

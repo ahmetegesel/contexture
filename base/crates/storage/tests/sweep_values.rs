@@ -298,6 +298,7 @@ fn sweep_root_and_declaration_guards_refuse_exact_lines() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[cfg(unix)]
 #[test]
 fn sweep_newline_name_refuses_and_leftovers_counts_it() {
     let root = scratch("newline");
@@ -769,16 +770,19 @@ fn sweep_usage_and_guards_answer_same_bytes_and_tree_through_function_and_shell(
         assert_eq!(ans.rc, *rc, "{label}: {}", s(&ans.stderr));
     }
 
-    let newline_setup = |r: &Path| {
-        plant(r, ".contexture/notes/u1/state.md", b"state\n");
-        plant(r, ".contexture/notes/u1/a\nb.txt", b"ab");
-    };
-    for args in [
-        &["storage.sweep", "notes", "--dry-run"][..],
-        &["storage.sweep", "notes"][..],
-    ] {
-        let (ans, _, _) = guard_pair("newline", newline_setup, args);
-        assert_eq!(ans.rc, 2, "newline {args:?}: {}", s(&ans.stderr));
+    #[cfg(unix)]
+    {
+        let newline_setup = |r: &Path| {
+            plant(r, ".contexture/notes/u1/state.md", b"state\n");
+            plant(r, ".contexture/notes/u1/a\nb.txt", b"ab");
+        };
+        for args in [
+            &["storage.sweep", "notes", "--dry-run"][..],
+            &["storage.sweep", "notes"][..],
+        ] {
+            let (ans, _, _) = guard_pair("newline", newline_setup, args);
+            assert_eq!(ans.rc, 2, "newline {args:?}: {}", s(&ans.stderr));
+        }
     }
 
     #[cfg(unix)]
