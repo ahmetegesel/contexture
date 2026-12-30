@@ -480,13 +480,13 @@ gated cost.
   and then both sets were lowered to `lowest=ceiling=measured`. At closing task five the ceiling
   was based again on the merged tree of closing task one at head 9b2de1ba from the fresh logged
   fast and heavy runs: 69 rows, 49 floor-locked (lowest=ceiling=measured, reason `-`), 20 headroom
-  rows, everyday (all) product_calls 9345/9345, storage_calls 17759/17769, child_starts 4709/4781,
+  rows, everyday (all) product_calls 9345/9345, storage_calls 17759/17769, child_starts 4709/4796,
   release (all) product_calls 3455/3460, storage_calls 10613/10884, child_starts 6617/6677;
   headroom rows: everyday engine storage_calls 3087/3097, everyday (all) storage_calls
   17759/17769, everyday ast-doc-graph child_starts 151/160, everyday docs-discipline child_starts
-  619/634, everyday drivers child_starts 1413/1441, everyday engine child_starts 813/818, everyday
+  619/649, everyday drivers child_starts 1413/1441, everyday engine child_starts 813/818, everyday
   harness child_starts 364/374, everyday integration child_starts 20/25, everyday (all)
-  child_starts 4709/4781, release drivers product_calls 726/731, release (all) product_calls
+  child_starts 4709/4796, release drivers product_calls 726/731, release (all) product_calls
   3455/3460, release drivers storage_calls 1703/1733, release engine storage_calls 1714/1744,
   release packages storage_calls 6727/6928, release unit-verbs storage_calls 158/168, release
   (all) storage_calls 10613/10884, release driver-smoke child_starts 348/373, release drivers

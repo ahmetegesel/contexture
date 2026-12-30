@@ -1,7 +1,7 @@
 set	project	metric	lowest	ceiling	reason
 everyday	(all)	product_calls	9345	9345	-
 everyday	(all)	storage_calls	17759	17769	sum of project rows including engine storage variance (ideas.test.ts concurrent pick/drop race and data-doorway-native measured 17749 to 17759 across 2 fresh logged fast runs, kept base 17759); ceiling holds +10 headroom as the sum of project ceilings (17769), source unit storage-inside-the-process
-everyday	(all)	child_starts	4709	4781	sum of project rows including timing-sensitive child starts (observed 4709 to 4728 across 2 fresh logged fast runs); ceiling holds +72 headroom as the sum of project ceilings (project heads ast-doc-graph 9, docs-discipline 15, drivers 28, engine 5, harness 10, integration 5), source unit storage-inside-the-process
+everyday	(all)	child_starts	4709	4796	sum of project rows including timing-sensitive child starts (observed 4709 to 4728 across 2 fresh logged fast runs); ceiling holds +87 headroom as the sum of project ceilings (project heads ast-doc-graph 9, docs-discipline 30, drivers 28, engine 5, harness 10, integration 5), source unit storage-inside-the-process
 everyday	ast-doc-graph	product_calls	237	237	-
 everyday	ast-doc-graph	storage_calls	845	845	-
 everyday	ast-doc-graph	child_starts	151	160	child starts vary with timing (docs-root test measured 151 to 155 across 2 fresh logged fast runs, kept base 151); ceiling holds +5 above the observed max (9 over kept lowest), source unit storage-inside-the-process
@@ -10,7 +10,7 @@ everyday	base	storage_calls	225	225	-
 everyday	base	child_starts	3	3	-
 everyday	docs-discipline	product_calls	922	922	-
 everyday	docs-discipline	storage_calls	2905	2905	-
-everyday	docs-discipline	child_starts	619	634	child starts vary with timing (write-race case observed 42 to 67 children in step-seven repeated runs; fresh fast runs kept 619 across 2 runs); ceiling holds +15 headroom, source unit storage-inside-the-process
+everyday	docs-discipline	child_starts	619	649	child starts vary with timing (write-race case observed 42 to 67 children in step-seven repeated runs, reconstructing max 644 over the kept base 619; fresh fast runs kept 619 across 2 runs); ceiling holds +30 over kept lowest and +5 above reconstructed 644, source unit storage-inside-the-process
 everyday	drivers	product_calls	1479	1479	-
 everyday	drivers	storage_calls	787	787	-
 everyday	drivers	child_starts	1413	1441	child starts vary with timing (fixture-windows, native-entries, reserved-keys and resolver tests plus key-gate and native-start cases measured 1413 to 1431 across 2 fresh logged fast runs, kept base 1413); ceiling holds +10 above the observed max (28 over kept lowest), source unit storage-inside-the-process

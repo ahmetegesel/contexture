@@ -1382,7 +1382,7 @@
   },
   "ceiling_table": {
     "path": "tests/ledger/ceiling.tsv",
-    "sha256": "dc8b57e8aea903c21b739455c6bda612f7ed804cb241511eb45358515e4158bd",
+    "sha256": "c206eab33c67d1af25a879912b24c5e8b54a97f3d045e29bd3cf69e4985f76ef",
     "rows": 69,
     "floor_locked": 49,
     "headroom": 20,
@@ -1399,7 +1399,7 @@
         "project": "(all)",
         "metric": "child_starts",
         "lowest": 4709,
-        "ceiling": 4781
+        "ceiling": 4796
       },
       {
         "set": "everyday",
@@ -1413,7 +1413,7 @@
         "project": "docs-discipline",
         "metric": "child_starts",
         "lowest": 619,
-        "ceiling": 634
+        "ceiling": 649
       },
       {
         "set": "everyday",
@@ -1547,7 +1547,7 @@
         },
         "child_starts": {
           "lowest": 4709,
-          "ceiling": 4781
+          "ceiling": 4796
         }
       },
       "release": {
@@ -1578,7 +1578,7 @@
         "project": "(all)",
         "metric": "child_starts",
         "lowest": 4709,
-        "ceiling": 4781
+        "ceiling": 4796
       },
       {
         "set": "everyday",
@@ -1592,7 +1592,7 @@
         "project": "docs-discipline",
         "metric": "child_starts",
         "lowest": 619,
-        "ceiling": 634
+        "ceiling": 649
       },
       {
         "set": "everyday",
@@ -1772,7 +1772,7 @@
       }
     },
     "child_starts_note": "child starts fell from step one fast 37552 and heavy 23147 to step seven 4784 and 6638 because the storage resolver and driver children left the count when storage is called in process; closing-five counts every call line's children as the third ceiling metric.",
-    "fast_note": "closing-five fast product 9345 is above step-seven 9172 (+173 on the merged tree from main rounds three and four, anchor-record and the storage-faults alignment); storage 17759 above 16678 (+1081) and child starts 4709 above 4784 (-75 from timing-sensitive moves); wall 478.97 s was measured under host load 33 to 48.",
+    "fast_note": "closing-five fast product 9345 is above step-seven 9172 (+173 on the merged tree from main rounds three and four, anchor-record and the storage-faults alignment); storage 17759 above 16678 (+1081) and child starts 4709 below 4784 (-75 from timing-sensitive moves); wall 478.97 s was measured under host load 33 to 48.",
     "heavy_note": "closing-five heavy 3455/10613/6617 is below step-seven 3661/10899/6638 (suite changes and closing fixes reduced repeated reads and retries; measured honestly); wall 986.64 s under host load."
   },
   "raw_sources": [
