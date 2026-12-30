@@ -870,14 +870,21 @@ malformed line, a reserved name, or a name declared twice rc 1 naming the data f
 runs the validator. The `fields` key above is the flat search schema's, a different key.
 
 An `unsearched` line names the key pattern of a document the module reads that no search
-schema names (placeholders and literal segments, as a document rule's pattern): the unit
-module declares its whole document set this way, seven lines (`<unit>/state`,
-`<unit>/backlog`, `<unit>/knowledge`, `<unit>/journal`, and a lane's
-`<unit>/lanes/<lane>/recipe`, `journal`, and `report`), since its search is its own exact
-rule over the canonical render. The leftovers probe and the sweep count a key a document rule
-or an `unsearched` line names as a document; every other key the pattern admits is a key
-outside the document rules, which the sweep moves. A namespace declaring neither counts
-every key a document.
+schema names (placeholders and literal segments, as a document rule's pattern), for a module
+whose store still declares documents. The unit module declares no search schema, no document
+rule, and no `unsearched` line: its data file declares only
+`root: .contexture/units`, `fallback_root: .contexture/sessions`, `suffix: .md`, and
+`key: <unit...>`, and its record is kept as records of its eight declared containers (`unit`,
+`scope`, `note`, `wait`, `finding`, `entry`, `lane`, and `journal`), each a declaration
+record in the reserved `_decl` area (`_decl/unit` and its children), with every change in
+place traced under `_trace`; its search is its own exact rule over the canonical render. The
+leftovers probe and the sweep skip the reserved `_decl` and `_trace` top folders whole and
+never count a declaration or trace as a leftover. For a module whose store still declares
+documents, the leftovers probe and the sweep count a key a document rule or an `unsearched`
+line names as a document; every other key the pattern admits is a key outside the document
+rules, which the sweep moves. A namespace declaring neither counts every key a document; the
+unit namespace's record sweep counts a key whose shape names one of its declared containers
+as a record and moves every other key as a leftover.
 
 The namespace is the module folder's name, a token of lowercase letters, digits, dot,
 underscore, and dash, starting with a letter or digit (the module name rule); the
@@ -1343,5 +1350,13 @@ reads another module's entity through that module's `ctx` verbs.
 ## The retirements
 
 The session module's `scripts/driver-resolver` compatibility wrapper retired with the
-unit module: the unit and lane verbs and the docs module reach the storage front door through the resolver shell. The storage module's `module` file and its `ctx help` listing retired
-with the core move; the core is not a module.
+unit module: the unit and lane verbs call the storage front door in process through the shared
+loop, the docs module reaches its records through its own typed layer over the private data
+door, whose ctx process calls the storage front door in process, and the resolver shell
+remains the thin placed program over the storage front door for the tools that start it: the
+storage core's `store-clear`, `store-move`, and `driver-behavior` tools call the workspace's
+`driver-resolver` shell per call, and the driver-extension installer's `move-freeze`,
+`move-release`, `move-state`, and `store.scan` calls start it through the placed entry, and
+ctx migrate's freeze starts it through the placed entry for `move-state`, `move-freeze`, and
+`move-release`. The storage module's `module` file and its `ctx help` listing retired with the
+core move; the core is not a module.

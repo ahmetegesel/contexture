@@ -382,6 +382,12 @@ impl<'a> Front<'a> {
         self.held.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// An owned handle to the held cell, so a write step can hold the cell lock while a mutable
+    /// borrow of the call builds its arguments.
+    pub(crate) fn held_cell(&self) -> Arc<Mutex<Held>> {
+        Arc::clone(&self.held)
+    }
+
     pub(crate) fn arm(&mut self) {
         {
             let mut h = self.held();

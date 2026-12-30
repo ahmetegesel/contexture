@@ -480,17 +480,18 @@ gated cost.
   and then both sets were lowered to `lowest=ceiling=measured`. At closing task five the ceiling
   was based again on the merged tree of closing task one at head 9b2de1ba from the fresh logged
   fast and heavy runs. At the landing of round five the ceiling was counted again on the merged
-  tree at head d827f6b8 from the fresh logged fast and heavy runs: 69 rows, 43 floor-locked
-  (lowest=ceiling=measured, reason `-`), 26 headroom rows, everyday (all) product_calls
-  9345/9492, storage_calls 17759/19029, child_starts 4709/4874, release (all) product_calls
+  tree at head d827f6b8 from the fresh logged fast and heavy runs: 69 rows, 41 floor-locked
+  (lowest=ceiling=measured, reason `-`), 28 headroom rows, everyday (all) product_calls
+  9345/9492, storage_calls 17759/19293, child_starts 4709/4969, release (all) product_calls
   3455/3460, storage_calls 10613/10884, child_starts 6617/6718; headroom rows: everyday engine
   product_calls 1531/1677, everyday unit-verbs product_calls 1378/1379, everyday (all)
-  product_calls 9345/9492, everyday engine storage_calls 3087/4311, everyday hooks storage_calls
-  493/495, everyday store-module storage_calls 339/375, everyday unit-verbs storage_calls
-  6640/6648, everyday (all) storage_calls 17759/19029, everyday ast-doc-graph child_starts
-  151/161, everyday docs-discipline child_starts 619/649, everyday drivers child_starts
-  1413/1445, everyday engine child_starts 813/891, everyday harness child_starts 364/374,
-  everyday integration child_starts 20/25, everyday (all) child_starts 4709/4874, release drivers
+  product_calls 9345/9492, everyday docs-discipline storage_calls 2905/3150, everyday engine
+  storage_calls 3087/4330, everyday hooks storage_calls 493/495, everyday store-module
+  storage_calls 339/375, everyday unit-verbs storage_calls 6640/6648, everyday (all) storage_calls
+  17759/19293, everyday ast-doc-graph child_starts 151/192, everyday docs-discipline child_starts
+  619/649, everyday drivers child_starts 1413/1484, everyday engine child_starts 813/891,
+  everyday harness child_starts 364/392, everyday integration child_starts 20/25, everyday
+  store-module child_starts 23/30, everyday (all) child_starts 4709/4969, release drivers
   product_calls 726/731, release (all) product_calls 3455/3460, release drivers storage_calls
   1703/1733, release engine storage_calls 1714/1744, release packages storage_calls 6727/6928,
   release unit-verbs storage_calls 158/168, release (all) storage_calls 10613/10884, release
@@ -503,7 +504,14 @@ gated cost.
   task 9's added help usage call in unit-verbs (one product call, 8 storage entries), and timing
   or merged-tree movement elsewhere (2 storage entries in hooks, 36 in store-module, one child
   start in ast-doc-graph, four in everyday drivers, 19 in release driver-smoke and 22 in release
-  drivers); each raised row's reason names its cost.
+  drivers); each raised row's reason names its cost. On the merged tree after round five's
+  landing, at head 9d98c336, three fresh logged fast runs (walls 198.47, 208.54 and 224.95 s) and
+  the merge-review run observed everyday storage_calls 19032 to 19238 and child_starts 4871 to
+  4899; the tight everyday rows docs-discipline storage_calls 2905 to 3150, engine storage_calls
+  3087 to 4330, ast-doc-graph child_starts 151 to 192, drivers child_starts 1413 to 1484, harness
+  child_starts 364 to 392 and store-module child_starts 23 to 30 were raised with sentence
+  reasons naming their observed maxima and headroom, and the everyday (all) rows follow the new
+  project sums (19293 and 4969).
 - Reason and raising: `lowest` is the floor recorded for the row; `ceiling` is the current limit;
   both are non-negative integers with `ceiling >= lowest`. `reason` is `-` when the ceiling equals
   the floor (floor-locked), and otherwise a non-placeholder one-line sentence (the closed list's

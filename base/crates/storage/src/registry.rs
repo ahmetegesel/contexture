@@ -465,82 +465,152 @@ pub fn release_path(kind: PathKind, path: &[u8]) {
     });
 }
 
-fn take_and_drain(state: &mut State) -> bool {
-    let holds = std::mem::take(&mut state.holds);
-    drain_holds(holds)
+/// The cleanup holds drained under the registry guard: every settled cell's lock is still held,
+/// the front cell guards first and the driver cell guards after, and the memory registrations
+/// wait to be released once the exit seam returns.
+struct Drained<'a> {
+    any: bool,
+    front: Vec<MutexGuard<'a, crate::front::Held>>,
+    drivers: Vec<MutexGuard<'a, crate::posix::held::HeldState>>,
+    released: Vec<crate::posix::held::Released>,
 }
 
 /// Clean every hold under the caller's registry guard: front cells stop children and remove
 /// their transients, driver cells settle rollback first, then held files are removed, then held
-/// lock and turn folders. Answers whether any hold stood.
-fn drain_holds(holds: Vec<HoldSlot>) -> bool {
+/// lock and turn folders. Each settled cell's lock stays in the returned [`Drained`] across the
+/// exit seam so no writer takes its next step before the process ends; a returning seam releases
+/// the guards in order and drops the memory registrations outside both locks.
+fn drain_holds<'a>(holds: &'a [HoldSlot]) -> Drained<'a> {
     let mut any = false;
-    let mut front = Vec::new();
-    let mut drivers = Vec::new();
+    let mut front_cells = Vec::new();
+    let mut driver_cells = Vec::new();
     let mut files = Vec::new();
     let mut folders = Vec::new();
     for slot in holds {
-        match slot.entry {
-            HoldEntry::FrontCell(cell) => front.push(cell),
-            HoldEntry::DriverCell(cell) => drivers.push(cell),
+        match &slot.entry {
+            HoldEntry::FrontCell(cell) => front_cells.push(cell),
+            HoldEntry::DriverCell(cell) => driver_cells.push(cell),
             HoldEntry::Path {
                 kind: PathKind::File,
                 path,
-            } => files.push(path),
+            } => files.push(path.as_slice()),
             HoldEntry::Path {
                 kind: PathKind::Folder,
                 path,
-            } => folders.push(path),
+            } => folders.push(path.as_slice()),
         }
     }
-    for cell in front {
+    let mut front = Vec::with_capacity(front_cells.len());
+    for cell in front_cells {
         let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
         if h.armed {
             any = true;
             crate::front::release_held(&mut h);
         }
+        front.push(h);
     }
-    for cell in drivers {
+    let mut drivers = Vec::with_capacity(driver_cells.len());
+    let mut released = Vec::with_capacity(driver_cells.len());
+    for cell in driver_cells {
         any = true;
-        crate::posix::held::settle_cell(&cell);
+        let mut st = cell.lock().unwrap_or_else(|e| e.into_inner());
+        let r = crate::posix::held::settle_state(&mut st);
+        drivers.push(st);
+        released.push(r);
     }
     for path in files {
         any = true;
-        let _ = std::fs::remove_file(path_of(&path));
+        let _ = std::fs::remove_file(path_of(path));
     }
     for path in folders {
         any = true;
-        crate::sys::remove_tree(&path);
+        crate::sys::remove_tree(path);
     }
-    any
+    Drained {
+        any,
+        front,
+        drivers,
+        released,
+    }
 }
 
 /// Drain the process registry under its guard, then exit through the handed function while the
-/// guard is still held; the guard never drops before the exit.
+/// guard and every settled cell's lock are still held; they never drop before the exit.
 pub fn drain_and_exit(code: i32, exit: fn(i32) -> !) -> ! {
     let mut guard = locked();
-    let _ = take_and_drain(&mut guard);
+    let holds = std::mem::take(&mut guard.holds);
+    let _drained = drain_holds(&holds);
     exit(code)
 }
 
-/// The same drain with the exit handed in as a seam for tests: the registry guard stays held
-/// while the seam runs and drops only if the seam returns.
+/// The same drain with the exit handed in as a seam for tests: the registry guard and every
+/// settled cell's lock stay held while the seam runs, then release in order (cell guards, holds,
+/// registry guard) and the memory registrations drop outside both locks.
 pub fn drain_and_exit_with(code: i32, exit: impl FnOnce(i32)) {
     let mut guard = locked();
-    let _ = take_and_drain(&mut guard);
-    exit(code);
+    let holds = std::mem::take(&mut guard.holds);
+    let released = {
+        let drained = drain_holds(&holds);
+        exit(code);
+        let Drained {
+            front,
+            drivers,
+            released,
+            ..
+        } = drained;
+        drop(front);
+        drop(drivers);
+        released
+    };
+    drop(holds);
     drop(guard);
+    for r in released {
+        crate::posix::held::release_released(r);
+    }
+}
+
+fn shell_drain(code: i32, exit: impl FnOnce(bool, i32)) {
+    let mut guard = locked();
+    let holds = std::mem::take(&mut guard.holds);
+    let released = {
+        let drained = drain_holds(&holds);
+        let any = drained.any;
+        exit(any, code);
+        let Drained {
+            front,
+            drivers,
+            released,
+            ..
+        } = drained;
+        drop(front);
+        drop(drivers);
+        released
+    };
+    drop(holds);
+    drop(guard);
+    for r in released {
+        crate::posix::held::release_released(r);
+    }
+}
+
+/// The started shell's drain with the exit handed in as a seam for tests: the exit receives the
+/// signal code when any hold stood and the code minus the signal when none did, symmetric to
+/// [`drain_and_exit_with`].
+pub fn shell_on_signal_with(code: i32, exit: impl FnOnce(i32)) {
+    shell_drain(code, |any, code| {
+        exit(if any { code } else { code - 128 });
+    });
 }
 
 pub(crate) fn shell_on_signal(code: i32) -> ! {
-    let mut guard = locked();
-    let any = take_and_drain(&mut guard);
-    let _held = guard;
-    if any {
-        crate::sys::exit_now(code)
-    } else {
-        crate::sys::die_by(code - 128)
-    }
+    shell_drain(code, |any, code| {
+        if any {
+            crate::sys::exit_now(code);
+        } else {
+            crate::sys::die_by(code - 128);
+        }
+    });
+    crate::sys::exit_now(code)
 }
 
 /// The started shell's arm hook, installed once through the one registry: declares the handler

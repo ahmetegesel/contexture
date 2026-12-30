@@ -335,7 +335,7 @@ write	scratch	base/crates/storage/src/mover.rs	the move's run folder (tmp/store-
 write	helper	base/crates/storage/src/mover.rs	the body of cp, a helper whose every call is listed as its caller's write	.and_then(|b| std::fs::write(path_of(to), b))
 write	scratch	base/crates/storage/src/mover.rs	the run folder (tmp/store-move, or the per verb scratch root's) and its work.XXXXXX folder	let Some(run) = ((is_dir(&run) || mkdir_p(&run)) && writable(&run))
 write	scratch	base/crates/storage/src/mover.rs	the run folder (tmp/store-move, or the per verb scratch root's) and its work.XXXXXX folder	match crate::sys::mktemp_dir(&q(&[&sm.run, b"/work."])) {
-write	scratch	base/crates/storage/src/posix/batch.rs	a batch's stage folder in the drawer's scratch folder (mkdir_private)	match crate::sys::mkdir_private(&s) {
+write	scratch	base/crates/storage/src/posix/batch.rs	a batch's stage folder in the drawer's scratch folder (mkdir_private)	let outcome = d.held.with(|st| match crate::sys::mkdir_private(&s) {
 write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its header, written before the first staged value	.with(|_st| fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok())
 write	scratch	base/crates/storage/src/posix/batch.rs	a staged value written into the stage, or removed when the stage refuses it	let staged = *headed && d.held.with(|_st| fs::write(path_of(&path), &v).is_ok());
 write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its records appended under the namespace lock, the header with them when no value was staged	let f = fs::OpenOptions::new()
@@ -345,35 +345,36 @@ write	scratch	base/crates/storage/src/posix/mod.rs	the drawer's scratch folder, 
 write	tmp-fallback	base/crates/storage/src/posix/mod.rs	the system temp's contexture-<user> folder when the drawer's scratch folder cannot be made, as the shell driver fell back	mkdir_p(fallback_tmp);
 write	lock	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder, made when absent	mkdir_p(&d);
 write	lock	base/crates/storage/src/posix/held.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	if std::fs::remove_dir(crate::sys::path_of(&p)).is_err() {
-write	scratch	base/crates/storage/src/registry.rs	one held stage file removed by the signal drain under the registry guard	let _ = std::fs::remove_file(path_of(&path));
-write	lock	base/crates/storage/src/registry.rs	one held lock or turn folder removed by the signal drain under the registry guard after the files	crate::sys::remove_tree(&path);
+write	scratch	base/crates/storage/src/registry.rs	one held stage file removed by the signal drain under the registry guard	let _ = std::fs::remove_file(path_of(path));
+write	lock	base/crates/storage/src/registry.rs	one held lock or turn folder removed by the signal drain under the registry guard after the files	crate::sys::remove_tree(path);
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup move across file systems copies the tree	copy_tree(from, to) && remove_tree_with(from, budget, cap)
-write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	let ok = mkdir_p(&to);
+write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	let ok = self.held.with(|_st| mkdir_p(&to));
 write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log across file systems: the backup copied onto its key before the source removed	crate::sys::copy_tree(from, to)
 write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log: a backup moved back onto its key, a file the batch made removed, a folder the batch made removed	let _ = fs::remove_dir(path_of(&self.abs(&r.path)));
 write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	let _ = fs::remove_dir(path_of(stage));
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if !mkdir_p(&dirname(&lock)) {
-write	store	base/crates/storage/src/posix/write.rs	the fallback lift: a key prefix moved from the fallback root into the root, its parent made	if !is_dir(&parent) && !mkdir_p(&parent) {
+write	store	base/crates/storage/src/posix/write.rs	the fallback lift: a key prefix moved from the fallback root into the root, its parent made	let made = self.held.with(|_st| mkdir_p(&parent));
 write	store	base/crates/storage/src/posix/write.rs	the emptied fallback root removed	let _ = fs::remove_dir(path_of(&self.fallback_dir()));
 write	store	base/crates/storage/src/posix/write.rs	an emptied folder pruned after a delete	if fs::remove_dir(path_of(&q(&[base, b"/", r]))).is_err() {
-write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	if !mkdir_p(&dir) {
+write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	let made = d.held.with(|_st| mkdir_p(&dir));
 write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	match crate::sys::create_new(&tmp) {
 write	store	base/crates/storage/src/posix/write.rs	a rename or removal through the retrying host helper	let ok = crate::sys::replace(&tmp, &path).is_ok();
 write	cache	base/crates/storage/src/resolver/card.rs	the driver verdicts cache: its folder, a temp written and renamed onto a verdict, the temp removed on failure	if !mkdir_p(&self.verdicts()) {
 write	store	base/crates/storage/src/resolver/card.rs	a rename or removal through the retrying host helper	if std::fs::write(path_of(&tmp), line).is_ok() && crate::sys::replace(&tmp, file).is_err() {
 write	cache	base/crates/storage/src/resolver/card.rs	the driver verdicts cache: its folder, a temp written and renamed onto a verdict, the temp removed on failure	let _ = std::fs::remove_file(path_of(&tmp));
-write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	if !((is_dir(&locks) || mkdir_p(&locks)) && writable(&locks)) {
+write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	(is_dir(&locks) || mkdir_p(&locks)) && writable(&locks)
 write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	if std::fs::create_dir(path_of(&self.mark)).is_ok() {
-write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	if !remove_tree(&self.mark) {
+write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	remove_tree(&self.mark)
 write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker removed when the freeze drain refuses on any failure	let _ = remove_tree(mark);
+write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker removed under the front cell guard when the drain refuses	let _ = remove_tree(&self.mark);
 write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	std::fs::write(path_of(&q(&[&self.mark, b"/target"])), q(&[target, b"\n"]))
 write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	&& std::fs::write(
 write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	&& std::fs::write(
 write	lock	base/crates/storage/src/resolver/freeze.rs	the storage moving marker the take writes: the lock folder, the marker folder, its target, source, and pid, a stale marker's removal, the drain's probe removed	let _ = std::fs::remove_file(path_of(&q(&[&self.mark, b"/probe"])));
 write	lock	base/crates/storage/src/resolver/freeze.rs	the drain's probe file inside the marker	std::fs::File::create(path_of(&probe))
-write	lock	base/crates/storage/src/resolver/freeze.rs	the marker removed by the release	if !remove_tree(&self.mark) {
+write	lock	base/crates/storage/src/resolver/freeze.rs	the marker removed by the release	remove_tree(&self.mark)
 write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's staged stdin: the per verb scratch root or the drawer's scratch folder, and store-gate.XXXXXX in it	let usable = |d: &[u8]| (is_dir(d) || mkdir_p(d)) && writable(d);
-write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's staged stdin: the per verb scratch root or the drawer's scratch folder, and store-gate.XXXXXX in it	mkdir_p(&d);
+write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's staged stdin: the per verb scratch root or the drawer's scratch folder, and store-gate.XXXXXX in it	mkdir_p(&fallback);
 write	scratch	base/crates/storage/src/resolver/gate.rs	the gate's stage placeholder removed once a batch's stdin has been read	let _ = crate::sys::remove_file(&p);
 write	store	base/crates/storage/src/resolver/gate.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&file);
 write	scratch	base/crates/storage/src/front.rs	a call's held state given back on finish or signal: the handshake's cap-err file and the staged file removed	let _ = std::fs::remove_file(path_of(&f));

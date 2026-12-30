@@ -280,18 +280,21 @@ impl<'a> Front<'a> {
     fn open_stage(&mut self) -> Option<(Vec<u8>, std::fs::File)> {
         let scratch = self.scratch_root.clone();
         let tmp = q(&[&self.ctx, b"/tmp"]);
+        let fallback = self.ws.fallback_tmp.clone();
+        let cell = self.held_cell();
+        let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
         let usable = |d: &[u8]| (is_dir(d) || mkdir_p(d)) && writable(d);
         let dir = if !scratch.is_empty() && usable(&scratch) {
             scratch
         } else if usable(&tmp) {
             tmp
         } else {
-            let d = self.ws.fallback_tmp.clone();
-            mkdir_p(&d);
-            d
+            mkdir_p(&fallback);
+            fallback
         };
-        let (path, file) = self.mktemp_nonce(&q(&[&dir, b"/store-gate."]))?;
-        self.held().stage = Some(path.clone());
+        let prefix = q(&[&dir, b"/store-gate."]);
+        let (path, file) = self.mktemp_nonce(&prefix)?;
+        h.stage = Some(path.clone());
         Some((path, file))
     }
 
@@ -303,12 +306,10 @@ impl<'a> Front<'a> {
     }
 
     pub(crate) fn clear_placeholder(&mut self) {
-        let stage = {
-            let mut h = self.held();
-            let stage = h.stage.take();
-            h.armed = false;
-            stage
-        };
+        let cell = self.held_cell();
+        let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
+        let stage = h.stage.take();
+        h.armed = false;
         if let Some(p) = stage {
             let _ = crate::sys::remove_file(&p);
         }
@@ -326,9 +327,14 @@ impl<'a> Front<'a> {
         self.staged.file = Some(path);
         let mut kept = Vec::new();
         let mut size = 0u64;
+        let cell = self.held_cell();
         if let Some(bytes) = self.input.take() {
             for chunk in bytes.chunks(1 << 16) {
-                let Some(n) = write_staged(&mut file, wire, &mut kept, chunk) else {
+                let written = {
+                    let _h = cell.lock().unwrap_or_else(|e| e.into_inner());
+                    write_staged(&mut file, wire, &mut kept, chunk)
+                };
+                let Some(n) = written else {
                     return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
                 };
                 size += n;
@@ -344,7 +350,11 @@ impl<'a> Front<'a> {
                         return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"))
                     }
                 };
-                let Some(written) = write_staged(&mut file, wire, &mut kept, &buf[..n]) else {
+                let written = {
+                    let _h = cell.lock().unwrap_or_else(|e| e.into_inner());
+                    write_staged(&mut file, wire, &mut kept, &buf[..n])
+                };
+                let Some(written) = written else {
                     return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
                 };
                 size += written;
@@ -553,12 +563,11 @@ impl<'a> Front<'a> {
         if std::fs::File::open(path_of(&file)).is_err() {
             return Err(self.kv_fail(2, super::WRITE, b"cannot stage the payload"));
         }
+        let cell = self.held_cell();
+        let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
         let _ = crate::sys::remove_file(&file);
-        {
-            let mut h = self.held();
-            h.stage = None;
-            h.armed = false;
-        }
+        h.stage = None;
+        h.armed = false;
         Ok(())
     }
 }
