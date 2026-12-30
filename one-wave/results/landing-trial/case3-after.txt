@@ -1,0 +1,5 @@
+=== case3-after.txt
+record /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-guide/.contexture/units/one-wave-records-and-commands.md sha256=52341d7caf777f07d96abf67fb01aef1a966596a80e1cb5d4e6f6244d460c713 bytes=1520
+traces 1 files combined_sha256=a8dfcc61948fdf9b9311512fbc5437711467d979fd87751dc729802c4ba1f474
+  trace 1.md sha256=a8dfcc61948fdf9b9311512fbc5437711467d979fd87751dc729802c4ba1f474 bytes=1795
+old document /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-guide/.contexture/units/one-wave-records-and-commands/state.md sha256=aa26fe04a44dcdf68e63228f8aa8f3f4c51bde11983414709202302cd46e1e0d bytes=729

@@ -1,0 +1,8 @@
+extension.docs-discipline: http://127.0.0.1:52101/docs-discipline.tar.gz pin=7ac44b6cc214410fec6bf61ff94ec50e2893b16ab16c9a7464a2dd4a89f9ccf1
+extension.ast-doc-graph: https://github.com/ahmetegesel/contexture/releases/download/v0.96.0/ast-doc-graph.tar.gz pin=6f4545429036c45bd7966d4e379f0ff455b8ba2b0cc1046af00c3df424883dd0
+extension.git: ahmetegesel/contexture/extensions/git@v0.96.0 pin=8dc45b2c1dabc054c48c938090f8e39f281ba491
+extension.starter-rhythms: ahmetegesel/contexture/extensions/starter-rhythms@v0.97.0 pin=0798146b58f77dc0a00472134ca5a928fe3e3708
+extension.toolchain-filters: https://github.com/ahmetegesel/contexture/releases/download/v0.96.0/toolchain-filters.tar.gz pin=a4909d3f514826938e599ba059be544a5af524afe04103b3cfb92259443afc72
+record.written-by: 0.96.0
+record.format: 2
+catalog.official: ahmetegesel/contexture/extensions@v0.97.0 pin=0798146b58f77dc0a00472134ca5a928fe3e3708

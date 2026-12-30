@@ -1,0 +1,5 @@
+=== case3-stop-record-state.txt
+record /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-guide/.contexture/units/one-wave-records-and-commands.md sha256=52341d7caf777f07d96abf67fb01aef1a966596a80e1cb5d4e6f6244d460c713 bytes=1520
+traces 1 files combined_sha256=a8dfcc61948fdf9b9311512fbc5437711467d979fd87751dc729802c4ba1f474
+  trace 1.md sha256=a8dfcc61948fdf9b9311512fbc5437711467d979fd87751dc729802c4ba1f474 bytes=1795
+old document /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-guide/.contexture/units/one-wave-records-and-commands/state.md sha256=a08e9b7a7ee854d18ec0eb3b4e77689023f5b828f8f53d8aabfeb46acd6a278b bytes=665

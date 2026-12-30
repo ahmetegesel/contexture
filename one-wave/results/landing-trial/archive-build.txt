@@ -1,0 +1,4 @@
+archive docs-discipline.tar.gz bytes=4039912 sha256=7ac44b6cc214410fec6bf61ff94ec50e2893b16ab16c9a7464a2dd4a89f9ccf1
+catalog tag=v0.97.0 commit=0798146b58f77dc0a00472134ca5a928fe3e3708 bare=/Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/route/.contexture/tmp/local-catalog/contexture.git
+served on 127.0.0.1:52101 per case
+round's own: archive bytes=4039896 sha256=039f3783ce103401a2f040c5eebeefab59d69d2199ded3599f7629a74d74a56d; catalog tag=v0.97.0 commit=1dafdce0581dc77de939e7033bd985e925bee6c7

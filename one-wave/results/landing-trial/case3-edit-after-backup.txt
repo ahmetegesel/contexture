@@ -1,0 +1,3 @@
+sha256 aa26fe04a44dcdf68e63228f8aa8f3f4c51bde11983414709202302cd46e1e0d
+bytes 729
+/Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-guide/.contexture/units/one-wave-records-and-commands/state.md

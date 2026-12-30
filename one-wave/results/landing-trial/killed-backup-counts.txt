@@ -1,0 +1,10 @@
+backup /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-killed/.contexture/backups/migrate-20261230-131704-76357 total files 11132
+MANIFEST 1
+config.before 1
+extensions/docs 12
+old-rhythms 6
+payload 14
+records/unit 10046
+records/store 970
+records/ideas 81
+root 1

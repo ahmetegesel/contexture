@@ -1,0 +1,10 @@
+=== killed after record-format switch
+backup /Users/ahmetegesel/Projects/contexture/.contexture/tmp/p2-trial/copy-killed/.contexture/backups/migrate-20261230-131704-76357
+old unit docs remaining 0
+old unit md files remaining 46958
+old docs root md files remaining 453
+old extension rhythm files remaining 4
+workspace rhythm files remaining 7
+config lines:
+6:record.written-by: 0.96.0
+7:record.format: 2
