@@ -158,6 +158,23 @@ where
     Ok(())
 }
 
+fn freeze_drain_inner<L, P>(
+    wait: Duration,
+    quiet_rounds: usize,
+    poll_ms: u64,
+    target: &[u8],
+    list: L,
+    probe: P,
+) -> Result<(), DrainFail>
+where
+    L: FnOnce() -> Result<Vec<Vec<u8>>, DrainFail>,
+    P: FnMut(&[Vec<u8>]) -> Result<Vec<bool>, Vec<u8>>,
+{
+    list().and_then(|mut names| {
+        drain_namespaces(wait, quiet_rounds, poll_ms, target, &mut names, probe)
+    })
+}
+
 /// The freeze drain for the workspace's declarations: list the namespaces through `list`, then
 /// drain them through `probe` over the wait, quiet rounds, and poll step handed in; the marker
 /// `mark` is removed on any refusal.
@@ -178,9 +195,7 @@ where
     L: FnOnce() -> Result<Vec<Vec<u8>>, DrainFail>,
     P: FnMut(&[Vec<u8>]) -> Result<Vec<bool>, Vec<u8>>,
 {
-    let result = list().and_then(|mut names| {
-        drain_namespaces(wait, quiet_rounds, poll_ms, target, &mut names, probe)
-    });
+    let result = freeze_drain_inner(wait, quiet_rounds, poll_ms, target, list, probe);
     if result.is_err() {
         let _ = remove_tree(mark);
     }
@@ -438,7 +453,12 @@ impl<'a> Front<'a> {
         let mark = self.abs(&self.mark.clone());
         self.mark = mark;
         let locks = self.mark[..self.mark.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
-        if !((is_dir(&locks) || mkdir_p(&locks)) && writable(&locks)) {
+        let locks_ready = {
+            let cell = self.held_cell();
+            let _h = cell.lock().unwrap_or_else(|e| e.into_inner());
+            (is_dir(&locks) || mkdir_p(&locks)) && writable(&locks)
+        };
+        if !locks_ready {
             return Err(self.move_fail(
                 2,
                 super::WRITE,
@@ -519,7 +539,12 @@ impl<'a> Front<'a> {
                 ]);
                 self.err_line(&line);
             }
-            if !remove_tree(&self.mark) {
+            let removed = {
+                let cell = self.held_cell();
+                let _h = cell.lock().unwrap_or_else(|e| e.into_inner());
+                remove_tree(&self.mark)
+            };
+            if !removed {
                 return Err(self.move_fail(
                     2,
                     super::WRITE,
@@ -527,7 +552,12 @@ impl<'a> Front<'a> {
                 ));
             }
         }
-        self.move_drain(&ws, &src)?;
+        if let Err(e) = self.move_drain(&ws, &src) {
+            let cell = self.held_cell();
+            let _h = cell.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = remove_tree(&self.mark);
+            return Err(e);
+        }
         {
             let mut h = self.held();
             let _ = std::fs::remove_file(path_of(&q(&[&self.mark, b"/probe"])));
@@ -545,13 +575,11 @@ impl<'a> Front<'a> {
         let probe = q(&[&self.mark, b"/probe"]);
         let wait = self.wait;
         let target = self.target.clone();
-        let mark = self.mark.clone();
-        let result = freeze_drain(
+        let result = freeze_drain_inner(
             wait,
             crate::FREEZE_QUIET_ROUNDS,
             crate::FREEZE_POLL_MS,
             &target,
-            &mark,
             || declared_namespaces(ws),
             |names| {
                 if names.is_empty() {
@@ -597,7 +625,12 @@ impl<'a> Front<'a> {
             ]);
             return Err(self.move_fail(1, super::INVALID, &msg));
         }
-        if !remove_tree(&self.mark) {
+        let removed = {
+            let cell = self.held_cell();
+            let _h = cell.lock().unwrap_or_else(|e| e.into_inner());
+            remove_tree(&self.mark)
+        };
+        if !removed {
             return Err(self.move_fail(
                 2,
                 super::WRITE,
