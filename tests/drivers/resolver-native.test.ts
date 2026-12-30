@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { it, describe, beforeAll, expect } from 'vitest';
 import { ctx } from '../support/ctx';
@@ -6,7 +6,6 @@ import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { placedName } from '../support/native';
-import { plant } from '../support/record-driver';
 import { fresh, seed } from '../support/snapshot';
 import { DRIVERS } from '../support/stage';
 import { listAnswer } from '../support/store';
@@ -61,13 +60,16 @@ describe('the resolver', { concurrent: true }, () => {
 
   it('[the-engine-r15, the-engine-r21] refuses require and has rc 2 ERR_DRIVER_NOT_FOUND for a removed extension driver, whatever fresh verdict it cached, and names no drawer path', async () => {
     const sb = fresh(posix, 'copy');
-    const gone = plant(sb, 'gone', driverPath(sb, 'posix'));
+    const dir = join(sb, '.contexture/extensions/storage/drivers/gone');
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(driverPath(sb, 'posix'), join(dir, placedName('driver')));
+    const gone = 'gone';
     const env = { CTX_STORAGE_DRIVER: gone };
     expect((await rsv(sb, ['require', 'store'], '', env)).code).toBe(0);
     const cached = verdicts(sb).filter((v) => v.includes('.require.'));
     expect(cached).toHaveLength(1);
     utimesSync(join(sb, '.contexture/tmp/driver-verdicts', cached[0]), FUTURE, FUTURE);
-    rmSync(join(sb, '.contexture/extensions/storage/drivers/gone/driver'));
+    rmSync(join(dir, placedName('driver')));
     for (const args of [['require', 'store'], ['has', 'store'], ['store.list', 'unit']]) {
       const r = await rsv(sb, args, '', env);
       expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', notFound(gone)]);
