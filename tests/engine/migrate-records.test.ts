@@ -681,7 +681,7 @@ describe('ctx migrate: format 2 records step', () => {
       expect(record).toContain('objective: "work after the switch"');
       expect(record).toContain('_version: "2"');
       const traces = treeState(join(sb, RECORD_ROOT, '_trace'));
-      expect(traces).toContain('u1/1.md');
+      expect(traces).toContain(join('u1', '1.md'));
       if (!keepStamps) {
         rmSync(join(sb, '.contexture/tmp'), { recursive: true, force: true });
         mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
