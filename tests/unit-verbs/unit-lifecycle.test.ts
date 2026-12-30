@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { artifactPath } from '../support/record';
@@ -51,6 +51,20 @@ describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, 
     expect([none.code, none.stderr]).toEqual([0, '']);
     expect(none.stdout).not.toContain('scratch:');
     expect(existsSync(join(sb, '.contexture/tmp/cs-none'))).toBe(false);
+    await must(unit(sb, 'begin', 'cs-file', '--objective=Scratch file'));
+    const file = join(sb, '.contexture/tmp/cs-file');
+    writeFileSync(file, 'not a folder\n');
+    const regular = await unit(sb, 'close', 'cs-file', '--outcome=Done');
+    expect([regular.code, regular.stderr]).toEqual([0, '']);
+    expect(regular.stdout).not.toContain('scratch:');
+    expect(readFileSync(file, 'utf8')).toBe('not a folder\n');
+    await must(unit(sb, 'begin', 'cs-normal', '--objective=Scratch normalized operand'));
+    const normalized = join(sb, '.contexture/tmp/cs-normal');
+    mkdirSync(normalized, { recursive: true });
+    const closeNormal = await unit(sb, 'close', 'unit#cs-normal', '--outcome=Done');
+    expect([closeNormal.code, closeNormal.stderr]).toEqual([0, '']);
+    expect(closeNormal.stdout).toContain('  scratch: .contexture/tmp/cs-normal still stands\n');
+    expect(existsSync(normalized)).toBe(true);
   });
 
   it('S1-b [the-record-r21]: reopen refuses an ACTIVE or missing unit; close then reopen flips the status back and lists the unit again', async () => {
