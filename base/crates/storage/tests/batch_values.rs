@@ -470,21 +470,31 @@ fn batch_commit_failure_rolls_back_and_removes_stage_and_lock() {
 #[cfg(unix)]
 #[test]
 fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
+    use ctx_storage::stop::StopPoint;
     use std::os::unix::fs::PermissionsExt;
     let root = scratch("failed-rollback");
     put(&root, "c/a", "c/a\n");
+    put(&root, "d/x", "x\n");
     let c = root.join(".contexture/notes/c");
-    fs::set_permissions(&c, fs::Permissions::from_mode(0o555)).expect("read-only c");
-    if !mode_denies_writes(&c) {
-        fs::set_permissions(&c, fs::Permissions::from_mode(0o755)).expect("restore c");
+    let d = root.join(".contexture/notes/d");
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o555)).expect("read-only d");
+    if !mode_denies_writes(&d) {
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o755)).expect("restore d");
         return;
     }
-    let mut cursor = Cursor::new(b"action=delete\nkey=c/a\n".to_vec());
+    let at_action_one = c.clone();
+    let stop = Stop::callback(move |point| {
+        if point == StopPoint::BatchAction(1) {
+            fs::set_permissions(&at_action_one, fs::Permissions::from_mode(0o555))
+                .expect("read-only c at action 1");
+        }
+    });
+    let mut cursor = Cursor::new(b"action=delete\nkey=c/a\naction=delete\nkey=d/x\n".to_vec());
     let answer = direct_full(
         workspace_value(&root),
         &["store.batch", "notes"],
         &mut cursor,
-        Stop::none(),
+        stop,
         Waits::product(),
         b"999999999",
         Sink::capture(),
@@ -493,7 +503,7 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
         answer,
         answer_fail(
             2,
-            "store.batch: error: action 1 (delete 'c/a'): the storage remove of key 'c/a' failed (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'notes' could not be rolled back; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n"
+            "store.batch: error: action 2 (delete 'd/x'): the storage remove of key 'd/x' failed (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'notes' could not be rolled back; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n"
         )
     );
     let mut nonce = Nonce::fixed(1);
@@ -509,12 +519,18 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
     let ws_text = String::from_utf8(os_bytes(root.as_os_str())).expect("the workspace text");
     assert_eq!(
         log,
-        format!("posix-batch 1 999999999 notes {ws_text}\nx bak.1 .contexture/notes/c/a\n"),
-        "the header names the pid, namespace, and workspace"
+        format!(
+            "posix-batch 1 999999999 notes {ws_text}\nx bak.1 .contexture/notes/c/a\nx bak.2 .contexture/notes/d/x\n"
+        ),
+        "the header names the pid, namespace, and workspace and the log keeps both records"
     );
     assert_eq!(
-        fs::read(stage.join("bak.1")).expect("the backup stays"),
+        fs::read(stage.join("bak.1")).expect("the first backup stays"),
         b"c/a\n"
+    );
+    assert_eq!(
+        fs::read(stage.join("bak.2")).expect("the second backup stays"),
+        b"x\n"
     );
     let lock = lock_path(&root);
     assert!(lock.is_dir(), "the lock stays on a failed rollback");
@@ -522,12 +538,17 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
         fs::read_to_string(lock.join("pid")).expect("the lock pid"),
         "999999999\n"
     );
+    assert!(
+        !root.join(".contexture/notes/c/a").exists(),
+        "the delete took c/a and the rollback could not restore it"
+    );
     assert_eq!(
-        fs::read(root.join(".contexture/notes/c/a")).expect("c/a"),
-        b"c/a\n"
+        fs::read(root.join(".contexture/notes/d/x")).expect("d/x"),
+        b"x\n"
     );
 
     fs::set_permissions(&c, fs::Permissions::from_mode(0o755)).expect("restore c");
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o755)).expect("restore d");
     let mut next = Cursor::new(b"next\n".to_vec());
     let recovered = direct_full(
         workspace_value(&root),
@@ -549,6 +570,10 @@ fn batch_failed_rollback_keeps_lock_and_stage_and_its_header_names_the_call() {
     assert_eq!(
         fs::read(root.join(".contexture/notes/c/a")).expect("c/a restored"),
         b"c/a\n"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/d/x")).expect("d/x stays"),
+        b"x\n"
     );
     assert_eq!(
         fs::read(root.join(".contexture/notes/z/q")).expect("z/q"),

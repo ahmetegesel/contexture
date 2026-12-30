@@ -1365,6 +1365,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root_p);
     }
 
+    #[cfg(unix)]
     #[test]
     fn sw_guard_stops_at_a_newline_name_in_a_planned_folder() {
         let (mut d, root_p) = guard_driver("newline", b"<u>/state\tstate\tentry\t-\n");
