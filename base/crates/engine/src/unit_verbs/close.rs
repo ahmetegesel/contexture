@@ -43,6 +43,7 @@ fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
         return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
     }
     let mut job = records_wire::job(inputs, parsed, None, false);
+    let unit = job.operands.first().cloned().unwrap_or_default();
     for gate in installed_close_gates(inputs) {
         job.flags.push(RecordFlag {
             name: b"close-gate".to_vec(),
@@ -51,7 +52,50 @@ fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
     }
     let job = Job::RecordUnitClose(job);
     let run = records_wire::run(inputs, &job);
+    let run = with_scratch_line(inputs, &unit, run);
     records_wire::finish(run, inputs, sink)
+}
+
+/// Append the standing-scratch line to a close answer when the unit's scratch folder
+/// `.contexture/tmp/<unit>` exists as a directory; a close with no folder answers unchanged.
+fn with_scratch_line(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+    run: records_wire::Run,
+) -> records_wire::Run {
+    match run {
+        records_wire::Run::Answered {
+            mut out,
+            err,
+            notice,
+            tells,
+        } => {
+            if scratch_stands(inputs, unit) {
+                out.extend_from_slice(b"  scratch: .contexture/tmp/");
+                out.extend_from_slice(unit);
+                out.extend_from_slice(b" still stands\n");
+            }
+            records_wire::Run::Answered {
+                out,
+                err,
+                notice,
+                tells,
+            }
+        }
+        other => other,
+    }
+}
+
+/// Whether the unit's scratch folder stands under the workspace's scratch drawer.
+fn scratch_stands(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
+    if unit.is_empty() || unit.contains(&b'/') || unit.contains(&b'\\') || unit == b".." {
+        return false;
+    }
+    ctx_storage::sys::is_dir(&ctx_storage::sys::q(&[
+        &inputs.root[..],
+        b"/.contexture/tmp/",
+        unit,
+    ]))
 }
 
 /// The installed close gates: every listed module whose manifest declares a `gate` command,

@@ -20,12 +20,12 @@ const NOW: &str = "2026-12-25T10:00:00.000001Z";
 const TODAY: &str = "2026-12-25";
 const NOW2: &str = "2026-12-25T10:01:00.000002Z";
 const EPOCH_NOW: &str = "1798192800";
-const BOUNDARY: &str = "never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record u w) and your report (ctx unit lane report u w), plus only what the write scope adds; a decision within this brief is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it";
+const BOUNDARY: &str = "never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/u/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record u w) and your report (ctx unit lane report u w), plus only what the write scope adds; a decision within this brief is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it";
 const BOOT: &str = "read only, before any work: the loader's law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); your lane's load (ctx unit load u --lane=w); your brief (unit#u/lane/w/brief); every REF the brief names, and each scope step whole (ctx unit get <path>, the path everything after unit# in the address); your first lane journal entry is the load receipt: the refs loaded ride as --ref lines on that entry, never one per line inside --what; an unresolved REF is a brief defect: stop and report it";
 const JOURNAL: &str = "ctx unit lane record u w --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]... at action granularity as things happen: every command whose result is not obvious, every claim, decision point, and drift notice; each --what carries the action, its result, and why the next step follows; an entry awaiting an act outside the lane carries --thread";
 const REPORT: &str = "ctx unit lane report u w on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; a section answers at unit#u/lane/w/report/<NAME> (ctx unit get unit#u/lane/w/report/<NAME>); the report and the journal land whatever the outcome; return a short summary only";
 
-const PROMPT: &str = "You are a dispatched subagent working lane w of unit u. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load u --lane=w (brief: unit#u/lane/w/brief)\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\nReturn a short summary only; the report carries the substance.\n";
+const PROMPT: &str = "You are a dispatched subagent working lane w of unit u. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load u --lane=w (brief: unit#u/lane/w/brief)\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/u/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\nReturn a short summary only; the report carries the substance.\n";
 
 struct Fake {
     keys: HashMap<Vec<u8>, Vec<u8>>,
@@ -765,6 +765,39 @@ fn report_body() -> String {
 
 fn report_job_at(now: &str, body: &str) -> Job {
     Job::RecordLaneReport(rj_at(now, &["u", "w"], &[], body))
+}
+
+#[test]
+fn lane_scratch_path_is_the_units_folder_with_the_lanes_inside() {
+    let boundary = String::from_utf8(ctx_core::wire::unit_text::lane_boundary(b"u", b"w")).unwrap();
+    let prompt = String::from_utf8(ctx_core::wire::unit_text::lane_prompt(b"u", b"w")).unwrap();
+    assert!(boundary.contains("scratch only under .contexture/tmp/u/w/;"));
+    assert!(prompt.contains("scratch only under .contexture/tmp/u/w/;"));
+    assert!(!boundary.contains("scratch only under .contexture/tmp/w/;"));
+    assert!(!prompt.contains("scratch only under .contexture/tmp/w/;"));
+}
+
+#[test]
+fn old_lane_brief_keeps_its_old_scratch_path_when_a_report_lands() {
+    let mut f = base_fake();
+    let old_brief = "  goal: x\n  branch: main\n  writes: read only\n  scope: s\n  boundary: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; rest\n  boot: b\n  journal: j\n  report: r\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries";
+    f.put("u/lane/w", &lane_record(old_brief, "unit#u/scope/s"));
+    let body = "CHANGED :: x\nTESTS :: y\n";
+    let job = report_job_at(NOW, body);
+    let (plan, data, job) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").expect("lane report stored");
+    assert!(
+        lane.starts_with(&format!(
+            "brief ::\n{old_brief}\nreport ::\n  CHANGED ::\n    x\n  TESTS ::\n    y\n"
+        )),
+        "{lane}"
+    );
+    assert!(lane.contains("scratch only under .contexture/tmp/w/;"));
+    assert!(!lane.contains(".contexture/tmp/u/w/"));
+    assert!(lane.contains("handed_from: \"unit#u/scope/s\"\n"));
+    assert!(lane.contains("_version: \"2\"\n"));
+    let out = answer_out(&job, &data, &plan);
+    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS ("));
 }
 
 #[test]

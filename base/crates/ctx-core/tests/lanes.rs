@@ -165,7 +165,7 @@ REPORT (ctx lane report u1 lane-1, the body on stdin; self-sufficient: the dispa
 "#;
 
 const BOUNDARY_RULES: &str = r#"BOUNDARY (hard rules) ::
-  1. never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/lane-1/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach
+  1. never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/u1/lane-1/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach
   2. every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned
   3. the record only through ctx: your record writes are your lane journal (ctx lane record u1 lane-1) and your report (ctx lane report u1 lane-1), plus only what the write scope adds
   4. write scope: read only

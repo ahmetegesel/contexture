@@ -37,7 +37,7 @@ const laneFlags = [
 
 const PROMPT =
   "You are a dispatched subagent working lane write-export of unit signup-city. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load signup-city --lane=write-export (brief: unit#signup-city/lane/write-export/brief)\n" +
-  "Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/write-export/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\n" +
+  "Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/signup-city/write-export/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\n" +
   'Return a short summary only; the report carries the substance.\n';
 
 async function seeded(label: string): Promise<string> {
@@ -70,7 +70,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
         PROMPT,
     );
     const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
-    expect(lane).toContain('brief ::\n  goal: Write the export CSV\n  branch: the workspace checkout on main at 0d456bb2\n  writes: cmd/export_orders.go, store/orders.go\n  task: unit#signup-city/scope/find-the-drop\n  task: unit#signup-city/task/find-the-drop\n  scope: write the export and its test\n  boundary: never use /tmp or any path outside the workspace;');
+    expect(lane).toContain('brief ::\n  goal: Write the export CSV\n  branch: the workspace checkout on main at 0d456bb2\n  writes: cmd/export_orders.go, store/orders.go\n  task: unit#signup-city/scope/find-the-drop\n  task: unit#signup-city/task/find-the-drop\n  scope: write the export and its test\n  boundary: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/signup-city/write-export/;');
     expect(lane).toContain('; a decision within this brief is yours: decide it and journal it;');
     expect(lane).toContain('  boot: read only, before any work: the loader\'s law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); your lane\'s load (ctx unit load signup-city --lane=write-export); your brief (unit#signup-city/lane/write-export/brief);');
     expect(lane).toContain('  journal: ctx unit lane record signup-city write-export --what="..." [--slug=<slug>] [--thread="<what it awaits>"] [--ref=<address>]... at action granularity as things happen:');

@@ -122,6 +122,8 @@ pub fn lane_recipe(brief: &LaneBrief, unit: &[u8], lane: &[u8]) -> Vec<u8> {
     o.extend_from_slice(b"\nBOUNDARY (hard rules) ::\n");
     o.extend_from_slice(&q_join(&[
         b"  1. never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
+        unit,
+        b"/",
         lane,
         b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach\n",
     ]));

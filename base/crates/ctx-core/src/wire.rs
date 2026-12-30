@@ -3278,6 +3278,8 @@ pub mod unit_text {
     pub fn lane_boundary(unit: &[u8], lane: &[u8]) -> Vec<u8> {
         cat(&[
             b"never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
+            unit,
+            b"/",
             lane,
             b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record ",
             unit,
@@ -3348,6 +3350,8 @@ pub mod unit_text {
             b"/lane/",
             lane,
             b"/brief)\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
+            unit,
+            b"/",
             lane,
             b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
         ])

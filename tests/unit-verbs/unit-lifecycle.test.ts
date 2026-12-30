@@ -1,9 +1,11 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { must, seedUnit, unit } from '../support/unit';
+import { plantUnitDeclarations } from './records-inputs';
 
 const anchor = async (sb: string, u: string): Promise<string | undefined> => (await unit(sb, 'load', u)).stdout.split('\n').find((l) => l.startsWith('current_anchor: '));
 
@@ -32,6 +34,23 @@ describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, 
     expect(r.stderr).toMatch(/^WARNING: open tasks: cw-open$/m);
     expect(r.stdout).toMatch(/^CLOSED: cw-unit$/m);
     expect((await unit(sb, 'load', 'cw-unit', '1')).stdout).toMatch(/^status: CLOSED/m);
+  });
+
+  it('R-close-scratch: close names the standing unit scratch folder and prints nothing when absent, removing nothing', async () => {
+    const sb = stage('posix', 'life-close-scratch');
+    plantUnitDeclarations(sb);
+    await must(unit(sb, 'begin', 'cs-stands', '--objective=Scratch stands'));
+    const scratch = join(sb, '.contexture/tmp/cs-stands');
+    mkdirSync(scratch, { recursive: true });
+    const stands = await unit(sb, 'close', 'cs-stands', '--outcome=Done');
+    expect([stands.code, stands.stderr]).toEqual([0, '']);
+    expect(stands.stdout).toContain('  scratch: .contexture/tmp/cs-stands still stands\n');
+    expect(existsSync(scratch)).toBe(true);
+    await must(unit(sb, 'begin', 'cs-none', '--objective=Scratch absent'));
+    const none = await unit(sb, 'close', 'cs-none', '--outcome=Done');
+    expect([none.code, none.stderr]).toEqual([0, '']);
+    expect(none.stdout).not.toContain('scratch:');
+    expect(existsSync(join(sb, '.contexture/tmp/cs-none'))).toBe(false);
   });
 
   it('S1-b [the-record-r21]: reopen refuses an ACTIVE or missing unit; close then reopen flips the status back and lists the unit again', async () => {

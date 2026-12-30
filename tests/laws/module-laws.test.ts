@@ -73,6 +73,18 @@ describe.concurrent('the module law fragments', () => {
     expect(close).not.toMatch(/ - |—|–/);
   });
 
+  it('[modules-r12] names the lane scratch under its unit in the lane boundary-warning and the standing unit scratch in the unit close clause', () => {
+    const lane = readFileSync(LANE_LAWS, 'utf8').split('\n').find((l) => l.startsWith('  boundary-warning: '));
+    expect(lane).toBeDefined();
+    expect(lane).toContain('scratch only under .contexture/tmp/<unit>/<lane>/;');
+    expect(lane).not.toContain('scratch only under .contexture/tmp/<lane>/;');
+    const unit = readFileSync(UNIT_LAWS, 'utf8').split('\n').find((l) => l.startsWith("  scratch at a unit's close: "));
+    expect(unit).toBeDefined();
+    expect(unit).toContain("names the unit's standing scratch folder .contexture/tmp/<unit> in one line when it exists as a directory and prints nothing when absent");
+    expect(unit).toContain('the close reads the folder and removes nothing');
+    expect(unit).not.toMatch(/ - |—|–/);
+  });
+
   it('[modules-r12, the-record-r-nudge] keeps the sweep consent law in the unit module: its one @laws slug binding every sweep that writes, both forms with or without --delete, to the human\'s word in the session, naming the dry run as the one form run without it, and on the leftovers nudge the dry run shown and the move or the delete asked, naming no storage path and no dash as punctuation', () => {
     const text = readFileSync(UNIT_LAWS, 'utf8');
     expect(lawSlugs(text)).toEqual(['sweep-consent']);
