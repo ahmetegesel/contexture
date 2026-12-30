@@ -9639,7 +9639,7 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
                 &inputs,
                 args,
                 &mut out,
-                b"CHANGED :: the census report\n",
+                b"CHANGED :: the census report\nLEFT_ON_DISK :: none\n",
             )
         } else {
             ctx_engine::unit_verbs::lane::run(&inputs, args, &mut out)
@@ -9933,7 +9933,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
     let mut rows: Vec<CensusRow> = Vec::new();
     const D: &str = "2026-09-27";
     const REPO: &str = "census-repo";
-    let report_body = "VERDICT :: done\nFINDINGS ::\n  F1 the census finding\nNOTE ::\n  none\n";
+    let report_body = "VERDICT :: done\nFINDINGS ::\n  F1 the census finding\nNOTE ::\n  none\nLEFT_ON_DISK :: none\n";
     {
         let now = b"2026-12-25T08:00:00.000000Z";
         for d in ctx_core::unit_records::declarations::unit_declarations(now) {
@@ -10678,7 +10678,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
 
     // row 191: a planted record path, read back through lane show, leaves exactly one remainder
     let planted = "the record sits in .contexture/units/cu";
-    let planted_report = format!("CHANGED :: planted\n  {planted}\n");
+    let planted_report = format!("CHANGED :: planted\n  {planted}\nLEFT_ON_DISK :: none\n");
     let body_flag = format!("--body={planted_report}");
     let written = census_call(&sb, &["lane", "report", "rnew", "rcensus", &body_flag]);
     assert_eq!(written.2, 0, "planted report rc: {}", text(&written.1));
@@ -13955,7 +13955,7 @@ fn alias_walk_of_entry_and_lane_aliases_takes_and_refuses_each_flag_by_name() {
         "report",
         "upt",
         "l1",
-        "--body=R :: wrote the report",
+        "--body=R :: wrote the report\nLEFT_ON_DISK :: none",
     ]);
     assert_eq!(written.2, 0, "lane report write rc: {}", text(&written.1));
     assert!(
