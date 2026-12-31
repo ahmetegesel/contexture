@@ -1205,7 +1205,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect(machine).not.toContain('stands at format 1');
     const afterMachine = guide.slice(
       guide.indexOf('The archive is the manual extraction artifact'),
-      guide.indexOf('### Updating to v0.96.0'),
+      guide.indexOf('### Updating to v0.97.0'),
     );
     expect(afterMachine).toContain(
       'after it the drawer stands at record format 2 with its old documents still in place, and a second `ctx migrate` takes the record migration above',
@@ -1242,12 +1242,12 @@ describe('ctx migrate: format 2 records step', () => {
     expect(guide).toContain(
       "the loader, laws, modules, storage configuration and onboarding arrive through `ctx init` or `ctx migrate`, and `ctx migrate`'s `record-format` step replaces a contexture-owned root loader with this ctx's loader",
     );
-    const verify = guide.slice(guide.indexOf('### Verify and commit'), guide.indexOf('### Updating to v0.96.0'));
+    const verify = guide.slice(guide.indexOf('### Verify and commit'), guide.indexOf('### Updating to v0.97.0'));
     expect(verify).toContain(
       "the record migration's `record-format` step already replaced every contexture-owned root loader with this ctx's loader",
     );
     const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
-    const unreleased = changelog.slice(changelog.indexOf('## [Unreleased]'), changelog.indexOf('## [0.96.0]'));
+    const unreleased = changelog.slice(changelog.indexOf('## [0.97.0]'), changelog.indexOf('## [0.96.0]'));
     expect(unreleased).toContain(
       "`ctx migrate`'s `record-format` step replaces every root loader that is contexture's own (`AGENTS.md` and every regular root copy such as `CLAUDE.md` or `GEMINI.md` whose first line is the contexture loader) by the binary's loader, backing the old bytes up under the migration backup's `root/` folder",
     );
