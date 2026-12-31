@@ -1,6 +1,6 @@
 # The OpenCode plugin
 
-The contexture plugin for OpenCode v2.4.1, ours and experimental: nothing is
+The contexture plugin for OpenCode v2.7.0, ours and experimental: nothing is
 promised to others. On the old record it puts the workspace's law layer,
 existing overlays, the configuration, the help, and the workspace's boot
 commands in the system prompt as one block; holds the three texts it intercepts
@@ -24,9 +24,9 @@ configuration is the one acting configuration.
 
 The plugin is built and proven inside the units opencode-replay-plugin,
 replay-plugin-fixes, opencode-plugin-rework, and opencode-plugin-handoff. The
-full contract is carried at `harness-plugins/corpus-doc/harness-plugins.md`; the
-live corpus holds no `workspace/harness-plugins` doc until the release writes
-it. The model proof is from the rework's order and is partial: the agent still
+full contract is carried at `harness-plugins/corpus-doc/harness-plugins.md` and
+in the live corpus's `workspace/harness-plugins` doc. The model proof is from
+the rework's order and is partial: the agent still
 ran boot steps after a compaction in both arm-two runs, and the no-boot claim is
 not proven (Tests and the model proof). This unit made no model run; the human's
 trial after the release is the proof of the new handoff.
@@ -284,7 +284,7 @@ block of the workspace overlay and the local overlay whose heading addresses one
 of those three, unmerged. The sections are cut from the layer when the period's
 block is built and kept for the period (`core/src/sections.ts`). The plugin
 holds exactly one step of the @handoff section, the load step, and swaps it for
-its own: call the handoff tool once when the handoff's writes are done; do not
+its own: call contexture_handoff once when the handoff's writes are done; do not
 load the record again to check it; the harness compacts and reloads the record
 as it stands, with no period stamp. Every other line of the three sections stays word for word. The body ends with
 one plugin line naming its origin: served by the plugin because a handoff
@@ -359,6 +359,13 @@ infer from the message or ask the human whether the unit continues; the load's
 names the re-read after a reopen; the bootstrap's names the new unit and the
 switch.
 
+On OpenCode v2.7.0 every tool spec carries `options`: `unit_load`, `unit_reopen`,
+and `unit_bootstrap` set `codemode: false` so they are offered as direct tools
+with their own names, and `handoff` sets `codemode: false` and
+`namespace: "contexture"`, so its registry id and offered callable name is
+`contexture_handoff` (the tool's own name stays `handoff`). The handoff order
+and the handoff and `/handoff` descriptions name `contexture_handoff`.
+
 The compaction hook answers the plugin's own compaction with one fixed short
 summary from `lines.ts#summary` and no model call. It sets `metadata.keepID` to
 the order message's `msg_` id (the synthetic call's return, else the exact order
@@ -380,9 +387,9 @@ storage stop.
 ## The fallbacks
 
 - **The native line**: the plugin cannot read OpenCode's compaction settings at
-  v2.4.1, so without a declared `nativeLineTokens` it derives OpenCode's default:
+  v2.7.0, so without a declared `nativeLineTokens` it derives OpenCode's default:
   15 percent of the window, at least 16,000 tokens, kept free (the rule in
-  `packages/core/src/session/compaction.ts` at v2.4.1), which at a 1,000,000
+  `packages/core/src/session/compaction.ts` at v2.7.0), which at a 1,000,000
   window is 850,000. A declared value replaces the derived one. The line must be
   at least the plugin's effective line plus the reserve; otherwise the plugin
   holds the session with one plain line and acts on nothing. OpenCode's
@@ -519,7 +526,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 254 pass, 0 fail, 1553 expect calls, 29 files. It
+At this head the suite reads 256 pass, 0 fail, 1561 expect calls, 29 files. It
 includes `test/held-texts.test.ts` (5 tests, 11 expect calls), `test/inert.test.ts`
 (8 tests, the inert switch and the inert plugin on the new record), and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading

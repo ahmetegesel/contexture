@@ -10,6 +10,7 @@ interface Tool {
   name: string
   description: string
   input: { type: "object"; properties: Record<string, unknown>; additionalProperties: false }
+  options?: { codemode?: boolean; namespace?: string }
   execute: (
     input: Record<string, never>,
     toolContext: { sessionID: string },
@@ -64,6 +65,8 @@ describe("the handoff tool", () => {
   test("the tool names the handoff, dictates no entry, and its no-open refusal names the command", async () => {
     const b = bench("baseline-hash")
     expect(b.tool.name).toBe("handoff")
+    expect(b.tool.options).toEqual({ codemode: false, namespace: "contexture" })
+    expect(b.tool.description).toContain("contexture_handoff")
     expect(b.tool.description.toLowerCase()).toContain("handoff")
     expect(b.tool.description.toLowerCase()).not.toContain("entry")
     expect(b.tool.input.properties).toEqual({})
