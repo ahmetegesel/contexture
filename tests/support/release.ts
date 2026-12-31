@@ -7,7 +7,7 @@ import { ROOT } from './root';
 
 // the platforms a release ships the native ctx for, each one archive named after its target
 // triple: install.sh picks one by uname, and the release workflow builds each; the unix row is
-// the archive build job's matrix, the Windows row the windows job's, each gated on its tests
+// the archive build job's matrix, the Windows row the windows job's, each gated on its tag
 export const UNIX_TRIPLES: readonly string[] = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl'];
 export const WINDOWS_TRIPLES: readonly string[] = ['x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'];
 export const TRIPLES: readonly string[] = [...UNIX_TRIPLES, ...WINDOWS_TRIPLES];

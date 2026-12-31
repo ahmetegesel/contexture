@@ -101,10 +101,11 @@ function platforms(w: Workflow): string[] {
   return out;
 }
 
-// the Windows archives line: the two Windows triples on their runners, cargo test, the archive,
-// the bare .exe and the machine smoke before the upload, on a -windows tag or a dispatch alone;
-// the main tag never runs the job, and the tag check strips the -windows suffix so the tag names
-// the base version; a guard reads the base tag's tree and refuses an extensions/ difference
+// the Windows archives line: the two Windows triples on their runners, with no cargo test, in the
+// linear order build ctx, assemble the archive, place the bare .exe with its sum, run the machine
+// smoke, and upload, on a -windows tag or a dispatch alone; the main tag never runs the job, and the
+// tag check strips the -windows suffix so the tag names the base version; a guard reads the base
+// tag's tree and refuses an extensions/ difference
 function windowsArchive(w: Workflow): string[] {
   const out: string[] = [];
   const job = w.jobs?.windows;
@@ -118,18 +119,25 @@ function windowsArchive(w: Workflow): string[] {
   const cond = job.if ?? '';
   if (!cond.includes("contains(github.ref_name, '-windows')")) out.push('the windows job runs on no -windows tag');
   if (!cond.includes("github.event_name == 'workflow_dispatch'")) out.push('the windows job is left out of a dispatch');
+  const all = steps(job);
   const r = runs(job);
-  const test = r.findIndex((s) => s.startsWith('cargo test --locked'));
+  if (r.some((s) => /^\s*cargo test\b/.test(s))) out.push('the windows job runs a cargo test');
   const build = r.findIndex((s) => s.startsWith('cargo build --release --locked'));
   const archive = r.findIndex((s) => s.includes('bun run release:archive ${{ matrix.triple }}') && s.includes('ctx.exe'));
+  const bare = r.findIndex(
+    (s) =>
+      s.includes('cp "target/${{ matrix.triple }}/release/ctx.exe" "dist/contexture-${{ matrix.triple }}.exe"') &&
+      (s.includes('sha256sum "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS') || s.includes('shasum -a 256 "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS')),
+  );
   const smoke = r.findIndex((s) => s.includes('bun run smoke:archive'));
-  const upload = steps(job).findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'));
-  if (test < 0) out.push('the windows job runs no cargo test');
+  const upload = all.findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'));
   if (build < 0) out.push('the windows job builds no release binary');
   if (archive < 0) out.push('the windows job assembles no ctx.exe archive');
+  if (bare < 0) out.push('the windows job places no bare .exe with its sum');
   if (smoke < 0) out.push('the windows job runs no archive smoke');
   if (upload < 0) out.push('the windows job uploads no archive');
-  if (upload >= 0 && ![test, build, archive, smoke].every((i) => i >= 0 && i < upload)) out.push('the windows upload does not follow its tests and smoke');
+  if (upload >= 0 && build >= 0 && archive >= 0 && bare >= 0 && smoke >= 0 && !(build < archive && archive < bare && bare < smoke && smoke < upload))
+    out.push('the windows job steps are not build, archive, bare asset with its sum, machine smoke, upload in that order');
   const body = r.join('\n');
   if (!body.includes('tag=${tag%-windows}') && !body.includes('%-windows')) out.push('the windows tag check does not strip the -windows suffix');
   if (!body.includes('refs/tags/v$version')) out.push('the windows guard names no base tag');
@@ -172,7 +180,8 @@ function windowsRelease(w: Workflow): string[] {
 }
 
 // the main Release: the unix build and the extension archives, never the windows job; its notes
-// name the paired Windows Release, and it is the latest Release (no --latest=false)
+// name the paired Windows Release and tell a workspace at record format 1 how it moves with
+// ctx migrate at this release, and it is the latest Release (no --latest=false)
 function mainRelease(w: Workflow): string[] {
   const out: string[] = [];
   const job = w.jobs?.publish;
@@ -193,6 +202,10 @@ function mainRelease(w: Workflow): string[] {
   if (!r.some((s) => s.includes('extension-dist/*.tar.gz'))) out.push('the main Release attaches no extension archive');
   const notes = r.join('\n') + '\n' + (job.env?.NOTES ?? '');
   if (!notes.includes('-windows')) out.push('the main Release notes name no paired Windows Release');
+  const flat = notes.replace(/\s+/g, ' ');
+  const formatSentence = flat.split(/\.(?:\s|$)/).find((s) => s.includes('record format 1')) ?? '';
+  if (!formatSentence.includes('record format 1 moves to record format 2 with ctx migrate') || !formatSentence.includes('docs/adoption.md'))
+    out.push('the main Release notes carry no sentence that a workspace at record format 1 moves to record format 2 with ctx migrate and where its path is told in docs/adoption.md');
   return out;
 }
 
@@ -699,13 +712,20 @@ describe.concurrent('the release workflow', () => {
     expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => s.with?.name !== 'extension-dist-${{ matrix.triple }}'))))).not.toEqual([]);
   });
 
-  it('makes the Windows archives on a -windows tag or a dispatch alone, with the strip, the base tag guard, and the upload behind its tests and smoke', () => {
+  it('makes the Windows archives on a -windows tag or a dispatch alone, with no cargo test, the strip, the base tag guard, and build, archive, bare asset with its sum, machine smoke, upload in that order', () => {
     expect(windowsArchive(w)).toEqual([]);
   });
 
-  it('null check: no windows job, a row on another runner, an upload before the smoke, a main tag running it, and a dropped strip, guard or fetch read red', () => {
+  it('null check: no windows job, a row on another runner, a cargo test brought back, an upload before the smoke, a missing build, archive or smoke, a main tag running it, and a dropped strip, guard or fetch read red', () => {
     expect(windowsArchive(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.strategy!.matrix!.include![0]!.runner = 'macos-latest')))).not.toEqual([]);
+    expect(
+      windowsArchive(
+        plant(w, (c) => {
+          c.jobs!.windows!.steps!.unshift({ name: 'cargo test', run: 'cargo test --locked --manifest-path base/Cargo.toml' });
+        }),
+      ),
+    ).not.toEqual([]);
     expect(
       windowsArchive(
         plant(w, (c) => {
@@ -716,6 +736,9 @@ describe.concurrent('the release workflow', () => {
         }),
       ),
     ).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('cargo build --release --locked')))))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('release:archive')))))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => delete c.jobs!.windows!.if))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('%-windows')))))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('git diff --quiet')))))).not.toEqual([]);
@@ -736,11 +759,11 @@ describe.concurrent('the release workflow', () => {
     expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.steps = steps(c.jobs!['publish-windows']).filter((s) => !s.run?.includes('-Tag')))))).not.toEqual([]);
   });
 
-  it('makes the main Release the unix one, never waiting on Windows, latest, its notes naming the paired Windows Release', () => {
+  it('makes the main Release the unix one, never waiting on Windows, latest, its notes naming the paired Windows Release and telling a record format 1 workspace how it moves with ctx migrate in docs/adoption.md', () => {
     expect(mainRelease(w)).toEqual([]);
   });
 
-  it('null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, or missing the paired line reads red', () => {
+  it('null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, missing the paired line, or dropping the record format 1 sentence reads red', () => {
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build', 'windows'])))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build'])))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build', 'extensions-archive'])))).not.toEqual([]);
@@ -750,6 +773,13 @@ describe.concurrent('the release workflow', () => {
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps!.forEach((s) => (s.run = s.run?.replace(' --draft ', ' --draft --latest=false '))))))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('extension-dist/*.tar.gz')))))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('%s-windows')))))).not.toEqual([]);
+    expect(
+      mainRelease(
+        plant(w, (c) => {
+          c.jobs!.publish!.env!.NOTES = c.jobs!.publish!.env!.NOTES!.replace('A workspace at record format 1 moves to record format 2 with ctx migrate at this release; its path is told in docs/adoption.md. ', '');
+        }),
+      ),
+    ).not.toEqual([]);
   });
 
   it('builds, packs and attaches the three extension archives with their six triples, and the catalog at the tag points at them', () => {
