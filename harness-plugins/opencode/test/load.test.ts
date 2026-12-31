@@ -19,6 +19,7 @@ const bench = (
   const calls: string[][] = []
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
   let tool: ToolSpec | null = null
+  const specs: ToolSpec[] = []
   const session = {
     unitOf: async (sessionID: string) =>
       sessionID === "session" ? (options.unit === undefined ? "portable-runtime" : options.unit) : (options.parentUnit ?? null),
@@ -34,10 +35,11 @@ const bench = (
     laneParent: (sessionID) => (sessionID === "session" ? (options.parent ?? null) : null),
     watchOnly: false,
     add: (spec) => {
+      specs.push(spec as unknown as ToolSpec)
       if (spec.name === "unit_load") tool = spec as unknown as ToolSpec
     },
   })
-  return { tool: tool as ToolSpec, calls, events }
+  return { tool: tool as ToolSpec, specs, calls, events }
 }
 
 describe("the load tool", () => {
@@ -53,6 +55,12 @@ describe("the load tool", () => {
     const logged = b.events.find((line) => line.event === "unit-load")
     expect(logged?.data.pages).toBe(2)
     expect(logged?.data.code).toBe(1)
+  })
+
+  test("the unit tools are direct and unnamespaced", () => {
+    const b = bench()
+    expect(b.specs.map((spec) => spec.name)).toEqual(["unit_load", "unit_reopen", "unit_bootstrap"])
+    for (const spec of b.specs) expect(spec.options).toEqual({ codemode: false })
   })
 
   test("describes the one call and where to use it", () => {

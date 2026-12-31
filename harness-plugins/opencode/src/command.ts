@@ -50,7 +50,7 @@ export function registerCommand(deps: CommandDeps): void {
   add({
     name: HANDOFF_COMMAND,
     description:
-      "Open the handoff now: the plugin serves the workspace's handoff law and compacts after the handoff tool. Text after the command becomes the fresh period's first message.",
+      "Open the handoff now: the plugin serves the workspace's handoff law and compacts after contexture_handoff. Text after the command becomes the fresh period's first message.",
     execute: async (input) => {
       const sessionID = input.sessionID
       const message = typeof input.prompt?.text === "string" ? input.prompt.text : ""

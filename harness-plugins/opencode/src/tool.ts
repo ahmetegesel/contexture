@@ -15,6 +15,10 @@ export interface ToolSpec<I = unknown> {
     required?: string[]
     additionalProperties: false
   }
+  options?: {
+    codemode?: boolean
+    namespace?: string
+  }
   execute: (input: I, toolContext: { sessionID: string }) => Promise<{ content: string }>
 }
 

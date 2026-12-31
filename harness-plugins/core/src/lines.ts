@@ -110,7 +110,7 @@ export function bootStampLine(): string {
 
 /** The plugin's own load step: it replaces the one step that loads the record again. */
 export function handoffLine(): string {
-  return "2. call the handoff tool once when the handoff's writes are done; do not load the record again to check it; the harness compacts and reloads the record as it stands, with no period stamp."
+  return "2. call contexture_handoff once when the handoff's writes are done; do not load the record again to check it; the harness compacts and reloads the record as it stands, with no period stamp."
 }
 
 /** The line a session gets when the law block cannot be built from ctx's output. */
