@@ -142,7 +142,7 @@ pub struct Call<'a> {
     pub workspace: Result<Workspace, crate::drawer::LookupError>,
     pub name: Vec<u8>,
     pub place: Vec<u8>,
-    /// args[0] is the operation, args[1..] its operands
+    /// `args[0]` is the operation, `args[1..]` its operands
     pub args: &'a [Vec<u8>],
     /// today's standard input, read at today's point of each operation
     pub input: &'a mut dyn Read,
