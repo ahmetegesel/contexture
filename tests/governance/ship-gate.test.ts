@@ -125,21 +125,22 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(read('docs/extensions.md')).toContain(RELEASE);
   });
 
-  it('the AGENTS.workspace.md ship breath names the run green on the release command and onboarding/installer checks', () => {
+  it('the AGENTS.workspace.md ship breath names the run green once on the release command and onboarding/installer checks', () => {
     const ws = read('AGENTS.workspace.md');
-    expect(ws).toContain(`the run green (${RELEASE} from tests/)`);
+    expect(ws).toContain(`run green once (${RELEASE} from tests/)`);
     expect(ws).toContain('base/.contexture/ONBOARDING.md');
     expect(ws).toContain('install.sh');
   });
 
-  it('the ship breath builds ctx from the staged tree before the release gate, and its tag starts the release workflow, which publishes the Release once every asset is attached', () => {
+  it('the ship breath builds ctx from the tree after the onboarding audit and before the release gate, and its tags start the release workflow, which publishes the Release once every asset is attached', () => {
     const breath = read('AGENTS.workspace.md').split('\n').find((l) => l.startsWith('  ship breath: ')) ?? '';
-    const build = breath.indexOf('build ctx from the staged tree (bun run build:native from tests/');
-    expect(build).toBeGreaterThan(breath.indexOf('stage the payload'));
-    expect(breath.indexOf('stage the payload')).toBeGreaterThan(-1);
-    expect(build).toBeLessThan(breath.indexOf(`the run green (${RELEASE} from tests/)`));
-    expect(breath).toContain('the build rewrites base/Cargo.lock to that version, staged again since both workflows build --locked');
-    expect(breath).toContain('the tag starts the release workflow (.github/workflows/release.yml)');
+    const audit = breath.indexOf('audit onboarding and installation (base/.contexture/ONBOARDING.md, install.sh, and docs/adoption.md) alongside docs-sync');
+    const build = breath.indexOf('build ctx from the tree (bun run build:native from tests/)');
+    expect(audit).toBeGreaterThan(-1);
+    expect(build).toBeGreaterThan(audit);
+    expect(build).toBeLessThan(breath.indexOf(`run green once (${RELEASE} from tests/)`));
+    expect(breath).toContain('base/Cargo.lock as the build rewrites it');
+    expect(breath).toContain('the tags start the release workflow (.github/workflows/release.yml)');
     expect(breath).toContain('once every archive and SHA256SUMS are attached to its draft');
     expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
   });
@@ -210,10 +211,11 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(runTestSites('#[test]\nfn run() {}\n#[test]\n#[ignore]\nfn ignored() {}')).toBe(1);
   });
 
-  it('the test-scope law names the hosted test legs as its one exception, informing and never a gate', () => {
+  it('the test-scope law names the hosted test workflow on a pull request alone, a red hosted row the work\'s own holding its merge, and nothing running after a merge', () => {
     const scope = read('AGENTS.workspace.md').split('\n').find((l) => l.startsWith('  test-scope: ')) ?? '';
-    expect(scope).toContain('the one exception is the hosted test workflow (.github/workflows/test.yml)');
-    expect(scope).toContain('informing and never a gate');
+    expect(scope).toContain('the hosted test workflow (.github/workflows/test.yml) runs on a pull request alone');
+    expect(scope).toContain("a red hosted row is the work's own and holds its merge");
+    expect(scope).toContain('nothing runs after a merge');
     expect(existsSync(join(ROOT, '.github/workflows/test.yml'))).toBe(true);
   });
 
