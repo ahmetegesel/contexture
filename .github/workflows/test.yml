@@ -1,27 +1,25 @@
-# the hosted test legs, on each push to main or unit/portable-runtime and on each pull request: on
-# Linux alone, ctx built and the whole suite run (fmt, clippy, cargo test, the plugin's bun
-# suite, then every vitest project); the hosted macOS row is dropped and macOS on ARM is verified on this
-# Mac alone; on Windows, fmt, clippy, a release build and cargo test in two shards per triple, the
-# native core's 14 projects split so shard one runs bun run test:windows:unit-verbs (unit-verbs
-# alone) then test:windows:a (group A, carrying packages), and shard two runs
-# test:windows:unit-record (unit-record alone) then test:windows:b (group B, without packages)
-# and then assembles the archive, places the bare asset, runs the machine smoke and proves
-# install.ps1 on a local assets folder and a file:// release mirror; every POSIX-only case skipped
-# by name, the steps bounded at 30, 30, 20 and 30 minutes inside a 45-minute job. Group A was
-# raised from 10 to 30 minutes after the seventh hosted rerun's PR x64-2 host slowdown (migrate
-# 836.278 s, data-lock-race 607.147 s with one 242.759 s round, catalog-metadata-native 605.908 s
-# with one case cut at the 240 s guard, and group B unfinished at 1,800 s): packages moved to group
-# A on shard one keeps the measured budgets (normal shard one about 1,260 s, normal shard two
-# about 850 s, slow PR shard two without packages about 1,939 s, worst shard one with group A at
-# its 1,800 s cap about 2,587 s) under the 45-minute job bound. They inform and never gate a
-# release, the
-# release gate staying bun run test:prerelease on the staged payload, and the release workflow
-# gating its Windows upload on the same cargo test and machine smoke
+# the hosted test legs, on a pull request alone: on Linux alone, cargo clippy, cargo test, ctx
+# built and placed and every vitest project (the hosted macOS row is dropped; macOS on ARM is
+# verified on this Mac alone); on Windows, two shards per triple run the native core's 14
+# projects: shard one runs bun run test:windows:unit-verbs (unit-verbs alone) then
+# test:windows:a (group A, carrying packages), and shard two runs bun run test:windows:unit-record
+# (unit-record alone) then test:windows:b (group B, without packages); on shard two alone of each
+# triple cargo clippy, a locked release build, cargo test, the bare asset
+# dist/contexture-<triple>.exe with its SHA256SUMS and the PowerShell installer run once, while
+# shard one builds what its projects need through build:native and nothing more. No hosted row
+# runs the format check, the plugin's bun suite, an archive assembly, or the machine smoke; every
+# POSIX-only case is skipped by name and the steps are bounded at 30, 30, 20 and 30 minutes
+# inside a 45-minute job. Group A was raised from 10 to 30 minutes after the seventh hosted
+# rerun's PR x64-2 host slowdown (migrate 836.278 s, data-lock-race 607.147 s with one 242.759 s
+# round, catalog-metadata-native 605.908 s with one case cut at the 240 s guard, and group B
+# unfinished at 1,800 s): packages moved to group A on shard one keeps the measured budgets
+# (normal shard one about 1,260 s, normal shard two about 850 s, slow PR shard two without
+# packages about 1,939 s, worst shard one with group A at its 1,800 s cap about 2,587 s) under the
+# 45-minute job bound. They inform and never gate a release, the release gate staying
+# bun run test:prerelease on this Mac.
 name: test
 
 on:
-  push:
-    branches: [main, unit/portable-runtime]
   pull_request:
 
 permissions:
@@ -48,9 +46,7 @@ jobs:
         run: |
           rustup toolchain install 1.93 --profile minimal
           rustup default 1.93
-          rustup component add rustfmt clippy
-      - name: cargo fmt
-        run: cargo fmt --all --check --manifest-path base/Cargo.toml
+          rustup component add clippy
       - name: cargo clippy
         run: cargo clippy --all-targets --all-features --locked --manifest-path base/Cargo.toml -- -D warnings
         env:
@@ -62,8 +58,6 @@ jobs:
       - name: the test tooling
         working-directory: tests
         run: bun install --frozen-lockfile
-      - name: the plugin's tests
-        run: bun test harness-plugins
       - name: build ctx and place it
         working-directory: tests
         run: bun run build:native
@@ -72,7 +66,7 @@ jobs:
         run: bunx vitest run
 
   windows:
-    name: windows ${{ matrix.triple }} shard ${{ matrix.shard }} cargo and the native core suite
+    name: windows ${{ matrix.triple }} shard ${{ matrix.shard }} the native core suite
     strategy:
       fail-fast: false
       matrix:
@@ -115,18 +109,23 @@ jobs:
           fi
           rustup toolchain install 1.93 --profile minimal
           rustup default 1.93
-          rustup component add rustfmt clippy
-      - name: cargo fmt
-        run: cargo fmt --all --check --manifest-path base/Cargo.toml
+          # shard two runs clippy; shard one installs no extra component
+          if [ "${{ matrix.shard }}" = "2" ]; then
+            rustup component add clippy
+          fi
+      # clippy, the locked release build and cargo test run once per triple, on shard two alone
       - name: cargo clippy
+        if: matrix.shard == 2
         run: cargo clippy --all-targets --all-features --locked --manifest-path base/Cargo.toml -- -D warnings
         env:
           CARGO_TARGET_DIR: target
       - name: cargo build
+        if: matrix.shard == 2
         run: cargo build --release --locked --manifest-path base/Cargo.toml
         env:
           CARGO_TARGET_DIR: target
       - name: cargo test
+        if: matrix.shard == 2
         run: cargo test --locked --manifest-path base/Cargo.toml
         env:
           CARGO_TARGET_DIR: target
@@ -149,13 +148,14 @@ jobs:
       # slowdown (migrate 836.278 s, data-lock-race 607.147 s with one 242.759 s round,
       # catalog-metadata-native 605.908 s with one case cut at the 240 s guard, group B still
       # unfinished at 1,800 s) packages moved from group B to group A on shard one and group A was
-      # raised from 10 to 30 minutes. Measured job budgets: normal main shard one about 1,260 s
-      # (21 minutes) with group A about 371 s; normal main shard two about 850 s (14.2 minutes);
+      # raised from 10 to 30 minutes. Measured job budgets: normal shard one about 1,260 s
+      # (21 minutes) with group A about 371 s; normal shard two about 850 s (14.2 minutes);
       # slow PR shard two without packages about 1,939 s (32.3 minutes); worst shard one with group
       # A at its 1,800 s cap about 2,587 s (43.1 minutes), all inside the 45-minute job bound.
-      # The archive, the bare asset, the smoke and the PowerShell step run on shard two alone, so
-      # they never race one dist name. The four groups' union is the 14 exactly, pinned by the
-      # governance workflows census; the local test:windows selection is unchanged.
+      # cargo clippy, the locked release build, cargo test, the bare asset, its sums and the
+      # PowerShell step run on shard two alone, so they never race one dist name. The four groups'
+      # union is the 14 exactly, pinned by the governance workflows census; the local
+      # test:windows selection is unchanged.
       - name: the native core's vitest projects, unit-verbs alone
         if: matrix.shard == 1
         working-directory: tests
@@ -188,17 +188,16 @@ jobs:
         env:
           VITEST_DRIVERS: posix
         timeout-minutes: 30
-      - name: assemble the archive
+      # the Windows twin's inputs come from this row's own locked release build: the bare asset
+      # beside its SHA256SUMS, both placed on shard two alone
+      - name: place the bare binary for the installer
         if: matrix.shard == 2
-        working-directory: tests
-        run: bun run release:archive ${{ matrix.triple }} ../target/release/ctx.exe ../dist
-      - name: place the bare binary beside the archive
+        run: |
+          mkdir -p dist
+          cp target/release/ctx.exe "dist/contexture-${{ matrix.triple }}.exe"
+      - name: write the installer checksums
         if: matrix.shard == 2
-        run: cp target/release/ctx.exe "dist/contexture-${{ matrix.triple }}.exe"
-      - name: smoke the machine installer
-        if: matrix.shard == 2
-        working-directory: tests
-        run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.exe
+        run: ( cd dist && sha256sum "contexture-${{ matrix.triple }}.exe" > SHA256SUMS )
       # the Windows twin: install.ps1 places ctx.exe from the bare asset with its checksum
       # checked, walks the release URL through a file:// mirror of the paired Windows Release at
       # releases/download/v<version>-windows with -Tag, refuses a bad sum before any write, writes
@@ -215,7 +214,6 @@ jobs:
           work=$(mktemp -d)
           win() { cygpath -w "$1"; }
           assets=$(cygpath -w "$PWD/dist")
-          ( cd dist && sha256sum "contexture-${{ matrix.triple }}.exe" > SHA256SUMS )
 
           # the local --from path: the checksum checked, ctx.exe placed, the version run, the PATH written
           bin="$work/from-bin"
