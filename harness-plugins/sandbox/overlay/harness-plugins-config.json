@@ -7,7 +7,6 @@
   "handoffSteps": 4,
   "handoffTries": 1,
   "handoffOutputTokens": 8192,
-  "stamp": true,
   "childProbe": false,
   "bootCommands": [],
   "evidenceDir": "/out/replay",
