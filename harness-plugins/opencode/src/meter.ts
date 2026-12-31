@@ -19,7 +19,6 @@ export interface MeterFile extends WeightReading {
   time: string
   sessionID: string
   unit: string
-  anchor: string
   source: string
   advised: boolean
   pending: boolean
@@ -63,7 +62,6 @@ export function readMeterFile(path: string): MeterFile | null {
       time: typeof raw.time === "string" ? raw.time : "",
       sessionID: typeof raw.sessionID === "string" ? raw.sessionID : "",
       unit: typeof raw.unit === "string" ? raw.unit : "",
-      anchor: typeof raw.anchor === "string" ? raw.anchor : "",
       source: typeof raw.source === "string" ? raw.source : "",
       advised: raw.advised === true,
       pending: raw.pending === true,

@@ -128,7 +128,6 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
   const runtime = {
     sealRound: async () => {
       seals += 1
-      return { anchor: "A2" }
     },
     continueAfterCompaction: async () => {},
     stopOnStorageError: async () => {},
@@ -167,6 +166,20 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
     model: { list: async () => ({ data: [] }) },
     event: { subscribe: () => eventsFeed.subscribe() },
   } as unknown as PluginContext & { event: { subscribe: unknown } }
+  const block = {
+    place: async () => ({
+      kind: "placed" as const,
+      form: "unit" as const,
+      text: "",
+      bytes: 0,
+      hash: "",
+      removedParts: 0,
+      dropped: [] as string[],
+    }),
+    order: async () => "handoff",
+    invalidate: () => {},
+    bytes: () => 0,
+  }
   await registerHooks({
     ctx: ctx as never,
     config,
@@ -177,19 +190,7 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
     loop: runtime,
     replay,
     texts: { check: () => null },
-    block: {
-      place: async () => ({
-        kind: "placed",
-        form: "unit",
-        text: "",
-        bytes: 0,
-        hash: "",
-        removedParts: 0,
-        dropped: [],
-      }),
-      invalidate: () => {},
-      bytes: () => 0,
-    },
+    block,
     log: (event, data) => log.push({ event, data: data ?? {} }),
     hook: async (name, handler) => {
       handlers.set(name, handler as never)
@@ -204,6 +205,7 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
     state,
     meter,
     loop: runtime,
+    block,
     log: (event, data) => log.push({ event, data: data ?? {} }),
   })
   await tick(() => true)

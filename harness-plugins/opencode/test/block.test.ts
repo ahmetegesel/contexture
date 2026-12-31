@@ -158,6 +158,48 @@ describe("the laws block", () => {
     ])
   })
 
+  test("a fresh workspace with no AGENTS.local.md still places the block", async () => {
+    setup()
+    rmSync(join(directory, "AGENTS.local.md"))
+    const place = runtime()
+    const outcome = await place.place(event(), null)
+    expect(outcome.kind).toBe("placed")
+    if (outcome.kind !== "placed") return
+    expect(labels(outcome.text)).toEqual([
+      "ctx compose",
+      "AGENTS.generated.md (the law layer)",
+      "AGENTS.workspace.md (the shared overlay)",
+      "ctx config load",
+      "ctx help --all",
+      "ctx unit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate",
+      "boot command: ctx unit list",
+      "boot command: ctx rhythm list",
+    ])
+    expect(outcome.text).toContain(workspace)
+    expect(outcome.text).not.toContain(local)
+  })
+
+  test("a fresh workspace with both optional overlays absent still places the block", async () => {
+    setup()
+    rmSync(join(directory, "AGENTS.workspace.md"))
+    rmSync(join(directory, "AGENTS.local.md"))
+    const place = runtime()
+    const outcome = await place.place(event(), null)
+    expect(outcome.kind).toBe("placed")
+    if (outcome.kind !== "placed") return
+    expect(labels(outcome.text)).toEqual([
+      "ctx compose",
+      "AGENTS.generated.md (the law layer)",
+      "ctx config load",
+      "ctx help --all",
+      "ctx unit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate",
+      "boot command: ctx unit list",
+      "boot command: ctx rhythm list",
+    ])
+    expect(outcome.text).not.toContain("[AGENTS.workspace.md (the shared overlay)]")
+    expect(outcome.text).not.toContain("[AGENTS.local.md (the local amendment)]")
+  })
+
   test("the plugin's lines replace only the boot steps it runs, and the agent's steps stay", async () => {
     setup()
     const place = runtime()

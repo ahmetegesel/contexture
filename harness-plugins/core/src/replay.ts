@@ -34,35 +34,21 @@ export interface ReplayMessage {
 }
 
 export interface ReplayRecord {
-  version: 1
+  version: 2
   unit: string
   period: number
   start: StartKind
   complete: boolean
-  /**
-   * The second version stored a fabricated boot prefix before the agent's own
-   * first load and kept its message count here. New rows store 0; a row with a
-   * positive count is read as it was stored, for its split placement alone.
-   */
-  prefix: number
   /** The exact JSON of the fabricated message array, the period's bytes. */
   replay: string
   bytes: number
   hash: string
   recordHash: string
-  /**
-   * The record hash taken after this period's own stamp. An adoption compares
-   * it with a fresh hash, so the period's stamp is not mistaken for the agent's
-   * later writes; empty when the period is not stamped or the fetch failed.
-   */
-  sealedHash: string
   pages: number
   steps: number
   builtAt: string
-  stamped: boolean
   /** The agent's own first load call, for the suffix placement. */
   loadCall: string
-  anchor: string
 }
 
 export const REPLAY_MARKER = "[plugin replay, not your own run] "
@@ -71,13 +57,6 @@ export const CALL_LINE = REPLAY_MARKER + "this call is the plugin's replay, not 
 
 export const OPENING_LINE =
   "The harness has already run this period's boot. The tool calls and results below are the plugin's replay of that boot, not your own actions. Read them as the record's boot and continue from them."
-
-export const PRE_STAMP_LINE =
-  "The load pages in this replay were captured before this period's stamp; the record already includes it."
-
-export function openingLine(stamped: boolean): string {
-  return stamped ? OPENING_LINE + " " + PRE_STAMP_LINE : OPENING_LINE
-}
 
 export const replayKey = (sessionID: string) => "replay:" + sessionID
 
@@ -168,8 +147,6 @@ const roleOf = (message: unknown): string => {
   return ""
 }
 
-const isUser = (message: unknown) => roleOf(message) === "user"
-
 const isToolResultFor = (message: unknown, callID: string): boolean => {
   if (roleOf(message) !== "tool") return false
   const content = (message as { content?: unknown }).content
@@ -193,33 +170,14 @@ const afterToolRun = (messages: readonly unknown[], index: number): number => {
  * Known unit after a compaction, a restart, or in a lane: the opening line and
  * the whole replay go in front of the stored messages. A new session's completed
  * load names its call and the replay goes after that call's result, never before
- * the agent's own load. A row built by the second version still carries a
- * positive prefix, and its split placement is read as it was stored: the prefix
- * after the first user message and the rest after the load result. The function
- * never mutates the stored array.
+ * the agent's own load. A row from a pre-migration store is never placed. The
+ * function never mutates the stored array.
  */
 export function placeMessages(
   stored: readonly unknown[],
   fabricated: readonly ReplayMessage[],
-  prefix: number,
   loadCall: string,
 ): Placement | null {
-  if (prefix > 0) {
-    const head = fabricated.slice(0, prefix)
-    const tail = fabricated.slice(prefix)
-    const firstUser = stored.findIndex(isUser)
-    const at = firstUser < 0 ? stored.length : firstUser + 1
-    const withHead = [...stored.slice(0, at), ...head, ...stored.slice(at)]
-    if (tail.length === 0) return { messages: withHead, at, suffixAt: null }
-    const legacyAt = withHead.findIndex((message) => isToolResultFor(message, loadCall))
-    if (legacyAt < 0) return null
-    const suffixAt = afterToolRun(withHead, legacyAt)
-    return {
-      messages: [...withHead.slice(0, suffixAt), ...tail, ...withHead.slice(suffixAt)],
-      at,
-      suffixAt,
-    }
-  }
   if (loadCall !== "") {
     const loadAt = stored.findIndex((message) => isToolResultFor(message, loadCall))
     if (loadAt < 0) return null

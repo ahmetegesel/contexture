@@ -51,7 +51,7 @@ const bench = (loop: Loop, duringSave?: () => void) => {
     saveLoop: async () => {
       duringSave?.()
     },
-    watchFor: () => ({ unit: "", anchor: "", bytes: 0, steps: 0 }),
+    watchFor: () => ({ unit: "", bytes: 0, steps: 0 }),
     held: () => null,
   } as unknown as Session
   const runtime = makeLoop({
@@ -66,83 +66,23 @@ const bench = (loop: Loop, duringSave?: () => void) => {
 }
 
 describe("the seal after a kill", () => {
-  test("a prepared period is adopted with no build and no second stamp", async () => {
+  test("a prepared period is adopted on its record hash with no build and no second stamp", async () => {
     const prepared = {
-      version: 1 as const,
+      version: 2 as const,
       unit: "portable-runtime",
       period: 2,
       round: 1,
       start: "compaction" as const,
       complete: true,
-      prefix: 0,
       replay: "[]",
       bytes: 2,
       hash: "prepared-hash",
       recordHash: "prepared-record",
-      sealedHash: "prepared-sealed",
       pages: 1,
       steps: 1,
       builtAt: "2026-12-06T00:00:00.000Z",
-      stamped: true,
       loadCall: "",
-      anchor: "A7",
     }
-    let builds = 0
-    let saves = 0
-    const loop = new Loop(limits)
-    loop.state.phase = "handed"
-    loop.state.round = 1
-    loop.state.sealed = 0
-    loop.state.period = 1
-    const runtime = makeLoop({
-      ctx: {} as PluginContext,
-      config: { ...defaults, unit: "portable-runtime" },
-      run: async () => ({ code: 0, stdout: "", stderr: "" }),
-      replay: {
-        stored: async () => prepared,
-        recordHash: async () => ({ hash: "prepared-sealed", pages: 1 }),
-        buildNext: async () => {
-          builds += 1
-          return null
-        },
-      } as unknown as ReplayRuntime,
-      log: () => {},
-      session: {
-        unitOf: async () => "portable-runtime",
-        saveLoop: async () => {
-          saves += 1
-        },
-      } as unknown as Session,
-    })
-    const result = await runtime.sealRound("session", loop, "handoff-tool")
-    expect(result.anchor).toBe("A7")
-    expect(builds).toBe(0)
-    expect(saves).toBe(1)
-    expect(loop.state.sealed).toBe(1)
-  })
-
-  test("an unstamped prepared period is adopted on its sealed hash, with no build and no stamp", async () => {
-    const prepared = {
-      version: 1 as const,
-      unit: "portable-runtime",
-      period: 2,
-      round: 1,
-      start: "compaction" as const,
-      complete: true,
-      prefix: 0,
-      replay: "[]",
-      bytes: 2,
-      hash: "prepared-hash",
-      recordHash: "prepared-record",
-      sealedHash: "prepared-record",
-      pages: 1,
-      steps: 1,
-      builtAt: "2026-12-06T00:00:00.000Z",
-      stamped: false,
-      loadCall: "",
-      anchor: "A7",
-    }
-    const next = { ...prepared, period: 3, hash: "next-hash", anchor: "A9" }
     let builds = 0
     let saves = 0
     const loop = new Loop(limits)
@@ -159,7 +99,7 @@ describe("the seal after a kill", () => {
         recordHash: async () => ({ hash: "prepared-record", pages: 1 }),
         buildNext: async () => {
           builds += 1
-          return next
+          return null
         },
       } as unknown as ReplayRuntime,
       log: () => {},
@@ -171,7 +111,7 @@ describe("the seal after a kill", () => {
       } as unknown as Session,
     })
     const result = await runtime.sealRound("session", loop, "handoff-tool")
-    expect(result.anchor).toBe("A7")
+    expect(result).toBeUndefined()
     expect(builds).toBe(0)
     expect(saves).toBe(1)
     expect(loop.state.sealed).toBe(1)
@@ -180,26 +120,22 @@ describe("the seal after a kill", () => {
 
   test("a stale prepared period is rebuilt when the record moved since the kill", async () => {
     const prepared = {
-      version: 1 as const,
+      version: 2 as const,
       unit: "portable-runtime",
       period: 2,
       round: 1,
       start: "compaction" as const,
       complete: true,
-      prefix: 0,
       replay: "[]",
       bytes: 2,
       hash: "prepared-hash",
       recordHash: "prepared-record",
-      sealedHash: "prepared-sealed",
       pages: 1,
       steps: 1,
       builtAt: "2026-12-06T00:00:00.000Z",
-      stamped: true,
       loadCall: "",
-      anchor: "A7",
     }
-    const next = { ...prepared, period: 3, round: 1, hash: "next-hash", recordHash: "fresh-record", sealedHash: "next-sealed", anchor: "A9" }
+    const next = { ...prepared, period: 3, round: 1, hash: "next-hash", recordHash: "fresh-record" }
     let builds = 0
     let hashed = 0
     const events: Array<{ event: string; data: Record<string, unknown> }> = []
@@ -230,38 +166,35 @@ describe("the seal after a kill", () => {
       } as unknown as Session,
     })
     const result = await runtime.sealRound("session", loop, "handoff-tool", { force: true })
+    expect(result).toBeUndefined()
     expect(hashed).toBe(1)
     expect(builds).toBe(1)
-    expect(result.anchor).toBe("A9")
     expect(loop.state.period).toBe(3)
     const rebuilt = events.find((line) => line.event === "seal-rebuilt")
-    expect(rebuilt?.data.preparedSealedHash).toBe("prepared-sealed")
+    expect(rebuilt?.data.preparedRecordHash).toBe("prepared-record")
     expect(rebuilt?.data.freshRecordHash).toBe("fresh-record")
+    expect(rebuilt?.data).not.toHaveProperty("preparedSealedHash")
     expect(events.some((line) => line.event === "seal-adopted")).toBe(false)
   })
 
   test("a prepared period is rebuilt when the record cannot be fetched for the check", async () => {
     const prepared = {
-      version: 1 as const,
+      version: 2 as const,
       unit: "portable-runtime",
       period: 2,
       round: 1,
       start: "compaction" as const,
       complete: true,
-      prefix: 0,
       replay: "[]",
       bytes: 2,
       hash: "prepared-hash",
       recordHash: "prepared-record",
-      sealedHash: "prepared-sealed",
       pages: 1,
       steps: 1,
       builtAt: "2026-12-06T00:00:00.000Z",
-      stamped: true,
       loadCall: "",
-      anchor: "A7",
     }
-    const next = { ...prepared, period: 3, hash: "next-hash", anchor: "A9" }
+    const next = { ...prepared, period: 3, hash: "next-hash" }
     let builds = 0
     const loop = new Loop(limits)
     loop.state.phase = "handed"
@@ -287,19 +220,19 @@ describe("the seal after a kill", () => {
       } as unknown as Session,
     })
     const result = await runtime.sealRound("session", loop, "handoff-tool")
+    expect(result).toBeUndefined()
     expect(builds).toBe(1)
-    expect(result.anchor).toBe("A9")
+    expect(loop.state.period).toBe(3)
   })
 
   test("a period already placed at a no-order compaction is not adopted by the next round", async () => {
     const current = {
-      version: 1 as const,
+      version: 2 as const,
       unit: "portable-runtime",
       period: 3,
       round: 1,
       start: "compaction" as const,
       complete: true,
-      prefix: 0,
       replay: "[]",
       bytes: 2,
       hash: "current-hash",
@@ -307,11 +240,9 @@ describe("the seal after a kill", () => {
       pages: 1,
       steps: 1,
       builtAt: "2026-12-06T00:00:00.000Z",
-      stamped: true,
       loadCall: "",
-      anchor: "A7",
     }
-    const next = { ...current, period: 4, round: 2, hash: "next-hash", anchor: "A9" }
+    const next = { ...current, period: 4, round: 2, hash: "next-hash" }
     let builds = 0
     const loop = new Loop(limits)
     loop.state.phase = "handoff"
@@ -336,22 +267,20 @@ describe("the seal after a kill", () => {
       } as unknown as Session,
     })
     const result = await runtime.sealRound("session", loop, "handoff-tool")
+    expect(result).toBeUndefined()
     expect(builds).toBe(1)
-    expect(result.anchor).toBe("A9")
     expect(loop.state.period).toBe(4)
     expect(loop.state.sealed).toBe(2)
-    expect(loop.state.stamps).toBe(1)
   })
 
   test("a prepared period built at an earlier round is not adopted even while it is ahead", async () => {
     const prepared = {
-      version: 1 as const,
+      version: 2 as const,
       unit: "portable-runtime",
       period: 3,
       round: 1,
       start: "compaction" as const,
       complete: true,
-      prefix: 0,
       replay: "[]",
       bytes: 2,
       hash: "prepared-hash",
@@ -359,11 +288,9 @@ describe("the seal after a kill", () => {
       pages: 1,
       steps: 1,
       builtAt: "2026-12-06T00:00:00.000Z",
-      stamped: true,
       loadCall: "",
-      anchor: "A7",
     }
-    const next = { ...prepared, period: 4, round: 2, hash: "next-hash", anchor: "A9" }
+    const next = { ...prepared, period: 4, round: 2, hash: "next-hash" }
     let builds = 0
     const loop = new Loop(limits)
     loop.state.phase = "handoff"
@@ -388,11 +315,10 @@ describe("the seal after a kill", () => {
       } as unknown as Session,
     })
     const result = await runtime.sealRound("session", loop, "handoff-tool")
+    expect(result).toBeUndefined()
     expect(builds).toBe(1)
-    expect(result.anchor).toBe("A9")
     expect(loop.state.period).toBe(4)
     expect(loop.state.sealed).toBe(2)
-    expect(loop.state.stamps).toBe(1)
   })
 })
 

@@ -36,7 +36,6 @@ export interface Metering {
     unit: string,
     bytes: number,
     source: string,
-    anchor?: string,
   ) => Promise<WeightReading | null>
   weightGauge: (sessionID: string) => Gauge | null
   gaugeNow: (sessionID: string) => Gauge | null
@@ -130,7 +129,6 @@ export function makeMetering(deps: MeteringDeps): Metering {
     unit: string,
     bytes: number,
     source: string,
-    anchor = "",
   ): Promise<WeightReading | null> => {
     const found = roomFor(sessionID)
     if (!found) {
@@ -160,7 +158,6 @@ export function makeMetering(deps: MeteringDeps): Metering {
       time: new Date().toISOString(),
       sessionID,
       unit,
-      anchor,
       source,
       advised: loop.state.weight.advised,
       pending: loop.state.weight.pending,
@@ -175,7 +172,6 @@ export function makeMetering(deps: MeteringDeps): Metering {
       sessionID,
       unit,
       source,
-      anchor,
       bytes,
       tokens: reading.tokens,
       room: reading.room,

@@ -28,10 +28,9 @@ import { registerUnitTools } from "./unit"
  * the event stream. Each responsibility lives in its own module; this file
  * wires them.
  *
- * The plugin is inert on the new record until it is reworked: the workspace's
- * record format is read once at setup, and on the new record (or a format 1
- * workspace whose unit commands the format gate refuses) it registers only
- * one line that tells the user and the agent why, and nothing that takes over.
+ * The plugin takes over on a workspace at record format 2. On an older record
+ * format it registers only one line that names ctx migrate, and nothing that
+ * takes over.
  */
 
 export interface SetupOverrides {
@@ -111,7 +110,6 @@ export async function setupPlugin(ctx: SetupContext, overrides: SetupOverrides =
     nativeLineTokens: config.nativeLineTokens,
     prefixBytes: config.prefixBytes,
     handoffSteps: config.handoffSteps,
-    stamp: config.stamp,
     bootCommands: config.bootCommands,
     evidenceDir: config.evidenceDir,
     logPath: config.logPath,
@@ -183,10 +181,10 @@ export async function setupPlugin(ctx: SetupContext, overrides: SetupOverrides =
       // so the pre-compaction system prompt stays cache-stable.
       if (record.start !== "compaction") block.invalidate()
       const current = await session.loopFor(sessionID)
-      await meter.weigh(sessionID, current, record.unit, record.bytes, "replay", record.anchor)
+      await meter.weigh(sessionID, current, record.unit, record.bytes, "replay")
     },
   })
-  const loop = makeLoop({ ctx: ctx as unknown as PluginContext, config, replay, log, session })
+  const loop = makeLoop({ ctx: ctx as unknown as PluginContext, config, run, replay, log, session })
 
   const orderText = async (unit: string, round: number): Promise<string> => {
     const body = config.handoffOrder !== "" ? config.handoffOrder : await block.order("unit")
@@ -282,5 +280,5 @@ export async function setupPlugin(ctx: SetupContext, overrides: SetupOverrides =
 
 export default Plugin.define({
   id: "contexture.opencode",
-  setup: (ctx) => setupPlugin(ctx as unknown as SetupContext),
+  setup: (ctx: unknown) => setupPlugin(ctx as SetupContext),
 })

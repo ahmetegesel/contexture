@@ -38,7 +38,7 @@ describe("the loop state memory", () => {
     const rows = store()
     const loop = new Loop(
       { line: 1000, handoffSteps: 4, handoffTries: 1 },
-      { phase: "handoff", round: 2, anchor: "A9", sealed: 1 },
+      { phase: "handoff", round: 2, sealed: 1 },
     )
     await rememberLoop(rows, "ses_1", loop.state)
     expect(rows.rows.get(loopKey("ses_1"))).toContain('"phase":"handoff"')
@@ -46,6 +46,15 @@ describe("the loop state memory", () => {
     expect(restored?.phase).toBe("handoff")
     expect(restored?.round).toBe(2)
     expect(restored?.sealed).toBe(1)
+  })
+
+  test("a pre-migration loop row carrying an anchor still restores", async () => {
+    const rows = store({
+      [loopKey("ses_old")]: JSON.stringify({ phase: "waiting", round: 1, sealed: 0, anchor: "A9", stamps: 1 }),
+    })
+    const restored = await recallLoop(rows, "ses_old")
+    expect(restored?.phase).toBe("waiting")
+    expect(restored?.round).toBe(1)
   })
 
   test("a missing or malformed row restores nothing", async () => {

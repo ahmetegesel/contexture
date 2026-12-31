@@ -10,7 +10,7 @@
  * record hash differs from the baseline, accepts. The order repeats once, at
  * the next step or at idle, then the loop enters "native": it stops insisting
  * and leaves the compaction to OpenCode. "compacting" waits for the compaction:
- * the adapter builds the next period's replay with its stamp last, then
+ * the adapter builds the next period's replay, then
  * compacts and continues, or leaves a native compaction to write its own
  * summary. A compaction with no order before it seals a new period from
  * waiting without starting a round; the next request places that period. A
@@ -52,9 +52,7 @@ export interface LoopState {
   /** The text after /handoff, sent as the fresh period's first message once. */
   manualMessage: string
   compactions: number
-  stamps: number
   orderServed: "none" | "next-step" | "idle"
-  anchor: string
   bound: boolean
   sealed: number
   /** The last period this loop adopted or sealed; 0 before the first build. */
@@ -108,9 +106,7 @@ const initial = (): LoopState => ({
   continuationDue: false,
   manualMessage: "",
   compactions: 0,
-  stamps: 0,
   orderServed: "none",
-  anchor: "",
   bound: false,
   sealed: 0,
   period: 0,
@@ -351,9 +347,8 @@ export class Loop {
     return true
   }
 
-  stamped(anchor: string, period: number, forRound?: number): void {
-    this.state.stamps += 1
-    this.state.anchor = anchor
+  /** The period this loop adopted; it seals the round only when it is that round's own. */
+  adopted(period: number, forRound?: number): void {
     if (forRound === undefined || forRound === this.state.round) {
       this.state.sealed = this.state.round
     }
@@ -362,7 +357,7 @@ export class Loop {
 
   /**
    * The session starts a new unit: the loop begins again for the new unit's
-   * first period, with no round, no stamp, and no handoff from the old one.
+   * first period, with no round or handoff from the old one.
    */
   switched(): void {
     const s = this.state
@@ -380,7 +375,6 @@ export class Loop {
     s.continuationDue = false
     s.manualMessage = ""
     s.orderServed = "none"
-    s.anchor = ""
     s.bound = false
     s.sealed = 0
     s.period = 0
@@ -451,8 +445,8 @@ export class Loop {
 
   /**
    * A failed compaction whose stored period and record hash prove it landed
-   * returns the loop to the state after a compaction, with no new round and no
-   * second stamp. The caller has already adopted or rebuilt the period.
+   * returns the loop to the state after a compaction, with no new round. The
+   * caller has already adopted or rebuilt the period.
    */
   recovered(): boolean {
     const s = this.state

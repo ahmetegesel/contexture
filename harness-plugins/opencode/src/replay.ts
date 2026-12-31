@@ -7,7 +7,7 @@ import {
   fabricate,
   hashPages,
   hashReplay,
-  openingLine,
+  OPENING_LINE,
   placeMessages,
   replayKey,
   sha256,
@@ -28,7 +28,7 @@ import type { Session } from "./state"
  * The replayed boot's OpenCode side: build a period's fabricated record load by
  * really running its commands, store the bytes and hash in plugin storage, and
  * place them around the stored messages. The replay is the unit's load pages,
- * the rhythm in force, the tree's status, and the stamp last; the law block in
+ * the rhythm in force, and the tree's status; the law block in
  * the system prompt carries everything that is not a call the agent would make.
  * It never reads ctx's output beyond measuring, hashing, and placing it whole;
  * the only value it takes out of a command is its exit code.
@@ -142,8 +142,9 @@ const ranBootstrapFor = (result: unknown, unit: string): boolean =>
 const validRecord = (value: unknown): value is PeriodRecord => {
   if (!value || typeof value !== "object") return false
   const record = value as Record<string, unknown>
+  if ("stamped" in record || "anchor" in record || "sealedHash" in record || "prefix" in record) return false
   return (
-    record.version === 1 &&
+    record.version === 2 &&
     typeof record.unit === "string" &&
     typeof record.period === "number" &&
     record.period >= 1 &&
@@ -151,20 +152,15 @@ const validRecord = (value: unknown): value is PeriodRecord => {
     typeof record.start === "string" &&
     START_KINDS.includes(record.start as StartKind) &&
     typeof record.complete === "boolean" &&
-    typeof record.prefix === "number" &&
-    record.prefix >= 0 &&
     typeof record.replay === "string" &&
     typeof record.bytes === "number" &&
     record.bytes >= 0 &&
     typeof record.hash === "string" &&
     typeof record.recordHash === "string" &&
-    (record.sealedHash === undefined || typeof record.sealedHash === "string") &&
     typeof record.pages === "number" &&
     typeof record.steps === "number" &&
     typeof record.builtAt === "string" &&
-    typeof record.stamped === "boolean" &&
-    typeof record.loadCall === "string" &&
-    typeof record.anchor === "string"
+    typeof record.loadCall === "string"
   )
 }
 
@@ -175,15 +171,12 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
   const active = new Map<string, PeriodRecord>()
   const pendingAnchors = new Map<string, { unit: string; loadCall: string }>()
 
-  const evidence = (sessionID: string, record: ReplayRecord, stampOutput: string[] = []) => {
+  const evidence = (sessionID: string, record: ReplayRecord) => {
     if (config.evidenceDir === "") return
     try {
       const folder = isAbsolute(config.evidenceDir) ? config.evidenceDir : join(directory, config.evidenceDir)
       mkdirSync(folder, { recursive: true })
-      writeFileSync(
-        join(folder, sessionID + ".json"),
-        JSON.stringify({ sessionID, ...record, stampOutput }, null, 2) + "\n",
-      )
+      writeFileSync(join(folder, sessionID + ".json"), JSON.stringify({ sessionID, ...record }, null, 2) + "\n")
     } catch (error) {
       log("replay-evidence-failed", { sessionID, error: String(error) })
     }
@@ -208,7 +201,9 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       return null
     }
     if (!validRecord(parsed)) {
-      log("replay-malformed", { sessionID })
+      const legacy = typeof parsed === "object" && parsed !== null && (parsed as { version?: unknown }).version === 1
+      if (legacy) log("replay-legacy-rebuilt", { sessionID, version: 1 })
+      else log("replay-malformed", { sessionID })
       return null
     }
     memory.set(sessionID, parsed)
@@ -228,7 +223,6 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
   const save = async (
     sessionID: string,
     record: PeriodRecord,
-    stampOutput: string[] = [],
     options: { keepActive?: boolean } = {},
   ) => {
     memory.set(sessionID, record)
@@ -238,7 +232,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
     } catch (error) {
       log("replay-write-failed", { sessionID, period: record.period, error: String(error) })
     }
-    evidence(sessionID, record, stampOutput)
+    evidence(sessionID, record)
   }
 
   const runStep = async (argv: string[], program: "ctx" | "cat" | "git"): Promise<ReplayStep> => {
@@ -274,9 +268,8 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
     return { ok: true, steps, pages, code: 0 }
   }
 
-  const runSuffix = async (unit: string, stamp: boolean) => {
+  const runSuffix = async (unit: string) => {
     const entries: string[][] = [["ctx", "rhythm", "current", unit], ["git", "status", "-sb"]]
-    if (stamp) entries.push(["ctx", "unit", "stamp", unit])
     const steps: ReplayStep[] = []
     for (const argv of entries) {
       const kind = argv[0] === "git" ? "git" : "ctx"
@@ -300,16 +293,6 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
         textBytes: Buffer.byteLength(step.text),
       })
     })
-    const stamped = steps.find((step) => /^ctx unit stamp( |$)/.test(step.command))
-    if (stamped) {
-      log("stamp", {
-        sessionID,
-        unit,
-        period,
-        code: stamped.code,
-        stdout: stamped.stdout,
-      })
-    }
   }
 
   const buildFull = async (
@@ -332,77 +315,25 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       })
       return null
     }
-    const stamp = kind !== "lane" && config.stamp
-    const suffix = await runSuffix(unit, stamp)
+    const suffix = await runSuffix(unit)
     const steps = [...loads.steps, ...suffix]
-    const stampStep = steps.find((step) => /^ctx unit stamp( |$)/.test(step.command))
-    // A refused stamp is the record that cannot move: a closed unit refuses
-    // every write, an idle one may take the stamp, and a storage failure
-    // refuses both. When the record hashes the same as before the stamp, the
-    // period is built without it; a record that moved while the stamp was
-    // refused cannot be adopted on an unchanged hash, so the handoff stops.
-    let stamped = stamp
-    let fabricated = steps
-    let sealedHash = ""
-    if (stamp && stampStep && stampStep.code !== 0) {
-      const before = hashPages(loads.pages)
-      const after = await runLoads(unit, "baseline")
-      if (!after.ok || hashPages(after.pages) !== before) {
-        log("stamp-refused", {
-          sessionID,
-          unit,
-          period,
-          code: stampStep.code,
-          stdout: stampStep.stdout,
-          stderr: stampStep.stderr,
-          reason:
-            after.ok
-              ? "the period was not stamped and the record moved; the replay is not stored and the handoff stops"
-              : "the period was not stamped and the record could not be fetched to check it; the replay is not stored and the handoff stops",
-        })
-        return null
-      }
-      stamped = false
-      fabricated = steps.filter((step) => !/^ctx unit stamp( |$)/.test(step.command))
-      sealedHash = before
-      log("stamp-refused", {
-        sessionID,
-        unit,
-        period,
-        code: stampStep.code,
-        stdout: stampStep.stdout,
-        stderr: stampStep.stderr,
-        reason: "the record could not move; the period is stored without a stamp",
-      })
-    } else if (stamp) {
-      // The stamp moved the record; hash it again after the stamp so a later
-      // adoption compares the record the period left behind, not the one the
-      // replay was read from. A failed fetch leaves the period unadoptable.
-      const sealed = await runLoads(unit, "baseline")
-      if (sealed.ok) sealedHash = hashPages(sealed.pages)
-      else log("sealed-hash-failed", { sessionID, unit, period, code: sealed.code })
-    }
-    const messages = fabricate(fabricated, tagOf(sessionID, period), openingLine(stamped))
+    const messages = fabricate(steps, tagOf(sessionID, period), OPENING_LINE)
     const replay = fabricatedBytes(messages)
     const record: PeriodRecord = {
-      version: 1,
+      version: 2,
       unit,
       period,
       round,
       start: kind,
       complete: true,
-      prefix: 0,
       replay,
       bytes: Buffer.byteLength(replay),
       hash: hashReplay(messages),
       recordHash: hashPages(loads.pages),
-      sealedHash,
       pages: loads.pages.length,
-      steps: fabricated.length,
+      steps: steps.length,
       builtAt: now().toISOString(),
-      stamped,
       loadCall: "",
-      anchor: "",
     }
     logSteps(sessionID, unit, period, steps)
     log("replay-built", {
@@ -413,29 +344,21 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       start: kind,
       hash: record.hash,
       recordHash: record.recordHash,
-      sealedHash,
       bytes: Buffer.byteLength(record.replay),
       pages: record.pages,
       steps: record.steps,
-      stamped: record.stamped,
     })
     const keepActive = kind === "compaction" && existing !== null && existing.unit === unit
-    await save(
-      sessionID,
-      record,
-      steps.filter((step) => /^ctx unit stamp( |$)/.test(step.command)).map((step) => step.stdout),
-      { keepActive },
-    )
+    await save(sessionID, record, { keepActive })
     await deps.onBuilt?.(sessionID, record)
     return record
   }
 
   /**
    * The agent's own first load completed. Pages 2 to the last are fabricated
-   * after its real result, with the rhythm in force, the tree's status, and the
-   * stamp after them; a lane's period takes no stamp. Nothing is placed before
-   * the load. The row names the load call so every later request places the
-   * same replay after that result.
+   * after its real result, with the rhythm in force and the tree's status after
+   * them. Nothing is placed before the load. The row names the load call so
+   * every later request places the same replay after that result.
    */
   const completeNew = async (
     sessionID: string,
@@ -462,43 +385,25 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       })
       return null
     }
-    const stamp = kind !== "lane" && config.stamp
-    const suffix = await runSuffix(unit, stamp)
-    const stampStep = suffix.find((step) => /^ctx unit stamp( |$)/.test(step.command))
-    if (stamp && stampStep && stampStep.code !== 0) {
-      log("stamp-refused", {
-        sessionID,
-        unit,
-        period,
-        code: stampStep.code,
-        stdout: stampStep.stdout,
-        stderr: stampStep.stderr,
-        reason: "the period was not stamped; the replay is not stored and the session is not mapped",
-      })
-      return null
-    }
+    const suffix = await runSuffix(unit)
     const fabricatedSteps = [...loads.steps.slice(1), ...suffix]
     const messages = fabricate(fabricatedSteps, tagOf(sessionID, period) + "-b", "")
     const replay = fabricatedBytes(messages)
     const record: PeriodRecord = {
-      version: 1,
+      version: 2,
       unit,
       period,
       round: 0,
       start: kind,
       complete: true,
-      prefix: 0,
       replay,
       bytes: Buffer.byteLength(replay),
       hash: hashReplay(messages),
       recordHash: hashPages(loads.pages),
-      sealedHash: "",
       pages: loads.pages.length,
       steps: fabricatedSteps.length,
       builtAt: now().toISOString(),
-      stamped: stamp,
       loadCall,
-      anchor: "",
     }
     logSteps(sessionID, unit, record.period, fabricatedSteps, 0)
     log("replay-record", {
@@ -520,14 +425,8 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       bytes: Buffer.byteLength(record.replay),
       pages: record.pages,
       steps: record.steps,
-      stamped: record.stamped,
-      prefix: record.prefix,
     })
-    await save(
-      sessionID,
-      record,
-      fabricatedSteps.filter((step) => /^ctx unit stamp( |$)/.test(step.command)).map((step) => step.stdout),
-    )
+    await save(sessionID, record)
     await deps.onBuilt?.(sessionID, record)
     return record
   }
@@ -538,7 +437,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       log("watch-replay-failed", { sessionID, unit, code: loads.code })
       return
     }
-    const suffix = await runSuffix(unit, false)
+    const suffix = await runSuffix(unit)
     const steps = [...loads.steps, ...suffix]
     const messages = fabricate(steps, tagOf(sessionID, 1), "")
     const bytes = Buffer.byteLength(fabricatedBytes(messages))
@@ -553,7 +452,6 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       pages: loads.pages.length,
       steps: steps.length,
       composeSuppressed: true,
-      stampSuppressed: true,
     })
   }
 
@@ -617,13 +515,12 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       log("replay-unreadable", { sessionID, period: record.period, error: String(error) })
       return null
     }
-    const placed = placeMessages(event.messages, fabricated, record.prefix, record.loadCall)
+    const placed = placeMessages(event.messages, fabricated, record.loadCall)
     if (!placed) {
       log("replay-placement-missing", {
         sessionID,
         unit: record.unit,
         period: record.period,
-        prefix: record.prefix,
         loadCall: record.loadCall,
         reason: "the agent's own first load message is not in the request; acting on nothing",
       })
