@@ -17,6 +17,7 @@ const tests = fileURLToPath(new URL('..', import.meta.url));
 const workspace = resolve(tests, '..');
 const vitest = `${tests}node_modules/.bin/vitest`;
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const prerelease = process.env.VITEST_PRERELEASE === '1';
 
 let invocationEnv: NodeJS.ProcessEnv | undefined;
 
@@ -54,6 +55,11 @@ if (ceilingDir !== null) {
   process.env.CTX_TEST_CALL_LOG = ceilingDir;
   invocationEnv = { ...process.env, CTX_TEST_CALL_LOG: ceilingDir };
 }
+// the prerelease gate's two logged sets each collect the rule coverage reporter's part, and the
+// fast set clears the previous gate's parts before it starts; the report step merges them
+if (prerelease) {
+  invocationEnv = { ...(invocationEnv ?? process.env), VITEST_RULES_ACCUMULATE: '1' };
+}
 
 const printWall = (line: string, seconds: string): void => {
   process.stdout.write(`${line}\n`);
@@ -86,6 +92,7 @@ const finish = (setCode: number, wallLine: string, seconds: string): never => {
 };
 
 if (mode === 'fast') {
+  if (prerelease) rmSync(join(tests, '.reports', 'rules-runs'), { recursive: true, force: true });
   const whole = heavyFiles();
   const cases = heavyCasePatterns();
   const exclude = whole.flatMap((f) => ['--exclude', f]);

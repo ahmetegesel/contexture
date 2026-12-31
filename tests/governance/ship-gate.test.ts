@@ -14,8 +14,11 @@ const HEAVY_RUN = 'bun run test:heavy';
 const PLUGIN_RUN = 'bun run test:harness-plugins';
 const FAST_RUNNER = 'bun support/run-set.ts fast';
 const HEAVY_RUNNER = 'bun support/run-set.ts heavy';
-const FAST_CEILING_RUNNER = 'bun support/run-set.ts fast --ceiling';
-const HEAVY_CEILING_RUNNER = 'bun support/run-set.ts heavy --ceiling';
+const FORMAT_CHECK = 'cargo fmt --all --check --manifest-path ../base/Cargo.toml';
+const FAST_GATE_RUNNER = 'VITEST_PRERELEASE=1 bun support/run-set.ts fast --ceiling';
+const HEAVY_GATE_RUNNER = 'VITEST_PRERELEASE=1 bun support/run-set.ts heavy --ceiling';
+const RULES_REPORT = 'bun support/rules.ts --report';
+const OLD_FULL_RUN = 'VITEST_PRERELEASE=1 vitest run';
 const RETIRED = /tests\/(run|fast)\.sh/;
 
 const guides = (): string[] => [
@@ -33,7 +36,6 @@ const naming = (files: readonly string[], body: (f: string) => string): string[]
 // chains it, so a silent drop of a crate, a weakened flag or a moved chain reads red
 const EXTENSION_CRATES = ['ast-doc-graph', 'docs-discipline', 'toolchain-filters'] as const;
 const BASE_COMMAND = 'cargo test --locked --manifest-path ../base/Cargo.toml';
-const VITEST_COMMAND = 'VITEST_PRERELEASE=1 vitest run';
 const extensionCommand = (name: string): string =>
   `cargo test --locked --manifest-path ../extensions/${name}/rust/Cargo.toml`;
 const scripts = (): Record<string, string> => JSON.parse(read('tests/package.json')).scripts;
@@ -63,13 +65,23 @@ const chain = (script: string, want: readonly string[], label: string): string[]
   return problems;
 };
 // the base cargo, the extension crates and the fast runner are the fast set's exact chain; the
-// release gate chains the plugin suite, the base cargo, the extension crates, the logged fast set
-// with its ceiling check, the logged heavy set with its ceiling check, and the full staged run, so
-// test:fast keeps its unlogged chain and test:prerelease carries the logged gate's own order
+// release gate chains the plugin suite, the base format check once, the base cargo, the extension
+// crates, the logged fast set with its ceiling check, the logged heavy set with its ceiling check,
+// and the rule coverage report over the collected runs; the old trailing full vitest run is gone
+// because the two sets cover every case once, so test:fast keeps its unlogged chain and
+// test:prerelease carries the logged gate's own order
+const GATE_CHAIN: readonly string[] = [
+  PLUGIN_RUN,
+  FORMAT_CHECK,
+  BASE_COMMAND,
+  'bun run test:extensions',
+  FAST_GATE_RUNNER,
+  HEAVY_GATE_RUNNER,
+  RULES_REPORT,
+];
 const fastChainProblems = (script: string): string[] =>
   chain(script, [BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER], 'test:fast');
-const gateChainProblems = (script: string): string[] =>
-  chain(script, [PLUGIN_RUN, BASE_COMMAND, 'bun run test:extensions', FAST_CEILING_RUNNER, HEAVY_CEILING_RUNNER, VITEST_COMMAND], 'test:prerelease');
+const gateChainProblems = (script: string): string[] => chain(script, GATE_CHAIN, 'test:prerelease');
 const unaccountedCrates = (script: string): string[] =>
   EXTENSION_CRATES.filter((n) => !script.includes(`extensions/${n}/rust/Cargo.toml`));
 // the floor reads the crate's sources alone: a build output under target/ or dist/ never counts,
@@ -132,7 +144,7 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
   });
 
-  it('the release gate runs the plugin suite, the base cargo, the extension crates, the logged fast set with its ceiling check, the logged heavy set with its ceiling check, then the full staged suite', () => {
+  it('the release gate runs the plugin suite, the base format check once, the base cargo, the extension crates, the logged fast and heavy sets with their ceiling checks, and the rule coverage report, with no full vitest run after them', () => {
     expect(extensionProblems(extensionScript())).toEqual([]);
     expect(gateChainProblems(scripts()['test:prerelease'] ?? '')).toEqual([]);
   });
@@ -166,13 +178,31 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     const fastChain = [BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER];
     expect(fastChainProblems(fastChain.join(' && '))).toEqual([]);
     expect(fastChainProblems([FAST_RUNNER, 'bun run test:extensions', BASE_COMMAND].join(' && '))).not.toEqual([]);
-    const gate = [PLUGIN_RUN, BASE_COMMAND, 'bun run test:extensions', FAST_CEILING_RUNNER, HEAVY_CEILING_RUNNER, VITEST_COMMAND];
+    const gate = [...GATE_CHAIN];
     expect(gateChainProblems(gate.join(' && '))).toEqual([]);
     expect(gateChainProblems([...gate].reverse().join(' && '))).not.toEqual([]);
     expect(gateChainProblems(`${gate.join(' && ')} || true`)).not.toEqual([]);
-    // the unlogged chain and the ceiling-less logged runners no longer pass the release pin
-    expect(gateChainProblems([PLUGIN_RUN, FAST, HEAVY_RUN, VITEST_COMMAND].join(' && '))).not.toEqual([]);
-    expect(gateChainProblems([PLUGIN_RUN, BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER, HEAVY_RUNNER, VITEST_COMMAND].join(' && '))).not.toEqual([]);
+    // the old trailing full vitest run brought back reads red
+    expect(gateChainProblems([...gate, OLD_FULL_RUN].join(' && '))).not.toEqual([]);
+    // a stage dropped reads red, the format check among them
+    gate.forEach((c, i) => {
+      const dropped = gate.filter((_, j) => j !== i);
+      expect(gateChainProblems(dropped.join(' && ')), `dropped stage ${i}: ${c}`).not.toEqual([]);
+    });
+    expect(gateChainProblems(gate.filter((c) => c !== FORMAT_CHECK).join(' && '))).not.toEqual([]);
+    // the format check doubled reads red
+    expect(gateChainProblems([...gate, FORMAT_CHECK].join(' && '))).not.toEqual([]);
+    expect(gateChainProblems([gate[0]!, FORMAT_CHECK, FORMAT_CHECK, ...gate.slice(2)].join(' && '))).not.toEqual([]);
+    // the ceiling checks changed reads red
+    expect(gateChainProblems(gate.map((c) => (c === FAST_GATE_RUNNER ? FAST_RUNNER : c)).join(' && '))).not.toEqual([]);
+    expect(gateChainProblems(gate.map((c) => (c === HEAVY_GATE_RUNNER ? HEAVY_RUNNER : c)).join(' && '))).not.toEqual([]);
+    expect(gateChainProblems(gate.map((c) => (c === FAST_GATE_RUNNER ? 'VITEST_PRERELEASE=1 bun support/run-set.ts fast' : c)).join(' && '))).not.toEqual([]);
+    expect(gateChainProblems(gate.map((c) => (c === HEAVY_GATE_RUNNER ? 'VITEST_PRERELEASE=1 bun support/run-set.ts heavy' : c)).join(' && '))).not.toEqual([]);
+    expect(gateChainProblems(gate.map((c) => (c === FAST_GATE_RUNNER ? 'VITEST_PRERELEASE=1 bun support/run-set.ts fast --ceiling=x' : c)).join(' && '))).not.toEqual([]);
+    // the unlogged chain, the ceiling-less logged runners and the old chain no longer pass the release pin
+    expect(gateChainProblems([PLUGIN_RUN, FAST, HEAVY_RUN, OLD_FULL_RUN].join(' && '))).not.toEqual([]);
+    expect(gateChainProblems([PLUGIN_RUN, FORMAT_CHECK, BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER, HEAVY_RUNNER, RULES_REPORT].join(' && '))).not.toEqual([]);
+    expect(gateChainProblems([PLUGIN_RUN, BASE_COMMAND, 'bun run test:extensions', FAST_GATE_RUNNER, HEAVY_GATE_RUNNER, OLD_FULL_RUN].join(' && '))).not.toEqual([]);
     expect(heavyProblems([{ file: 'drivers/no-such.test.ts', project: 'drivers', why: 'planted' }])).not.toEqual([]);
     expect(heavyProblems([{ ...HEAVY[0]!, cases: ['no case carries this fragment'] }])).not.toEqual([]);
     expect(buildOutput(join(ROOT, 'extensions/toolchain-filters/rust/target/debug/planted.rs'))).toBe(true);

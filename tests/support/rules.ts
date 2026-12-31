@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Reporter, TestModule, TestRunEndReason, Vitest } from 'vitest/node';
 import { fileKey } from './keys';
 import { ROOT } from './root';
@@ -301,6 +302,86 @@ export function render(c: Coverage): string[] {
   ];
 }
 
+const PARTS_DIR = join(ROOT, 'tests', '.reports', 'rules-runs');
+
+type TestRef = { project: string; moduleId: string };
+
+type CollectedPart = {
+  options: RulesOptions;
+  reason: TestRunEndReason;
+  runningProjects: string[];
+  specs: TestRef[];
+  ran: TestRef[];
+  tests: Tested[];
+};
+
+// The release gate runs the two logged sets instead of one full vitest run, so each run's
+// reporter writes its own part under .reports/rules-runs and this merges every part into the one
+// report the old whole-suite run printed: executed cases stay executed, a skipped copy of an
+// executed case in a name-pattern run folds away, and completeness is judged over the union of
+// projects, files and run ends rather than over any single partial run.
+export async function reportCollected(partsDir = PARTS_DIR): Promise<string[]> {
+  if (!existsSync(partsDir)) return ['rules: no report: no collected runs'];
+  const files = readdirSync(partsDir).filter((f) => f.endsWith('.json')).sort();
+  if (files.length === 0) return ['rules: no report: no collected runs'];
+  const parts = files.map((f) => JSON.parse(readFileSync(join(partsDir, f), 'utf8')) as CollectedPart);
+  const options = parts[0]!.options;
+  const written = `rules: written to ${options.outputFile}`;
+  const keyOf = (t: Tested): string => `${t.where}\u0000${t.suite === true ? 'suite' : 'test'}\u0000${t.name}`;
+  const allTests = parts.flatMap((p) => p.tests);
+  const executed = new Set(allTests.filter((t) => t.state !== 'skipped').map(keyOf));
+  const seenSkipped = new Set<string>();
+  const tests: Tested[] = [];
+  for (const t of allTests) {
+    if (t.state !== 'skipped') {
+      tests.push(t);
+      continue;
+    }
+    const key = keyOf(t);
+    if (executed.has(key) || seenSkipped.has(key)) continue;
+    seenSkipped.add(key);
+    tests.push(t);
+  }
+  const partial: string[] = [];
+  const running = new Set(parts.flatMap((p) => p.runningProjects));
+  const absent = options.projects.filter((p) => !running.has(p));
+  if (absent.length > 0) partial.push(`the projects ${absent.join(', ')} did not run`);
+  const specKey = (r: TestRef): string => `${r.project}\u0000${r.moduleId}`;
+  const specKeys = new Set(parts.flatMap((p) => p.specs.map(specKey)));
+  const ranKeys = new Set(parts.flatMap((p) => p.ran.map(specKey)));
+  const unrun = [...specKeys].filter((k) => !ranKeys.has(k));
+  if (unrun.length > 0) partial.push(`${unrun.length} test files did not run`);
+  const ended = [...new Set(parts.map((p) => p.reason).filter((r) => r !== 'passed'))];
+  for (const reason of ended) partial.push(`the run ended ${reason}`);
+  const corpus = await readCorpus(resolve(process.env[CORPUS_ROOT_ENV] || ROOT));
+  mkdirSync(dirname(options.outputFile), { recursive: true });
+  if ('need' in corpus) {
+    writeFileSync(options.outputFile, `${JSON.stringify({ status: 'skipped', need: corpus.need }, null, 1)}\n`);
+    return [`rules: skipped, needs ${corpus.need}`, written];
+  }
+  const table = reasonsTable(readFileSync(options.reasons, 'utf8'));
+  const result = coverage(tests, corpus, table, partial, rustCitations(corpus.root));
+  writeFileSync(options.outputFile, `${JSON.stringify(result, null, 1)}\n`);
+  return [...render(result), written];
+}
+
+const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (invokedDirectly) {
+  if (process.argv[2] === '--report') {
+    void reportCollected()
+      .then((lines) => {
+        process.stdout.write(`\n${lines.join('\n')}\n`);
+      })
+      .catch((e: unknown) => {
+        process.stderr.write(`rules: no report: ${e instanceof Error ? e.message : String(e)}\n`);
+        process.exitCode = 1;
+      });
+  } else {
+    process.stderr.write('usage: bun support/rules.ts --report\n');
+    process.exit(2);
+  }
+}
+
 export default class Rules implements Reporter {
   private vitest: Vitest | undefined;
   private corpus: Promise<Corpus | Need> = Promise.resolve({ need: 'the reporter to be initialized' });
@@ -309,10 +390,20 @@ export default class Rules implements Reporter {
 
   onInit(vitest: Vitest): void {
     this.vitest = vitest;
-    this.corpus = readCorpus(resolve(process.env[CORPUS_ROOT_ENV] || ROOT));
+    if (process.env.VITEST_RULES_ACCUMULATE !== '1') {
+      this.corpus = readCorpus(resolve(process.env[CORPUS_ROOT_ENV] || ROOT));
+    }
   }
 
   async onTestRunEnd(modules: ReadonlyArray<TestModule>, _errors: unknown, reason: TestRunEndReason): Promise<void> {
+    if (process.env.VITEST_RULES_ACCUMULATE === '1') {
+      try {
+        await this.collect(modules, reason);
+      } catch (e) {
+        process.stderr.write(`rules: collect failed: ${e instanceof Error ? e.message : String(e)}\n`);
+      }
+      return;
+    }
     let lines: string[];
     try {
       lines = await this.report(modules, reason);
@@ -320,6 +411,28 @@ export default class Rules implements Reporter {
       lines = [`rules: no report: ${e instanceof Error ? e.message : String(e)}`];
     }
     process.stdout.write(`\n${lines.join('\n')}\n`);
+  }
+
+  private testsFrom(modules: ReadonlyArray<TestModule>): Tested[] {
+    return modules.flatMap((m) => [
+      ...[...m.children.allSuites()].map((s) => ({ where: `${m.project.name} ${m.relativeModuleId} > ${s.fullName}`, name: s.name, state: s.state(), suite: true })),
+      ...[...m.children.allTests()].map((t) => ({ where: `${m.project.name} ${m.relativeModuleId} > ${t.fullName}`, name: t.name, state: t.result().state })),
+    ]);
+  }
+
+  private async collect(modules: ReadonlyArray<TestModule>, reason: TestRunEndReason): Promise<void> {
+    const specs = (await this.vitest?.globTestSpecifications()) ?? [];
+    const part: CollectedPart = {
+      options: this.options,
+      reason,
+      runningProjects: this.vitest?.projects.map((p) => p.name) ?? [],
+      specs: specs.map((s) => ({ project: s.project.name, moduleId: s.moduleId })),
+      ran: modules.map((m) => ({ project: m.project.name, moduleId: m.moduleId })),
+      tests: this.testsFrom(modules),
+    };
+    mkdirSync(PARTS_DIR, { recursive: true });
+    const name = `part-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`;
+    writeFileSync(join(PARTS_DIR, name), `${JSON.stringify(part)}\n`);
   }
 
   private async partial(modules: ReadonlyArray<TestModule>, reason: TestRunEndReason): Promise<string[]> {
@@ -344,10 +457,7 @@ export default class Rules implements Reporter {
       writeFileSync(this.options.outputFile, `${JSON.stringify({ status: 'skipped', need: corpus.need }, null, 1)}\n`);
       return [`rules: skipped, needs ${corpus.need}`, written];
     }
-    const tests: Tested[] = modules.flatMap((m) => [
-      ...[...m.children.allSuites()].map((s) => ({ where: `${m.project.name} ${m.relativeModuleId} > ${s.fullName}`, name: s.name, state: s.state(), suite: true })),
-      ...[...m.children.allTests()].map((t) => ({ where: `${m.project.name} ${m.relativeModuleId} > ${t.fullName}`, name: t.name, state: t.result().state })),
-    ]);
+    const tests: Tested[] = this.testsFrom(modules);
     const table = reasonsTable(readFileSync(this.options.reasons, 'utf8'));
     // the crate side is read beside the corpus, never from the live drawer's record: the ids are
     // the Rust sources' own doc comments, and they stay named as crate-owned, not as passes

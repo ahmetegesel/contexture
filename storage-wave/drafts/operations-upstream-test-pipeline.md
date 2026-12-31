@@ -2,9 +2,12 @@
 
 Target: `workspace/operations` test entry `Run the upstream test pipeline` (detail field).
 
-Reason: the release gate's exact chain is now `bun run test:harness-plugins && cargo test --locked
---manifest-path ../base/Cargo.toml && bun run test:extensions && bun support/run-set.ts fast
---ceiling && bun support/run-set.ts heavy --ceiling && VITEST_PRERELEASE=1 vitest run`; the
+Reason: the release gate's exact chain is now `bun run test:harness-plugins && cargo fmt --all
+--check --manifest-path ../base/Cargo.toml && cargo test --locked --manifest-path ../base/Cargo.toml
+&& bun run test:extensions && VITEST_PRERELEASE=1 bun support/run-set.ts fast --ceiling &&
+VITEST_PRERELEASE=1 bun support/run-set.ts heavy --ceiling && bun support/rules.ts --report`, so
+every vitest case runs once (the two logged sets cover it, the trailing full vitest run is gone)
+and the rule id coverage report still prints from the merged parts; the
 hosted test legs start on a pull request alone: on Linux alone they run clippy, cargo test,
 build ctx and every vitest project (the hosted macOS row is dropped; macOS on ARM is verified on
 this Mac alone), and on Windows four rows run the native core's 14 projects in four steps on each

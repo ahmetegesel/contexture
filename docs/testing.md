@@ -439,10 +439,16 @@ upward; a README-figure test compares the ledger's two-bases paragraph to the li
 in `tests/governance/ceiling.test.ts`, so every task gate's governance run and the release gate
 cover them (the governance project is 50 files and 1027 tests at this change). Every
 later task's logged fast proof run adds `bun tests/support/ceiling.ts --check --set=everyday
---log=<dir>`; the release gate starts with the `harness-plugins` bun suite and its exact chain is `bun run test:harness-plugins && cargo test --locked --manifest-path ../base/Cargo.toml && bun run test:extensions && bun support/run-set.ts fast --ceiling && bun support/run-set.ts heavy --ceiling && VITEST_PRERELEASE=1 vitest run`,
-where each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/release-gate/<fast|heavy>`,
+--log=<dir>`; the release gate starts with the `harness-plugins` bun suite and its exact chain is `bun run test:harness-plugins && cargo fmt --all --check --manifest-path ../base/Cargo.toml && cargo test --locked --manifest-path ../base/Cargo.toml && bun run test:extensions && VITEST_PRERELEASE=1 bun support/run-set.ts fast --ceiling && VITEST_PRERELEASE=1 bun support/run-set.ts heavy --ceiling && bun support/rules.ts --report`,
+where the format check runs once over the base crates, each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/release-gate/<fast|heavy>`,
 cleans its log layout, runs the set, and runs the ceiling check for `everyday` (fast) or `release`
-(heavy), a red stage keeping its own exit code over a green check. `tests/governance/ship-gate.test.ts` pins that chain and `tests/package.json` carries
+(heavy), a red stage keeping its own exit code over a green check, and the two logged sets run with
+`VITEST_PRERELEASE=1` so the rule id coverage reporter collects each run's part under
+`.reports/rules-runs/`: the fast runner clears the parts of an earlier gate before it starts, the
+heavy runner adds its parts, and `bun support/rules.ts --report` merges them, writes
+`.reports/rules.json`, and prints the rule id coverage report as the gate's last step. The two sets
+together run every vitest case once, so no full vitest run follows them; on a worktree with no live
+drawer the report prints `skipped` naming the need, as the old whole-suite run did. `tests/governance/ship-gate.test.ts` pins that chain and `tests/package.json` carries
 it. Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no logging, since
 logging is an overlay. `bun tests/support/counter-check.ts <log>` reads a logged run's worker
 files and exits 0 with `counter: ok (<N> calls, <C> covered calls, <E> storage entries, <H>
