@@ -1077,6 +1077,25 @@ fn wait_let_go_and_wait_update_parts_and_closed_wait() {
             "what: \"old\"\nread_at: \"unit#u/wait/w3\"\n",
         ),
     );
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordWaitUpdate,
+            &["u", "w1"],
+            &[
+                ("part", Some("for")),
+                ("replace", Some("the")),
+                ("with", Some("a")),
+                ("changed", Some("wording")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: wait update: the text to replace stands more than once in for of unit#u/wait/w1; read it whole (ctx unit get unit#u/wait/w1)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
     let job = job_of(
         Job::RecordWaitUpdate,
         &["u", "w3"],
@@ -2218,6 +2237,25 @@ fn finding_update_refs_take_add_and_replace_and_check_each_address() {
     assert_eq!(
         line,
         "refused: finding update: the text to replace is not in refs of unit#team-handbook/finding/HOLIDAY_DAYS; read it whole (ctx unit get unit#team-handbook/finding/HOLIDAY_DAYS)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some("statement")),
+                ("replace", Some("a")),
+                ("with", Some("o")),
+                ("changed", Some("wording")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: finding update: the text to replace stands more than once in statement of unit#team-handbook/finding/HOLIDAY_DAYS; read it whole (ctx unit get unit#team-handbook/finding/HOLIDAY_DAYS)"
     );
     assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
 }

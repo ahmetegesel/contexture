@@ -1498,6 +1498,23 @@ pub mod unit_text {
             cat(&[b"read it whole (ctx unit get ", address, b")"]),
         )
     }
+    pub fn update_stretch_repeated(
+        act: &[u8],
+        part: &[u8],
+        of: &[u8],
+        address: &[u8],
+    ) -> RefusalText {
+        rt(
+            act,
+            cat(&[
+                b"the text to replace stands more than once in ",
+                part,
+                b" of ",
+                of,
+            ]),
+            cat(&[b"read it whole (ctx unit get ", address, b")"]),
+        )
+    }
     pub fn scope_part_of_missing(act: &[u8], value: &[u8], unit: &[u8]) -> RefusalText {
         rt(
             act,

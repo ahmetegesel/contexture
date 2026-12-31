@@ -725,6 +725,121 @@ fn unit_update_pinned_objective_add_and_trace() {
 }
 
 #[test]
+fn unit_update_refuses_a_stretch_standing_more_than_once_and_keeps_once_and_missing() {
+    // a part holding the stretch twice refuses, naming the part, and plans nothing
+    let mut fake = Fake::new();
+    let before = unit_record("u", "Ship a door and another door", "active", "");
+    fake.put("u", &before);
+    let job = unit_job(
+        Job::RecordUnitUpdate,
+        &["u"],
+        &[
+            ("part", Some("objective")),
+            ("replace", Some("door")),
+            ("with", Some("gate")),
+            ("changed", Some("the door moved")),
+        ],
+    );
+    let (d, _) = run(&fake, job);
+    match d {
+        Decision::Refused(r) => {
+            assert_eq!(
+                refusal_line(&r),
+                "refused: update: the text to replace stands more than once in objective of unit u; read it whole (ctx unit get unit#u)"
+            );
+            assert_eq!(r.code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+        }
+        other => panic!(
+            "a stretch standing twice must refuse at the decision; got {}",
+            describe(&other)
+        ),
+    }
+    // nothing written, no trace, no version rise: the stored bytes stand untouched
+    assert_eq!(
+        fake.keys
+            .get(b"u".as_slice())
+            .map(|v| String::from_utf8_lossy(v).to_string())
+            .unwrap_or_default(),
+        before
+    );
+
+    // two overlapping matches count as two
+    let mut overlap = Fake::new();
+    overlap.put("u", &unit_record("u", "aaa", "active", ""));
+    let (line, code) = refused(
+        &overlap,
+        unit_job(
+            Job::RecordUnitUpdate,
+            &["u"],
+            &[
+                ("part", Some("objective")),
+                ("replace", Some("aa")),
+                ("with", Some("b")),
+                ("changed", Some("the letters moved")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: update: the text to replace stands more than once in objective of unit u; read it whole (ctx unit get unit#u)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    // a stretch standing once lands byte for byte as today
+    let mut once = Fake::new();
+    once.put("u", &unit_record("u", "Ship the door", "active", ""));
+    let job = unit_job(
+        Job::RecordUnitUpdate,
+        &["u"],
+        &[
+            ("part", Some("objective")),
+            ("replace", Some("door")),
+            ("with", Some("gate")),
+            ("changed", Some("the door moved")),
+        ],
+    );
+    let (plan, data, job) = planned(&once, job);
+    assert_eq!(
+        put_value(&plan, "u").expect("unit put"),
+        "title: \"u\"\nobjective: \"Ship the gate\"\nstatus: \"active\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"changed\"\n_version: \"2\"\n"
+    );
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(traces[0].contains("part: \"objective (exact stretch)\"\n"));
+    assert!(traces[0].contains("why: \"the door moved\"\n"));
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => assert!(
+            String::from_utf8(out).unwrap().starts_with(
+                "updated unit#u, part objective: changed: the door moved\n  before: Ship the door\n  now: Ship the gate\n"
+            )
+        ),
+        other => panic!("{other:?}"),
+    }
+
+    // a missing stretch refuses as today
+    let mut missing = Fake::new();
+    missing.put("u", &unit_record("u", "Ship the door", "active", ""));
+    let (line, code) = refused(
+        &missing,
+        unit_job(
+            Job::RecordUnitUpdate,
+            &["u"],
+            &[
+                ("part", Some("objective")),
+                ("replace", Some("not there")),
+                ("with", Some("x")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: update: the text to replace is not in objective of unit u; read it whole (ctx unit get unit#u)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
+#[test]
 fn unit_update_closed_only_wrong_and_part_refusals() {
     let mut fake = Fake::new();
     fake.put(

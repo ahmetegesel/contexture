@@ -2015,6 +2015,8 @@ pub enum RefusalKind {
     RecordRemovalNoReason,
     /// `the text to replace is not in <part>`.
     RecordStretchMissing { part: Bytes },
+    /// `the text to replace stands more than once in <part>`.
+    RecordStretchRepeated { part: Bytes },
     /// A step-five record command's refusal: the act label, the why sentence, and the next
     /// command hint, rendered `refused: <act>: <why>; <next>` with no code suffix.
     RecordCommand { act: Bytes, why: Bytes, next: Bytes },

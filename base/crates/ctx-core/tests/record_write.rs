@@ -1270,6 +1270,131 @@ fn the_three_granular_forms_work_over_stored_text_and_name_their_part_label() {
 }
 
 #[test]
+fn a_stretch_found_more_than_once_refuses_in_granular_replace_and_plan() {
+    let decl = scope_decl();
+    let old = b"objective: \"Ship the door\"\nstatus: \"in_hand\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    // a stretch standing once lands byte for byte as today
+    let once = replace_stretch(
+        old,
+        &decl,
+        b"objective",
+        b"door",
+        b"gate",
+        ChangeFacts::default(),
+    )
+    .expect("a stretch standing once replaces");
+    assert_eq!(once.part, b"objective (exact stretch)".to_vec());
+    assert_eq!(
+        once.content,
+        b"objective: \"Ship the gate\"\nstatus: \"in_hand\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+            .to_vec()
+    );
+    // a missing stretch refuses as today
+    match replace_stretch(
+        old,
+        &decl,
+        b"objective",
+        b"not there",
+        b"x",
+        ChangeFacts::default(),
+    ) {
+        Err(GranularError::StretchMissing { part, stretch }) => {
+            assert_eq!(part, b"objective".to_vec());
+            assert_eq!(stretch, b"not there".to_vec());
+        }
+        other => panic!("expected stretch missing, got {other:?}"),
+    }
+    // a part holding the stretch twice refuses, naming the part
+    let twice = b"objective: \"Ship a door and another door\"\nstatus: \"in_hand\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    match replace_stretch(
+        twice,
+        &decl,
+        b"objective",
+        b"door",
+        b"gate",
+        ChangeFacts::default(),
+    ) {
+        Err(GranularError::StretchRepeated { part, stretch }) => {
+            assert_eq!(part, b"objective".to_vec());
+            assert_eq!(stretch, b"door".to_vec());
+        }
+        other => panic!("expected stretch repeated, got {other:?}"),
+    }
+    // the same through apply_form
+    match apply_form(
+        twice,
+        &decl,
+        Form::Replace {
+            part: b"objective",
+            old: b"door",
+            with: b"gate",
+        },
+        ChangeFacts::default(),
+    ) {
+        Err(GranularError::StretchRepeated { part, stretch }) => {
+            assert_eq!(part, b"objective".to_vec());
+            assert_eq!(stretch, b"door".to_vec());
+        }
+        other => panic!("expected stretch repeated, got {other:?}"),
+    }
+    // two overlapping matches count as two
+    let overlap = b"objective: \"aaa\"\nstatus: \"in_hand\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    match replace_stretch(
+        overlap,
+        &decl,
+        b"objective",
+        b"aa",
+        b"b",
+        ChangeFacts::default(),
+    ) {
+        Err(GranularError::StretchRepeated { part, stretch }) => {
+            assert_eq!(part, b"objective".to_vec());
+            assert_eq!(stretch, b"aa".to_vec());
+        }
+        other => panic!("expected overlapping matches to count as two: {other:?}"),
+    }
+    // the plan refuses with ERR_INVALID_ARGUMENT, nothing planned, no trace, no version rise
+    let data = data_for(&[]);
+    let w = RecordWrite {
+        module: b"unit",
+        record_name: b"alpha/scope/begin-the-work",
+        decl: &decl,
+        ref_fields: &[],
+        old: Some(twice),
+        removal: None,
+        proposal: Proposal::Granular(GranularForm::Replace {
+            part: b"objective",
+            old: b"door",
+            with: b"gate",
+        }),
+        how: Some(Change::Changed),
+        why: Some(b"the door moved"),
+        part: None,
+        caller: None,
+        unit: Some(b"alpha"),
+        scope: Some(b"alpha/scope/begin-the-work"),
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Omitted,
+    };
+    let r = match plan_record(&data, &w) {
+        Outcome::Planned(p) => panic!(
+            "a repeated stretch must refuse at the plan, not write {} actions",
+            p.actions.len()
+        ),
+        Outcome::Refused(r) => r,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RecordStretchRepeated {
+            part: b"objective".to_vec()
+        }
+    );
+}
+
+#[test]
 fn a_granular_plan_carries_the_forms_part_label_and_one_trace() {
     let decl = scope_decl();
     let data = data_for(&[]);

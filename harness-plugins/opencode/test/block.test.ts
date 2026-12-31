@@ -405,4 +405,18 @@ describe("the request carriers", () => {
     expect(await place.place(request, null)).toEqual({ kind: "held", text: "handoff" })
     expect(request.system).toHaveLength(0)
   })
+
+  test("the handoff line carries the law's ask and check before the call of contexture_handoff", () => {
+    const line = handoffLine()
+    const ask =
+      "the gaps close now, never after compaction, and while the context is still full improve the quality and fix what was missed"
+    const check = "ctx unit check <unit> exits clean"
+    const call = "call contexture_handoff once when the handoff's writes are done"
+    expect(HELD_HANDOFF.text).toContain(ask)
+    expect(HELD_HANDOFF.text).toContain(check)
+    expect(line).toContain(ask)
+    expect(line).toContain(check)
+    expect(line).toContain(call)
+    expect(line.indexOf(ask)).toBeLessThan(line.indexOf(call))
+  })
 })

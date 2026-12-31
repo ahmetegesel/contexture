@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, mock, test } from "bun:test"
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { INERT_LINE } from "../../core/src/lines"
+import { INERT_LINE, heldLine } from "../../core/src/lines"
 import { CURRENT_RECORD_FORMAT, recordFormatOf, recordSwitch } from "../src/inert"
 
 /**
@@ -216,7 +216,7 @@ describe("the record format reading", () => {
     expect(rec.runCalls).toEqual([["unit", "list"]])
   })
 
-  test("format 1 under the old ctx answers the unit commands, so the old behaviour stays", async () => {
+  test("format 1 under the older ctx answers the unit commands, so the switch does not go inert", async () => {
     const one = workspace("switch-one-old", "record.format: 1\n")
     const rec = recorder()
     const answer = await recordSwitch(one, fakeRun(rec, 0))
@@ -268,5 +268,30 @@ describe("the plugin on the new record", () => {
     expect(INERT_LINE).toContain("until it is reworked")
     expect(INERT_LINE).toContain("takes over nothing")
     expect(INERT_LINE).toContain("OpenCode's own compaction runs as without the plugin")
+  })
+
+  test("format 1 under an older ctx fails the held text check and the session is held with one line", async () => {
+    const one = workspace("setup-one-old", "record.format: 1\n")
+    writeFileSync(join(one, "AGENTS.md"), "# an older loader\n  an old rule\n")
+    writeFileSync(join(one, "AGENTS.generated.md"), "@laws\n  an old law line\n")
+    const rec = recorder()
+    const dispose = await loaded.setupPlugin(contextOf(one, rec), { run: fakeRun(rec, 0) })
+    expect(rec.runCalls).toEqual([["unit", "list"]])
+    expect(rec.tools.length).toBeGreaterThan(0)
+    const event = {
+      sessionID: "session-old-record",
+      system: [{ type: "text", text: "the system prompt" }],
+      messages: [{ id: "msg_user", role: "user", content: [{ type: "text", text: "hello" }] }],
+      options: {},
+    }
+    const before = JSON.stringify(event)
+    const hook = rec.hooks.get("context")
+    expect(hook).toBeDefined()
+    await hook?.(event)
+    expect(rec.sent).toHaveLength(1)
+    expect(rec.sent[0].text).toBe(heldLine("loader"))
+    expect(rec.sent[0].metadata?.reason).toBe("text-loader")
+    expect(JSON.stringify(event)).toBe(before)
+    dispose()
   })
 })

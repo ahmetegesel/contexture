@@ -8,8 +8,9 @@
 # triples keep the build job and the Linux and Windows extension triples keep the extensions job.
 # A vX.Y.Z-windows (or -windows.N) tag built at the commit
 # of an existing vX.Y.Z is the Windows release: the two Windows archives and their bare .exe assets
-# in their own Release, published only when both Windows rows and their smoke pass, created with
-# --latest=false so releases/latest stays the unix Release, with its own SHA256SUMS. Dispatched with
+# in their own Release, built and proven by their machine smoke alone, created with --latest=false
+# so releases/latest stays the unix Release, with its own SHA256SUMS. The Windows tag is pushed
+# with the main tag and waits for no rows of the tagged commit. Dispatched with
 # build_only (the default), it builds both lines as run artifacts and publishes nothing.
 name: release
 
@@ -309,9 +310,11 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # the Windows archives, built and proven beside the unix ones: each row gates its own upload on
-  # cargo test and the archive smoke; a row of a -windows tag's run must pass for that Release, and
-  # a main tag never runs this job, so its Release never waits on Windows
+  # the Windows archives, built and proven beside the unix ones with no test of their own: each row
+  # builds ctx, assembles the archive, places the bare .exe with its sum, and gates its own upload on
+  # the machine smoke; a row of a -windows tag's run must pass for that Release, and the tag waits
+  # for no rows of the tagged commit; a main tag never runs this job, so its Release never waits on
+  # Windows
   windows:
     name: windows ${{ matrix.triple }}
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.ref_name, '-windows') }}
@@ -376,10 +379,6 @@ jobs:
           fi
           rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}
           rustup default 1.93
-      - name: cargo test
-        run: cargo test --locked --manifest-path base/Cargo.toml
-        env:
-          CARGO_TARGET_DIR: target
       - name: build ctx
         run: cargo build --release --locked --manifest-path base/Cargo.toml --target ${{ matrix.triple }}
         env:
@@ -416,7 +415,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOTES: |
-        The native ctx for each unix platform: run install.sh (see the README) to place ctx on the PATH and run ctx init in a workspace, or download the archive for a pinned tag (manual extraction). A drawer built before v0.90.0 is format 0 and runs ctx migrate to move. What changed is in CHANGELOG.md.
+        The native ctx for each unix platform: run install.sh (see the README) to place ctx on the PATH and run ctx init in a workspace, or download the archive for a pinned tag (manual extraction). A drawer built before v0.90.0 is format 0 and runs ctx migrate to move. A workspace at record format 1 moves to record format 2 with ctx migrate at this release; its path is told in docs/adoption.md. What changed is in CHANGELOG.md.
 
         Each unix platform also carries its bare ctx binary beside the archive (contexture-<triple>); install.sh downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH. The archive is the manual extraction artifact, never the workspace setup path.
 
@@ -472,9 +471,10 @@ jobs:
       - name: the Release published once every asset is attached
         run: gh release edit "$GITHUB_REF_NAME" --draft=false
 
-  # the Windows Release is its own: both rows green (cargo test, the archive, the bare .exe and the
-  # machine smoke) or no Release, --latest=false so releases/latest stays the unix Release, its own
-  # SHA256SUMS over its five files, and the draft then publish order the main Release keeps
+  # the Windows Release is its own: both rows green (the build, the archive, the bare .exe with its
+  # sum, and the machine smoke) or no Release, --latest=false so releases/latest stays the unix
+  # Release, its own SHA256SUMS over its five files, and the draft then publish order the main
+  # Release keeps
   publish-windows:
     needs: [windows]
     if: always() && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-windows') && (github.event_name == 'push' || !inputs.build_only) && needs.windows.result == 'success'

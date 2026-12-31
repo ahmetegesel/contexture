@@ -9,7 +9,7 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, text } from './walk';
 
-type Step = { uses?: string; run?: string; if?: string; 'timeout-minutes'?: number; env?: Record<string, string>; with?: Record<string, unknown> };
+type Step = { name?: string; uses?: string; run?: string; if?: string; 'timeout-minutes'?: number; env?: Record<string, string>; with?: Record<string, unknown> };
 type Job = {
   'runs-on'?: string;
   'timeout-minutes'?: number;
@@ -101,10 +101,11 @@ function platforms(w: Workflow): string[] {
   return out;
 }
 
-// the Windows archives line: the two Windows triples on their runners, cargo test, the archive,
-// the bare .exe and the machine smoke before the upload, on a -windows tag or a dispatch alone;
-// the main tag never runs the job, and the tag check strips the -windows suffix so the tag names
-// the base version; a guard reads the base tag's tree and refuses an extensions/ difference
+// the Windows archives line: the two Windows triples on their runners, with no cargo test, in the
+// linear order build ctx, assemble the archive, place the bare .exe with its sum, run the machine
+// smoke, and upload, on a -windows tag or a dispatch alone; the main tag never runs the job, and the
+// tag check strips the -windows suffix so the tag names the base version; a guard reads the base
+// tag's tree and refuses an extensions/ difference
 function windowsArchive(w: Workflow): string[] {
   const out: string[] = [];
   const job = w.jobs?.windows;
@@ -118,18 +119,25 @@ function windowsArchive(w: Workflow): string[] {
   const cond = job.if ?? '';
   if (!cond.includes("contains(github.ref_name, '-windows')")) out.push('the windows job runs on no -windows tag');
   if (!cond.includes("github.event_name == 'workflow_dispatch'")) out.push('the windows job is left out of a dispatch');
+  const all = steps(job);
   const r = runs(job);
-  const test = r.findIndex((s) => s.startsWith('cargo test --locked'));
+  if (r.some((s) => /^\s*cargo test\b/.test(s))) out.push('the windows job runs a cargo test');
   const build = r.findIndex((s) => s.startsWith('cargo build --release --locked'));
   const archive = r.findIndex((s) => s.includes('bun run release:archive ${{ matrix.triple }}') && s.includes('ctx.exe'));
+  const bare = r.findIndex(
+    (s) =>
+      s.includes('cp "target/${{ matrix.triple }}/release/ctx.exe" "dist/contexture-${{ matrix.triple }}.exe"') &&
+      (s.includes('sha256sum "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS') || s.includes('shasum -a 256 "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS')),
+  );
   const smoke = r.findIndex((s) => s.includes('bun run smoke:archive'));
-  const upload = steps(job).findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'));
-  if (test < 0) out.push('the windows job runs no cargo test');
+  const upload = all.findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'));
   if (build < 0) out.push('the windows job builds no release binary');
   if (archive < 0) out.push('the windows job assembles no ctx.exe archive');
+  if (bare < 0) out.push('the windows job places no bare .exe with its sum');
   if (smoke < 0) out.push('the windows job runs no archive smoke');
   if (upload < 0) out.push('the windows job uploads no archive');
-  if (upload >= 0 && ![test, build, archive, smoke].every((i) => i >= 0 && i < upload)) out.push('the windows upload does not follow its tests and smoke');
+  if (upload >= 0 && build >= 0 && archive >= 0 && bare >= 0 && smoke >= 0 && !(build < archive && archive < bare && bare < smoke && smoke < upload))
+    out.push('the windows job steps are not build, archive, bare asset with its sum, machine smoke, upload in that order');
   const body = r.join('\n');
   if (!body.includes('tag=${tag%-windows}') && !body.includes('%-windows')) out.push('the windows tag check does not strip the -windows suffix');
   if (!body.includes('refs/tags/v$version')) out.push('the windows guard names no base tag');
@@ -172,7 +180,8 @@ function windowsRelease(w: Workflow): string[] {
 }
 
 // the main Release: the unix build and the extension archives, never the windows job; its notes
-// name the paired Windows Release, and it is the latest Release (no --latest=false)
+// name the paired Windows Release and tell a workspace at record format 1 how it moves with
+// ctx migrate at this release, and it is the latest Release (no --latest=false)
 function mainRelease(w: Workflow): string[] {
   const out: string[] = [];
   const job = w.jobs?.publish;
@@ -193,6 +202,10 @@ function mainRelease(w: Workflow): string[] {
   if (!r.some((s) => s.includes('extension-dist/*.tar.gz'))) out.push('the main Release attaches no extension archive');
   const notes = r.join('\n') + '\n' + (job.env?.NOTES ?? '');
   if (!notes.includes('-windows')) out.push('the main Release notes name no paired Windows Release');
+  const flat = notes.replace(/\s+/g, ' ');
+  const formatSentence = flat.split(/\.(?:\s|$)/).find((s) => s.includes('record format 1')) ?? '';
+  if (!formatSentence.includes('record format 1 moves to record format 2 with ctx migrate') || !formatSentence.includes('docs/adoption.md'))
+    out.push('the main Release notes carry no sentence that a workspace at record format 1 moves to record format 2 with ctx migrate and where its path is told in docs/adoption.md');
   return out;
 }
 
@@ -339,29 +352,59 @@ function notes(w: Workflow): string[] {
 
 function legs(w: Workflow): string[] {
   const out: string[] = [];
-  const branches = (w.on?.push as { branches?: string[] } | null)?.branches ?? [];
-  for (const b of ['main', 'unit/portable-runtime']) if (!branches.includes(b)) out.push(`no leg runs on a push to ${b}`);
-  if (!w.on || !('pull_request' in w.on)) out.push('no leg runs on a pull request');
+  const on = w.on ?? {};
+  if (!('pull_request' in on)) out.push('no leg runs on a pull request');
+  const extra = Object.keys(on).filter((k) => k !== 'pull_request');
+  if (extra.length > 0) out.push(`the test workflow starts on ${extra.join(', ')} besides a pull request`);
+  if ('push' in on) out.push('a push starts the hosted test workflow');
   const os = w.jobs?.suite?.strategy?.matrix?.os ?? [];
-  if (os.some((o) => o.startsWith('macos-'))) out.push('the suite matrix runs a macOS row, dropped before the push: macOS on ARM is verified on this Mac alone');
+  if (os.some((o) => o.startsWith('macos-'))) out.push('the suite matrix runs a macOS row, dropped from the hosted workflow: macOS on ARM is verified on this Mac alone');
   if (os.length !== 1 || !os[0]?.startsWith('ubuntu-')) out.push(`the suite matrix runs ${os.join(', ') || 'nothing'}, not the Linux row alone`);
   if (os.some((o) => o.includes('windows'))) out.push('the suite matrix runs Windows beside Linux');
   const r = runs(w.jobs?.suite);
-  if (!r.some((s) => s.startsWith('cargo test'))) out.push('no leg runs cargo test');
-  if (!r.some((s) => s.includes('vitest run'))) out.push('no leg runs the vitest projects');
+  if (!r.some((s) => s.startsWith('cargo clippy'))) out.push('the Linux suite runs no cargo clippy');
+  if (!r.some((s) => s.startsWith('cargo test'))) out.push('the Linux suite runs no cargo test');
+  if (!r.some((s) => s.includes('bunx vitest run'))) out.push('the Linux suite runs no vitest projects');
+  if (!r.some((s) => s.includes('bun run build:native'))) out.push('the Linux suite builds no ctx');
+  if (!r.some((s) => s.includes('bun install --frozen-lockfile'))) out.push('the Linux suite installs no test tooling');
+  const allRuns = Object.values(w.jobs ?? {}).flatMap((j) => runs(j));
+  const every = allRuns.join('\n');
+  if (/cargo fmt|rustfmt/.test(every)) out.push('a hosted row runs the format check');
+  if (every.includes('test:harness-plugins') || every.includes('bun test harness-plugins')) out.push("a hosted row runs the plugin's bun suite");
+  if (every.includes('release:archive')) out.push('a hosted row assembles an archive');
+  if (every.includes('smoke:archive')) out.push('a hosted row runs the machine smoke');
+  const suiteRustup = r.filter((s) => s.includes('rustup')).join('\n');
+  if (!suiteRustup.includes('rustup component add clippy')) out.push('the Linux suite installs no clippy component');
+  if (/rustfmt/.test(suiteRustup)) out.push('the Linux suite installs the rustfmt component');
   const win = w.jobs?.windows;
   if (!win) out.push('no Windows leg runs');
   else {
     if (win['runs-on'] !== '${{ matrix.runner }}') out.push('the Windows leg runs on another runner than its leg names');
     const named = [...new Set((win.strategy?.matrix?.include ?? []).map((l) => String(l.triple ?? '')))];
     if ([...named].sort().join(' ') !== [...WINDOWS_TRIPLES].sort().join(' ')) out.push(`the Windows legs ${named.join(' ')} are not the Windows triples`);
-    const wr = runs(win);
-    if (!wr.some((s) => s.startsWith('cargo test --locked'))) out.push('the Windows leg runs no cargo test');
-    if (!wr.some((s) => s.startsWith('cargo build --release --locked'))) out.push('the Windows leg builds no release binary');
-    if (!wr.some((s) => s.includes('bun run release:archive'))) out.push('the Windows leg assembles no archive');
-    if (!wr.some((s) => s.includes('bun run smoke:archive'))) out.push('the Windows leg runs no archive smoke');
   }
   if (JSON.stringify(w.permissions) !== JSON.stringify({ contents: 'read' })) out.push('the test token is not read only');
+  return out;
+}
+
+// the components each hosted row installs: clippy alone on Linux, and clippy alone on Windows
+// shard two, where the lint runs; shard one installs no extra component and no row installs rustfmt
+function toolchainComponents(w: Workflow): string[] {
+  const out: string[] = [];
+  const suite = steps(w.jobs?.suite)
+    .filter((s) => s.run?.includes('rustup'))
+    .map((s) => s.run ?? '')
+    .join('\n');
+  if (!suite.includes('rustup component add clippy')) out.push('the Linux suite installs no clippy component');
+  if (/rustfmt/.test(suite)) out.push('the Linux suite installs the rustfmt component');
+  const win = steps(w.jobs?.windows)
+    .filter((s) => s.run?.includes('rustup'))
+    .map((s) => s.run ?? '')
+    .join('\n');
+  if (!win.includes('rustup component add clippy')) out.push('the Windows rows install no clippy component');
+  if (/rustfmt/.test(win)) out.push('the Windows rows install the rustfmt component');
+  if (!/if \[ "\$\{\{ matrix\.shard \}\}" = "2" \][^\n]*\n\s*rustup component add clippy/.test(win))
+    out.push('the Windows rows install clippy on every shard, not shard 2 alone');
   return out;
 }
 
@@ -372,9 +415,10 @@ function legs(w: Workflow): string[] {
 // at the 180 s child or 240 s test bound. The measured wall (run 47895869641 at 4ae0f0c9) was
 // 55.9 minutes, unit-verbs binding at 22.1, so each triple runs two shards: shard one
 // unit-verbs plus the rest of group A (carrying packages) at 30 and 30 minutes, shard two
-// unit-record plus the rest of group B (without packages) at 20 and 30, the job 45; the archive,
-// the bare asset, the smoke and the PowerShell step ride shard two alone, and the local
-// test:windows selection is unchanged. After the seventh hosted rerun's PR x64-2 host slowdown
+// unit-record plus the rest of group B (without packages) at 20 and 30, the job 45; cargo
+// clippy, the locked release build, cargo test, the bare asset, its checksum and the PowerShell
+// step ride shard two alone, shard one builds through build:native and nothing more, and the
+// local test:windows selection is unchanged. After the seventh hosted rerun's PR x64-2 host slowdown
 // (migrate 836.278 s, data-lock-race 607.147 s with one 242.759 s round, catalog-metadata-native
 // 605.908 s with one case cut at the 240 s guard, group B still unfinished at 1,800 s) packages
 // moved from group B to group A and group A was raised from 10 to 30 minutes
@@ -395,7 +439,7 @@ const WIN_SHARDS: Readonly<Record<number, readonly string[]>> = {
   1: ['test:windows:unit-verbs', 'test:windows:a'],
   2: ['test:windows:unit-record', 'test:windows:b'],
 };
-const WIN_AFTER_SHARD = 2;
+const WIN_ONCE_SHARD = 2;
 const WIN_JOB_MINUTES = 45;
 
 function windowsScripts(): Record<string, string> {
@@ -468,9 +512,9 @@ function windowsSplit(w: Workflow, s: Record<string, string> = windowsScripts())
     if (!seen.includes(`${triple} shard ${shard}`)) out.push(`the Windows matrix misses ${triple} shard ${shard}`);
   }
   const build = all.findIndex((x) => x.run?.includes('bun run build:native'));
-  const archive = all.findIndex((x) => x.run?.includes('bun run release:archive'));
   const vitest = all.filter((x) => /(^|\s)test:windows/.test(x.run ?? ''));
   if (vitest.length !== names.length) out.push(`the Windows job runs ${vitest.length} vitest steps, not ${names.length}`);
+  const vitestAt: number[] = [];
   for (const [shard, list] of Object.entries(WIN_SHARDS)) {
     let last = -1;
     for (const name of list) {
@@ -479,34 +523,70 @@ function windowsSplit(w: Workflow, s: Record<string, string> = windowsScripts())
         out.push(`the Windows job runs no ${name} step`);
         continue;
       }
+      vitestAt.push(at);
       const step = all[at]!;
       if (step.if !== `matrix.shard == ${shard}`) out.push(`the ${name} step does not run on shard ${shard} alone`);
       if (step['timeout-minutes'] !== WIN_STEP_MINUTES[name]) out.push(`the ${name} step's timeout is ${step['timeout-minutes'] ?? 'unset'}, not ${WIN_STEP_MINUTES[name]}`);
       if (step.env?.VITEST_DRIVERS !== 'posix') out.push(`the ${name} step does not select VITEST_DRIVERS=posix`);
       if (build >= 0 && at < build) out.push(`the ${name} step runs before the binary is built and placed`);
-      if (archive >= 0 && at > archive) out.push(`the ${name} step runs after the archive is assembled`);
       if (last >= 0 && at < last) out.push(`the shard ${shard} steps are out of order: ${list.join(', ')}`);
       last = at;
     }
   }
-  const tails: readonly (readonly [string, string])[] = [
-    ['the archive', 'bun run release:archive'],
-    ['the bare asset', 'cp target/release/ctx.exe'],
-    ['the smoke', 'bun run smoke:archive'],
-    ['the PowerShell installer', 'install.ps1'],
+  // the lint, the locked release build and cargo test run once for each triple, on shard two alone
+  const cargoSteps = all.filter((x) => /^cargo /.test(x.run ?? ''));
+  if (cargoSteps.some((x) => x.if !== `matrix.shard == ${WIN_ONCE_SHARD}`)) out.push(`a Windows cargo step runs on a shard other than ${WIN_ONCE_SHARD}`);
+  const once: readonly (readonly [string, RegExp])[] = [
+    ['the lint', /^cargo clippy /],
+    ['the locked release build', /^cargo build --release --locked /],
+    ['cargo test', /^cargo test --locked /],
   ];
-  let tailAt = -1;
-  for (const [label, needle] of tails) {
-    const hits = all.filter((x) => x.run?.includes(needle));
+  const onceAt: number[] = [];
+  for (const [label, pattern] of once) {
+    const hits = all.filter((x) => pattern.test(x.run ?? ''));
     if (hits.length !== 1) {
       out.push(`the Windows job runs ${label} ${hits.length} times, not once`);
       continue;
     }
     const at = all.indexOf(hits[0]!);
-    if (hits[0]!.if !== `matrix.shard == ${WIN_AFTER_SHARD}`) out.push(`${label} does not run on shard ${WIN_AFTER_SHARD} alone`);
-    if (tailAt >= 0 && at < tailAt) out.push('the Windows tail steps are out of order: the archive, the bare asset, the smoke, the PowerShell installer');
-    tailAt = Math.max(tailAt, at);
+    if (hits[0]!.if !== `matrix.shard == ${WIN_ONCE_SHARD}`) out.push(`${label} does not run on shard ${WIN_ONCE_SHARD} alone`);
+    onceAt.push(at);
   }
+  let onceOrdered = true;
+  let lastOnce = -1;
+  for (const at of onceAt) {
+    if (lastOnce >= 0 && at < lastOnce) onceOrdered = false;
+    lastOnce = at;
+  }
+  if (onceAt.length === once.length && !onceOrdered) {
+    out.push('the Windows once-per-triple cargo steps are out of order: the lint, the locked release build, cargo test');
+  }
+  const firstVitest = vitestAt.length > 0 ? Math.min(...vitestAt) : -1;
+  if (onceAt.length === once.length && firstVitest >= 0 && onceAt.some((at) => at > firstVitest)) out.push('a Windows cargo step runs after the vitest steps');
+  // the bare asset, its checksum and the PowerShell step ride shard two alone, after the release build
+  const bare = all.filter((x) => (x.run ?? '').includes('cp target/release/ctx.exe') && (x.run ?? '').includes('dist/contexture-${{ matrix.triple }}.exe'));
+  const bareAt = bare.length === 1 ? all.indexOf(bare[0]!) : -1;
+  if (bare.length !== 1) out.push(`the Windows job places the bare asset ${bare.length} times, not once`);
+  else {
+    if (bare[0]!.if !== `matrix.shard == ${WIN_ONCE_SHARD}`) out.push(`the bare asset does not run on shard ${WIN_ONCE_SHARD} alone`);
+    if (!(bare[0]!.run ?? '').includes('mkdir -p dist')) out.push('placing the bare asset creates no dist folder');
+  }
+  const sums = all.filter((x) => (x.run ?? '').includes('cd dist && sha256sum "contexture-${{ matrix.triple }}.exe" > SHA256SUMS'));
+  const sumsAt = sums.length === 1 ? all.indexOf(sums[0]!) : -1;
+  if (sums.length !== 1) out.push(`the Windows job writes the installer checksums ${sums.length} times, not once`);
+  else if (sums[0]!.if !== `matrix.shard == ${WIN_ONCE_SHARD}`) out.push(`the installer checksums are not written on shard ${WIN_ONCE_SHARD} alone`);
+  const ps = all.filter((x) => (x.run ?? '').includes('install.ps1'));
+  const psAt = ps.length === 1 ? all.indexOf(ps[0]!) : -1;
+  if (ps.length !== 1) out.push(`the Windows job runs the PowerShell installer ${ps.length} times, not once`);
+  else if (ps[0]!.if !== `matrix.shard == ${WIN_ONCE_SHARD}`) out.push(`the PowerShell installer does not run on shard ${WIN_ONCE_SHARD} alone`);
+  if (bareAt >= 0 && sumsAt >= 0 && sumsAt < bareAt) out.push('the installer checksums are written before the bare asset is placed');
+  if (sumsAt >= 0 && psAt >= 0 && psAt < sumsAt) out.push('the PowerShell installer runs before the installer checksums are written');
+  if (psAt >= 0 && onceAt.length === once.length && onceAt.some((at) => at > psAt)) out.push('a Windows cargo step runs after the PowerShell installer');
+  if (psAt >= 0 && firstVitest >= 0 && psAt < firstVitest) out.push('the PowerShell installer runs before the vitest steps');
+  if (all.some((x) => (x.run ?? '').includes('release:archive'))) out.push('the Windows test rows assemble an archive');
+  if (all.some((x) => (x.run ?? '').includes('smoke:archive'))) out.push('the Windows test rows run the machine smoke');
+  if (all.some((x) => /cargo fmt|rustfmt/.test(x.run ?? ''))) out.push('the Windows test rows run the format check');
+  if (all.some((x) => /test:harness-plugins|bun test harness-plugins/.test(x.run ?? ''))) out.push("the Windows test rows run the plugin's bun suite");
   return out;
 }
 
@@ -632,13 +712,20 @@ describe.concurrent('the release workflow', () => {
     expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => s.with?.name !== 'extension-dist-${{ matrix.triple }}'))))).not.toEqual([]);
   });
 
-  it('makes the Windows archives on a -windows tag or a dispatch alone, with the strip, the base tag guard, and the upload behind its tests and smoke', () => {
+  it('makes the Windows archives on a -windows tag or a dispatch alone, with no cargo test, the strip, the base tag guard, and build, archive, bare asset with its sum, machine smoke, upload in that order', () => {
     expect(windowsArchive(w)).toEqual([]);
   });
 
-  it('null check: no windows job, a row on another runner, an upload before the smoke, a main tag running it, and a dropped strip, guard or fetch read red', () => {
+  it('null check: no windows job, a row on another runner, a cargo test brought back, an upload before the smoke, a missing build, archive or smoke, a main tag running it, and a dropped strip, guard or fetch read red', () => {
     expect(windowsArchive(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.strategy!.matrix!.include![0]!.runner = 'macos-latest')))).not.toEqual([]);
+    expect(
+      windowsArchive(
+        plant(w, (c) => {
+          c.jobs!.windows!.steps!.unshift({ name: 'cargo test', run: 'cargo test --locked --manifest-path base/Cargo.toml' });
+        }),
+      ),
+    ).not.toEqual([]);
     expect(
       windowsArchive(
         plant(w, (c) => {
@@ -649,6 +736,9 @@ describe.concurrent('the release workflow', () => {
         }),
       ),
     ).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('cargo build --release --locked')))))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('release:archive')))))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => delete c.jobs!.windows!.if))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('%-windows')))))).not.toEqual([]);
     expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('git diff --quiet')))))).not.toEqual([]);
@@ -669,11 +759,11 @@ describe.concurrent('the release workflow', () => {
     expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.steps = steps(c.jobs!['publish-windows']).filter((s) => !s.run?.includes('-Tag')))))).not.toEqual([]);
   });
 
-  it('makes the main Release the unix one, never waiting on Windows, latest, its notes naming the paired Windows Release', () => {
+  it('makes the main Release the unix one, never waiting on Windows, latest, its notes naming the paired Windows Release and telling a record format 1 workspace how it moves with ctx migrate in docs/adoption.md', () => {
     expect(mainRelease(w)).toEqual([]);
   });
 
-  it('null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, or missing the paired line reads red', () => {
+  it('null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, missing the paired line, or dropping the record format 1 sentence reads red', () => {
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build', 'windows'])))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build'])))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build', 'extensions-archive'])))).not.toEqual([]);
@@ -683,6 +773,13 @@ describe.concurrent('the release workflow', () => {
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps!.forEach((s) => (s.run = s.run?.replace(' --draft ', ' --draft --latest=false '))))))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('extension-dist/*.tar.gz')))))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('%s-windows')))))).not.toEqual([]);
+    expect(
+      mainRelease(
+        plant(w, (c) => {
+          c.jobs!.publish!.env!.NOTES = c.jobs!.publish!.env!.NOTES!.replace('A workspace at record format 1 moves to record format 2 with ctx migrate at this release; its path is told in docs/adoption.md. ', '');
+        }),
+      ),
+    ).not.toEqual([]);
   });
 
   it('builds, packs and attaches the three extension archives with their six triples, and the catalog at the tag points at them', () => {
@@ -787,28 +884,41 @@ describe.concurrent('the release workflow', () => {
 describe.concurrent('the hosted test workflow', () => {
   const w = read(TEST);
 
-  it('runs cargo test and every vitest project on Linux alone, the hosted macOS row dropped, and cargo test, the archive and its smoke on Windows, on pushes to main and unit/portable-runtime and on pull requests, with a read only token', () => {
+  it('starts on a pull request alone with no retired branch name, runs clippy, cargo test, build:native and every vitest project on Linux alone, and keeps clippy, the locked release build, cargo test, the bare asset, its sums and the PowerShell installer once per triple on Windows shard two, with a read only token', () => {
     expect(legs(w)).toEqual([]);
-    const head = text(join(ROOT, TEST)).split('\n').slice(0, 8).join('\n');
+    expect(toolchainComponents(w)).toEqual([]);
+    const body = text(join(ROOT, TEST));
+    expect(body).not.toContain(['unit', 'portable-runtime'].join('/'));
+    const head = body.split('\n').slice(0, 8).join('\n');
     expect(head).toContain('Linux alone');
     expect(head).toContain('the hosted macOS row is dropped');
   });
 
-  it('null check: no pull request trigger, a Linux leg dropped, a macOS row brought back, the Windows job or its smoke dropped, and the vitest step dropped read red', () => {
+  it('null check: a push trigger or another trigger brought back, no pull request trigger, a Linux leg dropped, a macOS row brought back, the Windows job dropped, the vitest step dropped, a format check, the plugin suite, an archive assembly or the machine smoke added, and rustfmt or a missing clippy component read red', () => {
     expect(legs(plant(w, (c) => delete c.on!.pull_request))).not.toEqual([]);
+    expect(legs(plant(w, (c) => (c.on!.push = { branches: ['main'] })))).not.toEqual([]);
+    expect(legs(plant(w, (c) => (c.on!.workflow_dispatch = null)))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.strategy!.matrix!.os = ['macos-latest'])))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.strategy!.matrix!.os = ['macos-latest', 'ubuntu-latest'])))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.strategy!.matrix!.os = ['ubuntu-latest', 'macos-latest'])))).not.toEqual([]);
     expect(legs(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
-    expect(legs(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
+    expect(legs(plant(w, (c) => c.jobs!.suite!.steps!.push({ name: 'cargo fmt', run: 'cargo fmt --all --check --manifest-path base/Cargo.toml' })))).not.toEqual([]);
+    expect(legs(plant(w, (c) => (steps(c.jobs!.windows).find((s) => s.run?.startsWith('cargo clippy'))!.run = 'cargo fmt --all --check --manifest-path base/Cargo.toml')))).not.toEqual([]);
+    expect(legs(plant(w, (c) => c.jobs!.suite!.steps!.push({ name: "the plugin's tests", run: 'bun test harness-plugins' })))).not.toEqual([]);
+    expect(legs(plant(w, (c) => c.jobs!.windows!.steps!.push({ name: 'assemble the archive', run: 'bun run release:archive x y z', if: 'matrix.shard == 2' })))).not.toEqual([]);
+    expect(legs(plant(w, (c) => c.jobs!.windows!.steps!.push({ name: 'smoke', run: 'bun run smoke:archive ../dist/x', if: 'matrix.shard == 2' })))).not.toEqual([]);
+    expect(toolchainComponents(plant(w, (c) => (steps(c.jobs!.suite).find((s) => s.run?.includes('rustup toolchain'))!.run = (steps(c.jobs!.suite).find((s) => s.run?.includes('rustup toolchain'))!.run ?? '').replace('rustup component add clippy', 'rustup component add rustfmt'))))).not.toEqual([]);
+    expect(toolchainComponents(plant(w, (c) => (steps(c.jobs!.suite).find((s) => s.run?.includes('rustup toolchain'))!.run = (steps(c.jobs!.suite).find((s) => s.run?.includes('rustup toolchain'))!.run ?? '').replace('rustup component add clippy', ''))))).not.toEqual([]);
+    expect(toolchainComponents(plant(w, (c) => (steps(c.jobs!.windows).find((s) => s.run?.includes('rustup toolchain'))!.run = (steps(c.jobs!.windows).find((s) => s.run?.includes('rustup toolchain'))!.run ?? '').replace('if [ "${{ matrix.shard }}" = "2" ]; then', 'if true; then'))))).not.toEqual([]);
+    expect(toolchainComponents(plant(w, (c) => (steps(c.jobs!.windows).find((s) => s.run?.includes('rustup toolchain'))!.run = (steps(c.jobs!.windows).find((s) => s.run?.includes('rustup toolchain'))!.run ?? '').replace('rustup component add clippy', 'rustup component add rustfmt'))))).not.toEqual([]);
   });
 
-  it('splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 30 on shard one, unit-record 20 and the rest of B 30 on shard two, their union the 14 exactly, the archive, bare asset, smoke and PowerShell installer on shard two alone, the job 45, the local selection unchanged', () => {
+  it('splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 30 on shard one, unit-record 20 and the rest of B 30 on shard two, their union the 14 exactly, with clippy, the locked release build, cargo test, the bare asset, its sums and the PowerShell installer on shard two alone, no archive, smoke, format check or plugin suite, the job 45, the local selection unchanged', () => {
     expect(windowsSplit(w)).toEqual([]);
   });
 
-  it('null check: a dropped or duplicated project, a lost local project, an extra group, a missing, duplicated or extra step, a changed shard, timeout, job bound, matrix row, tail or order read red', () => {
+  it('null check: a dropped or duplicated project, a lost local project, an extra group, a missing, duplicated or extra step, a changed shard, timeout, job bound, matrix row, once-per-triple step, bare asset, checksum, PowerShell step or order read red', () => {
     const s = windowsScripts();
     expect(windowsSplit(w, { ...s, 'test:windows:unit-verbs': '' })).not.toEqual([]);
     expect(windowsSplit(w, { ...s, 'test:windows:a': `${s['test:windows:a'] ?? ''} --project unit-verbs` })).not.toEqual([]);
@@ -863,10 +973,23 @@ describe.concurrent('the hosted test workflow', () => {
     expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.strategy!.matrix!.include!.pop()))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.strategy!.matrix!.include!.push({ triple: 'x86_64-pc-windows-msvc', runner: 'windows-latest', shard: 3 })))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.strategy!.matrix!.include![2]!.runner = 'macos-latest')))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => x.run?.includes('bun run release:archive'))!.if))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run?.includes('bun run smoke:archive'))!.if = 'matrix.shard == 1')))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run?.includes('install.ps1'))!.if = 'matrix.shard == 1')))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => x.run?.startsWith('cargo clippy'))!.if))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run?.startsWith('cargo clippy'))!.if = 'matrix.shard == 1')))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => !x.run?.startsWith('cargo clippy')))))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => x.run?.startsWith('cargo build --release --locked'))!.if))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => !x.run?.startsWith('cargo build --release --locked')))))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => x.run?.startsWith('cargo test --locked'))!.if))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => !x.run?.startsWith('cargo test --locked')))))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => (x.run ?? '').includes('install.ps1'))!.if))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => (x.run ?? '').includes('install.ps1'))!.if = 'matrix.shard == 1')))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => !(x.run ?? '').includes('install.ps1')))))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.steps!.push({ run: 'bun run release:archive x y z', if: 'matrix.shard == 2' })))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.steps!.push({ run: 'bun run smoke:archive ../dist/x', if: 'matrix.shard == 2' })))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.steps!.push({ run: 'cargo fmt --all --check', if: 'matrix.shard == 2' })))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => (x.run ?? '').includes('cp target/release/ctx.exe'))!.if))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => !(x.run ?? '').includes('cp target/release/ctx.exe')))))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => (x.run ?? '').includes('cd dist && sha256sum'))!.if))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => !(x.run ?? '').includes('cd dist && sha256sum')))))).not.toEqual([]);
   });
 });
 

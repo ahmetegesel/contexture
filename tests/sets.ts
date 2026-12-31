@@ -1,10 +1,11 @@
 // The one tracked manifest of the test sets: the fast local set, the heavy minimum, and the
 // platform sets. The scripts read it: test:fast runs the local cargo, the three extension crates,
 // and the fast vitest set; test:heavy runs the named heavy entries one at a time; test:prerelease
-// chains test:harness-plugins, the local cargo, test:extensions, the logged fast set with its
-// ceiling check, the logged heavy set with its ceiling check, and the full vitest run on the
-// staged payload. A heavy entry with cases names full-title fragments inside a mixed file; an
-// entry without cases is wholly heavy. The audit's split
+// chains test:harness-plugins, the base format check once, the local cargo, test:extensions, the
+// logged fast set with its ceiling check, the logged heavy set with its ceiling check, and the
+// rule coverage report over the collected runs, with no full vitest run after them because the
+// two sets cover every case once. A heavy entry with cases names full-title fragments inside a
+// mixed file; an entry without cases is wholly heavy. The audit's split
 // (unit#portable-runtime/lane/audit-synthesis/report/SPLIT) is the source of the named minimum;
 // no case is cut to reach a wall, and time is printed and never gated.
 

@@ -1403,6 +1403,25 @@ fn scope_update_pinned_objective_set_and_refusals() {
         "refused: scope update: the text to replace is not in objective of unit#team-handbook/scope/leave-policy; read it whole (ctx unit get unit#team-handbook/scope/leave-policy)"
     );
 
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[
+                ("part", Some("objective")),
+                ("replace", Some("e")),
+                ("with", Some("a")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: the text to replace stands more than once in objective of unit#team-handbook/scope/leave-policy; read it whole (ctx unit get unit#team-handbook/scope/leave-policy)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
     let (line, _) = refused(
         &fake,
         unit_job(
