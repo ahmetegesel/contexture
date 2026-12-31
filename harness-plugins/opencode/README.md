@@ -284,9 +284,12 @@ block of the workspace overlay and the local overlay whose heading addresses one
 of those three, unmerged. The sections are cut from the layer when the period's
 block is built and kept for the period (`core/src/sections.ts`). The plugin
 holds exactly one step of the @handoff section, the load step, and swaps it for
-its own: call the handoff tool once when the handoff's writes are done; do not
-load the record again to check it; the harness compacts and reloads the record
-as it stands, with no period stamp. Every other line of the three sections stays word for word. The body ends with
+its own: the gaps close now, never after compaction, and while the context is
+still full improve the quality and fix what was missed; ctx unit check <unit>
+exits clean; then call the handoff tool once when the handoff's writes are done;
+do not load the record again to check it; the harness compacts and reloads the
+record as it stands, with no period stamp. Every other line of the three
+sections stays word for word. The body ends with
 one plugin line naming its origin: served by the plugin because a handoff
 started, not written by the human, and it stands on its own.
 A workspace's `handoffOrder` replaces the body whole; the committed
