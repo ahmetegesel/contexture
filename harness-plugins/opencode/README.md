@@ -1,26 +1,29 @@
 # The OpenCode plugin
 
 The contexture plugin for OpenCode v2.7.0, ours and experimental: nothing is
-promised to others. On the old record it puts the workspace's law layer,
-existing overlays, the configuration, the help, and the workspace's boot
+promised to others. On a record format 2 workspace it puts the workspace's law
+layer, existing overlays, the configuration, the help, and the workspace's boot
 commands in the system prompt as one block; holds the three texts it intercepts
 and acts only on an identical match; takes over at the agent's own first load
-in a new session; replays the unit's load pages, the rhythm in force, the
-tree's status, and the stamp step when the stamp config is on, as calls the
-agent did not make; orders the handoff from the workspace's own law, the word
-followed by the @handoff, @close, and @refresh sections and the overlay blocks
-addressed to them; offers /handoff as the same handoff by hand; hands off at a
-hash of the record pages or an unchanged record that cannot move; compacts with
-no model call; and keeps the stretch from the order. A watch-only mode does
+in a new session; replays the unit's load pages, the rhythm in force, and the
+tree's status, as calls the agent did not make; orders the handoff from the
+workspace's own law, the word followed by the @handoff, @close, and @refresh
+sections and the overlay blocks addressed to them; offers /handoff as the same
+handoff by hand; hands off at a hash of the record pages or an unchanged record
+that cannot move; compacts with no model call; and keeps the stretch from the
+order. It runs no stamp step and writes nothing to the record on its own; the
+period and round are its private counter in its own storage, a stored period
+from before the migration is rebuilt on first use and never placed, and a
+prepared period is adopted by the record's hash alone. A watch-only mode does
 none of that: it places neither the block nor the replay, sends no synthetic,
-requests no compaction, and stamps nothing; it builds the period's replay
-read-only and logs what it would have done. The one exception is the /handoff
-command's single refusal line: a person asked, and it says why it acts on
-nothing. On the new record the plugin is inert: it registers nothing that takes
-over and says why in one plain line, the switch and its one line under Inert on
-the new record below. The activation instructions below start in watch-only
-mode, which is the default the guide gives others; this workspace's committed
-configuration is the one acting configuration.
+requests no compaction, and writes nothing to the record; it builds the
+period's replay read-only and logs what it would have done. The one exception
+is the /handoff command's single refusal line: a person asked, and it says why
+it acts on nothing. A workspace at record format 0 or 1 is refused: the plugin
+registers nothing that takes over and says why in one plain line naming
+`ctx migrate`, under The record switch below. The activation instructions below
+start in watch-only mode, which is the default the guide gives others; this
+workspace's committed configuration is the one acting configuration.
 
 The plugin is built and proven inside the units opencode-replay-plugin,
 replay-plugin-fixes, opencode-plugin-rework, and opencode-plugin-handoff. The
@@ -28,41 +31,30 @@ full contract is carried at `harness-plugins/corpus-doc/harness-plugins.md` and
 in the live corpus's `workspace/harness-plugins` doc. The model proof is from
 the rework's order and is partial: the agent still
 ran boot steps after a compaction in both arm-two runs, and the no-boot claim is
-not proven (Tests and the model proof). This unit made no model run; the human's
-trial after the release is the proof of the new handoff.
+not proven (Tests and the model proof). The real handoff on the new record was
+not made here; the human's trial after the release is its proof.
 
-## Inert on the new record
+## The record switch
 
-The plugin is inert on the new record until it is reworked, because its replay,
-stamp, and handoff were built around the old record's periods and anchors, which
-the new record no longer stores; the rework is the human's own plugin unit's.
-The switch is the workspace's record format, read
-once at setup from `.contexture/config`: at record format 2 (an absent,
-malformed, or unreadable value reads as the current format 2, and a shell-era
-engine entry reads format 0) the plugin registers nothing that takes over. On a
-workspace still at record format 1 under this ctx, the format gate refuses the
-unit commands, so the plugin asks `ctx unit list` once for its exit code and,
-when refused, goes inert with the same line. A format 1 workspace under an older
-ctx answers that read, but the held copies now carry the new laws, so its loader
-or composed law layer fails the held text check and the session is held with one
-line before any request changes; the old-record behaviour does not run. A
-shell-era engine entry reads format 0, which is not 1, so it goes inert with the
-same inert-on-the-new-record line.
+The switch is the workspace's record format, read once at setup from
+`.contexture/config`. Record format 2 takes over; an absent, malformed, or
+unreadable value reads as the current format 2, and a shell-era engine entry
+reads format 0. A workspace at record format 0 or 1 is refused: the plugin
+registers no command, no tool, no law block, no replay, no handoff order, no
+idle carry-on, and no compaction hook, so OpenCode's own compaction runs as
+without the plugin. It registers only one context hook that sends, once per
+session, one plain synthetic line that the user and the agent see, leaving the
+request itself untouched:
 
-While inert the plugin registers no command, no tool, no law block, no replay,
-no stamp, no handoff order, no idle carry-on, and no compaction hook, so
-OpenCode's own compaction runs as without the plugin. It registers only one
-context hook that sends, once per session, one plain synthetic line that the
-user and the agent see, leaving the request itself untouched:
-
-> The contexture plugin is inert on the new record until it is reworked: it takes over nothing in this workspace, and OpenCode's own compaction runs as without the plugin.
+> The contexture plugin takes over nothing in this workspace: its record is at an older format; run ctx migrate to move it to the current record first.
 
 `src/inert.ts` holds the switch and that one hook; `test/inert.test.ts` holds
-the inert behaviour with planted breaks.
+the refused-workspace behaviour with planted breaks, and `test/setup.test.ts`
+holds the takeover on format 2.
 
 ```
 harness-plugins/opencode/
-  config.json        the product's configuration (watch only and the boot commands)
+  config.json        the product's configuration (linePercent and the boot commands)
   hold/              the three held texts, byte for byte from this tree's sources
   src/index.ts       the plugin entry and wiring
   src/block.ts       the law block in the system prompt: build, place, invalidate; and the order body cut with it
@@ -81,7 +73,7 @@ harness-plugins/opencode/
   src/tui.tsx        the TUI half: the footer meter
   src/state.ts       the per-session state
   src/config.ts      the config file and its defaults
-  src/inert.ts       the record-format switch and the one inert line
+  src/inert.ts       the record-format switch and the one refused-workspace line
   src/ctx.ts         the bounded ctx, cat, and git spawn
   src/boot.ts        execute.after, handing a completed call to observeLoad
   src/ids.ts         the synthetic and order ids
@@ -146,19 +138,21 @@ in `texts.ts` covers the file itself, and a text hold re-checks on the next
 request and clears once the workspace files match.
 
 The block is rebuilt at a period's start (`index.ts` `onBuilt` calls
-`block.ts#invalidate` on every `buildNext`), at a session's mapping (the same
-hook runs in `replay.ts#completeNew`), at a restart with the stored row gone
-(`hooks.ts`, `block-rebuilt` point `restart`), and on a lane's first request
-(point `lane`). A rebuild from unchanged ctx output is byte identical. The
-block's bytes are part of the non-replay prefix: `metering.ts` computes the room
-as `recordRoom(g, config.prefixBytes + blockBytes())`. The rework's proof
-workspace measured 53,046 bytes in the no-unit form and 52,969 in the unit form;
-the sandbox, which carries neither a local overlay nor a boot command, measured
-49,007 and 48,930. The usage card section carries the declared usage lines of
-the twenty top-level new unit verbs, `begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate`,
-under its label; its bytes change with ctx's help output, and the meter still
-reads the placed block's bytes at run time. This head's order carries the
-handoff law whole.
+`block.ts#invalidate` on every build except a compaction seal, whose build keeps
+the pre-compaction block cache-stable; `events.ts` invalidates it at
+`session.compaction.ended`), at a session's mapping (the same hook runs in
+`replay.ts#completeNew`), at a restart with the stored row gone (`hooks.ts`,
+`block-rebuilt` point `restart`), and on a lane's first request (point `lane`).
+A rebuild from unchanged ctx output is byte identical. The block's bytes are
+part of the non-replay prefix: `metering.ts` computes the room as
+`recordRoom(g, config.prefixBytes + blockBytes())`. The proof workspace at
+record format 2, which carries neither a local overlay nor a boot command,
+measured 73,492 bytes in the unit form. The usage card section carries the
+declared usage lines of the twenty top-level new unit verbs,
+`begin close reopen update scope plan note wait finding lane load get history
+refers events search check list diagnose migrate`, under its label; its bytes
+change with ctx's help output, and the meter still reads the placed block's
+bytes at run time. This head's order carries the handoff law whole.
 
 ## The held texts
 
@@ -196,7 +190,7 @@ request, and compares the workspace's `AGENTS.md` for the loader and
 `AGENTS.generated.md` for the three boot steps it runs and the handoff's load
 step. A missing or differing text disables the session with `state.disabled`
 reason `text-<name>`, sends one line from `lines.ts#heldLine`, and places
-nothing; the loader stays, no order or stamp follows, and the agent boots by
+nothing; the loader stays, no order or replay follows, and the agent boots by
 itself. An agent's boot step that changed never holds the session. An instruction message for a
 loader path is held before it is dropped; the system part's held bytes are
 removed on a match, and a differing loader in that part is not identified
@@ -212,10 +206,8 @@ the composed layer.
 A period's replay is built once, from the steps the agent itself would run, and
 stored as one exact JSON string with one sha256 in OpenCode's plugin storage
 under `replay:<sessionID>`. The steps are the unit's load page by page until ctx
-refuses the next page, `ctx rhythm current <unit>`, `git status -sb`, and the
-stamp config's step `ctx unit stamp <unit>` last on the old record (the plugin
-is inert on the new record, so this replay never runs there); a lane leaves out
-the stamp step. Compose, the law
+refuses the next page, `ctx rhythm current <unit>`, and `git status -sb`; no
+stamp step runs, and a lane's replay carries the same steps. Compose, the law
 layer, the overlays, the configuration, the help, `ctx unit list`, `ctx rhythm
 list`, and the boot commands are not replayed: the block carries them from ctx's
 current output.
@@ -228,8 +220,7 @@ The marker rides the call and its result, so the model reads the fabricated call
 as the plugin's replay, not its own; the fabricated messages are request only and
 never stored in the session. A non-zero step is placed with its real output and
 the replay goes on, except a failed first load page (nothing is stored and the
-adapter places no replay for that session) and a failed stamp (nothing is stored
-and the handoff stops).
+adapter places no replay for that session).
 
 The four starts, with the fallback in place:
 
@@ -237,8 +228,7 @@ The four starts, with the fallback in place:
   load. Its page 1 call and result are the agent's real ones;
   `replay.ts#observeLoad` recognises the load from the command text and
   `metadata.exit`, maps the session, and `replay.ts#completeNew` builds pages
-  2..N plus the rhythm, the tree's status, and the stamp after that turn's whole
-  tool run. Every later request splices the same array after the load call's
+  2..N plus the rhythm and the tree's status after that turn's whole tool run. Every later request splices the same array after the load call's
   result and the sibling tool results beside it, so a turn with parallel calls
   keeps every call and result paired. When `unit_bootstrap` runs inside Code
   Mode, the inner `execute.after` event carries `codemode: true` and the turn's
@@ -253,22 +243,21 @@ The four starts, with the fallback in place:
 - A period after a compaction places the opening line, the law block in the
   system prompt, and the whole replay in front of the stored messages, then the
   kept stretch and the continuation when due. The opening line names the boot as
-  the plugin's replay; a stamped period's line adds that the load pages were
-  captured before the period's stamp and the record already includes it. Since
-  commit 4b9dab15 the period's boot follows the continuation line, so the record
-  sits below the sentence that names it; a restart or a lane with no
-  continuation keeps the boot in front.
+  the plugin's replay and has one form. Since commit 4b9dab15 the period's boot
+  follows the continuation line, so the record sits below the sentence that
+  names it; a restart or a lane with no continuation keeps the boot in front.
 - A lane takes the unit from its parent and puts the block before the brief, and
   places no replay at its start: the lane's own first load is the agent's real
   page 1, and `replay.ts#completeNew` builds pages 2..N plus the rhythm and the
-  tree's status after it, with no stamp. The lane runs no loop.
+  tree's status after it. The lane runs no loop.
 - A restart inside a period reads the stored row and places its bytes again,
-  with no command run and no second stamp. A mapped session with no stored
-  replay rebuilds the period in front.
+  with no command run. A mapped session with no stored replay rebuilds the
+  period in front.
 
-A row written by the second version carries a positive `prefix` and keeps its
-split placement as stored; `core/src/replay.ts#placeMessages` reads it without
-changing it. New rows store `prefix: 0`.
+A stored row is version 2: a row written before the migration (carrying the old
+`stamped`, `anchor`, `sealedHash`, or `prefix` fields, or any other shape the
+reader rejects) is logged `replay-legacy-rebuilt` and rebuilt on first place or
+load, never placed.
 
 ## The handoff and the compaction
 
@@ -312,36 +301,35 @@ is a closed unit, which refuses every write, or an idle unit whose sweep had
 nothing to write, and the next period boots from the record as it stands. A call
 with no handoff open names `/handoff`.
 
-An accepted handoff seals the round: the next period's replay is built with its
-stamp last and stored before the compaction is requested, because the run
-process exits at idle. A refused stamp whose record hashes the same as before
-the attempt is the record that cannot move: the period is fabricated without the
-stamp step, stored with `stamped` false and its `sealedHash` set to the record
-hash. The seal adopts a prepared stored period only when the unit, the start
-kind, the round, and the period match and a fresh record hash equals the
-period's `sealedHash`, the hash taken by `replay.ts#buildFull` after the period's
-own stamp or, for an unstamped period, the record hash before the refused one. A
-record that moved while the stamp was refused, or a hash that cannot be fetched,
-fails the build; a record that moved since a prepared period's kill rebuilds it
+An accepted handoff seals the round: the next period's replay is built and
+stored before the compaction is requested, because the run process exits at
+idle. The seal adopts a prepared stored period only when it is the same unit,
+started by a compaction, built for the same round, newer than the loop's
+period, and its `recordHash` equals a fresh hash of the record; a record that
+moved since the kill, or a hash that cannot be fetched, rebuilds the period
 (`loop.ts#sealRound`, `seal-rebuilt`). A failed loop whose stored period was
-built for its round and whose sealed hash equals a fresh record hash recovers
-without a new build or stamp; a record that moved rebuilds the next period once.
-A row without `sealedHash` is never adopted.
+built for its round and whose record hash equals a fresh record hash recovers
+without a new build; a record that moved rebuilds the next period once. The
+period and round are the plugin's private counter, kept in its own storage, and
+nothing of them is written to the record.
 
 Beside the handoff, the unit tools serve the unit's own verbs as one family:
 `unit_reopen`, `unit_load`, and `unit_bootstrap`, behind one spec (`src/tool.ts`)
 in one module (`src/unit.ts`). `unit_reopen` runs `ctx unit reopen` for the
 session's unit when the human's next message continues a closed unit's work. It
 refuses with no unit, in a held session, and in a lane, and its result says to
-load the record with `unit_load`, do the handoff law's period-end writes for what
-happened while the unit was closed, and continue without calling the handoff
-tool, so a continuation never compacts. `unit_load` runs the unit's load pages
-until one exits non-zero and returns the pages joined in one call, for the
-re-read after a reopen or whenever the record is needed again mid-period; a lane
-reads its parent's unit. `unit_bootstrap` creates the session's new unit when the
-human's message starts one: it takes the slug, the objective, and the optional
-repos, refuses a held session and a lane, maps the session, and returns the
-unit's first load page. A session that already has a unit refuses unless `switch`
+load the record with `unit_load`, do the handoff's writes for what happened
+while the unit was closed, and continue without calling the handoff tool, so a
+continuation never compacts. `unit_load` runs the unit's load pages until one
+exits non-zero and returns the pages joined in one call, for the re-read after
+a reopen or whenever the record is needed again mid-period; a lane reads its
+parent's unit. `unit_bootstrap` creates the session's new unit when the human's
+message starts one: it takes the slug, the objective, and the optional repos,
+refuses a held session and a lane, runs `ctx unit begin <unit>
+--objective=<objective>`, then when repos is non-empty `ctx unit update <unit>
+--part=repos --set=<repos> --changed=repos given at creation` (refusing with the
+exit code when that update fails), maps the session, and returns the unit's
+first load page. A session that already has a unit refuses unless `switch`
 is true, the case where the message clearly starts a new unit after the old one
 closed and handed off: the switch moves the mapping, starts the loop over, leaves
 the old unit closed, and the new period replaces the old unit's stored row. The takeover recognises the tool's call by its name and the unit in its input and
@@ -356,8 +344,9 @@ matching outer result it leaves the inner id so placement refuses and logs
 and the bootstrap only when the plugin acts. The boot keeps the loader's own `ctx
 unit load` and the takeover, so no law changes. Each description says to call the
 tool instead of the ctx verb: the load for any re-read once the session has its
-unit, the reopen and the bootstrap always, the load's one exception being the
-first boot of a new session. The reopen's description carries the instruction to
+unit, the reopen and the bootstrap always (the bootstrap names `ctx unit begin`
+and `ctx unit load`), the load's one exception being the first boot of a new
+session. The reopen's description carries the instruction to
 infer from the message or ask the human whether the unit continues; the load's
 names the re-read after a reopen; the bootstrap's names the new unit and the
 switch.
@@ -412,21 +401,21 @@ storage stop.
   68,350 tokens, and 68,350 plus the 47,500 reserve is 115,850, so the guard held
   the session and no further compaction could happen. The proof's line is now
   150,000.
-- **A kill or a restart**: the seal adopts a prepared stored period only on the
-  hash check above, with no command and no second stamp; a period stored without
-  a stamp is adopted on its recorded hash.
-- **A failed compaction**: a failed loop whose stored period and record hash
-  prove the compaction landed recovers to the state after the compaction
-  without a new build or stamp, and a record that moved rebuilds the next
-  period once; a refused stamp whose record moved, or whose record cannot be
-  fetched, still fails the loop.
+- **A kill or a restart**: the seal adopts a prepared stored period only when its
+  record hash matches a fresh hash of the record, with no command run and no new
+  build.
+- **A failed compaction**: a failed loop whose stored period was built for its
+  round and whose record hash equals a fresh record hash recovers to the state
+  after the compaction without a new build, and a record that moved rebuilds the
+  next period once; a record that cannot be fetched or whose next period cannot
+  be built leaves the failed loop stopped.
 - **The user's stop**: no order, retry, compaction, or continuation follows
   until a new user prompt clears it.
 - **Lanes**: a lane gets the block, and its own first load brings pages 2..N,
-  the rhythm, and the tree's status with no stamp; it runs no loop of its own.
-- **Watch-only**: no block, placement, synthetic, compaction, or stamp; the
-  plugin builds the replay read-only and logs what it would have done. The
-  `/handoff` command answers one plain line and acts on nothing.
+  the rhythm, and the tree's status; it runs no loop of its own.
+- **Watch-only**: no block, placement, synthetic, or compaction, and no record
+  writes; the plugin builds the replay read-only and logs what it would have
+  done. The `/handoff` command answers one plain line and acts on nothing.
 
 ## The weight and the meter
 
@@ -462,7 +451,7 @@ reads this file for a setting.
 | key | meaning |
 |---|---|
 | `unit` | the fallback unit a native summary may name |
-| `watchOnly` | observe and log only: no block, placement, synthetic, compaction, or stamp (default false) |
+| `watchOnly` | observe and log only: no block, placement, synthetic, or compaction, and no record writes (default false) |
 | `lineTokens` | lowers the handoff line in tokens (0 = the gauge's own line) |
 | `linePercent` | lowers the handoff line to a share of the model's window, never above the gauge's own (0 = none) |
 | `handoffOrder` | replaces the order body whole; empty uses the word and the workspace's own law, cut at the period's block |
@@ -473,7 +462,6 @@ reads this file for a setting.
 | `handoffSteps` | model steps allowed between the order and the handoff tool (default 24) |
 | `handoffTries` | idle retries of the order before the native fallback |
 | `handoffOutputTokens` | the handoff request's output bound |
-| `stamp` | run `ctx unit stamp` last in a period's replay on the old record (a lane's replay is never stamped) |
 | `bootCommands` | command lines beginning with `ctx`, placed in the block after the help |
 | `evidenceDir` | copies each period's replay row for a proof; empty in the product |
 | `logPath` | the JSONL event log |
@@ -529,16 +517,19 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 256 pass, 0 fail, 1561 expect calls, 29 files. It
+At this head the suite reads 263 pass, 0 fail, 1632 expect calls, 31 files. It
 includes `test/held-texts.test.ts` (5 tests, 11 expect calls), `test/inert.test.ts`
-(8 tests, the inert switch and the inert plugin on the new record), and the no-parse
-rule test, which allows exactly the literal `heldSwap` replace and the heading
-cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart
-and no-act drills and the watch checks need no model. The landing wiring is
+(7 tests, the record switch and the refused-workspace line), `test/setup.test.ts`
+(2 tests, the takeover on format 2 and the compaction-seal block cache), and
+`test/no-stamp.test.ts` (3 tests, no code path runs `ctx unit stamp` and the
+configuration has no stamp key), and the no-parse rule test, which allows
+exactly the literal `heldSwap` replace and the heading cut in
+`core/src/sections.ts`, and keeps every other parse red. The kill/restart and
+no-act drills and the watch checks need no model. The landing wiring is
 applied: `bun run test` and `bun run test:prerelease` run the plugin suite
 first, `test:changed` selects it through the `harness-plugins` sentinel,
-`tests/governance/areas.test.ts` pins the held-text rows, and the hosted suite
-runs `bun test harness-plugins` before it builds ctx.
+`tests/governance/areas.test.ts` pins the held-text rows, and the hosted rows do
+not run it, the suite running on this Mac alone.
 
 The model proof is the rework's, on the neutral record `field-archive` (seed digest
 `4c41f1b2`, three load pages, 24,742 tokens) at `lineTokens` 150,000 and
@@ -557,9 +548,9 @@ bytes (sha256 `a0ab6de9`):
 - `verify-model-proof.ts` reads 40 checks, 3 failed, all three arm two's.
 
 The verdict is partial: the fallback reduced the sampled boot count from 8 to 3
-but did not remove it, and the no-boot claim is not proven. This unit made no
-model run; its proof of the new handoff order and the command is the human's
-trial after the release. A new session,
+but did not remove it, and the no-boot claim is not proven. The real handoff on
+the new record was not made here; its proof is the human's trial after the
+release. A new session,
 `ses_da9812d6`, whose first message carried the work and the takeover cue (find
 the unit this work belongs to, say which one, wait for the yes), named no unit,
 and carried an anti-reading exclusion list (the loader, the overlays, the law
@@ -568,6 +559,6 @@ yes, ran `ctx unit load` once, and was answered by the plugin with the
 three-page record; every new-session check passes. The cue is load-bearing: two
 probes without it left the model working without loading, so this is a takeover
 proof, not a clean work-only probe. The kill/restart drill adopts a prepared
-period with 0 builds, 0 stamps, and 1 adoption; the no-act drill reads 0
-placements, 0 synthetics, 0 compactions, and 0 stamps. Nothing is pushed,
+period with 0 builds, no stamp run, and 1 adoption; the no-act drill reads 0
+placements, 0 synthetics, 0 compactions, and no stamp run. Nothing is pushed,
 merged, or installed here; the release task does those.

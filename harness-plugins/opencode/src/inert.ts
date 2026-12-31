@@ -5,34 +5,23 @@ import type { CtxRun } from "./ctx"
 import type { Log } from "./log"
 
 /**
- * The inert switch on the new record.
+ * The record switch.
  *
- * The plugin goes inert on the new record until it is reworked. The switch is
- * the workspace's record format, read once at the plugin's start from the
- * drawer's configuration file: an absent or malformed value reads as the
- * current format 2, a shell-era engine entry reads format 0, and every value
- * but 1 is the new record, so the plugin takes over nothing there.
- *
- * A workspace still at record format 1 under the new ctx has the format gate
- * refuse its unit commands, so the plugin asks ctx unit list for its exit code
- * only: a refusal means the gate stands, and the plugin goes inert with the
- * same line. A format 1 workspace under an older ctx answers that read, but it
- * meets the held texts all the same: the held copies now carry the new laws,
- * so the workspace's loader or composed law layer fails the held text check
- * and the session is held with one line before any request changes; the
- * old-record behaviour does not run. A shell-era engine entry reads format 0,
- * which is not 1, so the switch goes inert there too and the session is told
- * the same inert-on-the-new-record line.
+ * The switch is the workspace's record format, read once at the plugin's start
+ * from the drawer's configuration file: an absent or malformed value reads as
+ * the current format 2. Format 2 takes over again. A workspace at format 0 or
+ * 1 is refused: the plugin takes over nothing and registers only one line that
+ * names ctx migrate.
  */
 
 export const CURRENT_RECORD_FORMAT = 2
 
-export type InertReason = "new-record" | "format-one-gated"
+export type InertReason = "migrate-required"
 
 export interface RecordSwitch {
   inert: boolean
   format: number
-  reason: InertReason | "old-record"
+  reason: "new-record" | InertReason
 }
 
 /**
@@ -84,20 +73,16 @@ export function recordFormatOf(directory: string): number | null {
 }
 
 /**
- * Whether the plugin goes inert in this workspace: the record format is read
- * once, and only a format 1 workspace asks ctx unit list whether the format
- * gate refuses the unit commands.
+ * Whether the plugin takes over in this workspace: format 2 (and an absent or
+ * malformed value, read as the current format) takes over; format 0 or 1 is
+ * refused with the one line that names ctx migrate.
  */
-export async function recordSwitch(directory: string, run: CtxRun): Promise<RecordSwitch> {
+export async function recordSwitch(directory: string, _run: CtxRun): Promise<RecordSwitch> {
   const read = recordFormatOf(directory)
-  if (read !== 1) {
-    return { inert: true, format: read ?? CURRENT_RECORD_FORMAT, reason: "new-record" }
+  if (read === null || read === CURRENT_RECORD_FORMAT) {
+    return { inert: false, format: read ?? CURRENT_RECORD_FORMAT, reason: "new-record" }
   }
-  const probe = await run(["unit", "list"], 15000)
-  if (probe.code !== 0) {
-    return { inert: true, format: read, reason: "format-one-gated" }
-  }
-  return { inert: false, format: read, reason: "old-record" }
+  return { inert: true, format: read, reason: "migrate-required" }
 }
 
 export interface InertLineDeps {
@@ -113,10 +98,10 @@ export interface InertLineDeps {
 }
 
 /**
- * The inert plugin's one act: the first request of each session is told, in
- * one plain synthetic line that the user and the agent see, that the plugin is
- * inert on the new record until it is reworked. Nothing else is registered;
- * the request itself is left exactly as it came.
+ * The older-format plugin's one act: the first request of each session is told,
+ * in one plain synthetic line that the user and the agent see, that the plugin
+ * takes over nothing on an older record format and names ctx migrate. Nothing
+ * else is registered; the request itself is left exactly as it came.
  */
 export async function registerInertLine(deps: InertLineDeps): Promise<void> {
   const { hook, synthetic, log, format, reason } = deps

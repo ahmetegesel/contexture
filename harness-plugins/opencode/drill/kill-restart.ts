@@ -36,7 +36,6 @@ const config = validateConfig({
   lineTokens: 260000,
   nativeLineTokens: 320000,
   charsPerToken: 3.74,
-  stamp: true,
   bootCommands: [],
   logPath: join(out, "plugin.log"),
   meterPath: join(out, "weight.json"),
@@ -122,7 +121,6 @@ if (mode === "prepare") {
     scenario,
     period: first.period,
     bytes: first.bytes,
-    stamped: first.stamped,
     round: current.state.round,
     sealed: current.state.sealed,
   })
@@ -142,18 +140,16 @@ if (mode === "resume") {
     sealed: restored.state.sealed,
     period: restored.state.period,
   })
-  const result = await loop.sealRound(SESSION, restored, "handoff-tool", { force })
+  await loop.sealRound(SESSION, restored, "handoff-tool", { force })
   const prepared = await replay.stored(SESSION)
   finish({
     mode,
     scenario,
     force,
-    anchor: result.anchor,
     phase: restored.state.phase,
     round: restored.state.round,
     sealed: restored.state.sealed,
     period: prepared?.period ?? 0,
-    stamped: prepared?.stamped ?? false,
     recordHash: prepared?.recordHash ?? "",
     bytes: prepared?.bytes ?? 0,
     builds,

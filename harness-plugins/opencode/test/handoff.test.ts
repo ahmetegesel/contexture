@@ -39,7 +39,6 @@ const bench = (hash: string | null) => {
     },
     sealRound: async () => {
       seals += 1
-      return { anchor: "A2" }
     },
     stopOnStorageError: async () => {},
   } as unknown as LoopRuntime
@@ -54,7 +53,7 @@ const bench = (hash: string | null) => {
   })
   return {
     loop,
-    tool: tool as Tool,
+    tool: tool as unknown as Tool,
     events,
     seals: () => seals,
     fetched: () => fetched,

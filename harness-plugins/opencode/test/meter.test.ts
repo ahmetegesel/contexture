@@ -18,7 +18,6 @@ const sample: MeterFile = {
   time: "2026-12-06T00:00:00.000Z",
   sessionID: "ses_test",
   unit: "portable-runtime",
-  anchor: "A45",
   source: "record-write",
   advised: false,
   pending: true,
@@ -49,13 +48,20 @@ describe("the weight meter", () => {
     expect(read).toEqual(sample)
   })
 
-  test("a missing or malformed reading reads as no reading", () => {
-    expect(readMeterFile(join(dir, "missing.json"))).toBeNull()
+  test("a missing or malformed reading reads as no reading", () => {    expect(readMeterFile(join(dir, "missing.json"))).toBeNull()
     mkdirSync(dir, { recursive: true })
     writeFileSync(file, "not json")
     expect(readMeterFile(file)).toBeNull()
     writeFileSync(file, JSON.stringify({ tokens: "NaN" }))
     expect(readMeterFile(file)).toBeNull()
+  })
+
+  test("a pre-migration reading carrying an anchor still reads", () => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(file, JSON.stringify({ ...sample, anchor: "A45" }))
+    const read = readMeterFile(file)
+    expect(read?.tokens).toBe(sample.tokens)
+    expect(read).not.toHaveProperty("anchor")
   })
 
   test("a configured meter path is absolute or resolved against the workspace", () => {
@@ -82,7 +88,7 @@ describe("the weight meter", () => {
     }
     const session = {
       saveLoop: async () => {},
-      watchFor: () => ({ unit: "", anchor: "", bytes: 0, steps: 0 }),
+      watchFor: () => ({ unit: "", bytes: 0, steps: 0 }),
     } as unknown as Session
     const room = async (blockBytes: number) => {
       const meter = makeMetering({
@@ -123,7 +129,7 @@ describe("the weight meter", () => {
     }
     const session = {
       saveLoop: async () => {},
-      watchFor: () => ({ unit: "", anchor: "", bytes: 0, steps: 0 }),
+      watchFor: () => ({ unit: "", bytes: 0, steps: 0 }),
     } as unknown as Session
     const sent: string[] = []
     const meter = makeMetering({

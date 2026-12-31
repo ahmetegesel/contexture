@@ -12,7 +12,6 @@ import type { Log } from "./log"
 
 export interface WatchState {
   unit: string
-  anchor: string
   bytes: number
   steps: number
 }
@@ -150,7 +149,7 @@ export function makeSession(deps: SessionDeps): Session {
   const watchFor = (sessionID: string): WatchState => {
     const found = state.watchMap.get(sessionID)
     if (found) return found
-    const created: WatchState = { unit: "", anchor: "", bytes: 0, steps: 0 }
+    const created: WatchState = { unit: "", bytes: 0, steps: 0 }
     state.watchMap.set(sessionID, created)
     return created
   }

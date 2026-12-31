@@ -108,8 +108,8 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
     sessionID === "lane" ? null : sessionID === "parent" || sessionID === "session" ? "portable-runtime" : null
   const replay = {
     place: async (event: { sessionID: string; messages: unknown[] }) => {
-      places += 1
       if (event.sessionID === "lane") {
+        places += 1
         event.messages.push({
           id: "msg_fabricated_1",
           role: "assistant",
@@ -128,7 +128,6 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
   const runtime = {
     sealRound: async () => {
       seals += 1
-      return { anchor: "A2" }
     },
     continueAfterCompaction: async () => {},
     stopOnStorageError: async () => {},
@@ -167,6 +166,20 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
     model: { list: async () => ({ data: [] }) },
     event: { subscribe: () => eventsFeed.subscribe() },
   } as unknown as PluginContext & { event: { subscribe: unknown } }
+  const block = {
+    place: async () => ({
+      kind: "placed" as const,
+      form: "unit" as const,
+      text: "",
+      bytes: 0,
+      hash: "",
+      removedParts: 0,
+      dropped: [] as string[],
+    }),
+    order: async () => "handoff",
+    invalidate: () => {},
+    bytes: () => 0,
+  }
   await registerHooks({
     ctx: ctx as never,
     config,
@@ -177,19 +190,7 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
     loop: runtime,
     replay,
     texts: { check: () => null },
-    block: {
-      place: async () => ({
-        kind: "placed",
-        form: "unit",
-        text: "",
-        bytes: 0,
-        hash: "",
-        removedParts: 0,
-        dropped: [],
-      }),
-      invalidate: () => {},
-      bytes: () => 0,
-    },
+    block,
     log: (event, data) => log.push({ event, data: data ?? {} }),
     hook: async (name, handler) => {
       handlers.set(name, handler as never)
@@ -204,6 +205,7 @@ const bench = async (options: { watchOnly: boolean; loop?: Loop; config?: Config
     state,
     meter,
     loop: runtime,
+    block,
     log: (event, data) => log.push({ event, data: data ?? {} }),
   })
   await tick(() => true)
@@ -364,35 +366,45 @@ const lane = async () => {
 const product = async () => {
   const root = join(import.meta.dir, "../../..")
   const config = loadConfig(root)
-  if (config.watchOnly !== true) throw new Error("the committed product configuration is not watch only")
+  const bootCommands = ["ctx docs query --index", "ctx docs query workspace conventions"]
+  if (config.watchOnly !== false) throw new Error("the committed product configuration is watch only")
+  if (config.linePercent !== 57.5) throw new Error("the committed product configuration does not set the 57.5 percent line")
   if (config.unit !== "") throw new Error("the committed product configuration names a fallback unit")
   if (config.lineTokens !== 0) throw new Error("the committed product configuration lowers the line")
   if (config.nativeLineTokens !== 0) throw new Error("the committed product configuration declares a native line")
   if (config.evidenceDir !== "") throw new Error("the committed product configuration writes an evidence folder")
+  if (config.logPath !== ".contexture/tmp/opencode-plugin/plugin.log")
+    throw new Error("the committed product configuration moves the log")
+  if (config.meterPath !== ".contexture/tmp/opencode-plugin/weight.json")
+    throw new Error("the committed product configuration moves the meter")
+  if (JSON.stringify(config.bootCommands) !== JSON.stringify(bootCommands))
+    throw new Error("the committed product configuration does not carry the two boot commands")
   const b = await bench({ watchOnly: config.watchOnly, config })
   b.messages.push(user("the product's first request"))
   await b.handlers.get("context")?.({
-    sessionID: "session",
+    sessionID: "fresh",
     model: { providerID: "opencode-go", id: "deepseek-v4.1-flash" },
     system: [],
     messages: b.messages,
     options: {},
   })
-  b.events.push(step("session", 1200))
-  await tick(() => b.log.some((line) => line.event === "watch-step"))
+  b.events.push(step("fresh", 1200))
+  await tick(() => b.log.some((line) => line.event === "step-unmapped"))
   b.events.push({
     type: "session.compaction.ended",
-    data: { sessionID: "session", reason: "auto", text: "a summary", tokens: {}, cost: 0 },
+    data: { sessionID: "fresh", reason: "auto", text: "a summary", tokens: {}, cost: 0 },
   })
-  await tick(() => b.log.some((line) => line.event === "watch-compaction-ended"))
-  await b.handlers.get("experimental.idle")?.({ sessionID: "session" })
-  await b.handlers.get("prompt")?.({ sessionID: "session", prompt: { text: "a later message" } })
+  await tick(() => b.log.some((line) => line.event === "compaction-hook"))
+  await b.handlers.get("experimental.idle")?.({ sessionID: "fresh" })
+  await b.handlers.get("prompt")?.({ sessionID: "fresh", prompt: { text: "a later message" } })
   b.messages.push(assistant("the model's own step"))
   b.stop()
   const watched = b.log.filter((line) => line.event.startsWith("watch-")).map((line) => line.event)
+  const requests = b.log.filter((line) => line.event === "request").length
   const facts = {
     scenario: "product",
     watchOnly: config.watchOnly,
+    linePercent: config.linePercent,
     unit: config.unit,
     lineTokens: config.lineTokens,
     nativeLineTokens: config.nativeLineTokens,
@@ -404,11 +416,13 @@ const product = async () => {
     synthetics: b.sent.length,
     compactions: b.compacts(),
     stamps: b.log.filter((line) => line.event === "stamp").length,
+    requests,
     watched,
     exportMessages: b.messages.map((message) => message.type),
   }
   write("product.json", facts)
-  if (watched.length === 0) throw new Error("the product scenario never read the watch path")
+  if (watched.length !== 0) throw new Error("the product configuration read the watch path")
+  if (requests !== 1) throw new Error("the product configuration never read the acting request path")
   if (b.places() !== 0) throw new Error("the product configuration placed a replay")
   if (b.sent.length !== 0) throw new Error("the product configuration sent a synthetic line")
   if (b.compacts() !== 0) throw new Error("the product configuration requested a compaction")

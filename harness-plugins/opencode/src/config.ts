@@ -18,7 +18,7 @@ import { bootCommandsOf } from "../../core/src/replay"
  * OpenCode's default, 15 percent of the window and at least 16,000 tokens free,
  * and a declared value still replaces the derived one. `watchOnly` makes the plugin
  * observe and log without acting: no order,
- * no compaction, no continuation, no stamp, no synthetic message, and no
+ * no compaction, no continuation, no synthetic message, and no
  * fabricated step. `bootCommands` lists the commands a workspace adds to the
  * boot after the rhythm in force; each is a command line beginning with ctx and
  * a value that does not is refused when the configuration is read. `evidenceDir`
@@ -39,7 +39,6 @@ export interface Config {
   handoffSteps: number
   handoffTries: number
   handoffOutputTokens: number
-  stamp: boolean
   childProbe: boolean
   bootCommands: string[]
   evidenceDir: string
@@ -60,7 +59,6 @@ export const defaults: Config = {
   handoffSteps: 24,
   handoffTries: 1,
   handoffOutputTokens: 8192,
-  stamp: true,
   childProbe: false,
   bootCommands: [],
   evidenceDir: "",

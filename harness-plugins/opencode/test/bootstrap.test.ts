@@ -11,6 +11,7 @@ const bench = (
     mapped?: string | null
     bootstrapCode?: number
     loadCode?: number
+    updateCode?: number
   } = {},
 ) => {
   const calls: string[][] = []
@@ -37,8 +38,11 @@ const bench = (
     session,
     run: async (args) => {
       calls.push(args)
-      if (args[0] === "unit" && args[1] === "bootstrap") {
+      if (args[0] === "unit" && args[1] === "begin") {
         return { code: options.bootstrapCode ?? 0, stdout: "", stderr: "" }
+      }
+      if (args[0] === "unit" && args[1] === "update") {
+        return { code: options.updateCode ?? 0, stdout: "", stderr: "" }
       }
       if (args[0] === "unit" && args[1] === "load") {
         return { code: options.loadCode ?? 0, stdout: "page one\n", stderr: "" }
@@ -52,7 +56,7 @@ const bench = (
       if (spec.name === "unit_bootstrap") tool = spec
     },
   })
-  return { tool: tool as ToolSpec, calls, events, maps, remaps, loop }
+  return { tool: tool as unknown as ToolSpec, calls, events, maps, remaps, loop }
 }
 
 describe("the bootstrap tool", () => {
@@ -61,6 +65,7 @@ describe("the bootstrap tool", () => {
     expect(b.tool.name).toBe("unit_bootstrap")
     expect(b.tool.description).toContain("Create")
     expect(b.tool.description).toContain("one call")
+    expect(b.tool.description).toContain("ctx unit begin")
     expect(b.tool.description).toContain("switch")
     expect(b.tool.input.required).toEqual(["unit", "objective"])
     expect(Object.keys(b.tool.input.properties)).toEqual(["unit", "objective", "repos", "switch"])
@@ -74,7 +79,8 @@ describe("the bootstrap tool", () => {
       { sessionID: "session" },
     )
     expect(b.calls).toEqual([
-      ["unit", "bootstrap", "new-unit", "Do the new thing", "repo-a,repo-b"],
+      ["unit", "begin", "new-unit", "--objective=Do the new thing"],
+      ["unit", "update", "new-unit", "--part=repos", "--set=repo-a,repo-b", "--changed=repos given at creation"],
       ["unit", "load", "new-unit"],
     ])
     expect(b.maps).toEqual(["new-unit"])
@@ -83,10 +89,26 @@ describe("the bootstrap tool", () => {
     expect(b.events.some((line) => line.event === "unit-bootstrap" && line.data.unit === "new-unit")).toBe(true)
   })
 
-  test("leaves the repos argument out when it is empty", async () => {
+  test("leaves the repos update out when repos is empty", async () => {
     const b = bench()
     await b.tool.execute({ unit: "new-unit", objective: "Do the new thing" }, { sessionID: "session" })
-    expect(b.calls[0]).toEqual(["unit", "bootstrap", "new-unit", "Do the new thing"])
+    expect(b.calls).toEqual([
+      ["unit", "begin", "new-unit", "--objective=Do the new thing"],
+      ["unit", "load", "new-unit"],
+    ])
+  })
+
+  test("a refused repos update names the exit code and reads no load", async () => {
+    const b = bench({ updateCode: 1 })
+    const result = await b.tool.execute(
+      { unit: "new-unit", objective: "Do the new thing", repos: "repo-a" },
+      { sessionID: "session" },
+    )
+    expect(result.content).toContain("repos could not be set")
+    expect(result.content).toContain("exit code 1")
+    expect(b.calls).toHaveLength(2)
+    expect(b.maps).toHaveLength(0)
+    expect(b.events.some((line) => line.event === "unit-bootstrap-repos-refused" && line.data.code === 1)).toBe(true)
   })
 
   test("a session that already has a unit refuses without switch", async () => {
@@ -101,14 +123,14 @@ describe("the bootstrap tool", () => {
 
   test("a switch moves the mapping, starts the loop over, and loads the new unit", async () => {
     const b = bench({ mapped: "old-unit" })
-    b.loop.stamped("A7", 4)
+    b.loop.adopted(4)
     b.loop.state.round = 2
     const result = await b.tool.execute(
       { unit: "new-unit", objective: "Start the new work", switch: true },
       { sessionID: "session" },
     )
     expect(b.calls).toEqual([
-      ["unit", "bootstrap", "new-unit", "Start the new work"],
+      ["unit", "begin", "new-unit", "--objective=Start the new work"],
       ["unit", "load", "new-unit"],
     ])
     expect(b.maps).toEqual([])
@@ -117,7 +139,6 @@ describe("the bootstrap tool", () => {
     expect(b.loop.state.phase).toBe("waiting")
     expect(b.loop.state.round).toBe(0)
     expect(b.loop.state.period).toBe(0)
-    expect(b.loop.state.anchor).toBe("")
     expect(b.events.some((line) => line.event === "unit-bootstrap" && line.data.switched === true)).toBe(true)
   })
 

@@ -17,12 +17,12 @@ export const HANDOFF_WORD = "handoff"
 export const CONTINUATION_LINE = "Continue the interrupted work from the record below."
 
 /**
- * The one plain line a session sees when the plugin is inert on the new
- * record: it takes over nothing there, and OpenCode's own compaction runs as
- * without the plugin, until the plugin is reworked.
+ * The one plain line a session sees when the workspace is at an older record
+ * format: the plugin takes over nothing there and sends the one command that
+ * moves the record.
  */
 export const INERT_LINE =
-  "The contexture plugin is inert on the new record until it is reworked: it takes over nothing in this workspace, and OpenCode's own compaction runs as without the plugin."
+  "The contexture plugin takes over nothing in this workspace: its record is at an older format; run ctx migrate to move it to the current record first."
 
 export function inertLine(): string {
   return INERT_LINE

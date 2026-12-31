@@ -26,21 +26,20 @@ describe("the loop", () => {
     expect(loop.state.phase).toBe("waiting")
   })
 
-  test("a switched unit starts over with no round, stamp, or handoff from the old one", () => {
+  test("a switched unit starts over with no round or handoff from the old one", () => {
     const loop = new Loop(limits())
     loop.observe(1200)
     loop.request()
     loop.handoff("entry")
     loop.idle()
     loop.compacted()
-    loop.stamped("A7", 4)
+    loop.adopted(4)
     loop.state.round = 2
     loop.switched()
     expect(loop.state.phase).toBe("waiting")
     expect(loop.state.round).toBe(0)
     expect(loop.state.sealed).toBe(0)
     expect(loop.state.period).toBe(0)
-    expect(loop.state.anchor).toBe("")
     expect(loop.state.handoffDone).toBe(false)
     expect(loop.state.recordHash).toBe("")
     expect(loop.state.continuationDue).toBe(false)
@@ -149,9 +148,8 @@ describe("the loop", () => {
     expect(loop.state.awaitingStep).toBe(true)
     expect(loop.state.noOrderCompaction).toBe(true)
     expect(loop.state.round).toBe(2)
-    loop.stamped("A9", 4)
+    loop.adopted(4)
     expect(loop.state.period).toBe(4)
-    expect(loop.state.stamps).toBe(1)
     expect(loop.state.sealed).toBe(2)
     expect(loop.state.round).toBe(2)
     expect(loop.noOrderCompactionEnded()).toBe(true)
@@ -368,16 +366,16 @@ describe("the loop", () => {
     expect(loop.state.round).toBe(2)
   })
 
-  test("stamped with forRound does not seal a newer round and native or failure clears noOrderCompaction", () => {
+  test("adopted with forRound does not seal a newer round and native or failure clears noOrderCompaction", () => {
     const loop = new Loop(limits())
     loop.state.round = 1
     loop.state.sealed = 1
     loop.noOrderCompactionStarted()
     loop.state.round = 2
-    loop.stamped("A5", 3, 1)
+    loop.adopted(3, 1)
     expect(loop.state.period).toBe(3)
     expect(loop.state.sealed).toBe(1)
-    loop.stamped("A6", 4, 2)
+    loop.adopted(4, 2)
     expect(loop.state.sealed).toBe(2)
     loop.nativeCompactionStarted()
     expect(loop.state.noOrderCompaction).toBe(false)

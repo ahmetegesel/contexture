@@ -180,7 +180,7 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
         if (stored && stored.complete) {
           const current = await session.loopFor(event.sessionID)
           if (current.state.weight.bytes !== stored.bytes) {
-            await meter.weigh(event.sessionID, current, unit, stored.bytes, "restore", String(stored.period))
+            await meter.weigh(event.sessionID, current, unit, stored.bytes, "restore")
           }
         } else if (!stored) {
           // A mapped session with no stored replay is a restart with the row
@@ -197,7 +197,7 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
     }
     // A failed compaction whose stored period and record hash prove it landed
     // clears the stop: the loop adopts the stored period, or rebuilds the next
-    // one once when the record moved, without a second round or stamp.
+    // one once when the record moved, without a second round.
     if (parent === null) {
       const failed = await session.loopFor(event.sessionID)
       if (failed.state.phase === "failed" && unit) {
@@ -206,7 +206,7 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
           stored === null ||
           !stored.complete ||
           stored.start !== "compaction" ||
-          stored.sealedHash === "" ||
+          stored.recordHash === "" ||
           (stored.round ?? 0) !== failed.state.round ||
           failed.state.sealed !== failed.state.round
         ) {
@@ -218,7 +218,7 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
           })
         } else {
           const fresh = await loop.recordHash(unit)
-          if (fresh !== null && fresh.hash === stored.sealedHash) {
+          if (fresh !== null && fresh.hash === stored.recordHash) {
             failed.recovered()
             await session.saveLoop(event.sessionID, failed)
             log("loop-recovered", {
@@ -227,14 +227,14 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
               round: failed.state.round,
               mode: "adopted",
               period: stored.period,
-              sealedHash: stored.sealedHash,
+              recordHash: stored.recordHash,
               hash: fresh.hash,
             })
           } else {
             try {
               const record = await replay.buildNext(event.sessionID, unit, failed.state.round)
               if (record) {
-                failed.stamped(record.anchor, record.period)
+                failed.adopted(record.period)
                 failed.recovered()
                 await session.saveLoop(event.sessionID, failed)
                 log("loop-recovered", {
@@ -243,7 +243,7 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
                   round: failed.state.round,
                   mode: "rebuilt",
                   period: record.period,
-                  sealedHash: stored.sealedHash,
+                  recordHash: stored.recordHash,
                   hash: fresh?.hash ?? null,
                   bytes: record.bytes,
                 })
@@ -670,7 +670,6 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
         round: current.state.round,
         via: "idle",
         finish: current.state.finish,
-        anchor: current.state.anchor,
         recordHash: current.state.recordHash,
         orderID: current.state.orderID,
         continuationDue: current.state.continuationDue,
@@ -732,7 +731,6 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
         via: decision.via,
         handoffDone: current.state.handoffDone,
         entry: current.state.entry,
-        anchor: current.state.anchor,
         recordHash: current.state.recordHash,
         orderID: current.state.orderID,
         continuationDue: current.state.continuationDue,

@@ -85,11 +85,11 @@ describe("the plugin's lines", () => {
     expect(CONTINUATION_LINE).not.toContain("sandbox-ballast")
   })
 
-  test("the inert line is one plain line naming the new record and the rework", () => {
+  test("the inert line is one plain line naming ctx migrate", () => {
     expect(inertLine()).toBe(INERT_LINE)
     expect(INERT_LINE).not.toContain("\n")
-    expect(INERT_LINE).toContain("inert on the new record until it is reworked")
     expect(INERT_LINE).toContain("takes over nothing")
-    expect(INERT_LINE).toContain("OpenCode's own compaction runs as without the plugin")
+    expect(INERT_LINE).toContain("ctx migrate")
+    expect(INERT_LINE).toContain("older format")
   })
 })

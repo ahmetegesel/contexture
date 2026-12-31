@@ -96,7 +96,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
   add({
     name: "unit_reopen",
     description:
-      "Reopen the session's closed unit when the human's next message continues its work: infer that from the message or ask the human, then call this before writing to the unit, and do not run ctx unit reopen yourself. After it, load the record with unit_load, do the handoff law's period-end writes for what happened while the unit was closed, and then continue. Do not call it when the message is unrelated to the unit.",
+      "Reopen the session's closed unit when the human's next message continues its work: infer that from the message or ask the human, then call this before writing to the unit, and do not run ctx unit reopen yourself. After it, load the record with unit_load, do the handoff's writes for what happened while the unit was closed, and then continue. Do not call it when the message is unrelated to the unit.",
     input: {
       type: "object",
       properties: {},
@@ -125,7 +125,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
         content:
           "The unit " +
           unit +
-          " is open. Load the record whole with unit_load, do the handoff law's period-end writes for what happened while it was closed, then continue with the work. Do not call the handoff tool; a continuation does not compact.",
+          " is open. Load the record whole with unit_load, do the handoff's writes for what happened while it was closed, then continue with the work. Do not call the handoff tool; a continuation does not compact.",
       }
     },
   })
@@ -133,7 +133,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
   add({
     name: "unit_bootstrap",
     description:
-      "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos; do not run ctx unit bootstrap or ctx unit load yourself. Use it when the human's message starts a new unit in a session that has none. When the session already has a unit and the message clearly starts a new one (the old one is closed and handed off), pass switch true: the mapping moves to the new unit, the loop starts over, and the old unit stays closed; otherwise a new unit means a new session.",
+      "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos; do not run ctx unit begin or ctx unit load yourself. Use it when the human's message starts a new unit in a session that has none. When the session already has a unit and the message clearly starts a new one (the old one is closed and handed off), pass switch true: the mapping moves to the new unit, the loop starts over, and the old unit stays closed; otherwise a new unit means a new session.",
     input: {
       type: "object",
       properties: {
@@ -172,8 +172,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
           return { content: "Refused: this session already has this unit." }
         }
       }
-      const args = ["unit", "bootstrap", values.unit, values.objective]
-      if (values.repos !== "") args.push(values.repos)
+      const args = ["unit", "begin", values.unit, "--objective=" + values.objective]
       const created = await run(args)
       if (created.code !== 0) {
         log("unit-bootstrap-refused", { sessionID, unit: values.unit, code: created.code })
@@ -182,6 +181,25 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
             "Refused: the unit could not be created (exit code " +
             created.code +
             "); it may already exist or the arguments may be malformed.",
+        }
+      }
+      if (values.repos !== "") {
+        const updated = await run([
+          "unit",
+          "update",
+          values.unit,
+          "--part=repos",
+          "--set=" + values.repos,
+          "--changed=repos given at creation",
+        ])
+        if (updated.code !== 0) {
+          log("unit-bootstrap-repos-refused", { sessionID, unit: values.unit, code: updated.code })
+          return {
+            content:
+              "Refused: the unit was created but its repos could not be set (exit code " +
+              updated.code +
+              "). Report the error and set the repos with ctx unit update.",
+          }
         }
       }
       // The mapping moves before the load: the takeover builds the new unit's

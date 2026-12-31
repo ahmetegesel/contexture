@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Loop } from "../../core/src/phase"
-import { CALL_LINE, fabricatedBytes, fabricate, hashPages, hashReplay, OPENING_LINE, openingLine, PRE_STAMP_LINE, REPLAY_MARKER, replayKey, sha256, type ReplayRecord } from "../../core/src/replay"
+import { CALL_LINE, fabricatedBytes, fabricate, hashPages, hashReplay, OPENING_LINE, REPLAY_MARKER, replayKey, sha256, type ReplayRecord } from "../../core/src/replay"
 import { continuation } from "../../core/src/lines"
 import type { Store } from "../../core/src/session"
 import { defaults, type Config } from "../src/config"
@@ -23,7 +23,7 @@ interface Bench {
   rows: Map<string, string>
   stored: () => Promise<ReplayRecord | null>
   built: () => ReplayRecord | null
-  watch: () => { unit: string; anchor: string; bytes: number; steps: number } | undefined
+  watch: () => { unit: string; bytes: number; steps: number } | undefined
   script: Map<string, { code: number; stdout: string; stderr: string }>
   refused: Array<Record<string, unknown>>
   mapped: (sessionID: string) => string | undefined
@@ -63,11 +63,10 @@ const bench = (
     ["docs query --index", { code: 0, stdout: "index\n", stderr: "" }],
     ["docs query workspace conventions", { code: 0, stdout: "conventions\n", stderr: "" }],
     ["git status -sb", { code: 0, stdout: "## sandbox\n", stderr: "" }],
-    ["unit stamp portable-runtime", { code: 0, stdout: "stamped portable-runtime at A3\n", stderr: "" }],
   ])
   const rows = new Map<string, string>(Object.entries(seed))
   const mapped = new Map<string, string>([["parent", "portable-runtime"]])
-  const watches = new Map<string, { unit: string; anchor: string; bytes: number; steps: number }>()
+  const watches = new Map<string, { unit: string; bytes: number; steps: number }>()
   const store: Store = {
     async get(key) {
       return rows.get(key)
@@ -95,7 +94,7 @@ const bench = (
     watchFor: (sessionID: string) => {
       const found = watches.get(sessionID)
       if (found) return found
-      const created = { unit: "", anchor: "", bytes: 0, steps: 0 }
+      const created = { unit: "", bytes: 0, steps: 0 }
       watches.set(sessionID, created)
       return created
     },
@@ -180,7 +179,7 @@ const storedMessages = () => [
 ]
 
 describe("the replay builder", () => {
-  test("runs the record's steps: the load pages, the rhythm in force, the tree's status, and the stamp last", async () => {
+  test("runs the record's steps: the load pages, the rhythm in force, the tree's status, and no stamp", async () => {
     const b = bench()
     const record = await b.replay.buildNext("session", "portable-runtime")
     expect(record).not.toBeNull()
@@ -191,21 +190,24 @@ describe("the replay builder", () => {
       "ctx unit load portable-runtime 4",
       "ctx rhythm current portable-runtime",
       "git status -sb",
-      "ctx unit stamp portable-runtime",
-      "ctx unit load portable-runtime",
-      "ctx unit load portable-runtime 2",
-      "ctx unit load portable-runtime 3",
-      "ctx unit load portable-runtime 4",
     ])
     expect(record?.pages).toBe(3)
     expect(record?.recordHash).toBe(hashPages(["page one", "page two", "page three"]))
-    expect(record?.sealedHash).toBe(hashPages(["page one", "page two", "page three"]))
     expect(record?.hash).toBe(sha256(record?.replay ?? ""))
-    expect(record?.prefix).toBe(0)
     expect(record?.loadCall).toBe("")
-    expect(record?.stamped).toBe(true)
-    expect(b.events.filter((line) => line.event === "stamp")).toHaveLength(1)
-    expect(b.events.find((line) => line.event === "stamp")?.data.stdout).toBe("stamped portable-runtime at A3\n")
+    expect(record).not.toHaveProperty("stamped")
+    expect(record).not.toHaveProperty("anchor")
+    expect(record).not.toHaveProperty("sealedHash")
+    expect(record).not.toHaveProperty("prefix")
+    expect(record?.version).toBe(2)
+    expect(b.events.some((line) => line.event === "stamp")).toBe(false)
+    const messages = JSON.parse(record?.replay ?? "[]") as Array<{ content: Array<Record<string, unknown>> }>
+    const commands = messages.flatMap((message) =>
+      message.content
+        .filter((part) => part.type === "tool-call")
+        .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
+    )
+    expect(commands.some((command) => /^ctx unit stamp( |$)/.test(command))).toBe(false)
   })
 
   test("a failing step is placed with its real output and the replay goes on", async () => {
@@ -230,8 +232,8 @@ describe("the replay builder", () => {
         .filter((part) => part.type === "tool-call")
         .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
     )
-    expect(commands.at(-1)).toBe("ctx unit stamp portable-runtime")
-    expect(b.calls.filter((call) => call === "ctx unit load portable-runtime")).toHaveLength(2)
+    expect(commands.at(-1)).toBe("git status -sb")
+    expect(b.calls.filter((call) => call === "ctx unit load portable-runtime")).toHaveLength(1)
   })
 
   test("the page loop ends on the first non-zero next page and the first page's failure acts on nothing", async () => {
@@ -247,50 +249,8 @@ describe("the replay builder", () => {
     const none = await failed.replay.buildNext("session", "portable-runtime")
     expect(none).toBeNull()
     expect(failed.calls).not.toContain("ctx unit stamp portable-runtime")
+    expect(failed.calls).toEqual(["ctx unit load portable-runtime"])
     expect(failed.events.some((line) => line.event === "replay-refused" && line.data.code === 1)).toBe(true)
-  })
-
-  test("a refused stamp with the record unchanged stores the period without a stamp", async () => {
-    const b = bench()
-    b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
-    const record = await b.replay.buildNext("session", "portable-runtime")
-    expect(record).not.toBeNull()
-    expect(record?.stamped).toBe(false)
-    expect(record?.recordHash).toBe(hashPages(["page one", "page two", "page three"]))
-    expect(record?.sealedHash).toBe(record?.recordHash ?? "")
-    expect(b.rows.get(replayKey("session"))).toBe(JSON.stringify(record))
-    expect(b.events.some((line) => line.event === "stamp-refused")).toBe(true)
-    expect(b.events.some((line) => line.event === "replay-built" && line.data.stamped === false)).toBe(true)
-    const messages = JSON.parse(record?.replay ?? "[]") as Array<{ content: Array<Record<string, unknown>> }>
-    const commands = messages.flatMap((message) =>
-      message.content
-        .filter((part) => part.type === "tool-call")
-        .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
-    )
-    expect(commands).not.toContain("ctx unit stamp portable-runtime")
-    expect(commands).toContain("ctx unit load portable-runtime")
-    expect(commands).toContain("git status -sb")
-  })
-
-  test("a refused stamp with the record moved stores nothing and the handoff stops", async () => {
-    let stamped = false
-    let b: Bench
-    b = bench({}, {}, undefined, (args) => {
-      const key = args.join(" ")
-      if (key === "unit stamp portable-runtime") stamped = true
-      if (stamped && key === "unit load portable-runtime") {
-        // The record moved between the pre-stamp fetch and the check after the
-        // refused stamp: the period cannot be adopted on an unchanged hash.
-        b.script.set("unit load portable-runtime", { code: 0, stdout: "page one moved", stderr: "" })
-      }
-    })
-    b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
-    const none = await b.replay.buildNext("session", "portable-runtime")
-    expect(none).toBeNull()
-    expect(b.rows.get(replayKey("session"))).toBeUndefined()
-    expect(b.calls.filter((call) => call === "ctx unit load portable-runtime").length).toBe(2)
-    expect(b.events.some((line) => line.event === "stamp-refused")).toBe(true)
-    expect(b.events.some((line) => line.event === "replay-built")).toBe(false)
   })
 
   test("one hash across the requests of a period and a stable byte string", async () => {
@@ -329,11 +289,11 @@ describe("the replay builder", () => {
       "handoff written",
       line,
     ])
-    expect(messages[stretch.length]?.content[0]?.text).toBe(openingLine(record?.stamped === true))
+    expect(messages[stretch.length]?.content[0]?.text).toBe(OPENING_LINE)
     expect(messages.length).toBe(replay.length + stretch.length)
   })
 
-  test("a restart places the stored replay with no command and no second stamp", async () => {
+  test("a restart places the stored replay with no command and no second build", async () => {
     const b = bench()
     const record = await b.replay.buildNext("session", "portable-runtime")
     expect(record).not.toBeNull()
@@ -348,7 +308,7 @@ describe("the replay builder", () => {
         map: async () => "existing-same",
         loopFor: async () => new Loop({ line: 190000, handoffSteps: 4, handoffTries: 1 }),
         saveLoop: async () => {},
-        watchFor: () => ({ unit: "", anchor: "", bytes: 0, steps: 0 }),
+        watchFor: () => ({ unit: "", bytes: 0, steps: 0 }),
       } as unknown as Session,
       store: {
         async get(key) {
@@ -370,10 +330,11 @@ describe("the replay builder", () => {
     const placed = await restarted.place({ sessionID: "session", messages: storedMessages() })
     expect(placed).not.toBeNull()
     expect(calls).toEqual([])
-    expect(b.events.filter((line) => line.event === "stamp")).toHaveLength(1)
+    expect(b.events.filter((line) => line.event === "replay-built")).toHaveLength(1)
+    expect(b.events.filter((line) => line.event === "stamp")).toHaveLength(0)
   })
 
-  test("a lane places nothing before its own load, takes the unit from its parent, and takes no stamp", async () => {
+  test("a lane places nothing before its own load, takes the unit from its parent, and runs no stamp", async () => {
     const b = bench()
     const first = await b.replay.place({ sessionID: "lane", messages: storedMessages().slice(0, 1) })
     expect(first).toBeNull()
@@ -392,7 +353,8 @@ describe("the replay builder", () => {
     const record = JSON.parse(b.rows.get(replayKey("lane")) ?? "{}") as ReplayRecord
     expect(record.start).toBe("lane")
     expect(record.unit).toBe("portable-runtime")
-    expect(record.stamped).toBe(false)
+    expect(record).not.toHaveProperty("stamped")
+    expect(record).not.toHaveProperty("anchor")
     expect(record.loadCall).toBe("call_load")
     const placed = await b.replay.place({ sessionID: "lane", messages: storedMessages() })
     expect(placed).not.toBeNull()
@@ -425,7 +387,7 @@ describe("the replay builder", () => {
     })
     expect(placed).not.toBeNull()
     const messages = placed?.messages as Array<{ role: string; content: Array<{ text?: string }> }>
-    expect(messages[0]?.content[0]?.text).toBe(openingLine(record?.stamped === true))
+    expect(messages[0]?.content[0]?.text).toBe(OPENING_LINE)
     expect(messages.at(-1)?.role).toBe("user")
     expect(messages.at(-1)?.content[0]?.text).toBe("continue with X")
   })
@@ -444,11 +406,10 @@ describe("the replay builder", () => {
       "ctx unit load portable-runtime 4",
       "ctx rhythm current portable-runtime",
       "git status -sb",
-      "ctx unit stamp portable-runtime",
     ])
     const record = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
     expect(record.complete).toBe(true)
-    expect(record.prefix).toBe(0)
+    expect(record).not.toHaveProperty("prefix")
     expect(record.loadCall).toBe("call_load")
     expect(record.hash).toBe(sha256(record.replay))
     expect(record.recordHash).toBe(hashPages(["page one", "page two", "page three"]))
@@ -465,7 +426,9 @@ describe("the replay builder", () => {
     )
     expect(loadAt).toBeGreaterThan(0)
     expect(rhythmAt).toBeGreaterThan(loadAt)
-    expect(messages[loadAt]?.content[0]?.result).toEqual(stored[2]?.content[0]?.result)
+    expect((messages[loadAt]?.content[0] as { result?: unknown })?.result).toEqual(
+      (stored[2]?.content[0] as { result?: unknown })?.result,
+    )
     const commands = messages.slice(loadAt + 1).flatMap((message) =>
       message.content
         .filter((part) => part.type === "tool-call")
@@ -477,7 +440,7 @@ describe("the replay builder", () => {
     expect(commands.indexOf("ctx rhythm current portable-runtime")).toBeGreaterThan(
       commands.indexOf("ctx unit load portable-runtime 3"),
     )
-    expect(commands.at(-1)).toBe("ctx unit stamp portable-runtime")
+    expect(commands.at(-1)).toBe("git status -sb")
   })
 
   test("a unit_bootstrap call is the agent's own page 1 load: the takeover fabricates the rest after it and maps", async () => {
@@ -517,7 +480,8 @@ describe("the replay builder", () => {
     expect(record.start).toBe("new")
     expect(record.complete).toBe(true)
     expect(record.loadCall).toBe("call_boot")
-    expect(record.stamped).toBe(true)
+    expect(record).not.toHaveProperty("stamped")
+    expect(record).not.toHaveProperty("anchor")
     expect(record.pages).toBe(3)
     expect(record.recordHash).toBe(hashPages(["page one", "page two", "page three"]))
     expect(b.mapped("session")).toBe("portable-runtime")
@@ -532,7 +496,6 @@ describe("the replay builder", () => {
       "ctx unit load portable-runtime 3",
       "ctx rhythm current portable-runtime",
       "git status -sb",
-      "ctx unit stamp portable-runtime",
     ])
     const placed = await b.replay.place({
       sessionID: "session",
@@ -721,24 +684,20 @@ describe("the replay builder", () => {
 
   test("a switch replaces the old unit's stored period with the new unit's first", async () => {
     const old = {
-      version: 1 as const,
+      version: 2 as const,
       unit: "old-unit",
       period: 4,
       round: 1,
       start: "compaction" as const,
       complete: true,
-      prefix: 0,
       replay: "[]",
       bytes: 2,
       hash: "old-hash",
       recordHash: "old-record",
-      sealedHash: "old-sealed",
       pages: 1,
       steps: 1,
       builtAt: "2026-12-06T00:00:00.000Z",
-      stamped: true,
       loadCall: "",
-      anchor: "A7",
     }
     const b = bench({}, { [replayKey("session")]: JSON.stringify(old) })
     await b.replay.observeLoad({
@@ -779,58 +738,104 @@ describe("the replay builder", () => {
       "ctx unit load portable-runtime 4",
       "ctx rhythm current portable-runtime",
       "git status -sb",
-      "ctx unit stamp portable-runtime",
-      "ctx unit load portable-runtime",
-      "ctx unit load portable-runtime 2",
-      "ctx unit load portable-runtime 3",
-      "ctx unit load portable-runtime 4",
     ])
     const record = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
     expect(record.start).toBe("restart")
     expect(record.period).toBe(1)
     expect(placed?.at).toBe(0)
     const messages = placed?.messages as Array<{ role: string; content: Array<{ text?: string }> }>
-    expect(messages[0]?.content[0]?.text).toBe(openingLine(record.stamped))
+    expect(messages[0]?.content[0]?.text).toBe(OPENING_LINE)
     expect(b.events.some((line) => line.event === "replay-restart" && line.data.unit === "portable-runtime")).toBe(true)
   })
 
-  test("an old prefix row is still placed as it was stored", async () => {
+  test("a pre-migration stored replay row is rebuilt on place and never placed", async () => {
     const legacySteps = [
-      { argv: ["ctx", "compose"], command: "ctx compose", code: 0, stdout: "ok\n", stderr: "", text: "ok\n" },
-      { argv: ["ctx", "unit", "list"], command: "ctx unit list", code: 0, stdout: "unit\n", stderr: "", text: "unit\n" },
+      { argv: ["ctx", "unit", "load", "portable-runtime"], command: "ctx unit load portable-runtime", code: 0, stdout: "page one", stderr: "", text: "page one" },
+      { argv: ["ctx", "unit", "stamp", "portable-runtime"], command: "ctx unit stamp portable-runtime", code: 0, stdout: "stamped portable-runtime at A3\n", stderr: "", text: "stamped portable-runtime at A3\n" },
     ]
     const legacyMessages = fabricate(legacySteps, "legacy")
-    const legacy: ReplayRecord = {
+    const legacy = {
       version: 1,
       unit: "portable-runtime",
-      period: 1,
+      period: 4,
       start: "new",
       complete: true,
-      prefix: legacyMessages.length,
+      prefix: 2,
       replay: fabricatedBytes(legacyMessages),
       bytes: Buffer.byteLength(fabricatedBytes(legacyMessages)),
       hash: hashReplay(legacyMessages),
       recordHash: hashPages(["page one"]),
       sealedHash: "",
       pages: 1,
-      steps: 3,
+      steps: 2,
       builtAt: "2026-12-06T00:00:00.000Z",
       stamped: true,
       loadCall: "call_load",
-      anchor: "",
+      anchor: "A3",
     }
-    const b = bench({}, { [replayKey("session")]: JSON.stringify(legacy) })
+    const b = bench({}, { "session:session": "portable-runtime", [replayKey("session")]: JSON.stringify(legacy) })
     const placed = await b.replay.place({ sessionID: "session", messages: storedMessages() })
     expect(placed).not.toBeNull()
-    expect(placed?.at).toBe(1)
+    expect(b.calls).toEqual([
+      "ctx unit load portable-runtime",
+      "ctx unit load portable-runtime 2",
+      "ctx unit load portable-runtime 3",
+      "ctx unit load portable-runtime 4",
+      "ctx rhythm current portable-runtime",
+      "git status -sb",
+    ])
+    const record = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
+    expect(record.version).toBe(2)
+    expect(record.period).toBe(1)
+    expect(record.start).toBe("restart")
+    expect(record).not.toHaveProperty("stamped")
+    expect(record).not.toHaveProperty("anchor")
+    expect(record.replay).not.toContain("ctx unit stamp")
+    expect(record.replay).not.toContain("stamped portable-runtime at A3")
+    const placedEvent = [...b.events].reverse().find((line) => line.event === "replay-placed")
+    expect(placedEvent?.data.hash).toBe(record.hash)
+    expect(placedEvent?.data.hash).not.toBe(legacy.hash)
+    expect(b.events.some((line) => line.event === "replay-legacy-rebuilt")).toBe(true)
+  })
+
+  test("a pre-migration stored row with an old stamp step in its replay is rebuilt on the agent's load and never placed", async () => {
+    const legacySteps = [
+      { argv: ["ctx", "unit", "stamp", "portable-runtime"], command: "ctx unit stamp portable-runtime", code: 0, stdout: "stamped portable-runtime at A3\n", stderr: "", text: "stamped portable-runtime at A3\n" },
+    ]
+    const legacyMessages = fabricate(legacySteps, "legacy-b")
+    const legacy = {
+      version: 1,
+      unit: "portable-runtime",
+      period: 2,
+      start: "new",
+      complete: true,
+      prefix: 0,
+      replay: fabricatedBytes(legacyMessages),
+      bytes: Buffer.byteLength(fabricatedBytes(legacyMessages)),
+      hash: hashReplay(legacyMessages),
+      recordHash: hashPages(["page one"]),
+      sealedHash: "",
+      pages: 1,
+      steps: 1,
+      builtAt: "2026-12-06T00:00:00.000Z",
+      stamped: true,
+      loadCall: "call_load",
+      anchor: "A3",
+    }
+    const b = bench({}, { [replayKey("session")]: JSON.stringify(legacy) })
+    await b.replay.observeLoad(loaded())
+    const record = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
+    expect(record.version).toBe(2)
+    expect(record.period).toBe(1)
+    expect(record.replay).not.toContain("ctx unit stamp")
+    expect(record.replay).not.toContain("stamped portable-runtime at A3")
+    expect(b.calls).not.toContain("ctx unit stamp portable-runtime")
+    const placed = await b.replay.place({ sessionID: "session", messages: storedMessages() })
+    expect(placed).not.toBeNull()
     const messages = placed?.messages as Array<{ content: Array<Record<string, unknown>> }>
-    expect(messages[0]?.content[0]?.text).toBe("the brief")
-    const compose = messages[1]?.content.find((part) => part.type === "tool-call")
-    expect((compose?.input as { command?: string } | undefined)?.command).toBe("ctx compose")
-    const loadAt = messages.findIndex((message) =>
-      (message.content as Array<Record<string, unknown>>).some((part) => part.type === "tool-result"),
-    )
-    expect(loadAt).toBeGreaterThan(1)
+    expect(JSON.stringify(messages)).not.toContain("ctx unit stamp")
+    expect(JSON.stringify(messages)).not.toContain("stamped portable-runtime at A3")
+    expect(b.events.some((line) => line.event === "replay-legacy-rebuilt")).toBe(true)
   })
 
   test("a lane started after the parent wrote has a new record hash equal to its own fetch", async () => {
@@ -880,7 +885,7 @@ describe("the replay builder", () => {
     const event = b.events.find((line) => line.event === "watch-replay")
     expect(event?.data.bytes).toBeGreaterThan(0)
     expect(event?.data.composeSuppressed).toBe(true)
-    expect(event?.data.stampSuppressed).toBe(true)
+    expect(event?.data).not.toHaveProperty("stampSuppressed")
     expect(b.watch()?.bytes).toBe(event?.data.bytes)
     expect(b.watch()?.unit).toBe("portable-runtime")
   })
@@ -961,11 +966,9 @@ describe("the replay builder", () => {
     expect(bareResult?.result?.value?.startsWith(REPLAY_MARKER)).toBe(true)
   })
 
-  test("the stamped replay's opening says the load pages are pre-stamp and the unstamped does not", () => {
-    expect(openingLine(true)).toBe(OPENING_LINE + " " + PRE_STAMP_LINE)
-    expect(openingLine(false)).toBe(OPENING_LINE)
-    expect(PRE_STAMP_LINE).toContain("captured before this period's stamp")
-    expect(PRE_STAMP_LINE).toContain("the record already includes it")
+  test("a period's opening line has one form", () => {
+    expect(OPENING_LINE).toContain("not your own")
+    expect(OPENING_LINE).not.toContain("stamp")
   })
 
   test("a compaction build keeps the prior period active while keepActive is true, then promotes after compaction", async () => {

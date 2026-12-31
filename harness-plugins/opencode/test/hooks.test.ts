@@ -73,7 +73,7 @@ const bench = async (
     map: async () => "stored",
     loopFor: async () => loop,
     saveLoop: async () => {},
-    watchFor: () => ({ unit: "", anchor: "", bytes: 0, steps: 0 }),
+    watchFor: () => ({ unit: "", bytes: 0, steps: 0 }),
     held: (sessionID: string) => (state.disabled as Map<string, string>).get(sessionID) ?? null,
   } as unknown as Session
   const ctx = {
@@ -107,7 +107,6 @@ const bench = async (
   const runtime = {
     sealRound: async () => {
       seals += 1
-      return { anchor: "A2" }
     },
     continueAfterCompaction: async () => {},
     stopOnStorageError: async () => {},
@@ -517,6 +516,7 @@ describe("the session hooks", () => {
         seen.push(unit)
         return placedBlock
       },
+      order: async () => "handoff",
       invalidate: () => {},
       bytes: () => 0,
     })
@@ -537,6 +537,7 @@ describe("the session hooks", () => {
         order.push("place")
         return placedBlock
       },
+      order: async () => "handoff",
       invalidate: () => {
         invalidations += 1
         order.push("invalidate")
@@ -603,7 +604,6 @@ describe("the session hooks", () => {
         sawNoOrderDuringSeal = loop.state.noOrderCompaction
         loop.state.round = 2
         loop.state.phase = "handoff"
-        return { anchor: "" }
       },
     })
     const compaction = b.handlers.get("compaction")
@@ -622,7 +622,7 @@ describe("the session hooks", () => {
     loop.observe(1200, "tool-calls")
     loop.request()
     loop.handoff("e1")
-    loop.stamped("A2", 2, 1)
+    loop.adopted(2, 1)
     const b = await bench(loop, undefined, {}, undefined, undefined, {
       sealedRound: (current) => current.state.sealed === current.state.round,
     })

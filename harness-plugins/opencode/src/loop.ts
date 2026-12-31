@@ -10,7 +10,7 @@ import type { Session } from "./state"
 
 /**
  * The loop's OpenCode side: sealing a round by building the next period's
- * replay (its stamp last), stopping the loop on a storage failure, refreshing
+ * replay, stopping the loop on a storage failure, refreshing
  * the observed fullness, and one continuation for a compaction. It runs no
  * model and reads no ctx output.
  */
@@ -33,7 +33,7 @@ export interface LoopRuntime {
     loop: Loop,
     via: string,
     options?: { force?: boolean },
-  ) => Promise<{ anchor: string }>
+  ) => Promise<void>
   continueAfterCompaction: (sessionID: string, loop: Loop, via: string) => Promise<void>
   stopOnStorageError: (sessionID: string, loop: Loop, reason: string, error: unknown) => Promise<void>
   waitFor: (predicate: () => boolean, ms: number) => Promise<void>
@@ -56,11 +56,11 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
     if (!unit) throw new Error("no unit is mapped to this session")
     // A round is sealed once for its handoff. A compaction with no order comes
     // with no new round and still needs the next period, so it forces the seal.
-    if (!options.force && loop.state.sealed === round) return { anchor: loop.state.anchor }
+    if (!options.force && loop.state.sealed === round) return
     // A kill between the replay row's save and the loop row's save leaves a
     // stale loop row. The period prepared for this round is adopted only when
     // the record still hashes to what the replay was built from: no command
-    // runs again, no second stamp is written. A record that moved since (an
+    // runs again, no second period is built. A record that moved since (an
     // entry written after the kill) rebuilds the period, so a second no-order
     // compaction in the same round can never adopt a stale replay.
     const prepared = await replay.stored(sessionID)
@@ -68,14 +68,14 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
       prepared &&
       prepared.unit === unit &&
       prepared.start === "compaction" &&
-      typeof prepared.sealedHash === "string" &&
-      prepared.sealedHash !== "" &&
+      typeof prepared.recordHash === "string" &&
+      prepared.recordHash !== "" &&
       (prepared.round ?? 0) === round &&
       prepared.period > loop.state.period
     ) {
       const fresh = await replay.recordHash(unit)
-      if (fresh !== null && fresh.hash === prepared.sealedHash) {
-        loop.stamped(prepared.anchor, prepared.period, round)
+      if (fresh !== null && fresh.hash === prepared.recordHash) {
+        loop.adopted(prepared.period, round)
         await session.saveLoop(sessionID, loop)
         log("seal-adopted", {
           sessionID,
@@ -85,11 +85,9 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
           period: prepared.period,
           hash: prepared.hash,
           recordHash: prepared.recordHash,
-          sealedHash: prepared.sealedHash,
           bytes: Buffer.byteLength(prepared.replay),
-          anchor: prepared.anchor,
         })
-        return { anchor: prepared.anchor }
+        return
       }
       log("seal-rebuilt", {
         sessionID,
@@ -98,7 +96,6 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
         via,
         period: prepared.period,
         preparedRecordHash: prepared.recordHash,
-        preparedSealedHash: prepared.sealedHash,
         freshRecordHash: fresh?.hash ?? null,
         reason:
           fresh === null
@@ -108,7 +105,7 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
     }
     const record = await replay.buildNext(sessionID, unit, round)
     if (!record) throw new Error("the next period's replay could not be built: the first load page failed")
-    loop.stamped(record.anchor, record.period, round)
+    loop.adopted(record.period, round)
     await session.saveLoop(sessionID, loop)
     log("seal", {
       sessionID,
@@ -119,9 +116,7 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
       hash: record.hash,
       recordHash: record.recordHash,
       bytes: Buffer.byteLength(record.replay),
-      stamped: record.stamped,
     })
-    return { anchor: record.anchor }
   }
 
   const continuationStillDue = (loop: Loop) =>
@@ -204,7 +199,6 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
         unit,
         via,
         round: loop.state.round,
-        anchor: loop.state.anchor,
         bytes: Buffer.byteLength(text),
         totalBefore: loop.state.total,
       })

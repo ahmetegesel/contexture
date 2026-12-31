@@ -1,4 +1,4 @@
-# contexture v0.97.0: generated law layer; core cksum 3569659412-21961; sources 1561624717-57448; never edit
+# contexture v0.97.1: generated law layer; core cksum 206296516-21961; sources 2780388961-57448; never edit
 @laws
   source-of-truth: the record is the work's durable memory, what a fresh context resumes from: the state the work left, the scopes, notes, waits, and findings it holds, the decisions made, and the traces of every change, across compaction, tool change, and break; because the work's continuity depends on it, it holds whatever else that continuity needs, the reasons, the open threads, and the evidence behind them; the workspace and the commands' results show what is, and the loaded layer and its sequences say what to do.
   load-only-needed: load only what you need: the active unit's live surfaces (the scopes in hand and waiting, the notes in front, the open waits, the findings, and the lanes in flight); closed units untouched unless the task needs them.

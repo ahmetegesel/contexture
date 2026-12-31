@@ -1,19 +1,17 @@
 import { afterAll, describe, expect, mock, test } from "bun:test"
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { INERT_LINE, heldLine } from "../../core/src/lines"
+import { INERT_LINE } from "../../core/src/lines"
 import { CURRENT_RECORD_FORMAT, recordFormatOf, recordSwitch } from "../src/inert"
 
 /**
- * The inert switch and the inert plugin on the new record.
+ * The record switch and the inert plugin on an older record format.
  *
- * On a workspace at record format 2, and on a format 1 workspace under the new
- * ctx whose format gate refuses the unit commands, the plugin registers nothing
- * that takes over: no command, no tool, no law block, no replay, no stamp, no
- * handoff order, no idle carry-on, and no compaction hook, so OpenCode's own
- * compaction runs as without the plugin. It registers only one context hook
- * that tells the user and the agent, once per session, in one plain line, that
- * the plugin is inert on the new record until it is reworked.
+ * On a workspace at record format 2 the plugin takes over again: the setup
+ * registers the command, the tools, the law block, the hooks, and the event
+ * stream, and no inert line is sent. On a workspace at record format 0 or 1 the
+ * plugin takes over nothing and registers only one context hook that tells the
+ * user and the agent, once per session, in one plain line, to run ctx migrate.
  */
 
 mock.module("@opencode/plugin", () => ({
@@ -194,104 +192,83 @@ describe("the record format reading", () => {
     expect(CURRENT_RECORD_FORMAT).toBe(2)
   })
 
-  test("the switch is the record format once: format 2 goes inert without one ctx call", async () => {
+  test("the switch is the record format: format 2 and an absent format take over without one ctx call", async () => {
     const two = workspace("switch-two", "record.format: 2\n")
     const rec = recorder()
     const answer = await recordSwitch(two, fakeRun(rec, 1))
-    expect(answer).toEqual({ inert: true, format: 2, reason: "new-record" })
+    expect(answer).toEqual({ inert: false, format: 2, reason: "new-record" })
     expect(rec.runCalls).toEqual([])
 
     const absent = workspace("switch-absent", null)
     const recAbsent = recorder()
     const absentAnswer = await recordSwitch(absent, fakeRun(recAbsent, 1))
-    expect(absentAnswer).toEqual({ inert: true, format: 2, reason: "new-record" })
+    expect(absentAnswer).toEqual({ inert: false, format: 2, reason: "new-record" })
     expect(recAbsent.runCalls).toEqual([])
   })
 
-  test("format 1 under the new ctx is refused the unit commands, so the switch is inert", async () => {
-    const one = workspace("switch-one-gated", "record.format: 1\n")
-    const rec = recorder()
-    const answer = await recordSwitch(one, fakeRun(rec, 1))
-    expect(answer).toEqual({ inert: true, format: 1, reason: "format-one-gated" })
-    expect(rec.runCalls).toEqual([["unit", "list"]])
-  })
+  test("format 1 and format 0 are inert naming ctx migrate, with no probe and no old-record branch", async () => {
+    const one = workspace("switch-one", "record.format: 1\n")
+    const recOne = recorder()
+    const answerOne = await recordSwitch(one, fakeRun(recOne, 0))
+    expect(answerOne).toEqual({ inert: true, format: 1, reason: "migrate-required" })
+    expect(recOne.runCalls).toEqual([])
 
-  test("format 1 under the older ctx answers the unit commands, so the switch does not go inert", async () => {
-    const one = workspace("switch-one-old", "record.format: 1\n")
-    const rec = recorder()
-    const answer = await recordSwitch(one, fakeRun(rec, 0))
-    expect(answer).toEqual({ inert: false, format: 1, reason: "old-record" })
-    expect(rec.runCalls).toEqual([["unit", "list"]])
+    const zero = workspace("switch-zero", "record.format: 1\n")
+    writeFileSync(join(zero, ".contexture", "ctx"), "")
+    const recZero = recorder()
+    const answerZero = await recordSwitch(zero, fakeRun(recZero, 0))
+    expect(answerZero).toEqual({ inert: true, format: 0, reason: "migrate-required" })
+    expect(recZero.runCalls).toEqual([])
   })
 })
 
 describe("the plugin on the new record", () => {
-  test("the default export is wired to the inert setup on a format 2 workspace", async () => {
+  test("the default export registers the command, tools, block, and hooks on a format 2 workspace", async () => {
     expect(loaded.default.id).toBe("contexture.opencode")
     expect(typeof loaded.default.setup).toBe("function")
     const two = workspace("default-export-two", "record.format: 2\n")
     const rec = recorder()
     const dispose = await loaded.default.setup(contextOf(two, rec))
-    expectNothingRegistered(rec)
-    await expectInertLine(rec, "session-default", 0)
+    expect(rec.commands.length).toBeGreaterThan(0)
+    expect(rec.tools.length).toBeGreaterThan(0)
+    expect(rec.toolHooks.size).toBeGreaterThan(0)
+    expect(rec.subscribed).toBe(true)
+    expect(rec.hooks.has("context")).toBe(true)
+    expect(rec.hooks.has("compaction")).toBe(true)
+    expect(rec.sent).toEqual([])
     expect(existsSync(join(two, ".contexture/tmp/opencode-plugin/plugin.log"))).toBe(true)
     dispose()
   })
 
-  test("format 2 registers nothing that takes over and says the one inert line once per session", async () => {
+  test("format 2 registers the command, the tools, the block, the hooks, and sends no inert line", async () => {
     const two = workspace("setup-two", "record.format: 2\n")
     const rec = recorder()
     const dispose = await loaded.setupPlugin(contextOf(two, rec), { run: fakeRun(rec, 1) })
     expect(rec.runCalls).toEqual([])
-    expectNothingRegistered(rec)
-    await expectInertLine(rec, "session-one", 0)
-    await expectInertLine(rec, "session-two", 1)
+    expect(rec.commands.length).toBeGreaterThan(0)
+    expect(rec.tools.length).toBeGreaterThan(0)
+    expect(rec.toolHooks.size).toBeGreaterThan(0)
+    expect([...rec.hooks.keys()].sort()).toEqual(["compaction", "context", "experimental.idle", "prompt"])
+    expect(rec.subscribed).toBe(true)
+    expect(rec.sent).toEqual([])
     dispose()
-    expect(rec.compacts).toBe(0)
-    expect(rec.sent.map((line) => line.text)).toEqual([INERT_LINE, INERT_LINE])
   })
 
-  test("format 1 under the new ctx registers the same inert line and nothing that takes over", async () => {
+  test("format 1 registers the same inert line and nothing that takes over", async () => {
     const one = workspace("setup-one-gated", "record.format: 1\n")
     const rec = recorder()
     const dispose = await loaded.setupPlugin(contextOf(one, rec), { run: fakeRun(rec, 1) })
-    expect(rec.runCalls).toEqual([["unit", "list"]])
+    expect(rec.runCalls).toEqual([])
     expectNothingRegistered(rec)
     await expectInertLine(rec, "session-gated", 0)
     dispose()
     expect(rec.compacts).toBe(0)
   })
 
-  test("the inert line is one plain line naming the new record and the rework", () => {
+  test("the inert line is one plain line naming ctx migrate", () => {
     expect(INERT_LINE).not.toContain("\n")
-    expect(INERT_LINE).toContain("inert on the new record")
-    expect(INERT_LINE).toContain("until it is reworked")
     expect(INERT_LINE).toContain("takes over nothing")
-    expect(INERT_LINE).toContain("OpenCode's own compaction runs as without the plugin")
-  })
-
-  test("format 1 under an older ctx fails the held text check and the session is held with one line", async () => {
-    const one = workspace("setup-one-old", "record.format: 1\n")
-    writeFileSync(join(one, "AGENTS.md"), "# an older loader\n  an old rule\n")
-    writeFileSync(join(one, "AGENTS.generated.md"), "@laws\n  an old law line\n")
-    const rec = recorder()
-    const dispose = await loaded.setupPlugin(contextOf(one, rec), { run: fakeRun(rec, 0) })
-    expect(rec.runCalls).toEqual([["unit", "list"]])
-    expect(rec.tools.length).toBeGreaterThan(0)
-    const event = {
-      sessionID: "session-old-record",
-      system: [{ type: "text", text: "the system prompt" }],
-      messages: [{ id: "msg_user", role: "user", content: [{ type: "text", text: "hello" }] }],
-      options: {},
-    }
-    const before = JSON.stringify(event)
-    const hook = rec.hooks.get("context")
-    expect(hook).toBeDefined()
-    await hook?.(event)
-    expect(rec.sent).toHaveLength(1)
-    expect(rec.sent[0].text).toBe(heldLine("loader"))
-    expect(rec.sent[0].metadata?.reason).toBe("text-loader")
-    expect(JSON.stringify(event)).toBe(before)
-    dispose()
+    expect(INERT_LINE).toContain("ctx migrate")
+    expect(INERT_LINE).toContain("older format")
   })
 })

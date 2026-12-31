@@ -10,9 +10,8 @@ import { heldRefusal, type ToolSpec } from "./tool"
  * read. A changed hash proves the writes landed; an unchanged hash is accepted
  * too, since a closed unit can never move it and an idle unit's sweep may have
  * nothing to write, and the next period then boots from the record as it
- * stands. Then it seals the round by building the next period's replay, whose
- * stamp is the last step, or which is left unstamped when the record cannot
- * take one. Nothing here reads ctx's output beyond hashing the pages whole.
+ * stands. Then it seals the round by building the next period's replay.
+ * Nothing here reads ctx's output beyond hashing the pages whole.
  */
 
 export interface HandoffDeps {
@@ -107,7 +106,7 @@ export function registerHandoff(deps: HandoffDeps): void {
         await loop.stopOnStorageError(sessionID, current, "seal-failed", error)
         return {
           content:
-            "Refused: the record write landed but the period stamp failed: " +
+            "Refused: the record write landed but the next period's replay could not be built: " +
             String(error) +
             ". Stop and report the storage error; the plugin will not compact.",
         }

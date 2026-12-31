@@ -32,7 +32,7 @@ const user = { role: "user", content: [{ type: "text", text: "load the unit" }] 
 describe("the replay behind the agent's own load", () => {
   test("a parallel turn places the replay after every result of the run", () => {
     const stored = [assistant(["call_1", "call_2"]), tool("call_1", "page 1"), tool("call_2", "the lane")]
-    const placed = placeMessages(stored, fabricated, 0, "call_1")
+    const placed = placeMessages(stored, fabricated, "call_1")
     expect(placed).not.toBeNull()
     if (placed === null) return
     expect(placed.at).toBe(3)
@@ -41,18 +41,8 @@ describe("the replay behind the agent's own load", () => {
 
   test("a single result keeps the placement directly behind it", () => {
     const stored = [assistant(["call_1"]), tool("call_1", "page 1")]
-    const placed = placeMessages(stored, fabricated, 0, "call_1")
+    const placed = placeMessages(stored, fabricated, "call_1")
     expect(placed?.at).toBe(2)
     expect(placed?.messages).toEqual([...stored, ...fabricated])
-  })
-
-  test("the stored prefix's split placement also clears the whole run", () => {
-    const stored = [user, assistant(["call_1", "call_2"]), tool("call_1", "page 1"), tool("call_2", "the lane")]
-    const placed = placeMessages(stored, fabricated, 1, "call_1")
-    expect(placed).not.toBeNull()
-    if (placed === null) return
-    expect(placed.at).toBe(1)
-    expect(placed.suffixAt).toBe(5)
-    expect(placed.messages).toEqual([user, fabricated[0], stored[1], stored[2], stored[3], fabricated[1]])
   })
 })

@@ -39,7 +39,7 @@ const bench = (
       if (spec.name === "unit_load") tool = spec as unknown as ToolSpec
     },
   })
-  return { tool: tool as ToolSpec, specs, calls, events }
+  return { tool: tool as unknown as ToolSpec, specs, calls, events }
 }
 
 describe("the load tool", () => {

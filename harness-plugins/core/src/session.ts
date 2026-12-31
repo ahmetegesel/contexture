@@ -33,7 +33,7 @@ export async function recallLoop(store: Store, sessionID: string): Promise<Parti
   if (typeof parsed !== "object" || parsed === null) return null
   const state = parsed as Record<string, unknown>
   if (typeof state.phase !== "string" || !PHASES.includes(state.phase as Phase)) return null
-  if (typeof state.round !== "number" || typeof state.anchor !== "string") return null
+  if (typeof state.round !== "number") return null
   return state as Partial<LoopState>
 }
 

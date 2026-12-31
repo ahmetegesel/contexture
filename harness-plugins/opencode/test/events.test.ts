@@ -66,7 +66,7 @@ const bench = async (
     productLine: 946340,
     disabled: new Map<string, string>(),
     started: new Set<string>(),
-    watch: { unit: "", anchor: "", bytes: 0, steps: 0 },
+    watch: { unit: "", bytes: 0, steps: 0 },
   }
   const session = {
     unitOf: async () => "portable-runtime",
@@ -90,7 +90,7 @@ const bench = async (
     event: { subscribe: () => eventsFeed.subscribe() },
   } as unknown as PluginContext & { event: { subscribe: unknown } }
   const runtime = {
-    sealRound: async () => ({ anchor: "A2" }),
+    sealRound: async () => {},
     continueAfterCompaction: async () => {},
     stopOnStorageError: async () => {},
     waitFor: async () => {},
@@ -259,7 +259,7 @@ describe("the event stream fallbacks", () => {
     loop.observe(1200, "tool-calls")
     loop.request()
     loop.handoff("e1")
-    loop.stamped("A2", 2, 1)
+    loop.adopted(2, 1)
     let continued = 0
     const b = await bench(loop, false, {
       sealedRound: (current) => current.state.sealed === current.state.round,

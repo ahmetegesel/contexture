@@ -73,7 +73,6 @@ const config = (over: Partial<Config> = {}): Config => ({
   unit: "portable-runtime",
   lineTokens: 1000,
   nativeLineTokens: 5000,
-  stamp: true,
   bootCommands: [],
   ...over,
 })
@@ -105,7 +104,6 @@ const bench = async (
     ["docs query --index", { code: 0, stdout: "index\n", stderr: "" }],
     ["docs query workspace conventions", { code: 0, stdout: "conventions\n", stderr: "" }],
     ["git status -sb", { code: 0, stdout: "## sandbox\n", stderr: "" }],
-    ["unit stamp portable-runtime", { code: 0, stdout: "stamped portable-runtime at A3\n", stderr: "" }],
   ])
   const rows = new Map<string, string>()
   const store = {
@@ -176,6 +174,20 @@ const bench = async (
     gaugeNow: () => ({ window: 100000, usable: 95000, reserve: 100, line: 90100, configured: 1000, effective: 1000 }),
     lineNow: () => 1000,
   }
+  const block = {
+    place: async () => ({
+      kind: "placed" as const,
+      form: "unit" as const,
+      text: "",
+      bytes: 0,
+      hash: "",
+      removedParts: 0,
+      dropped: [] as string[],
+    }),
+    order: async () => "handoff",
+    invalidate: () => {},
+    bytes: () => 0,
+  }
   await registerHooks({
     ctx,
     config: cfg,
@@ -186,19 +198,7 @@ const bench = async (
     loop: runtime,
     replay,
     texts: { check: () => null },
-    block: {
-      place: async () => ({
-        kind: "placed",
-        form: "unit",
-        text: "",
-        bytes: 0,
-        hash: "",
-        removedParts: 0,
-        dropped: [],
-      }),
-      invalidate: () => {},
-      bytes: () => 0,
-    },
+    block,
     log,
     hook: async (name, handler) => {
       handlers.set(name, handler as never)
@@ -213,6 +213,7 @@ const bench = async (
     state,
     meter: meter as never,
     loop: runtime,
+    block,
     log,
   })
   await tick(() => true)
@@ -256,18 +257,17 @@ const waitingAfterHandoff = async (b: Bench) => {
 const prompt = () => [{ id: "msg_user", role: "user", content: [{ type: "text", text: "the prompt" }] }]
 
 describe("a compaction while the loop is waiting", () => {
-  test("seals one new period, stamps once, supplies no result, and the next request places it", async () => {
+  test("seals one new period, runs no stamp, supplies no result, and the next request places it", async () => {
     const b = await bench()
     await waitingAfterHandoff(b)
     const before = await b.stored()
-    const stamps = b.count("stamp")
     const builds = b.count("replay-built")
     const event: Record<string, unknown> = { sessionID: "session", system: [], messages: prompt() }
     await b.handlers.get("compaction")?.(event)
     const after = await b.stored()
     expect(after?.period).toBe(3)
     expect(after?.hash).not.toBe(before?.hash)
-    expect(b.count("stamp")).toBe(stamps + 1)
+    expect(b.count("stamp")).toBe(0)
     expect(b.count("replay-built")).toBe(builds + 1)
     expect(event.result).toBeUndefined()
     const hook = b.events.find((line) => line.event === "compaction-hook")
@@ -287,7 +287,7 @@ describe("a compaction while the loop is waiting", () => {
     b.stop()
   })
 
-  test("handoff, no-order compaction, handoff builds and stamps each period once", async () => {
+  test("handoff, no-order compaction, handoff builds each period once and stamps none", async () => {
     const b = await bench()
     await waitingAfterHandoff(b)
     await b.handlers.get("compaction")?.({
@@ -316,69 +316,48 @@ describe("a compaction while the loop is waiting", () => {
     b.loop.request()
     b.loop.handoff("entry-2")
     const builds = b.count("replay-built")
-    const stamps = b.count("stamp")
     await b.runtime.sealRound("session", b.loop, "handoff-tool")
     const after = await b.stored()
     expect(after?.period).toBe(4)
     expect(b.count("replay-built")).toBe(builds + 1)
-    expect(b.count("stamp")).toBe(stamps + 1)
+    expect(b.count("stamp")).toBe(0)
     expect(b.events.some((line) => line.event === "seal-adopted")).toBe(false)
     expect(b.events.filter((line) => line.event === "replay-built").map((line) => line.data.period)).toEqual([1, 2, 3, 4])
-    expect(b.events.filter((line) => line.event === "stamp").map((line) => line.data.period)).toEqual([1, 2, 3, 4])
     b.stop()
   })
 
   test("a failed seal at such a compaction follows the failure path and stores nothing", async () => {
-    for (const mode of ["first-page", "stamp-moved"] as const) {
-      let armed = false
-      let stampedAfterArm = false
-      let b: Bench
-      b = await bench({}, false, (args) => {
-        if (!armed) return
-        const key = args.join(" ")
-        if (key === "unit stamp portable-runtime") stampedAfterArm = true
-        if (mode === "stamp-moved" && stampedAfterArm && key === "unit load portable-runtime") {
-          // The record moved while the refused stamp was checked.
-          b.script.set("unit load portable-runtime", { code: 0, stdout: "page one moved", stderr: "" })
-        }
-      })
-      await waitingAfterHandoff(b)
-      const before = await b.stored()
-      if (mode === "first-page") {
-        b.script.set("unit load portable-runtime", { code: 1, stdout: "", stderr: "no record\n" })
-      } else {
-        b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
-        armed = true
-      }
-      const event: Record<string, unknown> = { sessionID: "session", system: [], messages: prompt() }
-      await b.handlers.get("compaction")?.(event)
-      expect(b.loop.state.phase).toBe("failed")
-      expect((await b.stored())?.period).toBe(before?.period)
-      expect(event.result).toBeUndefined()
-      expect(b.events.some((line) => line.event === "no-order-seal-failed")).toBe(true)
-      const hook = b.events.find((line) => line.event === "compaction-hook")
-      expect(hook?.data.kind).toBe("no-order")
-      expect(hook?.data.supplied).toBe(false)
-      expect(hook?.data.sealed).toBe(false)
-      b.stop()
-    }
-  })
-
-  test("a refused stamp with the record unchanged seals the no-order period without a stamp", async () => {
     const b = await bench()
     await waitingAfterHandoff(b)
     const before = await b.stored()
-    b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
+    b.script.set("unit load portable-runtime", { code: 1, stdout: "", stderr: "no record\n" })
+    const event: Record<string, unknown> = { sessionID: "session", system: [], messages: prompt() }
+    await b.handlers.get("compaction")?.(event)
+    expect(b.loop.state.phase).toBe("failed")
+    expect((await b.stored())?.period).toBe(before?.period)
+    expect(event.result).toBeUndefined()
+    expect(b.events.some((line) => line.event === "no-order-seal-failed")).toBe(true)
+    const hook = b.events.find((line) => line.event === "compaction-hook")
+    expect(hook?.data.kind).toBe("no-order")
+    expect(hook?.data.supplied).toBe(false)
+    expect(hook?.data.sealed).toBe(false)
+    b.stop()
+  })
+
+  test("a no-order compaction stores the new period with its record hash and runs no stamp", async () => {
+    const b = await bench()
+    await waitingAfterHandoff(b)
+    const before = await b.stored()
     const event: Record<string, unknown> = { sessionID: "session", system: [], messages: prompt() }
     await b.handlers.get("compaction")?.(event)
     expect(b.loop.state.phase).not.toBe("failed")
     const after = await b.stored()
     expect(after?.period).toBe((before?.period ?? 0) + 1)
-    expect(after?.stamped).toBe(false)
-    expect(after?.sealedHash).toBe(after?.recordHash)
-    expect(after?.sealedHash).not.toBe("")
+    expect(after).not.toHaveProperty("stamped")
+    expect(after?.recordHash).not.toBe("")
     expect(event.result).toBeUndefined()
     expect(b.events.some((line) => line.event === "no-order-seal-failed")).toBe(false)
+    expect(b.count("stamp")).toBe(0)
     const hook = b.events.find((line) => line.event === "compaction-hook")
     expect(hook?.data.kind).toBe("no-order")
     expect(hook?.data.sealed).toBe(true)
@@ -392,12 +371,11 @@ describe("the sessions the waiting seal leaves alone", () => {
     b.state.children.set("lane", "parent")
     b.state.mapped.set("parent", "portable-runtime")
     const builds = b.count("replay-built")
-    const stamps = b.count("stamp")
     const event: Record<string, unknown> = { sessionID: "lane", system: [], messages: [] }
     await b.handlers.get("compaction")?.(event)
     expect(event.result).toBeUndefined()
     expect(b.count("replay-built")).toBe(builds)
-    expect(b.count("stamp")).toBe(stamps)
+    expect(b.count("stamp")).toBe(0)
     expect(b.events.some((line) => line.event === "lane-compaction")).toBe(true)
     b.stop()
   })
@@ -406,12 +384,11 @@ describe("the sessions the waiting seal leaves alone", () => {
     const b = await bench()
     b.state.mapped.delete("session")
     const builds = b.count("replay-built")
-    const stamps = b.count("stamp")
     const event: Record<string, unknown> = { sessionID: "session", system: [], messages: [] }
     await b.handlers.get("compaction")?.(event)
     expect(event.result).toBeUndefined()
     expect(b.count("replay-built")).toBe(builds)
-    expect(b.count("stamp")).toBe(stamps)
+    expect(b.count("stamp")).toBe(0)
     const hook = b.events.find((line) => line.event === "compaction-hook")
     expect(hook?.data.kind).toBe("native")
     expect(hook?.data.sealed).toBe(false)
@@ -422,12 +399,11 @@ describe("the sessions the waiting seal leaves alone", () => {
     const b = await bench()
     b.state.disabled.set("session", "too-low")
     const builds = b.count("replay-built")
-    const stamps = b.count("stamp")
     const event: Record<string, unknown> = { sessionID: "session", system: [], messages: [] }
     await b.handlers.get("compaction")?.(event)
     expect(event.result).toBeUndefined()
     expect(b.count("replay-built")).toBe(builds)
-    expect(b.count("stamp")).toBe(stamps)
+    expect(b.count("stamp")).toBe(0)
     expect(b.events.some((line) => line.event === "compaction-hook-held")).toBe(true)
     b.stop()
   })
@@ -435,12 +411,11 @@ describe("the sessions the waiting seal leaves alone", () => {
   test("watch only logs the compaction and seals nothing", async () => {
     const b = await bench({}, true)
     const builds = b.count("replay-built")
-    const stamps = b.count("stamp")
     const event: Record<string, unknown> = { sessionID: "session", system: [], messages: [] }
     await b.handlers.get("compaction")?.(event)
     expect(event.result).toBeUndefined()
     expect(b.count("replay-built")).toBe(builds)
-    expect(b.count("stamp")).toBe(stamps)
+    expect(b.count("stamp")).toBe(0)
     expect(b.events.some((line) => line.event === "watch-compaction")).toBe(true)
     b.stop()
   })
@@ -455,19 +430,18 @@ describe("the recovery of a failed loop", () => {
     options: {},
   })
 
-  test("a failed loop whose stored period and sealed hash prove the compaction landed recovers without a new build or stamp", async () => {
+  test("a failed loop whose stored period and record hash prove the compaction landed recovers without a new build", async () => {
     const b = await bench()
     await waitingAfterHandoff(b)
     const period = (await b.stored())?.period ?? 0
     const builds = b.count("replay-built")
-    const stamps = b.count("stamp")
     b.loop.state.phase = "failed"
     b.loop.state.finish = "compaction-failed"
     await b.handlers.get("context")?.(context())
     expect(b.loop.state.phase).toBe("continued")
     expect(b.events.some((line) => line.event === "loop-recovered" && line.data.mode === "adopted")).toBe(true)
     expect(b.count("replay-built")).toBe(builds)
-    expect(b.count("stamp")).toBe(stamps)
+    expect(b.count("stamp")).toBe(0)
     expect((await b.stored())?.period).toBe(period)
     b.stop()
   })
@@ -477,7 +451,6 @@ describe("the recovery of a failed loop", () => {
     await waitingAfterHandoff(b)
     const period = (await b.stored())?.period ?? 0
     const builds = b.count("replay-built")
-    const stamps = b.count("stamp")
     b.loop.state.phase = "failed"
     b.loop.state.finish = "compaction-failed"
     b.script.set("unit load portable-runtime", { code: 0, stdout: "page one moved", stderr: "" })
@@ -485,7 +458,7 @@ describe("the recovery of a failed loop", () => {
     expect(b.loop.state.phase).toBe("continued")
     expect(b.events.some((line) => line.event === "loop-recovered" && line.data.mode === "rebuilt")).toBe(true)
     expect(b.count("replay-built")).toBe(builds + 1)
-    expect(b.count("stamp")).toBe(stamps + 1)
+    expect(b.count("stamp")).toBe(0)
     expect((await b.stored())?.period).toBe(period + 1)
     b.stop()
   })

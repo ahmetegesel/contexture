@@ -126,7 +126,6 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
             log("watch-step", {
               sessionID,
               unit: watch.unit || undefined,
-              anchor: watch.anchor || undefined,
               step: w.step,
               finish: event.data.finish,
               observedFullness: w.observedFullness,
@@ -234,7 +233,6 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
                   round: current.state.round,
                   via: "next-step",
                   finish: event.data.finish,
-                  anchor: current.state.anchor,
                   served: served.kind,
                   recordHash: baseline.hash,
                   pages: baseline.pages,
@@ -252,7 +250,6 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
                 unit,
                 round: current.state.round,
                 finish: event.data.finish,
-                anchor: current.state.anchor,
                 recordHash: baseline.hash,
                 pages: baseline.pages,
               })

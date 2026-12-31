@@ -34,7 +34,7 @@ const bench = (
       if (spec.name === "unit_reopen") tool = spec as unknown as ToolSpec
     },
   })
-  return { tool: tool as ToolSpec, names, calls, events }
+  return { tool: tool as unknown as ToolSpec, names, calls, events }
 }
 
 describe("the reopen tool", () => {
@@ -48,18 +48,20 @@ describe("the reopen tool", () => {
     expect(b.tool.name).toBe("unit_reopen")
     expect(b.tool.description).toContain("closed unit")
     expect(b.tool.description).toContain("unit_load")
-    expect(b.tool.description).toContain("period-end")
+    expect(b.tool.description).toContain("handoff's writes")
+    expect(b.tool.description).not.toContain("period-end")
     expect(b.tool.description).toContain("unrelated")
     expect(b.tool.input.properties).toEqual({})
   })
 
-  test("reopens the session's unit and points at the load and the period-end writes", async () => {
+  test("reopens the session's unit and points at the load and the handoff's writes", async () => {
     const b = bench()
     const result = await b.tool.execute({}, { sessionID: "session" })
     expect(b.calls).toEqual([["unit", "reopen", "portable-runtime"]])
     expect(result.content).toContain("is open")
     expect(result.content).toContain("unit_load")
-    expect(result.content).toContain("period-end")
+    expect(result.content).toContain("handoff's writes")
+    expect(result.content).not.toContain("period-end")
     expect(result.content).toContain("Do not call the handoff tool")
     expect(result.content).toContain("does not compact")
     expect(result.content).not.toContain("steps 1 to 3")

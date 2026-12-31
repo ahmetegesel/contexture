@@ -10,5 +10,6 @@ describe("the configuration", () => {
     expect(maxRounds).toBe(3)
     expect(rest).toEqual(validateConfig({ watchOnly: true }))
     expect(defaults).not.toHaveProperty("maxRounds")
+    expect(defaults).not.toHaveProperty("stamp")
   })
 })
