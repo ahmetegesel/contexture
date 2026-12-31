@@ -1002,6 +1002,9 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::RecordStretchMissing { part } => {
             q_join(&[b"the text to replace is not in ", &escape(part)])
         }
+        RefusalKind::RecordStretchRepeated { part } => {
+            q_join(&[b"the text to replace stands more than once in ", &escape(part)])
+        }
         RefusalKind::RecordCommand { why, .. } => why.clone(),
         RefusalKind::Config { kind } => config_body(kind),
     }

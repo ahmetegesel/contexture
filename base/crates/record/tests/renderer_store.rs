@@ -413,6 +413,13 @@ fn record_write_refusal_kinds_render_the_pinned_door_lines() {
             ERR_INVALID_ARGUMENT,
             "the text to replace is not in objective",
         ),
+        (
+            RefusalKind::RecordStretchRepeated {
+                part: f("objective"),
+            },
+            ERR_INVALID_ARGUMENT,
+            "the text to replace stands more than once in objective",
+        ),
     ];
     for (kind, code, want) in cases {
         let r = Refusal::new(Function::RecordWrite, code, kind.clone());

@@ -236,6 +236,11 @@ fn granular_refused(function: Function, err: GranularError) -> Outcome {
             ERR_INVALID_ARGUMENT,
             RefusalKind::RecordStretchMissing { part },
         ),
+        GranularError::StretchRepeated { part, .. } => refused(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordStretchRepeated { part },
+        ),
     }
 }
 

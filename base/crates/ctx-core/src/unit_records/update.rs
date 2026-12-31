@@ -4,6 +4,7 @@
 
 use crate::contract::{Data, Decision, Function, ERR_INVALID_ARGUMENT};
 use crate::job::RecordJob;
+use crate::record_write::granular::match_positions;
 use crate::record_write::mechanical::Change;
 use crate::record_write::plan::GranularForm;
 use crate::unit_records::{check_address_ref, refuse_text, split_csv};
@@ -167,12 +168,13 @@ pub fn parse_update<'a>(
     })
 }
 
-/// The text a granular form produces over one old field value, checking an exact stretch exists.
+/// The text a granular form produces over one old field value, checking an exact stretch exists
+/// and stands only once.
 ///
 /// # Errors
 ///
-/// Returns the stretch-missing refusal naming the act, the part, the record described, and its
-/// address.
+/// Returns the stretch-missing or repeated-stretch refusal naming the act, the part, the record
+/// described, and its address.
 pub fn apply_text_form(
     old: &[u8],
     spec: &UpdateSpec<'_>,
@@ -189,13 +191,21 @@ pub fn apply_text_form(
             Ok(out)
         }
         UpdateForm::Replace { old: stretch, with } => {
-            let Some(at) = old.windows(stretch.len()).position(|w| w == stretch) else {
+            let (at, count) = match_positions(old, stretch);
+            let Some(at) = at else {
                 return Err(refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
                     unit_text::update_stretch_missing(act, spec.part, of, address),
                 ));
             };
+            if count > 1 {
+                return Err(refuse_text(
+                    function,
+                    ERR_INVALID_ARGUMENT,
+                    unit_text::update_stretch_repeated(act, spec.part, of, address),
+                ));
+            }
             let mut out = Vec::with_capacity(old.len() + with.len());
             out.extend_from_slice(&old[..at]);
             out.extend_from_slice(with);

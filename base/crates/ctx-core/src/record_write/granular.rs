@@ -33,11 +33,12 @@ pub enum Form<'a> {
 }
 
 /// Why a granular form refused: a store grammar failure from the shared write forms, or a stretch
-/// to replace that the part does not hold.
+/// to replace that the part does not hold or that stands more than one place in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GranularError {
     Store(StoreTextError),
     StretchMissing { part: Vec<u8>, stretch: Vec<u8> },
+    StretchRepeated { part: Vec<u8>, stretch: Vec<u8> },
 }
 
 fn part_label(part: &[u8], form: &Form<'_>) -> Vec<u8> {
@@ -48,11 +49,24 @@ fn part_label(part: &[u8], form: &Form<'_>) -> Vec<u8> {
     }
 }
 
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+/// The first place `needle` begins in `hay` and how many places it begins, counted by start
+/// position so two overlapping matches count as two; `(None, 0)` when the needle is empty or
+/// begins nowhere.
+pub(crate) fn match_positions(hay: &[u8], needle: &[u8]) -> (Option<usize>, usize) {
     if needle.is_empty() || hay.len() < needle.len() {
-        return None;
+        return (None, 0);
     }
-    hay.windows(needle.len()).position(|w| w == needle)
+    let mut first = None;
+    let mut count = 0usize;
+    for (at, window) in hay.windows(needle.len()).enumerate() {
+        if window == needle {
+            if first.is_none() {
+                first = Some(at);
+            }
+            count += 1;
+        }
+    }
+    (first, count)
 }
 
 fn not_declared(decl: &Decl, part: &[u8]) -> GranularError {
@@ -81,12 +95,19 @@ fn replace_in(
     stretch: &[u8],
     with: &[u8],
 ) -> Result<Vec<u8>, GranularError> {
-    let Some(at) = find(old, stretch) else {
+    let (at, count) = match_positions(old, stretch);
+    let Some(at) = at else {
         return Err(GranularError::StretchMissing {
             part: part.to_vec(),
             stretch: stretch.to_vec(),
         });
     };
+    if count > 1 {
+        return Err(GranularError::StretchRepeated {
+            part: part.to_vec(),
+            stretch: stretch.to_vec(),
+        });
+    }
     let mut out = Vec::with_capacity(old.len() + with.len());
     out.extend_from_slice(&old[..at]);
     out.extend_from_slice(with);
@@ -96,14 +117,14 @@ fn replace_in(
 
 /// Apply one granular form to a stored record's text against its declaration, carrying the
 /// write's update facts (`how` and `why`) into the declaration's move check: the new content and
-/// the trace's part label, or the grammar's or a missing stretch's refusal.
+/// the trace's part label, or the grammar's, a missing stretch's, or a repeated stretch's refusal.
 ///
 /// # Errors
 ///
 /// Returns [`GranularError::Store`] when the stored record is malformed, the part is not a
 /// declared line or block field, the value breaks the declaration or its rules, or a status move
-/// misses a needed fact; and [`GranularError::StretchMissing`] when the exact stretch to replace
-/// is not in the part.
+/// misses a needed fact; [`GranularError::StretchMissing`] when the exact stretch to replace is
+/// not in the part; and [`GranularError::StretchRepeated`] when it stands more than once in it.
 pub fn apply_form(
     stored: &[u8],
     decl: &Decl,
