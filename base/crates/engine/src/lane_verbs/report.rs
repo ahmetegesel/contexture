@@ -13,7 +13,33 @@ use crate::stream::Output;
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::views::Inputs;
 
+#[derive(Clone, Copy)]
+enum StdinSource<'a> {
+    Process,
+    Given(&'a [u8]),
+}
+
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    run_with_source(inputs, args, sink, StdinSource::Process)
+}
+
+/// The same command with its standard input handed in directly rather than read from the process
+/// standard input; the in-process tests call this so a lane report view never waits on a pipe.
+pub fn run_with_stdin(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+    stdin: &[u8],
+) -> i32 {
+    run_with_source(inputs, args, sink, StdinSource::Given(stdin))
+}
+
+fn run_with_source(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+    source: StdinSource<'_>,
+) -> i32 {
     let lbl = b"lane report".to_vec();
     if args.len() < 2 {
         line(
@@ -53,7 +79,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return 1;
     }
     if crate::unit_verbs::records_wire::unit_takes_records(inputs, &unit) {
-        return alias_report(inputs, &unit, &lane, &args[2..], sink);
+        return alias_report(inputs, &unit, &lane, &args[2..], sink, source);
     }
     let mut body: Vec<u8> = Vec::new();
     // whether a body source named the report: a given --body (even empty) hands the body in to
@@ -90,14 +116,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             Err(raw) => return wire::unknown(&lbl, raw, sink),
         }
     }
-    if !given && !std::io::stdin().is_terminal() {
-        let mut raw = Vec::new();
-        if std::io::stdin().read_to_end(&mut raw).is_err() {
-            line(b"lane report: error: cannot read the report on stdin", sink);
-            return 2;
-        }
-        given = !raw.is_empty();
-        body = raw;
+    if let Err(rc) = take_stdin(source, &mut given, &mut body, sink) {
+        return rc;
     }
     if given {
         if body.contains(&0) {
@@ -209,6 +229,7 @@ fn alias_report(
     lane: &[u8],
     rest: &[Vec<u8>],
     sink: &mut Output,
+    source: StdinSource<'_>,
 ) -> i32 {
     let lbl = b"lane report".to_vec();
     let mut body: Vec<u8> = Vec::new();
@@ -243,14 +264,8 @@ fn alias_report(
             Err(raw) => return wire::unknown(&lbl, raw, sink),
         }
     }
-    if !given && !std::io::stdin().is_terminal() {
-        let mut raw = Vec::new();
-        if std::io::stdin().read_to_end(&mut raw).is_err() {
-            line(b"lane report: error: cannot read the report on stdin", sink);
-            return 2;
-        }
-        given = !raw.is_empty();
-        body = raw;
+    if let Err(rc) = take_stdin(source, &mut given, &mut body, sink) {
+        return rc;
     }
     if given {
         if json {
@@ -292,6 +307,38 @@ fn alias_report(
         json,
     ));
     crate::unit_verbs::alias::run(inputs, &job, sink)
+}
+
+/// Fill `body` from the command's standard input when `--body` did not name it: process stdin is
+/// read only when it is not a terminal, and handed-in bytes treat empty exactly as an empty read.
+fn take_stdin(
+    source: StdinSource<'_>,
+    given: &mut bool,
+    body: &mut Vec<u8>,
+    sink: &mut Output,
+) -> Result<(), i32> {
+    if *given {
+        return Ok(());
+    }
+    match source {
+        StdinSource::Process => {
+            if std::io::stdin().is_terminal() {
+                return Ok(());
+            }
+            let mut raw = Vec::new();
+            if std::io::stdin().read_to_end(&mut raw).is_err() {
+                line(b"lane report: error: cannot read the report on stdin", sink);
+                return Err(2);
+            }
+            *given = !raw.is_empty();
+            *body = raw;
+        }
+        StdinSource::Given(bytes) => {
+            *given = !bytes.is_empty();
+            *body = bytes.to_vec();
+        }
+    }
+    Ok(())
 }
 
 fn breach(sink: &mut Output) -> i32 {

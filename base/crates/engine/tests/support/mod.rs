@@ -781,6 +781,16 @@ impl Case {
         self.lane_raw("report", args)
     }
 
+    /// One lane report verb called in process with its standard input handed in directly, so a
+    /// view never waits on the process's own standard input.
+    pub fn lane_report_with_stdin(&self, args: &[&str], stdin: &[u8]) -> (Vec<u8>, Vec<u8>, i32) {
+        let inputs = self.inputs();
+        let words = word_args(args);
+        let mut out = Output::capture();
+        let rc = ctx_engine::lane_verbs::report::run_with_stdin(&inputs, &words, &mut out, stdin);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
     /// One unit record verb called in process with raw byte arguments.
     pub fn record_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
         run_raw(ctx_engine::unit_verbs::record::run, &self.inputs(), args)

@@ -12670,7 +12670,11 @@ fn lane_alias_views_refuse_an_unwritten_report_and_read_the_lane_load_line() {
         vec!["lane", "report", "garden", "silent-lane"],
         vec!["lane", "report", "garden", "silent-lane", "--json"],
     ] {
-        let got = case.cli(&args);
+        let got = if args.starts_with(&["lane", "report"]) {
+            case.lane_report_with_stdin(&args[2..], b"")
+        } else {
+            case.cli(&args)
+        };
         assert_eq!(
             (got.2, text(&got.0), text(&got.1)),
             (1, String::new(), refused_report.to_string()),
@@ -13963,7 +13967,7 @@ fn alias_walk_of_entry_and_lane_aliases_takes_and_refuses_each_flag_by_name() {
         "{}",
         t9_record(&case, "upt/lane/l1")
     );
-    let lview = case.cli(&["lane", "report", "upt", "l1", "--json"]);
+    let lview = case.lane_report_with_stdin(&["upt", "l1", "--json"], b"");
     assert_eq!(lview.2, 0, "lane report view rc: {}", text(&lview.1));
     assert!(text(&lview.0).starts_with('{'), "{}", text(&lview.0));
     t9_ok(
