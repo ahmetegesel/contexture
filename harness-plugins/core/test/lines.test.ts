@@ -7,6 +7,7 @@ import {
   bootSetupLine,
   bootStampLine,
   continuation,
+  handoffLine,
   inertLine,
   order,
   orderRetry,
@@ -35,6 +36,11 @@ describe("the plugin's lines", () => {
       expect(line).not.toContain("ctx rhythm list")
       expect(line).not.toContain("design loop")
     }
+  })
+
+  test("the handoff load step names the exposed handoff tool", () => {
+    expect(handoffLine()).toContain("call contexture_handoff once")
+    expect(handoffLine()).not.toContain("handoff tool")
   })
 
   test("the order opens with the one word and dictates no entry, group, or command", () => {

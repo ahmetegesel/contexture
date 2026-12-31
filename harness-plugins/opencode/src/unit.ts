@@ -70,6 +70,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
       properties: {},
       additionalProperties: false,
     },
+    options: { codemode: false },
     execute: async (_input: unknown, toolContext: { sessionID: string }) => {
       const sessionID = toolContext.sessionID
       const parent = laneParent(sessionID)
@@ -101,6 +102,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
       properties: {},
       additionalProperties: false,
     },
+    options: { codemode: false },
     execute: async (_input: unknown, toolContext: { sessionID: string }) => {
       const sessionID = toolContext.sessionID
       const held = session.held(sessionID)
@@ -146,6 +148,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
       required: ["unit", "objective"],
       additionalProperties: false,
     },
+    options: { codemode: false },
     execute: async (input: unknown, toolContext: { sessionID: string }) => {
       const sessionID = toolContext.sessionID
       const held = session.held(sessionID)
