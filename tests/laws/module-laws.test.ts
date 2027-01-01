@@ -117,7 +117,7 @@ describe.concurrent('the module law fragments', () => {
     expect(scopes).toBeDefined();
     expect(scopes).toContain('description is the context and the reach of the scope and details its specification and how it lands');
     expect(scopes).toContain("what is left to do is the plan's and neither field tells where a scope stands");
-    expect(scopes).toContain('ctx unit scope begin starts a scope in hand, or waiting with --later, taking --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref, and --later requires --part-of saying what it is part of: this for one scope in hand, none, or a scope address;');
+    expect(scopes).toContain('ctx unit scope begin starts a scope in hand, or waiting with --later; --later requires --part-of saying what it is part of: this for one scope in hand, none, or a scope address;');
     const begin = text.split('\n').find((l) => l.startsWith('  begin: '));
     expect(begin).toBeDefined();
     expect(begin).toContain('ctx unit scope begin starts a scope in hand with --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref; --later begins it waiting and needs --part-of saying what it is part of: this for one scope in hand, none, or a scope address;');
@@ -158,10 +158,12 @@ describe.concurrent('the module law fragments', () => {
     expect(load[0]).toContain("every page's map block ends with the legend line legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address)");
     expect(load[0]).toContain("the record text load (main and lane) prints the viewed unit's own unit#<unit>/ addresses as ~/ under it");
     expect(load[0]).not.toContain('PART OF for a referenced unit');
-    const loadFindings = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  findings: the load shows '));
+    const loadFindings = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  findings: a lane load prints the same details: present mark as the load;'));
     expect(loadFindings).toHaveLength(1);
-    expect(loadFindings[0]).toContain('one short mark details: present on a standing finding that carries details, never the details text');
-    expect(loadFindings[0]).toContain("a referenced unit's ride keeps the first line only, appending ; details: present after the statement when the finding carries details");
+    expect(load[0]).toContain('one short mark details: present on a finding that carries details, never the details text');
+    expect(load[0]).toContain("for a referenced unit (its scopes' lines and the first line of each standing finding, full addresses, no references, appending ; details: present after the statement when the finding carries details)");
+    expect(loadFindings[0]).toContain("the load's machine form carries has_details true when details are non-empty and false when empty, never the details text");
+    expect(loadFindings[0]).toContain("search reads the details as a finding's other text, the row being the finding");
   });
 
   it('teaches the one joined form wait arrived with finding settle as it parses and tells plan tick and scope conclude as two commands', () => {

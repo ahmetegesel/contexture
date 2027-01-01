@@ -105,8 +105,8 @@ describe("the weight meter", () => {
     }
     const withoutBlock = await room(0)
     const withBlock = await room(53046)
-    expect(withoutBlock).toBe(932178)
-    expect(withBlock).toBe(918916)
+    expect(withoutBlock).toBe(928424)
+    expect(withBlock).toBe(915162)
     expect(withoutBlock - withBlock).toBe(13262)
   })
 
