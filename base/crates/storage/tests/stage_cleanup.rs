@@ -201,7 +201,7 @@ impl BlockStage {
         use std::os::windows::fs::OpenOptionsExt;
         let file = fs::OpenOptions::new()
             .read(true)
-            .share_mode(0)
+            .share_mode(0x1)
             .open(stage.join("done"))
             .expect("the stage marker held open");
         BlockStage { _file: file }
