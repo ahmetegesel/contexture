@@ -192,20 +192,19 @@ impl Drop for BlockStage {
 
 #[cfg(windows)]
 struct BlockStage {
-    _dir: fs::File,
+    _file: fs::File,
 }
 
 #[cfg(windows)]
 impl BlockStage {
     fn block(stage: PathBuf) -> Self {
         use std::os::windows::fs::OpenOptionsExt;
-        let dir = fs::OpenOptions::new()
+        let file = fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
-            .custom_flags(0x0200_0000)
-            .open(&stage)
-            .expect("the stage folder held open");
-        BlockStage { _dir: dir }
+            .open(stage.join("done"))
+            .expect("the stage marker held open");
+        BlockStage { _file: file }
     }
 }
 
