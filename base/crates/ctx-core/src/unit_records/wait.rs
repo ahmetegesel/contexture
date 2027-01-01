@@ -14,10 +14,11 @@ use crate::unit_records::finding::{
 use crate::unit_records::stamp::resolve_stamp;
 use crate::unit_records::update::{apply_text_form, granular_of, parse_update, UpdateForm};
 use crate::unit_records::{
-    builtin_refs, check_address_ref, display_scopes, finding_address, need_decl, need_unit_ctx,
-    need_value, parsed, plan_fields, plan_granular, record_answer, record_name, record_unit_op,
-    referrers, referrers_ensure, refuse_text, resolve_one_scope, scope_address,
-    scope_part_of_missing, scopes_from_data, split_csv, wait_address, PlanBase, ScopeRec,
+    builtin_refs, canonical_ref_form, check_address_ref, display_scopes, finding_address,
+    need_decl, need_unit_ctx, need_value, parsed, plan_fields, plan_granular, record_answer,
+    record_name, record_unit_op, referrers, referrers_ensure, refuse_text, resolve_one_scope,
+    scope_address, scope_part_of_missing, scopes_from_data, split_csv, stored_finding_name,
+    wait_address, PlanBase, ScopeRec,
 };
 use crate::wire::unit_text;
 
@@ -363,8 +364,8 @@ fn finding_draft_from_job(
         if raw.is_empty() {
             continue;
         }
-        check_address_ref(data, raw, function, act, b"--ref", unit_text::NEXT_REF)?;
-        refs.push(raw.to_vec());
+        let canon = check_address_ref(data, raw, function, act, b"--ref", unit_text::NEXT_REF)?;
+        refs.push(canon);
     }
     Ok(SettleDraft {
         name: name.to_vec(),
@@ -451,19 +452,15 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
     let mut finding_plans = Vec::new();
     let mut finding_addr: Option<Vec<u8>> = None;
     let mut turn_hook: Option<HookTell> = None;
-    if let Some(name) = &ride {
-        if !name
-            .iter()
-            .all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
-            || name.is_empty()
-        {
+    if let Some(given) = &ride {
+        let Some(name) = stored_finding_name(given) else {
             return refuse_text(
                 Function::RecordFindingSettle,
                 ERR_INVALID_ARGUMENT,
-                unit_text::finding_bad_name(unit_text::ACT_FINDING_SETTLE, name),
+                unit_text::finding_bad_name(unit_text::ACT_FINDING_SETTLE, given),
             );
-        }
-        let fkey = record_name(&[&unit, b"finding", name]);
+        };
+        let fkey = record_name(&[&unit, b"finding", &name]);
         match need_value(data, &fkey, function) {
             Err(d) => return d,
             Ok(Some(_)) => {
@@ -472,7 +469,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
                     ERR_ENTITY_EXISTS,
                     unit_text::finding_exists(
                         unit_text::ACT_FINDING_SETTLE,
-                        name,
+                        &name,
                         &unit,
                         unit_text::NEXT_SETTLE_EXISTS.to_vec(),
                     ),
@@ -485,7 +482,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
             data,
             &ctx,
             &unit,
-            name,
+            &name,
             Function::RecordFindingSettle,
         ) {
             Ok(d) => d,
@@ -508,26 +505,24 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
             Err(d) => return d,
         };
         turn_hook = settle_turn_hook(&ctx, &unit, draft.settled_addr.as_deref());
-        finding_addr = Some(finding_address(&unit, name));
+        finding_addr = Some(finding_address(&unit, &name));
     }
     let stamp = match resolve_stamp(job, data, function, act) {
         Ok(s) => s,
         Err(d) => return d,
     };
     let read_at: Vec<u8> = match job.flag(b"read-at") {
-        Some(v) if !v.is_empty() => {
-            if let Err(d) = check_address_ref(
-                data,
-                v,
-                function,
-                act,
-                b"--read-at",
-                unit_text::NEXT_READ_AT,
-            ) {
-                return d;
-            }
-            v.to_vec()
-        }
+        Some(v) if !v.is_empty() => match check_address_ref(
+            data,
+            v,
+            function,
+            act,
+            b"--read-at",
+            unit_text::NEXT_READ_AT,
+        ) {
+            Ok(c) => c,
+            Err(d) => return d,
+        },
         _ => finding_addr
             .clone()
             .unwrap_or_else(|| wait_address(&unit, &wait.id)),
@@ -599,18 +594,22 @@ pub fn answer_wait_arrived(
     let wait = resolve_wait(data, &unit, raw_wait, function, act).ok()??;
     let ride = job.operand(2).filter(|v| !v.is_empty()).map(<[u8]>::to_vec);
     let explicit_read_at = job.flag(b"read-at").filter(|v| !v.is_empty());
+    let ride_stored = match &ride {
+        Some(given) => Some(stored_finding_name(given)?),
+        None => None,
+    };
     let read_at: Vec<u8> = match explicit_read_at {
-        Some(v) => v.to_vec(),
-        None => ride
-            .as_ref()
-            .map(|n| finding_address(&unit, n))
-            .unwrap_or_else(|| wait_address(&unit, &wait.id)),
+        Some(v) => canonical_ref_form(v),
+        None => match &ride_stored {
+            Some(n) => finding_address(&unit, n),
+            None => wait_address(&unit, &wait.id),
+        },
     };
     let what = job.flag(b"what").filter(|v| !v.is_empty());
     let closed = labels(&wait.rec.values(b"about"));
     let gate =
         crate::unit_records::scope::stamp_gate(job, data, Function::RecordWaitArrived, act).ok()?;
-    if let Some(name) = &ride {
+    if let (Some(given), Some(name)) = (&ride, &ride_stored) {
         let finding_defaulted = explicit_read_at.is_none();
         let head = unit_text::wait_arrived_answer(
             &wait.id,
@@ -622,7 +621,7 @@ pub fn answer_wait_arrived(
             &read_at,
             None,
         );
-        let settle = build_settle_answer(job, data, plan, &unit, name, false, None, None)?;
+        let settle = build_settle_answer(job, data, plan, &unit, name, given, false, None, None)?;
         let mut out = head;
         out.extend_from_slice(&settle);
         out.extend_from_slice(&unit_text::two_acts_landed());
@@ -854,7 +853,7 @@ pub fn decide_wait_update(job: &RecordJob, data: &Data) -> Decision {
                 );
             };
             if spec.part == b"read_at" || spec.part == b"finding" {
-                if let Err(d) = check_address_ref(
+                let canon = match check_address_ref(
                     data,
                     v,
                     function,
@@ -862,22 +861,38 @@ pub fn decide_wait_update(job: &RecordJob, data: &Data) -> Decision {
                     b"--set",
                     unit_text::NEXT_SET_DROP_IT,
                 ) {
-                    return d;
+                    Ok(c) => c,
+                    Err(d) => return d,
+                };
+                let refs = builtin_refs(&wait.rec, &wait_decl);
+                let actions = vec![Action::Set(spec.part.to_vec(), canon)];
+                match plan_fields(
+                    data,
+                    &b,
+                    &actions,
+                    refs,
+                    Some(spec.reason.change()),
+                    Some(spec.reason.why()),
+                    Some(spec.part),
+                ) {
+                    Ok(p) => plans.push(p),
+                    Err(d) => return d,
                 }
-            }
-            let refs = builtin_refs(&wait.rec, &wait_decl);
-            let actions = vec![Action::Set(spec.part.to_vec(), v.to_vec())];
-            match plan_fields(
-                data,
-                &b,
-                &actions,
-                refs,
-                Some(spec.reason.change()),
-                Some(spec.reason.why()),
-                Some(spec.part),
-            ) {
-                Ok(p) => plans.push(p),
-                Err(d) => return d,
+            } else {
+                let refs = builtin_refs(&wait.rec, &wait_decl);
+                let actions = vec![Action::Set(spec.part.to_vec(), v.to_vec())];
+                match plan_fields(
+                    data,
+                    &b,
+                    &actions,
+                    refs,
+                    Some(spec.reason.change()),
+                    Some(spec.reason.why()),
+                    Some(spec.part),
+                ) {
+                    Ok(p) => plans.push(p),
+                    Err(d) => return d,
+                }
             }
         }
         b"about" => {

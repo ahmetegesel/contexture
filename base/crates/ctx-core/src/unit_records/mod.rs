@@ -12,8 +12,6 @@ use crate::job::Caller;
 use crate::record_write::plan::{plan_record_with, Outcome, RecordPlan, RecordWrite};
 use crate::store_text::{Decl, Field, Record, Shape, StoreTextError};
 
-pub use crate::record_write::mechanical::fill_migrated;
-
 pub mod convert;
 pub mod declarations;
 pub mod finding;
@@ -28,6 +26,9 @@ pub mod stamp;
 pub mod unit;
 pub mod update;
 pub mod wait;
+
+pub use crate::record_write::mechanical::fill_migrated;
+pub use finding::stored_finding_name;
 
 /// The reserved declaration area at the top of a module namespace.
 pub const DECL_AREA: &[u8] = b"_decl";
@@ -1122,13 +1123,13 @@ pub fn referrers(data: &Data, target: &[u8]) -> Vec<Vec<u8>> {
         };
         let mut hit = false;
         if let Some(f) = rec.field(b"ref") {
-            if f.values.iter().any(|x| x == target) {
+            if f.values.iter().any(|x| refs_same(x, target)) {
                 hit = true;
             }
         }
         for name in REFERENCE_FIELDS {
             if let Some(f) = rec.field(name.as_bytes()) {
-                if f.values.iter().any(|x| x == target) {
+                if f.values.iter().any(|x| refs_same(x, target)) {
                     hit = true;
                 }
             }
@@ -1137,7 +1138,7 @@ pub fn referrers(data: &Data, target: &[u8]) -> Vec<Vec<u8>> {
             let short = target.strip_prefix(b"unit#").filter(|r| !r.contains(&b'/'));
             if f.values
                 .iter()
-                .any(|x| x == target || short.is_some_and(|s| x.as_slice() == s))
+                .any(|x| refs_same(x, target) || short.is_some_and(|s| x.as_slice() == s))
             {
                 hit = true;
             }
@@ -1299,7 +1300,9 @@ pub fn plan_granular(
     write_record(data, b.function, &w)
 }
 
-/// Check one address reference in the core's own decision: its full shape and its existence.
+/// Check one address reference in the core's own decision: its full shape and its existence. A
+/// finding address canonicalizes its finding segment before the shape check, the walk, and the
+/// returned value.
 ///
 /// # Errors
 ///
@@ -1312,21 +1315,29 @@ pub fn check_address_ref(
     act: &[u8],
     flag: &[u8],
     missing_next: &[u8],
-) -> Result<(), Decision> {
-    let Ok(rf) = Ref::new(r) else {
+) -> Result<Vec<u8>, Decision> {
+    let canon = match stored_finding_address(r) {
+        Ok(Some(stored)) => stored,
+        Ok(None) => r.to_vec(),
+        Err(segment) => {
+            let t = crate::wire::unit_text::finding_bad_name(act, &segment);
+            return Err(refuse_text(function, ERR_INVALID_ARGUMENT, t));
+        }
+    };
+    let Ok(rf) = Ref::new(&canon) else {
         let t = crate::wire::unit_text::ref_bad_shape(act, r, flag);
         return Err(refuse_text(function, ERR_INVALID_ARGUMENT, t));
     };
     match data.address(&rf) {
         None => Err(Decision::Lacked(SharedLacked::Address { address: rf })),
-        Some(Ok(AddressOutcome::Seen)) => Ok(()),
+        Some(Ok(AddressOutcome::Seen)) => Ok(canon),
         Some(Err(f)) => Err(Decision::refused(Refusal::unreadable(
             function,
             f.call,
             f.failed.clone(),
         ))),
         Some(Ok(_)) => {
-            let t = crate::wire::unit_text::ref_missing(act, r, missing_next);
+            let t = crate::wire::unit_text::ref_missing(act, &canon, missing_next);
             Err(refuse_text(function, ERR_ENTITY_NOT_FOUND, t))
         }
     }
@@ -1558,6 +1569,49 @@ pub fn finding_address(unit: &[u8], name: &[u8]) -> Vec<u8> {
     let mut out = b"unit#".to_vec();
     out.extend_from_slice(&record_name(&[unit, b"finding", name]));
     out
+}
+
+/// The stored form of a name or address holding a finding segment: `unit#<unit>/finding/<spelling>`
+/// or `<unit>/finding/<spelling>`. `Ok(None)` when the value is not a finding address,
+/// `Ok(Some(stored))` when its segment stores a name, and `Err(segment)` when the segment leaves no
+/// stored name.
+pub fn stored_finding_address(addr: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
+    let (head, path) = match addr.iter().position(|&c| c == b'#') {
+        Some(h) => {
+            if &addr[..h] != b"unit" {
+                return Ok(None);
+            }
+            (&addr[..=h], &addr[h + 1..])
+        }
+        None => (&[][..], addr),
+    };
+    let segs: Vec<&[u8]> = path.split(|&c| c == b'/').collect();
+    match segs.as_slice() {
+        [unit, b"finding", name] if !unit.is_empty() && !name.is_empty() => {
+            let Some(stored) = stored_finding_name(name) else {
+                return Err((*name).to_vec());
+            };
+            let mut out = head.to_vec();
+            out.extend_from_slice(unit);
+            out.extend_from_slice(b"/finding/");
+            out.extend_from_slice(&stored);
+            Ok(Some(out))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// A reference value with any finding segment in its stored form; any other value unchanged.
+pub fn canonical_ref_form(v: &[u8]) -> Vec<u8> {
+    match stored_finding_address(v) {
+        Ok(Some(stored)) => stored,
+        _ => v.to_vec(),
+    }
+}
+
+/// Whether two reference values name the same address, comparing finding segments in stored form.
+pub fn refs_same(a: &[u8], b: &[u8]) -> bool {
+    a == b || canonical_ref_form(a) == canonical_ref_form(b)
 }
 
 /// An old entry's full address `unit#<unit>/entry/<slug>`.

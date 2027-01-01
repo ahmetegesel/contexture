@@ -358,6 +358,116 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
     );
   });
 
+  it('settle, get, update, replace, withdraw, history, and refers take a finding name as given', async () => {
+    const sb = fresh('finding-name');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'settle',
+        'signup-city',
+        'my-finding',
+        '--statement=Folder names follow the rule',
+        '--reason=the contract says so',
+      ),
+    ).toBe(
+      'settled MY_FINDING: Folder names follow the rule\n' +
+        '  given as my-finding\n' +
+        '  settled in no scope, at the unit\n' +
+        '  why: the contract says so\n' +
+        'next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n',
+    );
+    const settled = readUnitRecord(sb, 'signup-city/finding/MY_FINDING');
+    expect(settled).toContain('statement: "Folder names follow the rule"\n');
+    expect(settled).toContain('status: "stands"\n');
+    expect(await ok(sb, 'get', 'unit#signup-city/finding/my_finding')).toBe(
+      'unit#signup-city/finding/MY_FINDING: Folder names follow the rule\n  status: stands\n  why: the contract says so\n  settled in: no scope\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'update',
+        'signup-city',
+        'My-Finding',
+        '--part=statement',
+        '--set=The folder rule',
+        '--changed=clearer wording',
+      ),
+    ).toBe(
+      'updated unit#signup-city/finding/MY_FINDING, part statement: changed: clearer wording\n' +
+        '  given as My-Finding\n' +
+        '  before: Folder names follow the rule\n' +
+        '  now: The folder rule\n' +
+        '  the trace keeps the whole piece as it stood\n' +
+        'next: carry on\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'replace',
+        'signup-city',
+        'the-new-rule',
+        '--replaces=my-finding',
+        '--statement=A new ruling',
+        '--reason=the ruling refined',
+      ),
+    ).toBe(
+      'settled THE_NEW_RULE, replacing MY_FINDING: A new ruling\n' +
+        '  given as the-new-rule\n' +
+        '  settled in no scope, at the unit\n' +
+        '  the replaced ones are reachable at their addresses and no longer loaded\n' +
+        'next: carry on\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city/finding/MY_FINDING')).toContain(
+      'status: "replaced"\nsuccessor: "unit#signup-city/finding/THE_NEW_RULE"\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'withdraw',
+        'signup-city',
+        'the_new_rule',
+        '--why=settled too early',
+      ),
+    ).toBe(
+      'withdrew THE_NEW_RULE: settled too early\n' +
+        '  given as the_new_rule\n' +
+        '  its address still answers, withdrawn and why\n' +
+        'next: carry on\n',
+    );
+    const history = await ok(sb, 'history', 'unit#signup-city/finding/the-new-rule');
+    expect(history).toMatch(/^history of unit#signup-city\/finding\/THE_NEW_RULE\n/);
+    expect(history).toContain('part status, withdrawn: settled too early; before: stands\n');
+    await ok(
+      sb,
+      'note',
+      'add',
+      'signup-city',
+      '--what=The ruling is grounded',
+      '--ref=unit#signup-city/finding/the-new-rule',
+    );
+    const note = readUnitRecord(sb, 'signup-city/note/n1');
+    expect(note).toContain('ref: "unit#signup-city/finding/THE_NEW_RULE"\n');
+    expect(note).not.toContain('unit#signup-city/finding/the-new-rule');
+    expect(await ok(sb, 'refers', 'unit#signup-city/finding/the_new_rule')).toBe(
+      'what refers to unit#signup-city/finding/THE_NEW_RULE:\n  unit#signup-city/finding/MY_FINDING\n  unit#signup-city/note/n1\n',
+    );
+    await refused(
+      sb,
+      ['finding', 'settle', 'signup-city', 'My Finding', '--statement=Another', '--reason=duplicate'],
+      'refused: finding settle: MY_FINDING already exists in unit signup-city; replace it (ctx unit finding replace) or pick another name\n',
+    );
+    await refused(
+      sb,
+      ['finding', 'settle', 'signup-city', '!!!', '--statement=x', '--reason=y'],
+      'refused: finding settle: !!! is not a finding name; use upper case letters, digits, and underscores\n',
+    );
+  });
+
   it('finding update tells old flags from new and --rhythm passes through the old alias stamping the unit', async () => {
     const sb = fresh('finding-alias');
     plantRhythms(sb);

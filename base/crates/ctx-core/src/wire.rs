@@ -2003,6 +2003,40 @@ pub mod unit_text {
             turned_scope,
             false,
             gate,
+            None,
+        )
+    }
+
+    /// The answer of a finding update: names the stored address and, when the spelling given
+    /// differs, says which spelling was given on the second line.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn finding_update_answer(
+        address: &[u8],
+        part: &[u8],
+        wrong: bool,
+        why: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        turned_scope: Option<&[u8]>,
+        gate: Option<&[u8]>,
+        given: Option<&[u8]>,
+    ) -> Vec<u8> {
+        update_answer_impl(
+            address,
+            part,
+            wrong,
+            why,
+            before,
+            now,
+            referrers,
+            turned_scope,
+            false,
+            gate,
+            given,
         )
     }
 
@@ -2035,6 +2069,7 @@ pub mod unit_text {
             turned_scope,
             filled,
             gate,
+            None,
         )
     }
 
@@ -2053,6 +2088,7 @@ pub mod unit_text {
         turned_scope: Option<&[u8]>,
         filled: bool,
         gate: Option<&[u8]>,
+        given: Option<&[u8]>,
     ) -> Vec<u8> {
         let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
         let mut out = cat(&[b"updated ", address]);
@@ -2061,6 +2097,10 @@ pub mod unit_text {
         }
         out.extend_from_slice(&cat(&[b", part ", part, b": ", word, b": ", why]));
         out.push(b'\n');
+        if let Some(g) = given {
+            out.extend_from_slice(&cat(&[b"  given as ", g]));
+            out.push(b'\n');
+        }
         if let Some(scope) = turned_scope {
             out.extend_from_slice(&cat(&[
                 b"  ",
@@ -2094,12 +2134,47 @@ pub mod unit_text {
         filled: bool,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
+        update_answer_unchanged_impl(address, part, before, now, referrers, filled, gate, None)
+    }
+
+    /// The answer of an equal finding update: like [`update_answer_unchanged`], the given
+    /// spelling on the second line when it differs from the stored name.
+    pub fn finding_update_answer_unchanged(
+        address: &[u8],
+        part: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        gate: Option<&[u8]>,
+        given: Option<&[u8]>,
+    ) -> Vec<u8> {
+        update_answer_unchanged_impl(address, part, before, now, referrers, false, gate, given)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    fn update_answer_unchanged_impl(
+        address: &[u8],
+        part: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        filled: bool,
+        gate: Option<&[u8]>,
+        given: Option<&[u8]>,
+    ) -> Vec<u8> {
         let mut out = cat(&[b"unchanged ", address]);
         if filled {
             out.extend_from_slice(b" (filled in: the scope in hand)");
         }
         out.extend_from_slice(&cat(&[b", part ", part, b": nothing changes"]));
         out.push(b'\n');
+        if let Some(g) = given {
+            out.extend_from_slice(&cat(&[b"  given as ", g]));
+            out.push(b'\n');
+        }
         out.extend_from_slice(&cat(&[b"  before: ", before]));
         out.push(b'\n');
         out.extend_from_slice(&cat(&[b"  now: ", now]));
@@ -3026,6 +3101,7 @@ pub mod unit_text {
     pub fn finding_settle_answer(
         name: &[u8],
         statement: &[u8],
+        given: Option<&[u8]>,
         settled_scope: Option<&[u8]>,
         filled: bool,
         turned: bool,
@@ -3037,6 +3113,10 @@ pub mod unit_text {
     ) -> Vec<u8> {
         let mut out = cat(&[b"settled ", name, b": ", statement]);
         out.push(b'\n');
+        if let Some(g) = given {
+            out.extend_from_slice(&cat(&[b"  given as ", g]));
+            out.push(b'\n');
+        }
         out.extend_from_slice(&settled_line(settled_scope, filled));
         out.push(b'\n');
         if let (Some(scope), true) = (settled_scope, turned) {
@@ -3077,10 +3157,15 @@ pub mod unit_text {
     }
 
     /// The answer of `ctx unit finding replace`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
     pub fn finding_replace_answer(
         name: &[u8],
         replaced: &[Vec<u8>],
         statement: &[u8],
+        given: Option<&[u8]>,
         settled_scope: Option<&[u8]>,
         filled: bool,
         turned: bool,
@@ -3095,6 +3180,10 @@ pub mod unit_text {
             statement,
         ]);
         out.push(b'\n');
+        if let Some(g) = given {
+            out.extend_from_slice(&cat(&[b"  given as ", g]));
+            out.push(b'\n');
+        }
         out.extend_from_slice(&settled_line(settled_scope, filled));
         out.push(b'\n');
         if let (Some(scope), true) = (settled_scope, turned) {
@@ -3118,6 +3207,7 @@ pub mod unit_text {
         name: &[u8],
         why: &[u8],
         come_back: &[Vec<u8>],
+        given: Option<&[u8]>,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
         let why_text: &[u8] = if why == crate::unit_records::NOT_SAID {
@@ -3127,6 +3217,10 @@ pub mod unit_text {
         };
         let mut out = cat(&[b"withdrew ", name, b": ", why_text]);
         out.push(b'\n');
+        if let Some(g) = given {
+            out.extend_from_slice(&cat(&[b"  given as ", g]));
+            out.push(b'\n');
+        }
         out.extend_from_slice(b"  its address still answers, withdrawn and why\n");
         if !come_back.is_empty() {
             out.extend_from_slice(&cat(&[
@@ -3149,7 +3243,21 @@ pub mod unit_text {
         referrers: &[Vec<u8>],
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
-        update_answer_not_said_impl(address, part, before, now, referrers, false, gate)
+        update_answer_not_said_impl(address, part, before, now, referrers, false, gate, None)
+    }
+
+    /// The answer of an old finding update alias in another spelling: like
+    /// [`update_answer_not_said`], the given spelling on the second line when it differs.
+    pub fn finding_update_answer_not_said(
+        address: &[u8],
+        part: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        gate: Option<&[u8]>,
+        given: Option<&[u8]>,
+    ) -> Vec<u8> {
+        update_answer_not_said_impl(address, part, before, now, referrers, false, gate, given)
     }
 
     /// The answer of a scope update alias: filled marker for an omitted scope operand.
@@ -3162,9 +3270,13 @@ pub mod unit_text {
         filled: bool,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
-        update_answer_not_said_impl(address, part, before, now, referrers, filled, gate)
+        update_answer_not_said_impl(address, part, before, now, referrers, filled, gate, None)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
     fn update_answer_not_said_impl(
         address: &[u8],
         part: &[u8],
@@ -3173,6 +3285,7 @@ pub mod unit_text {
         referrers: &[Vec<u8>],
         filled: bool,
         gate: Option<&[u8]>,
+        given: Option<&[u8]>,
     ) -> Vec<u8> {
         let mut out = cat(&[b"updated ", address]);
         if filled {
@@ -3180,6 +3293,10 @@ pub mod unit_text {
         }
         out.extend_from_slice(&cat(&[b", part ", part, b": not said"]));
         out.push(b'\n');
+        if let Some(g) = given {
+            out.extend_from_slice(&cat(&[b"  given as ", g]));
+            out.push(b'\n');
+        }
         out.extend_from_slice(&cat(&[b"  before: ", before]));
         out.push(b'\n');
         out.extend_from_slice(&cat(&[b"  now: ", now]));

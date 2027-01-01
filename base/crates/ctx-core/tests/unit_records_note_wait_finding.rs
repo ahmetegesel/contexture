@@ -1316,11 +1316,31 @@ fn finding_settle_side_by_side_names_and_waiting_scope_turn() {
         &["u", "bad name"],
         &[("statement", Some("S")), ("reason", Some("R"))],
     );
-    let (line, _) = refused(&f2, job);
+    let (plan, data, job) = planned(&f2, job);
+    assert!(
+        put_value(&plan, "u/finding/BAD_NAME").is_some(),
+        "a spelling is taken as given and stored in the stored form"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.starts_with("settled BAD_NAME: S\n  given as bad name\n"),
+        "{out}"
+    );
+
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "!!!"],
+        &[("statement", Some("S")), ("reason", Some("R"))],
+    );
+    let (line, code) = refused(&f2, job);
     assert_eq!(
         line,
-        "refused: finding settle: bad name is not a finding name; use upper case letters, digits, and underscores"
+        "refused: finding settle: !!! is not a finding name; use upper case letters, digits, and underscores"
     );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
     f2.put(
         "u/finding/F",
         &finding_record("S", "stands", "reason: \"R\""),
@@ -2258,6 +2278,175 @@ fn finding_update_refs_take_add_and_replace_and_check_each_address() {
         "refused: finding update: the text to replace stands more than once in statement of unit#team-handbook/finding/HOLIDAY_DAYS; read it whole (ctx unit get unit#team-handbook/finding/HOLIDAY_DAYS)"
     );
     assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
+// ---------------------------------------------------------------- finding name as given
+
+#[test]
+fn finding_settle_takes_spelling_as_given_and_second_settle_refuses_naming_stored() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "my-finding"],
+        &[
+            ("statement", Some("Folder names follow the rule")),
+            ("reason", Some("the contract says so")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/MY_FINDING").expect("stored under the stored form");
+    assert!(
+        stored.contains("statement: \"Folder names follow the rule\"\n"),
+        "{stored}"
+    );
+    assert!(
+        put_value(&plan, "u/finding/my-finding").is_none(),
+        "no key is written under the given spelling"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "settled MY_FINDING: Folder names follow the rule\n  given as my-finding\n  settled in no scope, at the unit\n  why: the contract says so\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n"
+    );
+    apply_plan(&mut f, &plan);
+
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "My_Finding"],
+        &[
+            ("statement", Some("Another spelling of the same finding")),
+            ("reason", Some("duplicate")),
+        ],
+    );
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding settle: MY_FINDING already exists in unit u; replace it (ctx unit finding replace) or pick another name"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_EXISTS);
+}
+
+#[test]
+fn finding_update_replace_withdraw_take_another_spelling_and_answer_stored() {
+    let mut f = base_fake();
+    f.put(
+        "u/finding/MY_FINDING",
+        &finding_record("Old statement", "stands", "reason: \"R\""),
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "my-finding"],
+        &[
+            ("part", Some("statement")),
+            ("set", Some("New statement")),
+            ("changed", Some("clearer wording")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/MY_FINDING").expect("the stored finding updated");
+    assert!(
+        stored.contains("statement: \"New statement\"\n"),
+        "{stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#u/finding/MY_FINDING, part statement: changed: clearer wording\n  given as my-finding\n  before: Old statement\n  now: New statement\n  the trace keeps the whole piece as it stood\nnext: carry on\n"
+    );
+    apply_plan(&mut f, &plan);
+
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "the-new-rule"],
+        &[
+            ("replaces", Some("my_finding")),
+            ("statement", Some("Replacement statement")),
+            ("reason", Some("the ruling refined")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/THE_NEW_RULE").expect("new finding in stored form");
+    assert!(
+        stored.contains("statement: \"Replacement statement\"\n"),
+        "{stored}"
+    );
+    let old = put_value(&plan, "u/finding/MY_FINDING").expect("old finding replaced");
+    assert!(old.contains("status: \"replaced\"\n"), "{old}");
+    assert!(
+        old.contains("successor: \"unit#u/finding/THE_NEW_RULE\"\n"),
+        "{old}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "settled THE_NEW_RULE, replacing MY_FINDING: Replacement statement\n  given as the-new-rule\n  settled in find-the-drop (filled in: the scope in hand)\n  the replaced ones are reachable at their addresses and no longer loaded\nnext: carry on\n"
+    );
+    apply_plan(&mut f, &plan);
+
+    let job = job_of(
+        Job::RecordFindingWithdraw,
+        &["u", "the_new_rule"],
+        &[("why", Some("settled too early"))],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/THE_NEW_RULE").expect("withdrawn in stored form");
+    assert!(stored.contains("status: \"withdrawn\"\n"), "{stored}");
+    assert!(
+        stored.contains("withdrawn_why: \"settled too early\"\n"),
+        "{stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "withdrew THE_NEW_RULE: settled too early\n  given as the_new_rule\n  its address still answers, withdrawn and why\nnext: carry on\n"
+    );
+}
+
+#[test]
+fn finding_ref_written_in_another_spelling_resolves_and_is_stored_in_the_stored_form() {
+    let mut f = base_fake();
+    f.put(
+        "u/finding/THE_PROOF",
+        &finding_record("A proof", "stands", "reason: \"R\""),
+    );
+    f.put(
+        "u/finding/OTHER_RULE",
+        &finding_record("Other rule", "stands", "reason: \"R\""),
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "THE_PROOF"],
+        &[
+            ("part", Some("refs")),
+            ("add", Some("unit#u/finding/other-rule")),
+            ("changed", Some("grounded in the other rule")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/THE_PROOF").expect("finding updated");
+    assert!(
+        stored.contains("ref: \"unit#u/finding/OTHER_RULE\"\n"),
+        "{stored}"
+    );
+    assert!(!stored.contains("unit#u/finding/other-rule"), "{stored}");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(out.contains("  now: unit#u/finding/OTHER_RULE\n"), "{out}");
 }
 
 // ---------------------------------------------------------------- stamps on family three

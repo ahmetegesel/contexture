@@ -445,6 +445,38 @@ fn get_prints_a_findings_details_block_whole_and_json_carries_it() {
 }
 
 #[test]
+fn get_reaches_a_finding_by_another_spelling_and_answers_the_stored_address() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/MY_FINDING",
+        &record(
+            vec![
+                line_field("statement", &["A fact"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/finding/my-finding"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "unit#u/finding/MY_FINDING: A fact\n  status: stands\n  settled in: no scope\n"
+    );
+}
+
+#[test]
 fn search_reads_a_findings_details_and_rows_are_the_finding() {
     let mut f = Fake::new();
     f.record(
@@ -1444,6 +1476,51 @@ fn history_refuses_names_nothing_with_the_pinned_line() {
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
 }
 
+#[test]
+fn history_reaches_a_finding_by_another_spelling_and_answers_the_stored_address() {
+    let mut f = Fake::new();
+    let current = record(
+        vec![
+            line_field("statement", &["The new statement"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        2,
+    );
+    f.record("team-handbook/finding/HOLIDAY_DAYS", &current);
+    let old = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/1",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            1,
+            "2026-12-17T14:40:00.000000Z",
+            Change::Changed,
+            Some("the new statement"),
+            Some("statement"),
+            &old,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordHistory,
+        &["unit#team-handbook/finding/holiday-days"],
+        &[],
+    );
+    assert_eq!(
+        text_answer(&f, &job),
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 UTC part statement, changed: the new statement; before: A fact\n"
+    );
+}
+
 // ---------------------------------------------------------------- refers
 
 #[test]
@@ -1573,6 +1650,66 @@ fn refers_lists_referring_addresses_refuses_nothing_and_answers_json() {
         "refused: refers: unit#nope names nothing; check the address"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+#[test]
+fn refers_reaches_a_finding_by_another_spelling_and_matches_stored_pointers_in_another_spelling() {
+    let mut f = Fake::new();
+    f.record(
+        "team-handbook",
+        &record(
+            vec![
+                line_field("objective", &["Handbook"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-10T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &record(
+            vec![
+                line_field("statement", &["Each person has 25 days"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-10T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/note/n1",
+        &record(
+            vec![
+                line_field("text", &["The calendar shows leave"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#team-handbook/finding/HOLIDAY_DAYS"]),
+            ],
+            Some("2026-12-10T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/note/n2",
+        &record(
+            vec![
+                line_field("text", &["A stored pointer in another spelling"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#team-handbook/finding/holiday-days"]),
+            ],
+            Some("2026-12-10T09:03:00.000004Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordRefers,
+        &["unit#team-handbook/finding/holiday-days"],
+        &[],
+    );
+    assert_eq!(
+        text_answer(&f, &job),
+        "what refers to unit#team-handbook/finding/HOLIDAY_DAYS:\n  unit#team-handbook/note/n1\n  unit#team-handbook/note/n2\n"
+    );
 }
 
 fn scope_fake() -> Fake {

@@ -776,20 +776,21 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
             continue;
         };
         if f.name == b"ref" {
-            if let Err(d) = check_address_ref(data, v, function, act, b"--ref", unit_text::NEXT_REF)
-            {
-                return d;
-            }
-            refs.push(v.to_vec());
+            let canon =
+                match check_address_ref(data, v, function, act, b"--ref", unit_text::NEXT_REF) {
+                    Ok(c) => c,
+                    Err(d) => return d,
+                };
+            refs.push(canon);
         } else if f.name == b"task" {
-            if let Err(d) =
-                check_address_ref(data, v, function, act, b"--task", unit_text::NEXT_TASK)
-            {
-                return d;
-            }
-            tasks.push(v.to_vec());
+            let canon =
+                match check_address_ref(data, v, function, act, b"--task", unit_text::NEXT_TASK) {
+                    Ok(c) => c,
+                    Err(d) => return d,
+                };
+            tasks.push(canon);
         } else if f.name == b"decision" {
-            if let Err(d) = check_address_ref(
+            let canon = match check_address_ref(
                 data,
                 v,
                 function,
@@ -797,9 +798,10 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
                 b"--decision",
                 unit_text::NEXT_DECISION,
             ) {
-                return d;
-            }
-            decisions.push(v.to_vec());
+                Ok(c) => c,
+                Err(d) => return d,
+            };
+            decisions.push(canon);
         }
     }
     let facts: Vec<Vec<u8>> = multi_flag(job, b"fact")
@@ -1213,10 +1215,11 @@ pub fn decide_lane_record(job: &RecordJob, data: &Data) -> Decision {
         let Some(v) = f.value.as_deref() else {
             continue;
         };
-        if let Err(d) = check_address_ref(data, v, function, act, b"--ref", unit_text::NEXT_REF) {
-            return d;
-        }
-        refs.push(v.to_vec());
+        let canon = match check_address_ref(data, v, function, act, b"--ref", unit_text::NEXT_REF) {
+            Ok(c) => c,
+            Err(d) => return d,
+        };
+        refs.push(canon);
     }
     let now = job.now.as_slice();
     let today = job.today.as_slice();

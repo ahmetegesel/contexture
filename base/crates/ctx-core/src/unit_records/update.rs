@@ -7,7 +7,7 @@ use crate::job::RecordJob;
 use crate::record_write::granular::match_positions;
 use crate::record_write::mechanical::Change;
 use crate::record_write::plan::GranularForm;
-use crate::unit_records::{check_address_ref, refuse_text, split_csv};
+use crate::unit_records::{check_address_ref, refs_same, refuse_text, split_csv};
 use crate::wire::unit_text;
 
 /// One update's granular form.
@@ -219,7 +219,7 @@ pub fn apply_text_form(
 fn dedupe_refs(list: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     let mut out: Vec<Vec<u8>> = Vec::new();
     for r in list {
-        if !out.iter().any(|x| x.as_slice() == r.as_slice()) {
+        if !out.iter().any(|x| refs_same(x, &r)) {
             out.push(r);
         }
     }
@@ -246,18 +246,20 @@ pub fn refs_value(
 ) -> Result<Vec<Vec<u8>>, Decision> {
     match spec.form {
         UpdateForm::Set(v) => {
-            let new_refs = dedupe_refs(if v == b"none" {
+            let raw_refs = if v == b"none" {
                 Vec::new()
             } else {
                 split_csv(v)
-            });
-            for r in &new_refs {
-                check_address_ref(data, r, function, act, b"--set", set_next)?;
+            };
+            let mut canon_refs: Vec<Vec<u8>> = Vec::new();
+            for r in &raw_refs {
+                let canon = check_address_ref(data, r, function, act, b"--set", set_next)?;
+                canon_refs.push(canon);
             }
-            Ok(new_refs)
+            Ok(dedupe_refs(canon_refs))
         }
         UpdateForm::Add(v) => {
-            check_address_ref(
+            let canon = check_address_ref(
                 data,
                 v,
                 function,
@@ -265,15 +267,15 @@ pub fn refs_value(
                 b"--add",
                 unit_text::NEXT_ADD_ADDRESS,
             )?;
-            if current.iter().any(|r| r.as_slice() == v) {
+            if current.iter().any(|r| refs_same(r, &canon)) {
                 return Ok(dedupe_refs(current.to_vec()));
             }
             let mut out = current.to_vec();
-            out.push(v.to_vec());
+            out.push(canon);
             Ok(dedupe_refs(out))
         }
         UpdateForm::Replace { old, with } => {
-            check_address_ref(
+            let old_canon = check_address_ref(
                 data,
                 old,
                 function,
@@ -281,7 +283,7 @@ pub fn refs_value(
                 b"--replace",
                 unit_text::NEXT_REPLACE_ADDRESS,
             )?;
-            check_address_ref(
+            let with_canon = check_address_ref(
                 data,
                 with,
                 function,
@@ -289,7 +291,7 @@ pub fn refs_value(
                 b"--with",
                 unit_text::NEXT_WITH_ADDRESS,
             )?;
-            if !current.iter().any(|r| r.as_slice() == old) {
+            if !current.iter().any(|r| refs_same(r, &old_canon)) {
                 return Err(refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
@@ -298,8 +300,8 @@ pub fn refs_value(
             }
             let mut out = current.to_vec();
             for r in &mut out {
-                if r.as_slice() == old {
-                    *r = with.to_vec();
+                if refs_same(r, &old_canon) {
+                    *r = with_canon.clone();
                 }
             }
             Ok(dedupe_refs(out))
