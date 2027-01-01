@@ -306,8 +306,8 @@ impl Drv<'_> {
     }
 
     /// Each dead writer's stage settled and removed under the namespace lock the call holds;
-    /// false when one could not be settled, which stays.
-    fn settle_dead(&self) -> bool {
+    /// the failure kind when one could not be settled or its stage removed, which stays.
+    fn settle_dead(&self) -> Result<(), SettleFail> {
         let dead = self.dead_stages();
         self.held.with(|_st| settle_all(dead))
     }
@@ -345,19 +345,33 @@ impl Drv<'_> {
         let settled = self
             .held
             .with(|_st| settle_all(settle.into_iter().map(|(_, log)| log).collect()));
-        if !settled {
-            self.retain_lock_notice();
-            return Err(self.refuse(
-                2,
-                WRITE,
-                &q(&[
-                    b"the batch a dead writer left in namespace '",
-                    &self.sd.ns,
-                    b"' cannot be rolled back",
-                ]),
-            ));
+        match settled {
+            Ok(()) => Ok(()),
+            Err(SettleFail::Rollback) => {
+                self.retain_lock_notice();
+                Err(self.refuse(
+                    2,
+                    WRITE,
+                    &q(&[
+                        b"the batch a dead writer left in namespace '",
+                        &self.sd.ns,
+                        b"' cannot be rolled back",
+                    ]),
+                ))
+            }
+            Err(SettleFail::Removal) => {
+                self.retain_removal_notice();
+                Err(self.refuse(
+                    2,
+                    WRITE,
+                    &q(&[
+                        b"the stage of the batch a dead writer left in namespace '",
+                        &self.sd.ns,
+                        b"' cannot be removed",
+                    ]),
+                ))
+            }
         }
-        Ok(())
     }
 
     /// A data read's recovery: when a dead writer's stage of the namespace stands, the lock is
@@ -370,25 +384,43 @@ impl Drv<'_> {
         if self.help || self.dead_stages().is_empty() || !self.try_lock() {
             return Ok(());
         }
-        if self.settle_dead() {
-            self.unlock();
-        } else {
-            self.retain_lock_notice();
+        match self.settle_dead() {
+            Ok(()) => self.unlock(),
+            Err(SettleFail::Rollback) => self.retain_lock_notice(),
+            Err(SettleFail::Removal) => self.retain_removal_notice(),
         }
         Ok(())
     }
 }
 
-/// Each log settled and its stage removed; false when one could not be settled or its stage
-/// could not be removed, which stays.
-fn settle_all(logs: Vec<Log>) -> bool {
-    let mut ok = true;
+/// Why a dead writer's stage could not be settled: its log could not be rolled back or closed, or
+/// its folder could not be removed.
+enum SettleFail {
+    Rollback,
+    Removal,
+}
+
+/// Each log settled and its stage removed; the first rollback failure wins over a removal
+/// failure, and a failed stage stays.
+fn settle_all(logs: Vec<Log>) -> Result<(), SettleFail> {
+    let mut fail = None;
     for log in logs {
-        if !(log.settle() && remove_stage(&log.stage, log.waits)) {
-            ok = false;
+        if !log.settle() {
+            if log.mark == LOG {
+                fail = Some(SettleFail::Rollback);
+            } else if fail.is_none() {
+                fail = Some(SettleFail::Removal);
+            }
+            continue;
+        }
+        if !remove_stage(&log.stage, log.waits) && fail.is_none() {
+            fail = Some(SettleFail::Removal);
         }
     }
-    ok
+    match fail {
+        None => Ok(()),
+        Some(kind) => Err(kind),
+    }
 }
 
 /// The stage removed: every entry but its marker, then the marker, then the folder, so a removal

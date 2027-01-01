@@ -535,6 +535,14 @@ fn own_pid_stage_is_dead_only_when_the_batch_list_does_not_name_it() {
     assert_eq!(listed.stderr, expect_live.as_bytes());
     assert!(live.is_dir(), "the listed live stage stays");
     assert_eq!(
+        registry::occupancy(),
+        Occupancy {
+            batches: 1,
+            ..EMPTY
+        },
+        "the refused call left the live batch claim standing"
+    );
+    assert_eq!(
         fs::read(root.join(".contexture/notes/a")).expect("a"),
         b"new\n"
     );

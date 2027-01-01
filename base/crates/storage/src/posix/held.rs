@@ -1,8 +1,8 @@
 //! What one call holds and gives back on every way out: the namespace lock, its in-memory lease,
 //! its temps, a batch's stage and claim, and its undo log. The guard rolls back before it
-//! releases the lock; a failed rollback keeps the lock and the stage for the next writer and
-//! records the notice that names the retained batch. The in-memory lease and hold are released
-//! only after the disk lock is given back, and never while the cell lock is held.
+//! releases the lock; a failed rollback or stage removal keeps the lock and the stage for the
+//! next writer and records the notice that names the retained batch. The in-memory lease and hold
+//! are released only after the disk lock is given back, and never while the cell lock is held.
 
 use std::sync::{Arc, Mutex};
 
@@ -57,6 +57,21 @@ pub(crate) fn notice_line(ns: &[u8]) -> Vec<u8> {
     ])
 }
 
+/// The one notice line a batch whose stage could not be removed leaves standing.
+pub(crate) fn removal_notice_line(ns: &[u8]) -> Vec<u8> {
+    crate::sys::q(&[
+        b"store.batch: error: the batch in namespace '",
+        ns,
+        b"' left a stage that could not be removed; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n",
+    ])
+}
+
+impl Released {
+    pub(crate) fn take_batch(&mut self) -> Option<Vec<u8>> {
+        self.batch.take()
+    }
+}
+
 pub(crate) fn release_disk(r: &mut Released) {
     if let (Some(lock), Some(waits)) = (r.lock.take(), r.waits.take()) {
         disk_unlock_parts(&lock, &r.pid, waits, &r.wait_ws, &r.wait_fallback);
@@ -64,11 +79,11 @@ pub(crate) fn release_disk(r: &mut Released) {
 }
 
 pub(crate) fn release_released(mut r: Released) {
-    drop(r.hold.take());
     if let Some(key) = r.batch.take() {
         crate::registry::release_batch(&key);
     }
     release_disk(&mut r);
+    drop(r.hold.take());
     drop(r.lease);
 }
 
@@ -99,6 +114,7 @@ fn unlock_state(st: &mut HeldState) -> Released {
     if !st.retain_lock {
         take_lock(st, &mut r);
     }
+    r.batch = st.batch.take();
     r.lease = st.lease.take();
     r.hold = st.hold.take();
     r

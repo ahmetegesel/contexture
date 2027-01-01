@@ -480,7 +480,7 @@ struct Drained<'a> {
 /// lock and turn folders. Each settled cell's lock stays in the returned [`Drained`] across the
 /// exit seam so no writer takes its next step before the process ends; a returning seam releases
 /// the guards in order and drops the memory registrations outside both locks.
-fn drain_holds<'a>(holds: &'a [HoldSlot]) -> Drained<'a> {
+fn drain_holds<'a>(holds: &'a [HoldSlot], state: &mut State) -> Drained<'a> {
     let mut any = false;
     let mut front_cells = Vec::new();
     let mut driver_cells = Vec::new();
@@ -515,6 +515,9 @@ fn drain_holds<'a>(holds: &'a [HoldSlot]) -> Drained<'a> {
         any = true;
         let mut st = cell.lock().unwrap_or_else(|e| e.into_inner());
         let mut r = crate::posix::held::settle_state(&mut st);
+        if let Some(key) = r.take_batch() {
+            state.batches.retain(|b| b.key != key);
+        }
         crate::posix::held::release_disk(&mut r);
         drivers.push(st);
         released.push(r);
@@ -540,7 +543,7 @@ fn drain_holds<'a>(holds: &'a [HoldSlot]) -> Drained<'a> {
 pub fn drain_and_exit(code: i32, exit: fn(i32) -> !) -> ! {
     let mut guard = locked();
     let holds = std::mem::take(&mut guard.holds);
-    let _drained = drain_holds(&holds);
+    let _drained = drain_holds(&holds, &mut guard);
     exit(code)
 }
 
@@ -551,7 +554,7 @@ pub fn drain_and_exit_with(code: i32, exit: impl FnOnce(i32)) {
     let mut guard = locked();
     let holds = std::mem::take(&mut guard.holds);
     let released = {
-        let drained = drain_holds(&holds);
+        let drained = drain_holds(&holds, &mut guard);
         exit(code);
         let Drained {
             front,
@@ -574,7 +577,7 @@ fn shell_drain(code: i32, exit: impl FnOnce(bool, i32)) {
     let mut guard = locked();
     let holds = std::mem::take(&mut guard.holds);
     let released = {
-        let drained = drain_holds(&holds);
+        let drained = drain_holds(&holds, &mut guard);
         let any = drained.any;
         exit(any, code);
         let Drained {

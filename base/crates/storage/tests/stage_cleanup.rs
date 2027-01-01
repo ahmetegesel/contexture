@@ -261,10 +261,38 @@ fn a_stage_that_cannot_be_removed_keeps_the_lock_until_a_later_change_settles_it
         EMPTY,
         "the memory lists are free while the retained lock and stage stand"
     );
-    drop(slot.lock().unwrap_or_else(|e| e.into_inner()).take());
     let next_edge = edge_for(&root, Stop::none());
     let next_wire = "action=put\nkey=b2\nvalue_b64=YmV0YQo=\n";
-    let next = opened_call(&opened, &next_edge, next_wire.as_bytes(), 71);
+    let blocked_next = opened_call(&opened, &next_edge, next_wire.as_bytes(), 71);
+    assert_eq!(
+        blocked_next,
+        Answer {
+            rc: 2,
+            stdout: Vec::new(),
+            stderr: b"store.batch: error: the stage of the batch a dead writer left in namespace 'notes' cannot be removed (ERR_STORAGE_WRITE)\nstore.batch: error: the batch in namespace 'notes' left a stage that could not be removed; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n".to_vec(),
+        },
+        "the next change refuses while the stage still cannot be removed"
+    );
+    assert_eq!(
+        stage_names(&tmp).len(),
+        1,
+        "the blocked stage still stands after the refused change"
+    );
+    assert!(
+        tmp.join("locks/store-notes.lock").is_dir(),
+        "the lock stays held after the refused change"
+    );
+    assert!(
+        !root.join(".contexture/notes/b2").exists(),
+        "no key lands over the unremoved stage"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/b1")).expect("b1"),
+        ALPHA
+    );
+    assert_eq!(registry::occupancy(), EMPTY);
+    drop(slot.lock().unwrap_or_else(|e| e.into_inner()).take());
+    let next = opened_call(&opened, &next_edge, next_wire.as_bytes(), 72);
     assert_eq!(
         next,
         Answer {
@@ -272,7 +300,7 @@ fn a_stage_that_cannot_be_removed_keeps_the_lock_until_a_later_change_settles_it
             stdout: b"{\"namespace\":\"notes\",\"actions\":1}\n".to_vec(),
             stderr: Vec::new(),
         },
-        "the next change settles the stage and lands"
+        "the next change settles the stage and lands once the block is gone"
     );
     assert_eq!(
         fs::read(root.join(".contexture/notes/b2")).expect("b2"),
