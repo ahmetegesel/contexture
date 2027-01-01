@@ -277,10 +277,10 @@ const ALLOW: &[Allow] = &[
     },
     Allow {
         file: "posix/held.rs",
-        func: "disk_unlock",
+        func: "disk_unlock_parts",
         token: "remove_dir",
         count: 1,
-        reason: "disk_unlock runs under the cell lock via with_cell in unlock_state and settle_state and under the drain's held driver cell guard",
+        reason: "disk_unlock_parts runs from release_released and from the drain's held driver cell guard before the exit seam, after the batch claim is released",
     },
     Allow {
         file: "posix/held.rs",

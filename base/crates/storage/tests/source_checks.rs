@@ -364,11 +364,25 @@ fn batch_claims_stage_before_mkdir_and_the_guard_releases_the_lease_after_disk_u
     let held = production(POSIX_HELD);
     let settle = between(held, "fn settle_state(", "/// The call's RAII guard");
     assert!(!settle.is_empty(), "the settle_state slice is found");
-    let disk_at = settle.find("disk_unlock(st)").unwrap_or(0);
+    let batch_at = settle.find("r.batch = st.batch.take()").unwrap_or(0);
+    let lock_at = settle.find("take_lock(st, &mut r)").unwrap_or(0);
     let lease_at = settle.find("r.lease = st.lease.take()").unwrap_or(0);
     assert!(
-        disk_at > 0 && lease_at > disk_at,
-        "the disk lock is given back before the memory lease is taken to drop"
+        batch_at > 0 && lock_at > batch_at && lease_at > lock_at,
+        "the batch claim is taken before the lock and the lock before the lease"
+    );
+    let release = between(
+        held,
+        "pub(crate) fn release_released(",
+        "fn disk_unlock_parts(",
+    );
+    assert!(!release.is_empty(), "the release_released slice is found");
+    let claim_at = release.find("release_batch(&key)").unwrap_or(0);
+    let disk_at = release.find("release_disk(&mut r)").unwrap_or(0);
+    let lease_at = release.find("drop(r.lease)").unwrap_or(0);
+    assert!(
+        claim_at > 0 && disk_at > claim_at && lease_at > disk_at,
+        "the batch claim is released before the disk lock and the disk lock before the memory lease"
     );
     let guard_settle = between(
         held,

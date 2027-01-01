@@ -601,7 +601,12 @@ again, so a rollback stopped midway is finished by the next call, and the marker
 without its newline is torn and names nothing, and since every record precedes the first act a
 torn log means no act was taken. The same rollback serves a batch's own refusal or
 interruption; when a step of it fails, the stage keeps its `log` for the next call instead of
-being removed. A stage is a dead writer's when its header names this namespace and this
+being removed. A settled stage whose removal fails, such as a Windows sharing violation past the
+retry budget, keeps its lock and stage standing instead of giving the lock back with the stage
+still on disk; the next change of the same process clears its own pid's lock, retries the
+removal, and refuses `ERR_STORAGE_WRITE` while the stage still stands, so no write lands over an
+unremoved stage. A batch gives its registry claim back before it gives the lock back, and gives
+the lock back before its in-memory lease is released. A stage is a dead writer's when its header names this namespace and this
 workspace and a pid no signal reaches (`kill -0`; on Windows the probe above, the pid file's
 time against the process's creation time), the namespace lock's own rule; the
 workspace is the folder its root names, whatever the spelling (a link, or another case on a
@@ -772,8 +777,11 @@ step, instead of a fixed count of tries, and a guard still held past that wait l
 this process's next change there or the next writer after exit. The freeze's check runs again after a
 memory wait and before the lock on disk is taken, since a waiting change is invisible to the
 freeze's count of locks. A lock or batch whose pid is this process but which the registry does
-not know is freed as dead. A batch that cannot be rolled back keeps its lock and stage with the
-pinned naming line, and the next change there retries. The app declares its signal handler before
+not know is freed as dead. A batch gives its claim back before it gives its lock back, and gives
+its lock back before its in-memory lease is released, so a next holder never meets a stage whose
+claim in the registry still stands. A batch that cannot be rolled back, or whose stage cannot be
+removed, keeps its lock and stage, and the next change there retries, refusing while the stage
+still stands. The app declares its signal handler before
 its first thread and drains the registry's holds under its guard through the exit; the library
 arms no signal handler, installs no constructor before main, and its broken-pipe guard is counted
 for the process so the host's SIGPIPE action returns only when the last guard drops.

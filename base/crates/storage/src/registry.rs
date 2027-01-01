@@ -514,7 +514,8 @@ fn drain_holds<'a>(holds: &'a [HoldSlot]) -> Drained<'a> {
     for cell in driver_cells {
         any = true;
         let mut st = cell.lock().unwrap_or_else(|e| e.into_inner());
-        let r = crate::posix::held::settle_state(&mut st);
+        let mut r = crate::posix::held::settle_state(&mut st);
+        crate::posix::held::release_disk(&mut r);
         drivers.push(st);
         released.push(r);
     }
