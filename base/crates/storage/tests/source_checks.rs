@@ -221,7 +221,8 @@ fn the_signal_drain_keeps_every_settled_cell_lock_across_the_exit_seam() {
     assert!(registry.contains("front: Vec<MutexGuard<'a, crate::front::Held>>,"));
     assert!(registry.contains("drivers: Vec<MutexGuard<'a, crate::posix::held::HeldState>>,"));
     assert!(registry.contains("released: Vec<crate::posix::held::Released>,"));
-    assert!(registry.contains("fn drain_holds<'a>(holds: &'a [HoldSlot]) -> Drained<'a>"));
+    assert!(registry
+        .contains("fn drain_holds<'a>(holds: &'a [HoldSlot], state: &mut State) -> Drained<'a>"));
     assert!(!registry.contains("take_and_drain"));
     let drain_and_exit = between(
         registry,
@@ -230,7 +231,7 @@ fn the_signal_drain_keeps_every_settled_cell_lock_across_the_exit_seam() {
     );
     assert!(!drain_and_exit.is_empty());
     let drain_at = drain_and_exit
-        .find("let _drained = drain_holds(&holds);")
+        .find("let _drained = drain_holds(&holds, &mut guard);")
         .unwrap_or(usize::MAX);
     let exit_at = drain_and_exit.find("exit(code)").unwrap_or(0);
     assert!(
@@ -364,11 +365,26 @@ fn batch_claims_stage_before_mkdir_and_the_guard_releases_the_lease_after_disk_u
     let held = production(POSIX_HELD);
     let settle = between(held, "fn settle_state(", "/// The call's RAII guard");
     assert!(!settle.is_empty(), "the settle_state slice is found");
-    let disk_at = settle.find("disk_unlock(st)").unwrap_or(0);
+    let batch_at = settle.find("r.batch = st.batch.take()").unwrap_or(0);
+    let lock_at = settle.find("take_lock(st, &mut r)").unwrap_or(0);
     let lease_at = settle.find("r.lease = st.lease.take()").unwrap_or(0);
     assert!(
-        disk_at > 0 && lease_at > disk_at,
-        "the disk lock is given back before the memory lease is taken to drop"
+        batch_at > 0 && lock_at > batch_at && lease_at > lock_at,
+        "the batch claim is taken before the lock and the lock before the lease"
+    );
+    let release = between(
+        held,
+        "pub(crate) fn release_released(",
+        "fn disk_unlock_parts(",
+    );
+    assert!(!release.is_empty(), "the release_released slice is found");
+    let claim_at = release.find("release_batch(&key)").unwrap_or(0);
+    let disk_at = release.find("release_disk(&mut r)").unwrap_or(0);
+    let hold_at = release.find("drop(r.hold.take())").unwrap_or(0);
+    let lease_at = release.find("drop(r.lease)").unwrap_or(0);
+    assert!(
+        claim_at > 0 && disk_at > claim_at && hold_at > disk_at && lease_at > hold_at,
+        "the batch claim is released before the disk lock and the disk lock before the hold and lease"
     );
     let guard_settle = between(
         held,

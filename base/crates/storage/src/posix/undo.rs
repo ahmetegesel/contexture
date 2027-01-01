@@ -282,19 +282,13 @@ impl Drv<'_> {
         logs
     }
 
-    /// Whether the stage is this process's own in-flight batch: its header names the call's own
-    /// pid and this process's in-flight batch list names its stage identity.
-    fn own_in_flight(&self, pid: &[u8], stage: &[u8]) -> bool {
-        pid == self.pid.as_slice()
-            && crate::registry::batch_in_flight(&crate::registry::identity(stage))
-    }
-
     /// Whether a stage header's writer counts as dead: a header pid equal to the call's own is
     /// dead only when this process's in-flight batch list does not name its stage, and any
     /// other pid counts dead when it no longer names the process that wrote the stage.
     fn dead(&self, pid: &[u8], stage: &[u8]) -> bool {
         if pid == self.pid.as_slice() {
-            !self.own_in_flight(pid, stage)
+            let key = crate::registry::identity(stage);
+            !crate::registry::batch_in_flight(&key)
         } else {
             !alive_since(pid, stage)
         }
@@ -312,8 +306,8 @@ impl Drv<'_> {
     }
 
     /// Each dead writer's stage settled and removed under the namespace lock the call holds;
-    /// false when one could not be settled, which stays.
-    fn settle_dead(&self) -> bool {
+    /// the failure kind when one could not be settled or its stage removed, which stays.
+    fn settle_dead(&self) -> Result<(), SettleFail> {
         let dead = self.dead_stages();
         self.held.with(|_st| settle_all(dead))
     }
@@ -321,22 +315,20 @@ impl Drv<'_> {
     /// A writer's recovery, under the namespace lock it just won and before its own checks. A
     /// stage holding a record, or marked done or gone, was written by the lock's holder, which
     /// settles it before giving the lock back. Its writer dead, it lost the lock to the pid
-    /// rule and is settled; its pid live and not this process's own in-flight batch, it is a
-    /// dead writer's whose pid another process took, or one whose lock was broken, so the call
-    /// refuses rather than land over it, the stage left as it stands. A live writer's stage
-    /// holding its header alone is a batch still staging or waiting for the lock, and stays; a
-    /// stage this process's own in-flight batch list names, whose header pid is this call's own,
-    /// is a living batch of this program still staging or waiting for the lock, and stays
-    /// untouched while the other batches proceed. A stage that cannot be settled refuses the
+    /// rule and is settled; its pid live, it is a dead writer's whose pid another process took,
+    /// or one whose lock was broken, so the call refuses rather than land over it, the stage
+    /// left as it stands. A live writer's stage holding its header alone is a batch still
+    /// staging or waiting for the lock, and stays. A stage that cannot be settled refuses the
     /// call, so no write lands over a half rolled back batch. The tail closes the refusal.
     pub(crate) fn recover(&mut self, tail: &[u8]) -> Result<(), End> {
         let (settle, live): (Vec<_>, Vec<_>) = self
             .stages()
             .into_iter()
             .partition(|(pid, log)| self.dead(pid, &log.stage));
-        if let Some((pid, _)) = live.iter().find(|(pid, log)| {
-            (!log.recs.is_empty() || log.mark != LOG) && !self.own_in_flight(pid, &log.stage)
-        }) {
+        if let Some((pid, _)) = live
+            .iter()
+            .find(|(_, log)| !log.recs.is_empty() || log.mark != LOG)
+        {
             return Err(self.refuse(
                 2,
                 "ERR_STORAGE_LOCKED",
@@ -353,19 +345,33 @@ impl Drv<'_> {
         let settled = self
             .held
             .with(|_st| settle_all(settle.into_iter().map(|(_, log)| log).collect()));
-        if !settled {
-            self.retain_lock_notice();
-            return Err(self.refuse(
-                2,
-                WRITE,
-                &q(&[
-                    b"the batch a dead writer left in namespace '",
-                    &self.sd.ns,
-                    b"' cannot be rolled back",
-                ]),
-            ));
+        match settled {
+            Ok(()) => Ok(()),
+            Err(SettleFail::Rollback) => {
+                self.retain_lock_notice();
+                Err(self.refuse(
+                    2,
+                    WRITE,
+                    &q(&[
+                        b"the batch a dead writer left in namespace '",
+                        &self.sd.ns,
+                        b"' cannot be rolled back",
+                    ]),
+                ))
+            }
+            Err(SettleFail::Removal) => {
+                self.retain_removal_notice();
+                Err(self.refuse(
+                    2,
+                    WRITE,
+                    &q(&[
+                        b"the stage of the batch a dead writer left in namespace '",
+                        &self.sd.ns,
+                        b"' cannot be removed",
+                    ]),
+                ))
+            }
         }
-        Ok(())
     }
 
     /// A data read's recovery: when a dead writer's stage of the namespace stands, the lock is
@@ -378,31 +384,48 @@ impl Drv<'_> {
         if self.help || self.dead_stages().is_empty() || !self.try_lock() {
             return Ok(());
         }
-        if self.settle_dead() {
-            self.unlock();
-        } else {
-            self.retain_lock_notice();
+        match self.settle_dead() {
+            Ok(()) => self.unlock(),
+            Err(SettleFail::Rollback) => self.retain_lock_notice(),
+            Err(SettleFail::Removal) => self.retain_removal_notice(),
         }
         Ok(())
     }
 }
 
-/// Each log settled and its stage removed; false when one could not be settled, which stays.
-fn settle_all(logs: Vec<Log>) -> bool {
-    let mut ok = true;
+/// Why a dead writer's stage could not be settled: its log could not be rolled back or closed, or
+/// its folder could not be removed.
+enum SettleFail {
+    Rollback,
+    Removal,
+}
+
+/// Each log settled and its stage removed; the first rollback failure wins over a removal
+/// failure, and a failed stage stays.
+fn settle_all(logs: Vec<Log>) -> Result<(), SettleFail> {
+    let mut fail = None;
     for log in logs {
-        if log.settle() {
-            remove_stage(&log.stage, log.waits);
-        } else {
-            ok = false;
+        if !log.settle() {
+            if log.mark == LOG {
+                fail = Some(SettleFail::Rollback);
+            } else if fail.is_none() {
+                fail = Some(SettleFail::Removal);
+            }
+            continue;
+        }
+        if !remove_stage(&log.stage, log.waits) && fail.is_none() {
+            fail = Some(SettleFail::Removal);
         }
     }
-    ok
+    match fail {
+        None => Ok(()),
+        Some(kind) => Err(kind),
+    }
 }
 
 /// The stage removed: every entry but its marker, then the marker, then the folder, so a removal
-/// stopped midway leaves the marker for the next writer.
-pub(crate) fn remove_stage(stage: &[u8], waits: Waits) {
+/// stopped midway leaves the marker for the next writer. False when the folder still stands.
+pub(crate) fn remove_stage(stage: &[u8], waits: Waits) -> bool {
     let marks = [LOG, DONE, GONE];
     for n in names(stage).unwrap_or_default() {
         if !marks.contains(&n.as_slice()) {
@@ -423,6 +446,7 @@ pub(crate) fn remove_stage(stage: &[u8], waits: Waits) {
     if is_dir(stage) {
         let _ = fs::remove_dir(path_of(stage));
     }
+    !is_dir(stage)
 }
 
 #[cfg(test)]

@@ -527,30 +527,24 @@ fn own_pid_stage_is_dead_only_when_the_batch_list_does_not_name_it() {
         short_waits(Duration::from_millis(500)),
         &own,
     );
-    assert_eq!(
-        listed,
-        Answer {
-            rc: 0,
-            stdout: b"{\"namespace\":\"notes\",\"key\":\"z\"}\n".to_vec(),
-            stderr: Vec::new(),
-        }
+    assert_eq!(listed.rc, 2);
+    let expect_live = format!(
+        "store.put: error: the namespace 'notes' holds a batch whose writer pid {} is live but holds no lock, so it is left as it is; retry once that process ends (ERR_STORAGE_LOCKED)\n",
+        String::from_utf8_lossy(&own)
     );
-    assert!(live.is_dir(), "the listed live stage stays untouched");
-    assert_eq!(
-        fs::read(root.join(".contexture/notes/a")).expect("a"),
-        b"new\n"
-    );
-    assert_eq!(
-        fs::read(root.join(".contexture/notes/z")).expect("z"),
-        b"z\n"
-    );
+    assert_eq!(listed.stderr, expect_live.as_bytes());
+    assert!(live.is_dir(), "the listed live stage stays");
     assert_eq!(
         registry::occupancy(),
         Occupancy {
             batches: 1,
             ..EMPTY
         },
-        "the listed batch claim stays"
+        "the refused call left the live batch claim standing"
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/a")).expect("a"),
+        b"new\n"
     );
     registry::release_batch(&key);
     assert_eq!(registry::occupancy(), EMPTY);

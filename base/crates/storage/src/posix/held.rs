@@ -1,8 +1,8 @@
 //! What one call holds and gives back on every way out: the namespace lock, its in-memory lease,
 //! its temps, a batch's stage and claim, and its undo log. The guard rolls back before it
-//! releases the lock; a failed rollback keeps the lock and the stage for the next writer and
-//! records the notice that names the retained batch. The in-memory lease and hold are released
-//! only after the disk lock is given back, and never while the cell lock is held.
+//! releases the lock; a failed rollback or stage removal keeps the lock and the stage for the
+//! next writer and records the notice that names the retained batch. The in-memory lease and hold
+//! are released only after the disk lock is given back, and never while the cell lock is held.
 
 use std::sync::{Arc, Mutex};
 
@@ -32,6 +32,11 @@ pub(crate) struct Released {
     lease: Option<crate::registry::Lease>,
     hold: Option<crate::registry::HoldToken>,
     batch: Option<Vec<u8>>,
+    lock: Option<Vec<u8>>,
+    pid: Vec<u8>,
+    wait_ws: Vec<u8>,
+    wait_fallback: Vec<u8>,
+    waits: Option<Waits>,
 }
 
 fn with_cell<R>(cell: &Arc<Mutex<HeldState>>, f: impl FnOnce(&mut HeldState) -> R) -> R {
@@ -52,21 +57,40 @@ pub(crate) fn notice_line(ns: &[u8]) -> Vec<u8> {
     ])
 }
 
-pub(crate) fn release_released(r: Released) {
-    drop(r.hold);
-    if let Some(key) = r.batch {
+/// The one notice line a batch whose stage could not be removed leaves standing.
+pub(crate) fn removal_notice_line(ns: &[u8]) -> Vec<u8> {
+    crate::sys::q(&[
+        b"store.batch: error: the batch in namespace '",
+        ns,
+        b"' left a stage that could not be removed; its lock and stage stay held and the next change there tries again (ERR_STORAGE_WRITE)\n",
+    ])
+}
+
+impl Released {
+    pub(crate) fn take_batch(&mut self) -> Option<Vec<u8>> {
+        self.batch.take()
+    }
+}
+
+pub(crate) fn release_disk(r: &mut Released) {
+    if let (Some(lock), Some(waits)) = (r.lock.take(), r.waits.take()) {
+        disk_unlock_parts(&lock, &r.pid, waits, &r.wait_ws, &r.wait_fallback);
+    }
+}
+
+pub(crate) fn release_released(mut r: Released) {
+    if let Some(key) = r.batch.take() {
         crate::registry::release_batch(&key);
     }
+    release_disk(&mut r);
+    drop(r.hold.take());
     drop(r.lease);
 }
 
-fn disk_unlock(st: &mut HeldState) {
-    let Some(lock) = st.lock.take() else {
-        return;
-    };
-    crate::lockdir::release_steps(&lock, &st.pid, st.waits.lock, st.waits.lock_steps());
-    let base = super::lock_dir_of(&st.ws, &st.fallback_tmp);
-    let mut p = crate::sys::dirname(&lock);
+fn disk_unlock_parts(lock: &[u8], pid: &[u8], waits: Waits, ws: &[u8], fallback_tmp: &[u8]) {
+    crate::lockdir::release_steps(lock, pid, waits.lock, waits.lock_steps());
+    let base = super::lock_dir_of(ws, fallback_tmp);
+    let mut p = crate::sys::dirname(lock);
     while p != base && !crate::sys::is_root(&p) {
         if std::fs::remove_dir(crate::sys::path_of(&p)).is_err() {
             break;
@@ -75,11 +99,22 @@ fn disk_unlock(st: &mut HeldState) {
     }
 }
 
+fn take_lock(st: &mut HeldState, r: &mut Released) {
+    if let Some(lock) = st.lock.take() {
+        r.lock = Some(lock);
+        r.pid = st.pid.clone();
+        r.wait_ws = st.ws.clone();
+        r.wait_fallback = st.fallback_tmp.clone();
+        r.waits = Some(st.waits);
+    }
+}
+
 fn unlock_state(st: &mut HeldState) -> Released {
     let mut r = Released::default();
     if !st.retain_lock {
-        disk_unlock(st);
+        take_lock(st, &mut r);
     }
+    r.batch = st.batch.take();
     r.lease = st.lease.take();
     r.hold = st.hold.take();
     r
@@ -91,7 +126,7 @@ pub(crate) fn settle_state(st: &mut HeldState) -> Released {
         return r;
     }
     st.done = true;
-    let settled = match st.undo.take() {
+    let mut settled = match st.undo.take() {
         None => true,
         Some(log) => {
             let ok = log.settle();
@@ -111,13 +146,17 @@ pub(crate) fn settle_state(st: &mut HeldState) -> Released {
     }
     if let Some(s) = st.stage.clone() {
         if settled {
-            st.stage = None;
-            undo::remove_stage(&s, st.waits);
+            if undo::remove_stage(&s, st.waits) {
+                st.stage = None;
+            } else {
+                settled = false;
+                st.retain_lock = true;
+            }
         }
     }
     r.batch = st.batch.take();
     if settled && !st.retain_lock {
-        disk_unlock(st);
+        take_lock(st, &mut r);
     }
     r.lease = st.lease.take();
     r.hold = st.hold.take();

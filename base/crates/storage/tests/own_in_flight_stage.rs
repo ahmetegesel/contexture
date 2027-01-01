@@ -1,7 +1,7 @@
 //! Recovery beside a live stage of this same process: an own-pid batch stage named by the
-//! process's in-flight batch list stays untouched while another batch of the same namespace
-//! lands, while a foreign live pid stage holding records still refuses with the exact locked
-//! line. After the case the process lists read empty and the disk holds no lock, stage, or temp.
+//! process's in-flight batch list and holding records refuses with the exact locked line, as a
+//! foreign live pid stage holding records does. After the case the process lists read empty and
+//! the disk holds no lock, stage, or temp.
 
 #![cfg(test)]
 
@@ -22,8 +22,6 @@ const EMPTY: Occupancy = Occupancy {
     turns: 0,
     holds: 0,
 };
-
-const ALPHA: &[u8] = b"alpha\n";
 
 fn fixed_time(_format: &str) -> Vec<u8> {
     b"20260101-000000".to_vec()
@@ -228,7 +226,7 @@ fn live_foreign_child() -> LiveChild {
 }
 
 #[test]
-fn own_pid_in_flight_batch_stage_does_not_refuse_a_second_batch_while_foreign_live_still_does() {
+fn own_pid_in_flight_batch_stage_refuses_and_foreign_live_still_refuses() {
     let root = scratch("own");
     let fallback = root.join(".contexture/tmp/contexture-fallback");
     let waits = short_waits(2000);
@@ -255,18 +253,22 @@ fn own_pid_in_flight_batch_stage_does_not_refuse_a_second_batch_while_foreign_li
         wire.as_bytes(),
         77,
     );
+    let expect = format!(
+        "store.batch: error: the namespace 'notes' holds a batch whose writer pid {} is live but holds no lock, so it is left as it is; retry once that process ends (ERR_STORAGE_LOCKED)\n",
+        String::from_utf8_lossy(&own)
+    );
     assert_eq!(
         answer,
         Answer {
-            rc: 0,
-            stdout: b"{\"namespace\":\"notes\",\"actions\":1}\n".to_vec(),
-            stderr: Vec::new(),
+            rc: 2,
+            stdout: Vec::new(),
+            stderr: expect.as_bytes().to_vec(),
         },
-        "the second batch lands beside the own-pid in-flight stage"
+        "the own-pid in-flight stage with records refuses"
     );
-    assert_eq!(
-        fs::read(root.join(".contexture/notes/b1")).expect("b1"),
-        ALPHA
+    assert!(
+        !root.join(".contexture/notes/b1").exists(),
+        "no key lands over the in-flight stage"
     );
     assert_eq!(
         fs::read(root.join(".contexture/notes/a1")).expect("a1"),

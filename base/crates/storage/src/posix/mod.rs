@@ -229,6 +229,18 @@ impl<'a> Drv<'a> {
         });
     }
 
+    /// Records that a batch whose stage could not be removed keeps its lock and stage and names
+    /// itself.
+    pub(crate) fn retain_removal_notice(&mut self) {
+        let ns = self.sd.ns.clone();
+        self.held.with(|st| {
+            st.retain_lock = true;
+            if st.notice.is_none() {
+                st.notice = Some(held::removal_notice_line(&ns));
+            }
+        });
+    }
+
     fn into_answer(mut self, end: End) -> Answer {
         self.settle();
         let stdout = self.out.bytes();
