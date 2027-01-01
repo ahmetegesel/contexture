@@ -1098,7 +1098,7 @@ fn scope_conclude_refuses_open_wait_open_part_missing_digest_and_closed() {
     );
     assert_eq!(
         line,
-        "refused: scope conclude: unit#u/entry/gone names nothing; check the address or drop the flag (--digests)"
+        "refused: scope conclude: unit#u/entry/gone names nothing; --digests takes an old entry address of this unit, unit#u/entry/<slug>, and ctx unit load u lists the old entries (a note is not digested here; notes about the scope leave the front when it concludes, so drop --digests)"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 
@@ -2123,23 +2123,17 @@ fn scope_conclude_digests_accept_only_this_units_existing_entry_addresses() {
         "other/entry/2026-12-19-event-1",
         "what: \"old\"\ndate: \"2026-12-19\"\nstatus: \"in_front\"\n_version: \"1\"\n",
     );
-    for (addr, next) in [
-        (
-            "unit#u/note/n1",
-            "a note address is unit#u/note/<id>, with ctx unit load u listing the notes in front with their ids",
-        ),
-        (
-            "unit#u/wait/w1",
-            "check the address or drop the flag (--digests)",
-        ),
-        (
-            "unit#u/finding/F",
-            "check the address or drop the flag (--digests)",
-        ),
+    for (addr, why) in [
+        ("n1", "is not an entry address of this unit"),
+        ("unit#u/note/n1", "is not an entry address of this unit"),
+        ("unit#u/scope/s", "is not an entry address of this unit"),
+        ("unit#u/wait/w1", "is not an entry address of this unit"),
+        ("unit#u/finding/F", "is not an entry address of this unit"),
         (
             "unit#other/entry/2026-12-19-event-1",
-            "check the address or drop the flag (--digests)",
+            "is not an entry address of this unit",
         ),
+        ("unit#u/entry/gone", "names nothing"),
     ] {
         let (line, code) = refused(
             &fake,
@@ -2151,7 +2145,9 @@ fn scope_conclude_digests_accept_only_this_units_existing_entry_addresses() {
         );
         assert_eq!(
             line,
-            format!("refused: scope conclude: {addr} names nothing; {next}")
+            format!(
+                "refused: scope conclude: {addr} {why}; --digests takes an old entry address of this unit, unit#u/entry/<slug>, and ctx unit load u lists the old entries (a note is not digested here; notes about the scope leave the front when it concludes, so drop --digests)"
+            )
         );
         assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
     }

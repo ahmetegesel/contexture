@@ -1119,6 +1119,9 @@ pub(super) fn address_kind(raw: &[u8]) -> AddressKind {
         };
     }
     let prefixed = raw.strip_prefix(b"unit#");
+    if prefixed.is_none() && raw.contains(&b'#') {
+        return AddressKind::Other;
+    }
     let body = prefixed.unwrap_or(raw);
     if body.is_empty() {
         return AddressKind::Other;
@@ -1150,7 +1153,7 @@ pub(super) fn address_kind(raw: &[u8]) -> AddressKind {
             _ => {}
         }
     }
-    if prefixed.is_none() && !raw.contains(&b'#') && segs.len() == 1 && !segs[0].is_empty() {
+    if segs.len() == 1 && !segs[0].is_empty() {
         return AddressKind::Unit {
             name: segs[0].to_vec(),
         };
@@ -1236,11 +1239,9 @@ pub mod unit_text {
     pub const NEXT_WITH_ADDRESS: &[u8] = b"check the new address or drop the flag (--with)";
     pub const NEXT_SET_UNIT: &[u8] = b"check the unit or drop it (--set)";
     pub const NEXT_REF: &[u8] = b"check the address or drop the flag (--ref)";
-    pub const NEXT_DIGESTS: &[u8] = b"check the address or drop the flag (--digests)";
     pub const SCOPE_PART_OF_NEXT: &[u8] = b"say what it is part of (--part-of=<scope>|none)";
     pub const FILLED_SCOPE_IN_HAND: &[u8] = b"the scope you are in";
     pub const FILLED_NO_SCOPE: &[u8] = b"no scope is in hand";
-    pub const TURN_ONLY_WAITING: &[u8] = b"only a waiting scope turns to";
     pub const PARK_ONLY_IN_HAND: &[u8] = b"only a scope in hand parks";
     pub const REOPEN_FIRST: &[u8] = b"reopen it first (ctx unit scope reopen)";
     pub const NOTHING_TO_DROP: &[u8] = b"nothing to drop";
@@ -1360,22 +1361,23 @@ pub mod unit_text {
         ])
     }
 
-    /// The address form and the writing act a missing lane report section names for get.
+    /// The address form, the written-report condition, and the reading command a missing lane
+    /// report section names for get.
     pub(super) fn lane_report_section_get_next(unit: &[u8], lane: &[u8]) -> Vec<u8> {
         cat(&[
             b"a lane report section address is unit#",
             unit,
             b"/lane/",
             lane,
-            b"/report/<SECTION>, which exists only after ctx unit lane report ",
-            unit,
-            b" ",
-            lane,
-            b" writes the report (ctx unit get unit#",
+            b"/report/<SECTION>, a head the written report holds, and ctx unit get unit#",
             unit,
             b"/lane/",
             lane,
-            b" shows the brief, journal, and written report)",
+            b" shows the brief, journal, and the report's sections (ctx unit lane report ",
+            unit,
+            b" ",
+            lane,
+            b" writes the report)",
         ])
     }
 
@@ -1471,7 +1473,7 @@ pub mod unit_text {
             rt(
                 act,
                 cat(&[b"unknown part ", part]),
-                b"valid wait parts are on, for, about, what, read_at, finding, and why, where on, about, read_at, and finding take --set alone and the others take one form (--replace/--with, --add, or --set) with --changed or --wrong (ctx unit help wait update shows them)".to_vec(),
+                b"valid wait parts are on, for, about, what, read_at, finding, and why; every update takes --changed=\"<why>\" or --wrong=\"<why>\", with on, about, read_at, and finding taking --set alone and for, what, and why taking one form (--replace/--with, --add, or --set); ctx unit help wait update shows them".to_vec(),
             )
         } else {
             update_shape_problem(act, cat(&[b"unknown part ", part]))
@@ -1762,31 +1764,30 @@ pub mod unit_text {
             cat(&[b"give <owner>#<path> (", flag, b")"]),
         )
     }
-    pub fn flag_ref_missing(act: &[u8], value: &[u8], flag: &[u8], unit: &[u8]) -> RefusalText {
-        if !value.is_empty() && !value.contains(&b'/') && !value.contains(&b'#') {
-            let next = if flag == b"--digests" {
-                note_address_next(unit)
-            } else {
-                let old_next = cat(&[b"check the scope or drop the flag (", flag, b")"]);
-                with_or_tail(scope_address_next(unit), &old_next)
-            };
-            return rt(act, cat(&[value, b" names nothing"]), next);
-        }
-        let kind = super::address_kind(value);
-        let our_next = match kind {
-            super::AddressKind::Scope { unit: owner } => cat(&[
-                &scope_address_next(&owner),
-                b", or drop the flag (",
-                flag,
-                b")",
-            ]),
-            super::AddressKind::Note { unit: owner } => note_address_next(&owner),
-            super::AddressKind::LaneReportSection { unit: owner, lane } => {
-                lane_report_section_ref_next(&owner, &lane, flag)
-            }
-            _ => cat(&[b"check the address or drop the flag (", flag, b")"]),
+    /// The refusal of `scope conclude --digests`: a value that is not an old entry address of this
+    /// unit, or a well-formed entry address that names no entry.
+    pub fn flag_ref_missing(
+        act: &[u8],
+        value: &[u8],
+        unit: &[u8],
+        entry_shape: bool,
+    ) -> RefusalText {
+        let why = if entry_shape {
+            cat(&[value, b" names nothing"])
+        } else {
+            cat(&[value, b" is not an entry address of this unit"])
         };
-        rt(act, cat(&[value, b" names nothing"]), our_next)
+        rt(
+            act,
+            why,
+            cat(&[
+                b"--digests takes an old entry address of this unit, unit#",
+                unit,
+                b"/entry/<slug>, and ctx unit load ",
+                unit,
+                b" lists the old entries (a note is not digested here; notes about the scope leave the front when it concludes, so drop --digests)",
+            ]),
+        )
     }
     pub fn scope_begin_no_name(unit: &[u8]) -> RefusalText {
         rt(
@@ -2842,7 +2843,7 @@ pub mod unit_text {
             Vec::new(),
         )
     }
-    /// `refused: <act>: <value> names nothing in unit <unit>; check the scope or name none (--about=none)`.
+    /// `refused: <act>: <value> names nothing in unit <unit>; a scope address is unit#<unit>/scope/<slug>, or none (--about=none), with ctx unit load <unit> listing the scopes that exist`.
     pub fn about_missing(act: &[u8], value: &[u8], unit: &[u8]) -> RefusalText {
         rt(
             act,
@@ -2971,7 +2972,7 @@ pub mod unit_text {
             cat(&[b"check the wait (ctx unit load ", unit, b")"]),
         )
     }
-    pub fn wait_not_open(act: &[u8], wait: &[u8], unit: &[u8], next_word: &[u8]) -> RefusalText {
+    pub fn wait_not_open(act: &[u8], wait: &[u8], unit: &[u8]) -> RefusalText {
         let next = if act == ACT_WAIT_ARRIVED {
             cat(&[
                 b"nothing to arrive on, read it at unit#",
@@ -2985,7 +2986,7 @@ pub mod unit_text {
                 b" --on=human|<name> --for=\"<what>\" --about=<scope>|none (a closed wait never reopens)",
             ])
         } else {
-            next_word.to_vec()
+            NEXT_NOTHING_TO_LET_GO.to_vec()
         };
         rt(
             act,
@@ -3543,8 +3544,6 @@ pub mod unit_text {
         b"replace it (ctx unit finding replace) or pick another name";
     /// The next hint for an existing finding on replace.
     pub const NEXT_PICK_ANOTHER: &[u8] = b"pick another name";
-    /// The next hint for a wait already closed on arrived.
-    pub const NEXT_NOTHING_TO_ARRIVE: &[u8] = b"nothing to arrive on";
     /// The next hint for a wait already closed on let-go.
     pub const NEXT_NOTHING_TO_LET_GO: &[u8] = b"nothing to let go";
     /// The next hint for a missing --read-at.

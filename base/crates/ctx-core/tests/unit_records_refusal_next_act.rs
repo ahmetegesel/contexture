@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use ctx_core::contract::{
     AddressOutcome, Ask, Code, Data, Decision, GroupAnswer, Lacked, ListAnswer, RefusalKind,
-    RhythmInForce, RhythmStep, ERR_ENTITY_NOT_FOUND, ERR_INVALID_TRANSITION,
+    RhythmInForce, RhythmStep, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
 use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
 use ctx_core::unit_records::declarations::unit_declarations;
@@ -405,7 +405,7 @@ fn b3_note_add_puts_right_case_12_names_note_address_and_load() {
 }
 
 #[test]
-fn b3_scope_conclude_digests_note_id_case_19_names_note_address_and_load() {
+fn b3_scope_conclude_digests_note_id_case_19_names_entry_address_and_drop() {
     let mut f = Fake::new();
     f.put("quote-summary", &unit_record("quote-summary", "active"));
     f.put(
@@ -424,7 +424,7 @@ fn b3_scope_conclude_digests_note_id_case_19_names_note_address_and_load() {
     assert_eq!(code, ERR_ENTITY_NOT_FOUND);
     assert_eq!(
         line,
-        "refused: scope conclude: n1 names nothing; a note address is unit#quote-summary/note/<id>, with ctx unit load quote-summary listing the notes in front with their ids"
+        "refused: scope conclude: n1 is not an entry address of this unit; --digests takes an old entry address of this unit, unit#quote-summary/entry/<slug>, and ctx unit load quote-summary lists the old entries (a note is not digested here; notes about the scope leave the front when it concludes, so drop --digests)"
     );
 }
 
@@ -510,6 +510,259 @@ fn b5_get_lane_report_section_names_nothing_names_section_address_and_report_act
     assert_eq!(code, ERR_ENTITY_NOT_FOUND);
     assert_eq!(
         line,
-        "refused: get: unit#garden/lane/read-datasheet/report/NO_SUCH names nothing; a lane report section address is unit#garden/lane/read-datasheet/report/<SECTION>, which exists only after ctx unit lane report garden read-datasheet writes the report (ctx unit get unit#garden/lane/read-datasheet shows the brief, journal, and written report)"
+        "refused: get: unit#garden/lane/read-datasheet/report/NO_SUCH names nothing; a lane report section address is unit#garden/lane/read-datasheet/report/<SECTION>, a head the written report holds, and ctx unit get unit#garden/lane/read-datasheet shows the brief, journal, and the report's sections (ctx unit lane report garden read-datasheet writes the report)"
+    );
+}
+
+#[test]
+fn f1_scope_conclude_digests_names_entry_address_and_drop_option_by_kind() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active"));
+    f.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u"));
+    f.put("u/note/n1", &note_record("a note"));
+    f.put(
+        "u/wait/w1",
+        "on: \"human\"\nfor: \"x\"\nstatus: \"open\"\n_version: \"1\"\n",
+    );
+    f.put(
+        "u/finding/F",
+        "statement: \"stands\"\nstatus: \"stands\"\n_version: \"1\"\n",
+    );
+    f.put("other", &unit_record("other", "active"));
+    f.put(
+        "other/entry/old",
+        "what: \"old\"\ndate: \"2026-12-19\"\nstatus: \"in_front\"\n_version: \"1\"\n",
+    );
+    let next = "--digests takes an old entry address of this unit, unit#u/entry/<slug>, and ctx unit load u lists the old entries (a note is not digested here; notes about the scope leave the front when it concludes, so drop --digests)";
+    for value in [
+        "n1",
+        "unit#u/note/n1",
+        "unit#u/scope/s",
+        "unit#u/wait/w1",
+        "unit#u/finding/F",
+        "unit#other/entry/old",
+        "unit#u/entry/",
+        "unit#u/entry/a/b",
+        "unit#u/entry",
+    ] {
+        let (line, code) = refused(
+            &f,
+            job_of(
+                Job::RecordScopeConclude,
+                &["u", "s"],
+                &[("outcome", Some("Done")), ("digests", Some(value))],
+            ),
+        );
+        assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+        assert_eq!(
+            line,
+            format!(
+                "refused: scope conclude: {value} is not an entry address of this unit; {next}"
+            )
+        );
+    }
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[
+                ("outcome", Some("Done")),
+                ("digests", Some("unit#u/entry/gone")),
+            ],
+        ),
+    );
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        format!("refused: scope conclude: unit#u/entry/gone names nothing; {next}")
+    );
+    f.put(
+        "u/entry/old",
+        "what: \"old\"\ndate: \"2026-12-19\"\nstatus: \"in_front\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let (decision, _) = run(
+        &f,
+        job_of(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[
+                ("outcome", Some("Done")),
+                ("digests", Some("unit#u/entry/old")),
+            ],
+        ),
+    );
+    assert!(
+        matches!(decision, Decision::Planned(_)),
+        "an existing entry address of this unit is accepted, got {decision:?}"
+    );
+}
+
+#[test]
+fn f3_get_prefixed_unit_address_miss_names_unit_address_and_list() {
+    let f = Fake::new();
+    let (line, code) = refused(&f, job_of(Job::RecordGet, &["unit#nosuch-unit"], &[]));
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        "refused: get: unit#nosuch-unit names nothing; a unit address is unit#nosuch-unit, with ctx unit list listing the units that exist (--all includes closed units)"
+    );
+}
+
+#[test]
+fn f3_get_bare_unit_name_miss_names_unit_address_and_list() {
+    let f = Fake::new();
+    let (line, code) = refused(&f, job_of(Job::RecordGet, &["nosuch-unit"], &[]));
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        "refused: get: nosuch-unit names nothing; a unit address is unit#nosuch-unit, with ctx unit list listing the units that exist (--all includes closed units)"
+    );
+}
+
+#[test]
+fn f3_history_prefixed_unit_address_miss_names_unit_address_and_list() {
+    let f = Fake::new();
+    let (line, code) = refused(&f, job_of(Job::RecordHistory, &["unit#nosuch-unit"], &[]));
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        "refused: history: unit#nosuch-unit names nothing; a unit address is unit#nosuch-unit, with ctx unit list listing the units that exist (--all includes closed units)"
+    );
+}
+
+#[test]
+fn o1_conclude_open_parts_with_two_parts_names_both_children_and_never_the_parent() {
+    let mut f = Fake::new();
+    f.put("w", &unit_record("w", "active"));
+    f.put(
+        "w/scope/parent",
+        &scope_record("Parent", "in_hand", "unit#w"),
+    );
+    f.put(
+        "w/scope/child",
+        &scope_record("Child", "waiting", "unit#w/scope/parent"),
+    );
+    f.put(
+        "w/scope/child2",
+        &scope_record("Child2", "in_hand", "unit#w/scope/parent"),
+    );
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordScopeConclude,
+            &["w", "parent"],
+            &[("outcome", Some("Done"))],
+        ),
+    );
+    assert_eq!(code, ERR_INVALID_TRANSITION);
+    assert_eq!(
+        line,
+        "refused: scope conclude: scope parent has open parts child, child2; conclude or drop each part first (ctx unit scope conclude unit#w/scope/child --outcome=\"...\", or ctx unit scope drop unit#w/scope/child --why=\"...\"; ctx unit scope conclude unit#w/scope/child2 --outcome=\"...\", or ctx unit scope drop unit#w/scope/child2 --why=\"...\"), or change the part's own part_of with ctx unit scope update unit#w/scope/child --part=part_of --set=none --changed=\"<why>\", ctx unit scope update unit#w/scope/child2 --part=part_of --set=none --changed=\"<why>\""
+    );
+    assert!(!line.contains("unit#w/scope/parent"), "{line}");
+    assert_eq!(line.matches("parent").count(), 1, "{line}");
+    for child in ["unit#w/scope/child", "unit#w/scope/child2"] {
+        assert!(
+            line.contains(&format!(
+                "ctx unit scope conclude {child} --outcome=\"...\""
+            )),
+            "{line}"
+        );
+        assert!(
+            line.contains(&format!("ctx unit scope drop {child} --why=\"...\"")),
+            "{line}"
+        );
+        assert!(
+            line.contains(&format!(
+                "ctx unit scope update {child} --part=part_of --set=none --changed=\"<why>\""
+            )),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn o2_ref_missing_note_arm_names_note_address_and_load() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active"));
+    f.put("u/scope/s1", &scope_record("Obj", "in_hand", "unit#u"));
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordScopeUpdate,
+            &["u", "s1"],
+            &[
+                ("part", Some("refs")),
+                ("set", Some("unit#u/note/n1")),
+                ("changed", Some("x")),
+            ],
+        ),
+    );
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        "refused: scope update: unit#u/note/n1 names nothing; a note address is unit#u/note/<id>, with ctx unit load u listing the notes in front with their ids"
+    );
+}
+
+#[test]
+fn a4_wait_update_unknown_part_p25_names_parts_and_reason_rule() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active"));
+    f.put(
+        "u/wait/w1",
+        "on: \"human\"\nfor: \"x\"\nstatus: \"open\"\n_version: \"1\"\n",
+    );
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordWaitUpdate,
+            &["u", "w1"],
+            &[
+                ("part", Some("bogus")),
+                ("set", Some("x")),
+                ("changed", Some("y")),
+            ],
+        ),
+    );
+    assert_eq!(code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        line,
+        "refused: wait update: unknown part bogus; valid wait parts are on, for, about, what, read_at, finding, and why; every update takes --changed=\"<why>\" or --wrong=\"<why>\", with on, about, read_at, and finding taking --set alone and for, what, and why taking one form (--replace/--with, --add, or --set); ctx unit help wait update shows them"
+    );
+}
+
+#[test]
+fn f2_note_add_ref_docs_owner_scope_shaped_token_prints_generic_line() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active"));
+    let (line, code) = refused(
+        &f,
+        job_of(
+            Job::RecordNoteAdd,
+            &["u"],
+            &[
+                ("what", Some("x")),
+                ("about", Some("none")),
+                ("ref", Some("docs#workspace/scope/nosuch")),
+            ],
+        ),
+    );
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        "refused: note add: docs#workspace/scope/nosuch names nothing; check the address or drop the flag (--ref)"
+    );
+}
+
+#[test]
+fn f2_get_file_owner_scope_shaped_token_prints_check_the_address() {
+    let f = Fake::new();
+    let (line, code) = refused(&f, job_of(Job::RecordGet, &["file#docs/scope/x"], &[]));
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        "refused: get: file#docs/scope/x names nothing; check the address"
     );
 }

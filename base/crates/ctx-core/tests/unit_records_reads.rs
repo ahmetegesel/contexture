@@ -797,7 +797,7 @@ fn old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_
         assert_eq!(
             line,
             format!(
-                "refused: get: {path} names nothing; a lane report section address is unit#u/lane/{lane}/report/<SECTION>, which exists only after ctx unit lane report u {lane} writes the report (ctx unit get unit#u/lane/{lane} shows the brief, journal, and written report)"
+                "refused: get: {path} names nothing; a lane report section address is unit#u/lane/{lane}/report/<SECTION>, a head the written report holds, and ctx unit get unit#u/lane/{lane} shows the brief, journal, and the report's sections (ctx unit lane report u {lane} writes the report)"
             )
         );
         assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
@@ -2834,7 +2834,7 @@ fn get_refuses_a_lane_report_section_the_report_does_not_hold_in_text_and_json()
         let (line, code) = refused(&f, &job);
         assert_eq!(
             line,
-            "refused: get: unit#u/lane/l1/report/NO_SUCH names nothing; a lane report section address is unit#u/lane/l1/report/<SECTION>, which exists only after ctx unit lane report u l1 writes the report (ctx unit get unit#u/lane/l1 shows the brief, journal, and written report)"
+            "refused: get: unit#u/lane/l1/report/NO_SUCH names nothing; a lane report section address is unit#u/lane/l1/report/<SECTION>, a head the written report holds, and ctx unit get unit#u/lane/l1 shows the brief, journal, and the report's sections (ctx unit lane report u l1 writes the report)"
         );
         assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
     }
@@ -3128,7 +3128,7 @@ fn unwritten_lane_report_refuses_named_error_in_get_json_history_and_old_paths()
     let (line, code) = refused(&f, &job);
     assert_eq!(
         line,
-        "refused: get: unit#garden/lane/silent-lane/report/RESULT names nothing; a lane report section address is unit#garden/lane/silent-lane/report/<SECTION>, which exists only after ctx unit lane report garden silent-lane writes the report (ctx unit get unit#garden/lane/silent-lane shows the brief, journal, and written report)",
+        "refused: get: unit#garden/lane/silent-lane/report/RESULT names nothing; a lane report section address is unit#garden/lane/silent-lane/report/<SECTION>, a head the written report holds, and ctx unit get unit#garden/lane/silent-lane shows the brief, journal, and the report's sections (ctx unit lane report garden silent-lane writes the report)",
         "section of an unwritten report"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
@@ -3141,7 +3141,7 @@ fn unwritten_lane_report_refuses_named_error_in_get_json_history_and_old_paths()
     let (line, code) = refused(&f, &job);
     assert_eq!(
         line,
-        "refused: get: unit#garden/lane/read-datasheet/report/NO_SUCH names nothing; a lane report section address is unit#garden/lane/read-datasheet/report/<SECTION>, which exists only after ctx unit lane report garden read-datasheet writes the report (ctx unit get unit#garden/lane/read-datasheet shows the brief, journal, and written report)"
+        "refused: get: unit#garden/lane/read-datasheet/report/NO_SUCH names nothing; a lane report section address is unit#garden/lane/read-datasheet/report/<SECTION>, a head the written report holds, and ctx unit get unit#garden/lane/read-datasheet shows the brief, journal, and the report's sections (ctx unit lane report garden read-datasheet writes the report)"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
     // A written report still answers its section.

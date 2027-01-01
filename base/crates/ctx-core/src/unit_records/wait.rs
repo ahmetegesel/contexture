@@ -428,7 +428,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
         return refuse_text(
             function,
             ERR_INVALID_TRANSITION,
-            unit_text::wait_not_open(act, &wait.id, &unit, unit_text::NEXT_NOTHING_TO_ARRIVE),
+            unit_text::wait_not_open(act, &wait.id, &unit),
         );
     }
     let ride = job.operand(2).filter(|v| !v.is_empty()).map(<[u8]>::to_vec);
@@ -692,7 +692,7 @@ pub fn decide_wait_let_go(job: &RecordJob, data: &Data) -> Decision {
         return refuse_text(
             function,
             ERR_INVALID_TRANSITION,
-            unit_text::wait_not_open(act, &wait.id, &unit, unit_text::NEXT_NOTHING_TO_LET_GO),
+            unit_text::wait_not_open(act, &wait.id, &unit),
         );
     }
     let wait_decl = match need_decl(data, b"unit", &[b"unit", b"wait"], function, act) {

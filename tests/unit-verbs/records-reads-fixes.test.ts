@@ -97,7 +97,7 @@ describe.concurrent('round three reads fixes on a record drawer', () => {
       expect([r.code, r.stdout, r.stderr]).toEqual([
         1,
         '',
-        `refused: get: ${section} names nothing; a lane report section address is unit#u/lane/l1/report/<SECTION>, which exists only after ctx unit lane report u l1 writes the report (ctx unit get unit#u/lane/l1 shows the brief, journal, and written report)\n`,
+        `refused: get: ${section} names nothing; a lane report section address is unit#u/lane/l1/report/<SECTION>, a head the written report holds, and ctx unit get unit#u/lane/l1 shows the brief, journal, and the report's sections (ctx unit lane report u l1 writes the report)\n`,
       ]);
     }
     for (const addr of [

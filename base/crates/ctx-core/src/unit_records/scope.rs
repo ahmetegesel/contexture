@@ -1050,35 +1050,38 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
         if let Err(d) = need_decl(data, b"unit", &[b"unit", b"entry"], function, act) {
             return d;
         }
-        let refuse_digest = |value: &[u8]| {
+        let refuse_digest = |value: &[u8], entry_shape: bool| {
             refuse_text(
                 function,
                 ERR_ENTITY_NOT_FOUND,
-                unit_text::flag_ref_missing(act, value, b"--digests", &unit),
+                unit_text::flag_ref_missing(act, value, &unit, entry_shape),
             )
         };
         for d in digests {
-            let Some(rest) = d.strip_prefix(b"unit#") else {
-                return refuse_digest(d);
+            let parsed = if let Some(rest) = d.strip_prefix(b"unit#") {
+                rest.iter().position(|&c| c == b'/').and_then(|slash| {
+                    let (owner, tail) = (&rest[..slash], &rest[slash + 1..]);
+                    if owner == unit.as_slice() {
+                        tail.strip_prefix(b"entry/")
+                    } else {
+                        None
+                    }
+                })
+            } else {
+                None
             };
-            let Some(slash) = rest.iter().position(|&c| c == b'/') else {
-                return refuse_digest(d);
+            let entry_slug = parsed.filter(|slug| !slug.is_empty() && !slug.contains(&b'/'));
+            let Some(slug) = entry_slug else {
+                return refuse_digest(d, false);
             };
-            let (owner, tail) = (&rest[..slash], &rest[slash + 1..]);
-            let Some(slug) = tail.strip_prefix(b"entry/") else {
-                return refuse_digest(d);
-            };
-            if owner != unit.as_slice() || slug.is_empty() || slug.contains(&b'/') {
-                return refuse_digest(d);
-            }
             let key = crate::unit_records::record_name(&[&unit, b"entry", slug]);
             let bytes = match need_value(data, &key, function) {
                 Ok(Some(b)) => b,
-                Ok(None) => return refuse_digest(d),
+                Ok(None) => return refuse_digest(d, true),
                 Err(d) => return d,
             };
             if crate::store_text::parse(&bytes).is_err() {
-                return refuse_digest(d);
+                return refuse_digest(d, true);
             }
             digest_addrs.push(d.to_vec());
         }
