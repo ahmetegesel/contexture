@@ -497,7 +497,146 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
     await refused(
       sb,
       ['finding', 'settle', 'signup-city', '!!!', '--statement=x', '--reason=y'],
-      'refused: finding settle: !!! is not a finding name; use upper case letters, digits, and underscores\n',
+      'refused: finding settle: !!! is not a finding name; give a name with at least one letter or digit\n',
+    );
+  });
+
+  it('finding bad-name refusal for a name with no letter or digit reads the new advice on every path', async () => {
+    const sb = fresh('finding-bad-name');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    await ok(
+      sb,
+      'wait',
+      'on',
+      'signup-city',
+      '--on=human',
+      '--for=the ruling',
+      '--about=none',
+    );
+    const bad = (act: string): string =>
+      `refused: ${act}: !!! is not a finding name; give a name with at least one letter or digit\n`;
+    const cases: ReadonlyArray<{ args: string[]; act: string; stderr?: string }> = [
+      {
+        args: ['finding', 'settle', 'signup-city', '!!!', '--statement=x', '--reason=y'],
+        act: 'finding settle',
+      },
+      {
+        args: [
+          'finding',
+          'replace',
+          'signup-city',
+          '!!!',
+          '--replaces=OLD_RULE',
+          '--statement=x',
+          '--reason=y',
+        ],
+        act: 'finding replace',
+      },
+      {
+        args: [
+          'finding',
+          'replace',
+          'signup-city',
+          'NEW_RULE',
+          '--replaces=!!!',
+          '--statement=x',
+          '--reason=y',
+        ],
+        act: 'finding replace',
+      },
+      {
+        args: [
+          'finding',
+          'update',
+          'signup-city',
+          '!!!',
+          '--part=statement',
+          '--set=x',
+          '--changed=y',
+        ],
+        act: 'finding update',
+      },
+      {
+        args: ['finding', 'update', 'signup-city', '!!!', '--summary=x'],
+        act: 'finding update',
+      },
+      {
+        args: [
+          'finding',
+          'update',
+          'signup-city',
+          '!!!',
+          '--summary=x',
+          '--part=statement',
+          '--set=y',
+          '--changed=z',
+        ],
+        act: 'finding update',
+        stderr:
+          'refused, nothing landed: !!! is not a finding name; give a name with at least one letter or digit\n',
+      },
+      {
+        args: ['finding', 'withdraw', 'signup-city', '!!!', '--why=x'],
+        act: 'finding withdraw',
+      },
+      {
+        args: [
+          'wait',
+          'arrived',
+          'signup-city',
+          'w1',
+          '+',
+          'finding',
+          'settle',
+          'signup-city',
+          '!!!',
+          '--statement=x',
+          '--reason=y',
+        ],
+        act: 'finding settle',
+      },
+      {
+        args: ['finding', 'add', 'signup-city', '!!!', '--summary=x'],
+        act: 'finding settle',
+      },
+      {
+        args: ['finding', 'add', 'signup-city', 'NEW_RULE', '--supersedes=!!!', '--summary=x'],
+        act: 'finding replace',
+      },
+      {
+        args: ['finding', 'supersede', 'signup-city', '!!!', 'NEW_RULE', '--summary=x'],
+        act: 'finding replace',
+      },
+      {
+        args: ['finding', 'supersede', 'signup-city', 'OLD_RULE', '!!!', '--summary=x'],
+        act: 'finding replace',
+      },
+      {
+        args: ['finding', 'drop', 'signup-city', '!!!'],
+        act: 'finding withdraw',
+      },
+      {
+        args: ['note', 'add', 'signup-city', '--what=x', '--ref=unit#signup-city/finding/!!!'],
+        act: 'note add',
+      },
+    ];
+    const readings = [];
+    for (const c of cases) {
+      const r = await unit(sb, ...c.args);
+      readings.push({
+        args: c.args.join(' '),
+        code: r.code,
+        stdout: r.stdout,
+        stderr: r.stderr,
+      });
+    }
+    expect(readings).toEqual(
+      cases.map((c) => ({
+        args: c.args.join(' '),
+        code: 1,
+        stdout: '',
+        stderr: c.stderr ?? bad(c.act),
+      })),
     );
   });
 

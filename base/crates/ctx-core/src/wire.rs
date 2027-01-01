@@ -2782,7 +2782,7 @@ pub mod unit_text {
         rt(
             act,
             cat(&[name, b" is not a finding name"]),
-            b"use upper case letters, digits, and underscores".to_vec(),
+            b"give a name with at least one letter or digit".to_vec(),
         )
     }
     pub fn finding_check_name(unit: &[u8]) -> Vec<u8> {
