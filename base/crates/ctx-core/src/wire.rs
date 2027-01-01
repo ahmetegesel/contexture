@@ -1090,6 +1090,74 @@ pub mod unit_decl {
     pub const NOT_BUILT_NEXT: &[u8] = b"build the family's module (see the lane report)";
 }
 
+/// The address shape a missing-address refusal can describe, read from the token given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum AddressKind {
+    Scope { unit: Vec<u8> },
+    Wait { unit: Vec<u8> },
+    Note { unit: Vec<u8> },
+    Unit { name: Vec<u8> },
+    LaneReportSection { unit: Vec<u8>, lane: Vec<u8> },
+    Rhythm { name: Vec<u8> },
+    Other,
+}
+
+/// Classify one address token by its meaning, for refusals that name the address form and the
+/// listing command. A bare token with no slash and no hash is a bare unit name; a `rhythm#` token
+/// is a rhythm name; only the observed unit record kinds are named, everything else stays other.
+pub(super) fn address_kind(raw: &[u8]) -> AddressKind {
+    if raw.is_empty() {
+        return AddressKind::Other;
+    }
+    if let Some(name) = raw.strip_prefix(b"rhythm#") {
+        return if name.is_empty() {
+            AddressKind::Other
+        } else {
+            AddressKind::Rhythm {
+                name: name.to_vec(),
+            }
+        };
+    }
+    let prefixed = raw.strip_prefix(b"unit#");
+    let body = prefixed.unwrap_or(raw);
+    if body.is_empty() {
+        return AddressKind::Other;
+    }
+    let segs: Vec<&[u8]> = body.split(|&c| c == b'/').collect();
+    if segs.len() >= 2 {
+        match segs[1] {
+            b"scope" | b"task" => {
+                return AddressKind::Scope {
+                    unit: segs[0].to_vec(),
+                }
+            }
+            b"wait" => {
+                return AddressKind::Wait {
+                    unit: segs[0].to_vec(),
+                }
+            }
+            b"note" => {
+                return AddressKind::Note {
+                    unit: segs[0].to_vec(),
+                }
+            }
+            b"lane" if segs.len() >= 4 && segs[3] == b"report" => {
+                return AddressKind::LaneReportSection {
+                    unit: segs[0].to_vec(),
+                    lane: segs[2].to_vec(),
+                }
+            }
+            _ => {}
+        }
+    }
+    if prefixed.is_none() && !raw.contains(&b'#') && segs.len() == 1 && !segs[0].is_empty() {
+        return AddressKind::Unit {
+            name: segs[0].to_vec(),
+        };
+    }
+    AddressKind::Other
+}
+
 /// The family-one unit and scope commands' answer and refusal text, kept in this named home so the
 /// core composes no sentence outside it. Every builder returns bytes ready for the answer or the
 /// refusal's refused form.
@@ -1179,7 +1247,15 @@ pub mod unit_text {
     pub const REOPEN_ONLY_CLOSED: &[u8] = b"only a concluded or dropped scope reopens";
 
     pub fn park_next_none(unit: &[u8]) -> Vec<u8> {
-        cat(&[b"name the scope to park (ctx unit load ", unit, b")"])
+        cat(&[
+            b"nothing to park, wake a waiting scope with ctx unit scope turn-to ",
+            unit,
+            b" <scope> or begin one with ctx unit scope begin ",
+            unit,
+            b" <name> --objective=\"...\" (ctx unit load ",
+            unit,
+            b" lists the scopes)",
+        ])
     }
     pub fn park_next_side() -> Vec<u8> {
         b"name the scope to park".to_vec()
@@ -1242,9 +1318,141 @@ pub mod unit_text {
         b"nothing".to_vec()
     }
 
+    /// The address form and the listing command a missing scope names.
+    pub(super) fn scope_address_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"a scope address is unit#",
+            unit,
+            b"/scope/<slug>, with ctx unit load ",
+            unit,
+            b" listing the scopes that exist",
+        ])
+    }
+
+    /// The address form and the listing command a missing wait names.
+    pub(super) fn wait_address_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"a wait address is unit#",
+            unit,
+            b"/wait/<id>, with ctx unit load ",
+            unit,
+            b" listing the open waits",
+        ])
+    }
+
+    /// The address form and the listing command a missing note names.
+    pub(super) fn note_address_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"a note address is unit#",
+            unit,
+            b"/note/<id>, with ctx unit load ",
+            unit,
+            b" listing the notes in front with their ids",
+        ])
+    }
+
+    /// The address form and the listing command a missing bare unit name names.
+    pub(super) fn unit_address_next(name: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"a unit address is unit#",
+            name,
+            b", with ctx unit list listing the units that exist (--all includes closed units)",
+        ])
+    }
+
+    /// The address form and the writing act a missing lane report section names for get.
+    pub(super) fn lane_report_section_get_next(unit: &[u8], lane: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"a lane report section address is unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/report/<SECTION>, which exists only after ctx unit lane report ",
+            unit,
+            b" ",
+            lane,
+            b" writes the report (ctx unit get unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b" shows the brief, journal, and written report)",
+        ])
+    }
+
+    /// The address form and the writing act a missing lane report section names for a flag ref.
+    pub(super) fn lane_report_section_ref_next(unit: &[u8], lane: &[u8], flag: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"a lane report section address is unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/report/<SECTION>, written only after ctx unit lane report ",
+            unit,
+            b" ",
+            lane,
+            b" (ctx unit get unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/brief shows the brief, or drop the flag (",
+            flag,
+            b"))",
+        ])
+    }
+
+    /// The address form and the reading command a missing rhythm address names.
+    pub(super) fn rhythm_address_next(name: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"a rhythm is not a record address, read it by name with ctx rhythm show ",
+            name,
+            b" (ctx rhythm list lists every rhythm)",
+        ])
+    }
+
+    /// Keep the old next sentence's alternative clause after a kind-aware address sentence.
+    fn with_or_tail(base: Vec<u8>, old_next: &[u8]) -> Vec<u8> {
+        if let Some(pos) = old_next.windows(4).position(|w| w == b" or ") {
+            let mut out = base;
+            out.push(b',');
+            out.extend_from_slice(&old_next[pos..]);
+            out
+        } else {
+            base
+        }
+    }
+
+    /// The new next sentence of a get that names nothing, by the kind of address read.
+    pub(super) fn get_names_nothing_next(kind: &super::AddressKind) -> Vec<u8> {
+        match kind {
+            super::AddressKind::Scope { unit } => cat(&[
+                &scope_address_next(unit),
+                b" (in a lane, ctx unit load ",
+                unit,
+                b" --lane=<lane> shows its brief and handed scope)",
+            ]),
+            super::AddressKind::Wait { unit } => wait_address_next(unit),
+            super::AddressKind::Note { unit } => note_address_next(unit),
+            super::AddressKind::Unit { name } => unit_address_next(name),
+            super::AddressKind::LaneReportSection { unit, lane } => {
+                lane_report_section_get_next(unit, lane)
+            }
+            super::AddressKind::Rhythm { name } => rhythm_address_next(name),
+            super::AddressKind::Other => b"check the address".to_vec(),
+        }
+    }
+
     /// A reference that names nothing, as a refusal text with the act and next hint given.
-    pub fn ref_missing(act: &[u8], value: &[u8], next: &[u8]) -> RefusalText {
-        rt(act, cat(&[value, b" names nothing"]), next.to_vec())
+    pub fn ref_missing(act: &[u8], value: &[u8], next: &[u8], flag: &[u8]) -> RefusalText {
+        let kind = super::address_kind(value);
+        let our_next = match kind {
+            super::AddressKind::Scope { unit } => with_or_tail(scope_address_next(&unit), next),
+            super::AddressKind::Note { unit } => note_address_next(&unit),
+            super::AddressKind::LaneReportSection { unit, lane } => {
+                lane_report_section_ref_next(&unit, &lane, flag)
+            }
+            _ => next.to_vec(),
+        };
+        rt(act, cat(&[value, b" names nothing"]), our_next)
     }
 
     fn update_shape_problem(act: &[u8], why: Vec<u8>) -> RefusalText {
@@ -1259,7 +1467,15 @@ pub mod unit_text {
         update_shape_problem(act, b"a part is required".to_vec())
     }
     pub fn update_unknown_part(act: &[u8], part: &[u8]) -> RefusalText {
-        update_shape_problem(act, cat(&[b"unknown part ", part]))
+        if act == ACT_WAIT_UPDATE {
+            rt(
+                act,
+                cat(&[b"unknown part ", part]),
+                b"valid wait parts are on, for, about, what, read_at, finding, and why, where on, about, read_at, and finding take --set alone and the others take one form (--replace/--with, --add, or --set) with --changed or --wrong (ctx unit help wait update shows them)".to_vec(),
+            )
+        } else {
+            update_shape_problem(act, cat(&[b"unknown part ", part]))
+        }
     }
     pub fn update_one_form(act: &[u8]) -> RefusalText {
         update_shape_problem(act, b"give one form".to_vec())
@@ -1519,7 +1735,10 @@ pub mod unit_text {
         rt(
             act,
             cat(&[value, b" names nothing in unit ", unit]),
-            b"check the scope or set none (--set)".to_vec(),
+            with_or_tail(
+                scope_address_next(unit),
+                b"check the scope or set none (--set)",
+            ),
         )
     }
     pub fn refs_missing(act: &[u8], value: &[u8]) -> RefusalText {
@@ -1543,12 +1762,31 @@ pub mod unit_text {
             cat(&[b"give <owner>#<path> (", flag, b")"]),
         )
     }
-    pub fn flag_ref_missing(act: &[u8], value: &[u8], flag: &[u8]) -> RefusalText {
-        rt(
-            act,
-            cat(&[value, b" names nothing"]),
-            cat(&[b"check the address or drop the flag (", flag, b")"]),
-        )
+    pub fn flag_ref_missing(act: &[u8], value: &[u8], flag: &[u8], unit: &[u8]) -> RefusalText {
+        if !value.is_empty() && !value.contains(&b'/') && !value.contains(&b'#') {
+            let next = if flag == b"--digests" {
+                note_address_next(unit)
+            } else {
+                let old_next = cat(&[b"check the scope or drop the flag (", flag, b")"]);
+                with_or_tail(scope_address_next(unit), &old_next)
+            };
+            return rt(act, cat(&[value, b" names nothing"]), next);
+        }
+        let kind = super::address_kind(value);
+        let our_next = match kind {
+            super::AddressKind::Scope { unit: owner } => cat(&[
+                &scope_address_next(&owner),
+                b", or drop the flag (",
+                flag,
+                b")",
+            ]),
+            super::AddressKind::Note { unit: owner } => note_address_next(&owner),
+            super::AddressKind::LaneReportSection { unit: owner, lane } => {
+                lane_report_section_ref_next(&owner, &lane, flag)
+            }
+            _ => cat(&[b"check the address or drop the flag (", flag, b")"]),
+        };
+        rt(act, cat(&[value, b" names nothing"]), our_next)
     }
     pub fn scope_begin_no_name(unit: &[u8]) -> RefusalText {
         rt(
@@ -1613,11 +1851,14 @@ pub mod unit_text {
             b"pick another name".to_vec(),
         )
     }
-    pub fn scope_begin_part_of_missing(addr: &[u8]) -> RefusalText {
+    pub fn scope_begin_part_of_missing(addr: &[u8], unit: &[u8]) -> RefusalText {
         rt(
             b"scope begin",
             cat(&[addr, b" names nothing"]),
-            NEXT_PART_OF_FLAG.to_vec(),
+            with_or_tail(
+                scope_address_next(unit),
+                b"check the scope or drop the flag (--part-of)",
+            ),
         )
     }
     pub fn scope_begin_this_none() -> RefusalText {
@@ -1636,14 +1877,33 @@ pub mod unit_text {
         } else {
             cat(&[scope, b" names nothing"])
         };
-        rt(
-            act,
-            why,
-            cat(&[b"check the scope (ctx unit load ", unit, b")"]),
-        )
+        rt(act, why, scope_address_next(unit))
     }
     pub fn scope_status(act: &[u8], scope: &[u8], status: &[u8], next: Vec<u8>) -> RefusalText {
         rt(act, cat(&[scope, b" is ", status]), next)
+    }
+    /// The turn-to refusal of a scope that is not waiting: a scope already in hand says carry on
+    /// and park first to turn another; a concluded or dropped one names reopen.
+    pub fn scope_turn_not_waiting(unit: &[u8], scope: &[u8], status: &[u8]) -> RefusalText {
+        let next = if status == b"in hand" {
+            cat(&[
+                b"it is already in hand, carry on in it (ctx unit load ",
+                unit,
+                b" shows it), and to turn another waiting scope park this one first with ctx unit scope park ",
+                unit,
+                b" ",
+                scope,
+            ])
+        } else {
+            cat(&[
+                b"only a waiting scope turns to, reopen it first with ctx unit scope reopen ",
+                unit,
+                b" ",
+                scope,
+                b" --changed=\"<why>\" (or --wrong=\"<why>\")",
+            ])
+        };
+        rt(ACT_SCOPE_TURN_TO, cat(&[scope, b" is ", status]), next)
     }
     pub fn conclude_no_outcome() -> RefusalText {
         rt(
@@ -1675,15 +1935,42 @@ pub mod unit_text {
                 .to_vec(),
         )
     }
-    pub fn conclude_open_parts(scope: &[u8], names: &[Vec<u8>], address: &[u8]) -> RefusalText {
+    pub fn conclude_open_parts(unit: &[u8], scope: &[u8], names: &[Vec<u8>]) -> RefusalText {
+        let mut drop_clauses: Vec<Vec<u8>> = Vec::new();
+        let mut part_of_cmds: Vec<Vec<u8>> = Vec::new();
+        for name in names {
+            let addr = cat(&[b"unit#", unit, b"/scope/", name]);
+            drop_clauses.push(cat(&[
+                b"ctx unit scope conclude ",
+                &addr,
+                b" --outcome=\"...\", or ctx unit scope drop ",
+                &addr,
+                b" --why=\"...\"",
+            ]));
+            part_of_cmds.push(cat(&[
+                b"ctx unit scope update ",
+                &addr,
+                b" --part=part_of --set=none --changed=\"<why>\"",
+            ]));
+        }
+        let mut next = b"conclude or drop each part first (".to_vec();
+        for (i, clause) in drop_clauses.iter().enumerate() {
+            if i > 0 {
+                next.extend_from_slice(b"; ");
+            }
+            next.extend_from_slice(clause);
+        }
+        next.extend_from_slice(b"), or change the part's own part_of with ");
+        for (i, cmd) in part_of_cmds.iter().enumerate() {
+            if i > 0 {
+                next.extend_from_slice(b", ");
+            }
+            next.extend_from_slice(cmd);
+        }
         rt(
             b"scope conclude",
             cat(&[b"scope ", scope, b" has open parts ", &join(names)]),
-            cat(&[
-                b"conclude or drop each, or say it is part of something else (ctx unit scope update ",
-                address,
-                b" --part=part_of --set=none --changed=\"...\")",
-            ]),
+            next,
         )
     }
     pub fn drop_no_why() -> RefusalText {
@@ -1839,7 +2126,13 @@ pub mod unit_text {
         rt(
             b"rhythm remove",
             cat(&[name, b" names no workspace rhythm"]),
-            b"only the workspace's own copy is taken out of use (ctx rhythm list)".to_vec(),
+            cat(&[
+                b"only the workspace's own copy is taken out of use (ctx rhythm list shows the copies), write one with ctx rhythm write ",
+                name,
+                b" < rhythm.txt, and ctx rhythm show ",
+                name,
+                b" reads any copy",
+            ]),
         )
     }
     pub fn rhythm_unreadable(act: &[u8], name: &[u8]) -> RefusalText {
@@ -2554,14 +2847,20 @@ pub mod unit_text {
         rt(
             act,
             cat(&[value, b" names nothing in unit ", unit]),
-            b"check the scope or name none (--about=none)".to_vec(),
+            cat(&[
+                b"a scope address is unit#",
+                unit,
+                b"/scope/<slug>, or none (--about=none), with ctx unit load ",
+                unit,
+                b" listing the scopes that exist",
+            ]),
         )
     }
-    pub fn note_add_puts_right_missing(value: &[u8]) -> RefusalText {
+    pub fn note_add_puts_right_missing(value: &[u8], unit: &[u8]) -> RefusalText {
         rt(
             ACT_NOTE_ADD,
             cat(&[value, b" names nothing"]),
-            b"check the note or drop the flag (--puts-right)".to_vec(),
+            note_address_next(unit),
         )
     }
     pub fn note_let_go_reason() -> RefusalText {
@@ -2673,10 +2972,25 @@ pub mod unit_text {
         )
     }
     pub fn wait_not_open(act: &[u8], wait: &[u8], unit: &[u8], next_word: &[u8]) -> RefusalText {
+        let next = if act == ACT_WAIT_ARRIVED {
+            cat(&[
+                b"nothing to arrive on, read it at unit#",
+                unit,
+                b"/wait/",
+                wait,
+                b" (ctx unit load ",
+                unit,
+                b" lists the open waits), and to await something new open one with ctx unit wait on ",
+                unit,
+                b" --on=human|<name> --for=\"<what>\" --about=<scope>|none (a closed wait never reopens)",
+            ])
+        } else {
+            next_word.to_vec()
+        };
         rt(
             act,
             cat(&[wait, b" is not an open wait of unit ", unit]),
-            next_word.to_vec(),
+            next,
         )
     }
     pub fn wait_let_go_reason() -> RefusalText {
@@ -2732,7 +3046,7 @@ pub mod unit_text {
         rt(
             act,
             cat(&[scope, b" names nothing in unit ", unit]),
-            b"check the scope or drop the flag (--in)".to_vec(),
+            cat(&[&scope_address_next(unit), b" (or drop --in)"]),
         )
     }
     pub fn finding_never_changes(part: &[u8], address: &[u8], by_act: &[u8]) -> RefusalText {
@@ -3480,11 +3794,14 @@ pub mod unit_text {
         )
     }
     /// A named scope the delegate's `--part-of` no longer finds.
-    pub fn lane_delegate_part_of_missing(value: &[u8]) -> RefusalText {
+    pub fn lane_delegate_part_of_missing(value: &[u8], unit: &[u8]) -> RefusalText {
         rt(
             ACT_LANE_DELEGATE,
             cat(&[value, b" names nothing"]),
-            b"check the scope or drop the flag (--part-of)".to_vec(),
+            with_or_tail(
+                scope_address_next(unit),
+                b"check the scope or drop the flag (--part-of)",
+            ),
         )
     }
     /// `--replace` naming a different handed-from scope than the lane's birth one.
@@ -3528,12 +3845,22 @@ pub mod unit_text {
             b"pick another slug".to_vec(),
         )
     }
-    /// `refused: lane report: the report is empty; a report is never empty`.
-    pub fn lane_report_empty() -> RefusalText {
+    /// `refused: lane report: the report is empty; write it whole on stdin with ctx unit lane report <unit> <lane> < report.txt, one nonempty NAME :: section for each section the brief names (ctx unit get unit#<unit>/lane/<lane>/brief lists them)`.
+    pub fn lane_report_empty(unit: &[u8], lane: &[u8]) -> RefusalText {
         rt(
             ACT_LANE_REPORT,
             b"the report is empty".to_vec(),
-            b"a report is never empty".to_vec(),
+            cat(&[
+                b"write it whole on stdin with ctx unit lane report ",
+                unit,
+                b" ",
+                lane,
+                b" < report.txt, one nonempty NAME :: section for each section the brief names (ctx unit get unit#",
+                unit,
+                b"/lane/",
+                lane,
+                b"/brief lists them)",
+            ]),
         )
     }
     /// A report lacking brief-named sections, listing each in the brief's order.
@@ -4266,12 +4593,14 @@ pub mod reads_text {
     pub const ACT_SEARCH: &[u8] = b"search";
     pub const ACT_CHECK: &[u8] = b"check";
 
-    /// `refused: get: <address> names nothing; check the address`.
+    /// `refused: get: <address> names nothing; <next>`, naming the address form and the
+    /// listing command by the kind of address read, and `check the address` for other kinds.
     pub fn get_names_nothing(address: &[u8]) -> RefusalText {
+        let kind = super::address_kind(address);
         rt(
             ACT_GET,
             cat(&[address, b" names nothing"]),
-            b"check the address".to_vec(),
+            super::unit_text::get_names_nothing_next(&kind),
         )
     }
 
@@ -4307,13 +4636,14 @@ pub mod reads_text {
         )
     }
 
-    /// `refused: history: <address> names nothing; check the address`.
+    /// `refused: history: <address> names nothing; <next>`, naming the unit address form and
+    /// ctx unit list for a bare unit name, and `check the address` for other kinds.
     pub fn history_names_nothing(address: &[u8]) -> RefusalText {
-        rt(
-            ACT_HISTORY,
-            cat(&[address, b" names nothing"]),
-            b"check the address".to_vec(),
-        )
+        let next = match super::address_kind(address) {
+            super::AddressKind::Unit { name } => super::unit_text::unit_address_next(&name),
+            _ => b"check the address".to_vec(),
+        };
+        rt(ACT_HISTORY, cat(&[address, b" names nothing"]), next)
     }
 
     /// `refused: history: <address> belongs to <owner>; history reads unit records and store records only; check the address`.

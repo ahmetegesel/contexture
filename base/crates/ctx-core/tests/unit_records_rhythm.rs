@@ -306,11 +306,17 @@ fn remove_of_an_already_out_of_use_copy_answers_rc0_with_nothing_changing() {
 fn remove_without_a_workspace_copy_refuses_even_when_an_extension_copy_stands() {
     let fake = Fake::new();
     let (line, code) = refused(&fake, Job::RecordRhythmRemove(rj(&["work"], "")));
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
     assert_eq!(
         line,
-        "refused: rhythm remove: work names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list)"
+        "refused: rhythm remove: work names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list shows the copies), write one with ctx rhythm write work < rhythm.txt, and ctx rhythm show work reads any copy"
     );
+    let (line, code) = refused(&fake, Job::RecordRhythmRemove(rj(&["authoring"], "")));
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        line,
+        "refused: rhythm remove: authoring names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list shows the copies), write one with ctx rhythm write authoring < rhythm.txt, and ctx rhythm show authoring reads any copy"
+    );
 
     let mut fake = Fake::new();
     let mut draft = parse_rhythm_text(WORK_TEXT.as_bytes(), b"work").unwrap();
@@ -325,11 +331,11 @@ fn remove_without_a_workspace_copy_refuses_even_when_an_extension_copy_stands() 
         &emit_rhythm_record(&ext).expect("extension bytes"),
     );
     let (line, code) = refused(&fake, Job::RecordRhythmRemove(rj(&["work"], "")));
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
     assert_eq!(
         line,
-        "refused: rhythm remove: work names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list)"
+        "refused: rhythm remove: work names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list shows the copies), write one with ctx rhythm write work < rhythm.txt, and ctx rhythm show work reads any copy"
     );
-    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 }
 
 #[test]

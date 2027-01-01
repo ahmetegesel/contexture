@@ -108,7 +108,7 @@ fn handed_resolve(
         return Err(refuse_text(
             function,
             ERR_ENTITY_NOT_FOUND,
-            unit_text::lane_delegate_part_of_missing(raw),
+            unit_text::lane_delegate_part_of_missing(raw, unit),
         ));
     }
     if find_scope(&ctx.scopes, raw).is_some() {
@@ -117,7 +117,7 @@ fn handed_resolve(
     Err(refuse_text(
         function,
         ERR_ENTITY_NOT_FOUND,
-        unit_text::lane_delegate_part_of_missing(raw),
+        unit_text::lane_delegate_part_of_missing(raw, unit),
     ))
 }
 
@@ -698,7 +698,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
                     return refuse_text(
                         function,
                         ERR_ENTITY_NOT_FOUND,
-                        unit_text::lane_delegate_part_of_missing(raw),
+                        unit_text::lane_delegate_part_of_missing(raw, &unit),
                     )
                 }
                 Err(d) => return d,
@@ -741,7 +741,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_ENTITY_NOT_FOUND,
-                    unit_text::lane_delegate_part_of_missing(raw),
+                    unit_text::lane_delegate_part_of_missing(raw, &unit),
                 )
             }
             Err(d) => return d,
@@ -1320,7 +1320,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
         return refuse_text(
             function,
             ERR_INVALID_ARGUMENT,
-            unit_text::lane_report_empty(),
+            unit_text::lane_report_empty(&unit, &lane),
         );
     }
     let sections = parse_report_body(body);
@@ -1372,7 +1372,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
             return refuse_text(
                 function,
                 ERR_INVALID_ARGUMENT,
-                unit_text::lane_report_empty(),
+                unit_text::lane_report_empty(&unit, &lane),
             );
         };
         let names: Vec<Vec<u8>> = sections.iter().map(|s| s.name.clone()).collect();

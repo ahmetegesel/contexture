@@ -258,8 +258,8 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
       const r = await reportRun(sb, args, body);
       expect([r.code, r.stdout, r.stderr], body).toEqual([1, '', stderr]);
     };
-    await reportOf('', ['signup-city', 'write-export'], 'refused: lane report: the report is empty; a report is never empty\n');
-    await reportOf('  \n\t\n', ['signup-city', 'write-export'], 'refused: lane report: the report is empty; a report is never empty\n');
+    await reportOf('', ['signup-city', 'write-export'], 'refused: lane report: the report is empty; write it whole on stdin with ctx unit lane report signup-city write-export < report.txt, one nonempty NAME :: section for each section the brief names (ctx unit get unit#signup-city/lane/write-export/brief lists them)\n');
+    await reportOf('  \n\t\n', ['signup-city', 'write-export'], 'refused: lane report: the report is empty; write it whole on stdin with ctx unit lane report signup-city write-export < report.txt, one nonempty NAME :: section for each section the brief names (ctx unit get unit#signup-city/lane/write-export/brief lists them)\n');
     await reportOf(
       'CHANGED :: x\nTESTS ::   \nLEFT_ON_DISK :: none\n',
       ['signup-city', 'write-export'],

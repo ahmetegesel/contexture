@@ -309,7 +309,7 @@ fn unit_begin_refuses_missing_objective_and_existing_unit() {
     );
     assert_eq!(
         line,
-        "refused: begin: unit#corner-shop/scope/gone names nothing; check the scope or drop the flag (--part-of)"
+        "refused: begin: unit#corner-shop/scope/gone names nothing; a scope address is unit#corner-shop/scope/<slug>, with ctx unit load corner-shop listing the scopes that exist, or drop the flag (--part-of)"
     );
 }
 
@@ -929,7 +929,7 @@ fn unit_update_closed_only_wrong_and_part_refusals() {
     );
     assert_eq!(
         line,
-        "refused: update: gone names nothing in unit u; check the scope or set none (--set)"
+        "refused: update: gone names nothing in unit u; a scope address is unit#u/scope/<slug>, with ctx unit load u listing the scopes that exist, or set none (--set)"
     );
 
     let (line, _) = refused(

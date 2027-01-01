@@ -354,14 +354,14 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_ENTITY_NOT_FOUND,
-                    unit_text::scope_begin_part_of_missing(v),
+                    unit_text::scope_begin_part_of_missing(v, &unit),
                 );
             };
             if !scope_ok(name) || find_scope(&ctx.scopes, name).is_none() {
                 return refuse_text(
                     function,
                     ERR_ENTITY_NOT_FOUND,
-                    unit_text::scope_begin_part_of_missing(v),
+                    unit_text::scope_begin_part_of_missing(v, &unit),
                 );
             }
             parent_name = Some(name.to_vec());
@@ -690,12 +690,7 @@ pub fn decide_scope_turn_to(job: &RecordJob, data: &Data) -> Decision {
         return refuse_text(
             function,
             ERR_INVALID_TRANSITION,
-            unit_text::scope_status(
-                act,
-                &scope,
-                &status_display(&status),
-                unit_text::TURN_ONLY_WAITING.to_vec(),
-            ),
+            unit_text::scope_turn_not_waiting(&unit, &scope, &status_display(&status)),
         );
     }
     if let Some(d) = closed_refusal(&ctx, function, &unit) {
@@ -1046,7 +1041,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
         return refuse_text(
             function,
             ERR_INVALID_TRANSITION,
-            unit_text::conclude_open_parts(&scope, &open_parts, &scope_addr),
+            unit_text::conclude_open_parts(&unit, &scope, &open_parts),
         );
     }
     let mut digest_addrs: Vec<Vec<u8>> = Vec::new();
@@ -1059,7 +1054,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
             refuse_text(
                 function,
                 ERR_ENTITY_NOT_FOUND,
-                unit_text::flag_ref_missing(act, value, b"--digests"),
+                unit_text::flag_ref_missing(act, value, b"--digests", &unit),
             )
         };
         for d in digests {
@@ -2259,14 +2254,14 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
                     return refuse_text(
                         Function::RecordScopeBegin,
                         ERR_ENTITY_NOT_FOUND,
-                        unit_text::scope_begin_part_of_missing(v),
+                        unit_text::scope_begin_part_of_missing(v, &unit),
                     );
                 };
                 if !scope_ok(name) || find_scope(&ctx.scopes, name).is_none() {
                     return refuse_text(
                         Function::RecordScopeBegin,
                         ERR_ENTITY_NOT_FOUND,
-                        unit_text::scope_begin_part_of_missing(v),
+                        unit_text::scope_begin_part_of_missing(v, &unit),
                     );
                 }
                 parent_name = Some(name.to_vec());

@@ -365,7 +365,7 @@ fn plan_add_refuses_missing_line_closed_unit_and_concluded_scope() {
     );
     assert_eq!(
         line,
-        "refused: plan add: gone names nothing in unit u; check the scope (ctx unit load u)"
+        "refused: plan add: gone names nothing in unit u; a scope address is unit#u/scope/<slug>, with ctx unit load u listing the scopes that exist"
     );
 }
 
@@ -554,7 +554,7 @@ fn plan_tick_refuses_missing_line_number_not_in_plan_and_closed_states() {
     );
     assert_eq!(
         line,
-        "refused: plan tick: gone names nothing in unit signup-city; check the scope (ctx unit load signup-city)"
+        "refused: plan tick: gone names nothing in unit signup-city; a scope address is unit#signup-city/scope/<slug>, with ctx unit load signup-city listing the scopes that exist"
     );
 
     let mut concluded = Fake::new();

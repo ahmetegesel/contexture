@@ -1326,7 +1326,7 @@ pub fn check_address_ref(
             f.failed.clone(),
         ))),
         Some(Ok(_)) => {
-            let t = crate::wire::unit_text::ref_missing(act, r, missing_next);
+            let t = crate::wire::unit_text::ref_missing(act, r, missing_next, flag);
             Err(refuse_text(function, ERR_ENTITY_NOT_FOUND, t))
         }
     }

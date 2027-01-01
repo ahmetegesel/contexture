@@ -11790,7 +11790,7 @@ fn record_rhythm_remove_marks_out_of_use_and_keeps_the_record_with_one_trace() {
     failed(
         "remove missing",
         case.rhythm("remove", &["nosuch"]),
-        "refused: rhythm remove: nosuch names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list)\n",
+        "refused: rhythm remove: nosuch names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list shows the copies), write one with ctx rhythm write nosuch < rhythm.txt, and ctx rhythm show nosuch reads any copy\n",
         1,
     );
 }
