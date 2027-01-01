@@ -456,6 +456,39 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
     expect(await ok(sb, 'refers', 'unit#signup-city/finding/the_new_rule')).toBe(
       'what refers to unit#signup-city/finding/THE_NEW_RULE:\n  unit#signup-city/finding/MY_FINDING\n  unit#signup-city/note/n1\n',
     );
+    for (const args of [
+      ['refers', 'unit#signup-city/finding/the new rule'],
+      ['refers', 'unit#signup-city/finding/the\u00a0new rule'],
+      ['refs-to', 'unit#signup-city/finding/the new rule'],
+    ]) {
+      expect(await ok(sb, ...args)).toBe(
+        'what refers to unit#signup-city/finding/THE_NEW_RULE:\n  unit#signup-city/finding/MY_FINDING\n  unit#signup-city/note/n1\n',
+      );
+    }
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/old-name',
+      'statement: "Legacy statement"\nreason: "the legacy reason"\nstatus: "stands"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/A__B',
+      'statement: "Repeated underscore"\nreason: "the repeated reason"\nstatus: "stands"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    await ok(
+      sb,
+      'note',
+      'add',
+      'signup-city',
+      '--what=References both stored finding names',
+      '--ref=unit#signup-city/finding/old-name',
+      '--ref=unit#signup-city/finding/A__B',
+    );
+    const storedRefs = readUnitRecord(sb, 'signup-city/note/n2');
+    expect(storedRefs).toContain('ref: "unit#signup-city/finding/old-name"\n');
+    expect(storedRefs).toContain('ref: "unit#signup-city/finding/A__B"\n');
+    expect(storedRefs).not.toContain('OLD_NAME');
+    expect(storedRefs).not.toContain('unit#signup-city/finding/A_B');
     await refused(
       sb,
       ['finding', 'settle', 'signup-city', 'My Finding', '--statement=Another', '--reason=duplicate'],

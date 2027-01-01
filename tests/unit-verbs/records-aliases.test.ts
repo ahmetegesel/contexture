@@ -590,25 +590,128 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     expect(Object.keys(added).sort()).toEqual(['finding', 'unit']);
     expect(added.finding.name).toBe('J1');
     expect(added.finding.summary).toBe('JSON statement');
+    expect('given_as' in added.finding).toBe(false);
     const oldUpdated = JSON.parse(
       await ok(sb, 'finding', 'update', 'welcome-city', 'J1', '--summary=JSON statement two', '--json'),
     );
     expect(Object.keys(oldUpdated).sort()).toEqual(['finding', 'unit']);
     expect(oldUpdated.finding.summary).toBe('JSON statement two');
+    expect('given_as' in oldUpdated.finding).toBe(false);
     const newUpdated = JSON.parse(
       await ok(sb, 'finding', 'update', 'welcome-city', 'J1', '--part=reason', '--set=JSON reason', '--changed=reason known', '--json'),
     );
     expect(Object.keys(newUpdated).sort()).toEqual(['finding', 'unit']);
     expect(newUpdated.finding.name).toBe('J1');
+    expect('given_as' in newUpdated.finding).toBe(false);
     const superseded = JSON.parse(
       await ok(sb, 'finding', 'supersede', 'welcome-city', 'J1', 'J2', '--summary=JSON replacement', '--json'),
     );
     expect(Object.keys(superseded).sort()).toEqual(['finding', 'superseded', 'unit']);
     expect(superseded.superseded).toBe('J1');
     expect(superseded.finding.name).toBe('J2');
+    expect('given_as' in superseded.finding).toBe(false);
     const dropped = JSON.parse(await ok(sb, 'finding', 'drop', 'welcome-city', 'J2', '--json'));
     expect(Object.keys(dropped).sort()).toEqual(['name', 'unit']);
     expect(dropped.name).toBe('J2');
+    expect('given_as' in dropped).toBe(false);
+  });
+
+  it('finding supersede --json names a resolved non-rule stored old name', async () => {
+    const sb = fresh('json-legacy-supersede');
+    plantUnitRecord(
+      sb,
+      'welcome-city',
+      'title: "welcome-city"\nobjective: "Ship the welcome mail"\nstatus: "active"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    plantUnitRecord(
+      sb,
+      'welcome-city/finding/old-name',
+      'statement: "Legacy statement"\nreason: "the legacy reason"\nstatus: "stands"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    const legacySuperseded = JSON.parse(
+      await ok(
+        sb,
+        'finding',
+        'supersede',
+        'welcome-city',
+        'old-name',
+        'NEW_NAME',
+        '--summary=JSON legacy replacement',
+        '--json',
+      ),
+    );
+    expect(legacySuperseded.superseded).toBe('old-name');
+    expect(legacySuperseded.finding.name).toBe('NEW_NAME');
+    expect('given_as' in legacySuperseded.finding).toBe(false);
+  });
+
+  it('finding write aliases emit given_as in --json only when the given spelling differs', async () => {
+    const sb = fresh('json-given-as');
+    plantUnitRecord(
+      sb,
+      'welcome-city',
+      'title: "welcome-city"\nobjective: "Ship the welcome mail"\nstatus: "active"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    const added = JSON.parse(
+      await ok(
+        sb,
+        'finding',
+        'add',
+        'welcome-city',
+        'my-json-name',
+        '--summary=JSON lower statement',
+        '--json',
+      ),
+    );
+    expect(added.finding.name).toBe('MY_JSON_NAME');
+    expect(added.finding.given_as).toBe('my-json-name');
+    expect(Object.keys(added.finding)).toEqual([
+      'name',
+      'ordinal',
+      'supersedes',
+      'refs',
+      'summary',
+      'extra_fields',
+      'head_text',
+      'extra_lines',
+      'superseded_by',
+      'active',
+      'next',
+      'given_as',
+    ]);
+    const updated = JSON.parse(
+      await ok(
+        sb,
+        'finding',
+        'update',
+        'welcome-city',
+        'my-json-name',
+        '--summary=JSON lower statement two',
+        '--json',
+      ),
+    );
+    expect(updated.finding.name).toBe('MY_JSON_NAME');
+    expect(updated.finding.given_as).toBe('my-json-name');
+    const superseded = JSON.parse(
+      await ok(
+        sb,
+        'finding',
+        'supersede',
+        'welcome-city',
+        'my-json-name',
+        'New-Name',
+        '--summary=JSON replacement',
+        '--json',
+      ),
+    );
+    expect(superseded.superseded).toBe('MY_JSON_NAME');
+    expect(superseded.finding.name).toBe('NEW_NAME');
+    expect(superseded.finding.given_as).toBe('New-Name');
+    const dropped = JSON.parse(
+      await ok(sb, 'finding', 'drop', 'welcome-city', 'new-name', '--json'),
+    );
+    expect(dropped.name).toBe('NEW_NAME');
+    expect(dropped.given_as).toBe('new-name');
   });
 
   it('lane record short flags and lane report write keep today --json shapes', async () => {

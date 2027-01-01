@@ -1712,6 +1712,56 @@ fn refers_reaches_a_finding_by_another_spelling_and_matches_stored_pointers_in_a
     );
 }
 
+#[test]
+fn refers_canonicalizes_a_finding_name_before_the_address_shape_gate() {
+    let mut f = Fake::new();
+    f.record(
+        "team-handbook",
+        &record(
+            vec![
+                line_field("objective", &["Handbook"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-10T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &record(
+            vec![
+                line_field("statement", &["Each person has 25 days"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-10T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/note/n1",
+        &record(
+            vec![
+                line_field("text", &["The calendar shows leave"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#team-handbook/finding/HOLIDAY_DAYS"]),
+            ],
+            Some("2026-12-10T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    for spelling in [
+        "unit#team-handbook/finding/holiday days",
+        "unit#team-handbook/finding/holiday\u{a0}days",
+    ] {
+        let (job, _) = job_of(Job::RecordRefers, &[spelling], &[]);
+        assert_eq!(
+            text_answer(&f, &job),
+            "what refers to unit#team-handbook/finding/HOLIDAY_DAYS:\n  unit#team-handbook/note/n1\n",
+            "refers by {spelling:?}"
+        );
+    }
+}
+
 fn scope_fake() -> Fake {
     let mut f = Fake::new();
     for (unit, status) in [("a-active", "active"), ("c-closed", "closed")] {

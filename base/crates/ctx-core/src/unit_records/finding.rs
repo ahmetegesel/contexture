@@ -14,11 +14,12 @@ use crate::unit_records::update::{
     apply_text_form, granular_of, parse_update, refs_value, UpdateForm,
 };
 use crate::unit_records::{
-    builtin_refs, check_address_ref, display_list, display_scopes, entry_address, finding_address,
-    hook_scope_in_hand, in_hand, load_prefix, need_decl, need_unit_ctx, need_value, note_address,
-    parsed, plan_fields, plan_granular, record_answer, record_name, record_unit_op, referrers,
-    referrers_ensure, refuse_text, resolve_one_scope, scope_address, scope_label,
-    scope_part_of_missing, scopes_from_data, split_csv, InHand, PlanBase, ScopeRec,
+    builtin_refs, check_address_ref, display_list, display_scopes, entry_address,
+    existing_finding_name, existing_finding_name_quiet, finding_address, hook_scope_in_hand,
+    in_hand, load_prefix, need_decl, need_unit_ctx, need_value, note_address, parsed, plan_fields,
+    plan_granular, record_answer, record_name, record_unit_op, referrers, referrers_ensure,
+    refuse_text, resolve_one_scope, scope_address, scope_label, scope_part_of_missing,
+    scopes_from_data, split_csv, InHand, PlanBase, ScopeRec,
 };
 use crate::wire::unit_text;
 
@@ -624,33 +625,24 @@ fn settle_decide_impl(
     let mut replaced: Vec<Vec<u8>> = Vec::new();
     if replace {
         for old in &raw_replaced {
-            let exact = record_name(&[&unit, b"finding", old]);
-            let stored = match need_value(data, &exact, function) {
-                Err(d) => return d,
-                Ok(Some(_)) => old.clone(),
-                Ok(None) => match stored_finding_name(old) {
-                    Some(s) => s,
-                    None => {
+            let stored = match existing_finding_name(data, &unit, old, function) {
+                Ok(Some(s)) => s,
+                Ok(None) => {
+                    let Some(stored) = stored_finding_name(old) else {
                         return refuse_text(
                             function,
                             ERR_INVALID_ARGUMENT,
                             unit_text::finding_bad_name(act, old),
-                        )
-                    }
-                },
-            };
-            let okey = record_name(&[&unit, b"finding", &stored]);
-            match need_value(data, &okey, function) {
-                Err(d) => return d,
-                Ok(None) => {
+                        );
+                    };
                     return refuse_text(
                         function,
                         ERR_ENTITY_NOT_FOUND,
                         unit_text::finding_replace_missing_name(&stored, &unit),
-                    )
+                    );
                 }
-                Ok(Some(_)) => {}
-            }
+                Err(d) => return d,
+            };
             replaced.push(stored);
         }
     }
@@ -866,12 +858,9 @@ pub(crate) fn build_settle_answer(
             None => raw_replaces(job)
                 .iter()
                 .map(|old| {
-                    let exact = record_name(&[unit, b"finding", old]);
-                    if value_of(data, &exact).is_some() {
-                        old.clone()
-                    } else {
-                        stored_finding_name(old).unwrap_or_else(|| old.clone())
-                    }
+                    existing_finding_name_quiet(data, unit, old)
+                        .or_else(|| stored_finding_name(old))
+                        .unwrap_or_else(|| old.clone())
                 })
                 .collect(),
         };

@@ -14,11 +14,11 @@ use crate::unit_records::finding::{
 use crate::unit_records::stamp::resolve_stamp;
 use crate::unit_records::update::{apply_text_form, granular_of, parse_update, UpdateForm};
 use crate::unit_records::{
-    builtin_refs, canonical_ref_form, check_address_ref, display_scopes, finding_address,
-    need_decl, need_unit_ctx, need_value, parsed, plan_fields, plan_granular, record_answer,
-    record_name, record_unit_op, referrers, referrers_ensure, refuse_text, resolve_one_scope,
-    scope_address, scope_part_of_missing, scopes_from_data, split_csv, stored_finding_name,
-    wait_address, PlanBase, ScopeRec,
+    builtin_refs, check_address_ref, display_scopes, finding_address, need_decl, need_unit_ctx,
+    need_value, parsed, plan_fields, plan_granular, record_answer, record_name, record_unit_op,
+    referrers, referrers_ensure, refuse_text, resolve_one_scope, resolved_ref_form, scope_address,
+    scope_part_of_missing, scopes_from_data, split_csv, stored_finding_name, wait_address,
+    PlanBase, ScopeRec,
 };
 use crate::wire::unit_text;
 
@@ -599,7 +599,7 @@ pub fn answer_wait_arrived(
         None => None,
     };
     let read_at: Vec<u8> = match explicit_read_at {
-        Some(v) => canonical_ref_form(v),
+        Some(v) => resolved_ref_form(data, v, function),
         None => match &ride_stored {
             Some(n) => finding_address(&unit, n),
             None => wait_address(&unit, &wait.id),

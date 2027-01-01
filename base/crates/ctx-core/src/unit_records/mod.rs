@@ -1316,12 +1316,51 @@ pub fn check_address_ref(
     flag: &[u8],
     missing_next: &[u8],
 ) -> Result<Vec<u8>, Decision> {
-    let canon = match stored_finding_address(r) {
-        Ok(Some(stored)) => stored,
-        Ok(None) => r.to_vec(),
-        Err(segment) => {
-            let t = crate::wire::unit_text::finding_bad_name(act, &segment);
+    let Some((head, unit, seg)) = finding_address_parts(r) else {
+        let Ok(rf) = Ref::new(r) else {
+            let t = crate::wire::unit_text::ref_bad_shape(act, r, flag);
             return Err(refuse_text(function, ERR_INVALID_ARGUMENT, t));
+        };
+        return match data.address(&rf) {
+            None => Err(Decision::Lacked(SharedLacked::Address { address: rf })),
+            Some(Ok(AddressOutcome::Seen)) => Ok(r.to_vec()),
+            Some(Err(f)) => Err(Decision::refused(Refusal::unreadable(
+                function,
+                f.call,
+                f.failed.clone(),
+            ))),
+            Some(Ok(_)) => {
+                let t = crate::wire::unit_text::ref_missing(act, r, missing_next);
+                Err(refuse_text(function, ERR_ENTITY_NOT_FOUND, t))
+            }
+        };
+    };
+    let names = finding_name_candidates(unit, seg);
+    let rule_stored = stored_finding_name(seg);
+    if names.is_empty() {
+        let t = crate::wire::unit_text::finding_bad_name(act, seg);
+        return Err(refuse_text(function, ERR_INVALID_ARGUMENT, t));
+    }
+    let mut resolved: Option<Vec<u8>> = None;
+    for name in &names {
+        let key = record_name(&[unit, b"finding", name]);
+        if need_value(data, &key, function)?.is_some() {
+            let mut addr = head.to_vec();
+            addr.extend_from_slice(&key);
+            resolved = Some(addr);
+            break;
+        }
+    }
+    let canon = match resolved {
+        Some(c) => c,
+        None => {
+            let Some(stored) = rule_stored else {
+                let t = crate::wire::unit_text::finding_bad_name(act, seg);
+                return Err(refuse_text(function, ERR_INVALID_ARGUMENT, t));
+            };
+            let mut addr = head.to_vec();
+            addr.extend_from_slice(&record_name(&[unit, b"finding", &stored]));
+            addr
         }
     };
     let Ok(rf) = Ref::new(&canon) else {
@@ -1571,15 +1610,13 @@ pub fn finding_address(unit: &[u8], name: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The stored form of a name or address holding a finding segment: `unit#<unit>/finding/<spelling>`
-/// or `<unit>/finding/<spelling>`. `Ok(None)` when the value is not a finding address,
-/// `Ok(Some(stored))` when its segment stores a name, and `Err(segment)` when the segment leaves no
-/// stored name.
-pub fn stored_finding_address(addr: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
+/// The head, unit, and given segment of an address holding a finding segment:
+/// `[unit#]<unit>/finding/<segment>`. `None` when the value has another shape.
+fn finding_address_parts(addr: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
     let (head, path) = match addr.iter().position(|&c| c == b'#') {
         Some(h) => {
             if &addr[..h] != b"unit" {
-                return Ok(None);
+                return None;
             }
             (&addr[..=h], &addr[h + 1..])
         }
@@ -1588,16 +1625,136 @@ pub fn stored_finding_address(addr: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
     let segs: Vec<&[u8]> = path.split(|&c| c == b'/').collect();
     match segs.as_slice() {
         [unit, b"finding", name] if !unit.is_empty() && !name.is_empty() => {
-            let Some(stored) = stored_finding_name(name) else {
-                return Err((*name).to_vec());
-            };
-            let mut out = head.to_vec();
-            out.extend_from_slice(unit);
-            out.extend_from_slice(b"/finding/");
-            out.extend_from_slice(&stored);
-            Ok(Some(out))
+            Some((head, *unit, *name))
         }
-        _ => Ok(None),
+        _ => None,
+    }
+}
+
+/// The stored form of a name or address holding a finding segment: `unit#<unit>/finding/<spelling>`
+/// or `<unit>/finding/<spelling>`. `Ok(None)` when the value is not a finding address,
+/// `Ok(Some(stored))` when its segment stores a name, and `Err(segment)` when the segment leaves no
+/// stored name.
+pub fn stored_finding_address(addr: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
+    let Some((head, unit, name)) = finding_address_parts(addr) else {
+        return Ok(None);
+    };
+    let Some(stored) = stored_finding_name(name) else {
+        return Err(name.to_vec());
+    };
+    let mut out = head.to_vec();
+    out.extend_from_slice(&record_name(&[unit, b"finding", &stored]));
+    Ok(Some(out))
+}
+
+/// The candidate stored names of a finding's given spelling, in the one resolution order: the
+/// exact spelling when it can be a stored key, the stored form the one rule turns it into, and
+/// the storage renaming rule's spelling. A spelling that leaves no candidate answers empty.
+pub fn finding_name_candidates(unit: &[u8], given: &[u8]) -> Vec<Vec<u8>> {
+    if given.is_empty() {
+        return Vec::new();
+    }
+    let mut names: Vec<Vec<u8>> = Vec::new();
+    let exact_ok = given
+        .iter()
+        .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
+    if exact_ok {
+        names.push(given.to_vec());
+    }
+    if let Some(stored) = stored_finding_name(given) {
+        if !names.contains(&stored) {
+            names.push(stored);
+        }
+    }
+    let normalized =
+        crate::record_write::rename::normalize_name(&record_name(&[unit, b"finding", given]));
+    if let Some(last) = normalized.rsplit(|&c| c == b'/').next() {
+        let last = last.to_vec();
+        if !last.is_empty() && !names.contains(&last) {
+            names.push(last);
+        }
+    }
+    names
+}
+
+/// The candidate stored addresses for a value holding a finding segment, in the one resolution
+/// order: the exact stored key, the stored form the one rule turns it into, and the storage
+/// renaming rule's spelling. `Ok(None)` when the value is not a finding address, `Err(segment)`
+/// when its segment leaves no candidate, `Ok(Some(list))` otherwise, each keeping the value's
+/// own `unit#` head.
+pub fn finding_address_candidates(addr: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Vec<u8>> {
+    let Some((head, unit, seg)) = finding_address_parts(addr) else {
+        return Ok(None);
+    };
+    let names = finding_name_candidates(unit, seg);
+    if names.is_empty() {
+        return Err(seg.to_vec());
+    }
+    let mut out = Vec::with_capacity(names.len());
+    for name in names {
+        let mut c = head.to_vec();
+        c.extend_from_slice(&record_name(&[unit, b"finding", &name]));
+        out.push(c);
+    }
+    Ok(Some(out))
+}
+
+/// Resolve a finding's given name against the data's stored keys in the one resolution order,
+/// returning the first candidate whose record exists, or `None` when none exists.
+///
+/// # Errors
+///
+/// Returns the group lack or the read failure's refusal.
+pub fn existing_finding_name(
+    data: &Data,
+    unit: &[u8],
+    given: &[u8],
+    function: Function,
+) -> Result<Option<Vec<u8>>, Decision> {
+    for name in finding_name_candidates(unit, given) {
+        let key = record_name(&[unit, b"finding", &name]);
+        if need_value(data, &key, function)?.is_some() {
+            return Ok(Some(name));
+        }
+    }
+    Ok(None)
+}
+
+/// The quiet form of `existing_finding_name` over data already answered: the first candidate
+/// whose record is present, or `None`.
+pub fn existing_finding_name_quiet(data: &Data, unit: &[u8], given: &[u8]) -> Option<Vec<u8>> {
+    for name in finding_name_candidates(unit, given) {
+        let key = record_name(&[unit, b"finding", &name]);
+        let k = Key::new(key);
+        if matches!(data.value_state(&k), ValueRead::Value(_)) {
+            return Some(name);
+        }
+    }
+    None
+}
+
+/// The stored address an answer prints for a reference value already checked: a finding address
+/// resolves through the one order against the data's stored keys, and any other value or a value
+/// with no present record answers the rule's stored form when it gives one, else the value.
+pub fn resolved_ref_form(data: &Data, value: &[u8], function: Function) -> Vec<u8> {
+    let Some((head, unit, seg)) = finding_address_parts(value) else {
+        return value.to_vec();
+    };
+    for name in finding_name_candidates(unit, seg) {
+        let key = record_name(&[unit, b"finding", &name]);
+        if matches!(need_value(data, &key, function), Ok(Some(_))) {
+            let mut out = head.to_vec();
+            out.extend_from_slice(&key);
+            return out;
+        }
+    }
+    match stored_finding_name(seg) {
+        Some(stored) => {
+            let mut out = head.to_vec();
+            out.extend_from_slice(&record_name(&[unit, b"finding", &stored]));
+            out
+        }
+        None => value.to_vec(),
     }
 }
 

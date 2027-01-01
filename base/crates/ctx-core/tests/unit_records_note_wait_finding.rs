@@ -2449,6 +2449,136 @@ fn finding_ref_written_in_another_spelling_resolves_and_is_stored_in_the_stored_
     assert!(out.contains("  now: unit#u/finding/OTHER_RULE\n"), "{out}");
 }
 
+#[test]
+fn reference_writes_resolve_existing_non_rule_stored_finding_names_and_keep_pointers() {
+    let mut f = base_fake();
+    f.put(
+        "u/finding/old-name",
+        &finding_record("Legacy statement", "stands", "reason: \"R\""),
+    );
+    f.put(
+        "u/finding/A__B",
+        &finding_record("Repeated underscore", "stands", "reason: \"R\""),
+    );
+    f.put(
+        "u/finding/THE_RULE",
+        &finding_record(
+            "The rule",
+            "stands",
+            "reason: \"R\"\nref: \"unit#u/finding/old-name\"",
+        ),
+    );
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("References both stored finding names")),
+            ("ref", Some("unit#u/finding/old-name")),
+            ("ref", Some("unit#u/finding/A__B")),
+        ],
+    );
+    let (plan, _data, _job) = planned(&f, job);
+    let stored = put_value(&plan, "u/note/n1").expect("note stored");
+    assert!(
+        stored.contains("ref: \"unit#u/finding/old-name\"\n"),
+        "{stored}"
+    );
+    assert!(
+        stored.contains("ref: \"unit#u/finding/A__B\"\n"),
+        "{stored}"
+    );
+    assert!(!stored.contains("OLD_NAME"), "{stored}");
+    assert!(!stored.contains("unit#u/finding/A_B\""), "{stored}");
+    apply_plan(&mut f, &plan);
+
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["u", "THE_RULE"],
+        &[
+            ("part", Some("refs")),
+            ("add", Some("unit#u/finding/A__B")),
+            (
+                "changed",
+                Some("grounded in the repeated underscore finding"),
+            ),
+        ],
+    );
+    let (plan, _data, _job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/THE_RULE").expect("finding updated");
+    assert!(
+        stored.contains("ref: \"unit#u/finding/old-name\"\n"),
+        "an existing stored pointer stays as written: {stored}"
+    );
+    assert!(
+        stored.contains("ref: \"unit#u/finding/A__B\"\n"),
+        "{stored}"
+    );
+    assert!(!stored.contains("unit#u/finding/A_B\""), "{stored}");
+
+    f.put(
+        "u/wait/w1",
+        &wait_record("human", "the ruling", &[], "open", ""),
+    );
+    let job = job_of(
+        Job::RecordWaitArrived,
+        &["u", "w1"],
+        &[
+            ("what", Some("the ruling")),
+            ("read-at", Some("unit#u/finding/old-name")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let wait_stored = put_value(&plan, "u/wait/w1").expect("wait arrived");
+    assert!(
+        wait_stored.contains("read_at: \"unit#u/finding/old-name\"\n"),
+        "{wait_stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(out.contains("  read at unit#u/finding/old-name\n"), "{out}");
+    assert!(!out.contains("unit#u/finding/OLD_NAME"), "{out}");
+}
+
+#[test]
+fn finding_replaced_display_names_a_resolved_non_rule_stored_key() {
+    let mut f = base_fake();
+    f.put(
+        "u/finding/old-name",
+        &finding_record("Legacy statement", "stands", "reason: \"R\""),
+    );
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "the-new-rule"],
+        &[
+            ("replaces", Some("old:name")),
+            ("statement", Some("Replacement statement")),
+            ("reason", Some("the ruling refined")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/THE_NEW_RULE").expect("new finding in stored form");
+    assert!(
+        stored.contains("statement: \"Replacement statement\"\n"),
+        "{stored}"
+    );
+    let old = put_value(&plan, "u/finding/old-name").expect("old finding replaced");
+    assert!(old.contains("status: \"replaced\"\n"), "{old}");
+    assert!(
+        old.contains("successor: \"unit#u/finding/THE_NEW_RULE\"\n"),
+        "{old}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.starts_with("settled THE_NEW_RULE, replacing old-name: Replacement statement\n"),
+        "{out}"
+    );
+}
+
 // ---------------------------------------------------------------- stamps on family three
 
 #[test]
