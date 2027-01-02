@@ -378,7 +378,7 @@ fn scope_begin_waiting_pinned_answer_and_later_rules() {
     );
     assert_eq!(
         line,
-        "refused: scope begin: unit#signup-city/scope/gone names nothing; check the scope or drop the flag (--part-of)"
+        "refused: scope begin: unit#signup-city/scope/gone names nothing; a scope address is unit#signup-city/scope/<slug>, with ctx unit load signup-city listing the scopes that exist, or drop the flag (--part-of)"
     );
 
     let (line, code) = refused(
@@ -725,11 +725,11 @@ fn scope_turn_to_pinned_answers_and_refusals() {
             &[],
         ),
     );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
     assert_eq!(
         line,
-        "refused: scope turn-to: solar-power is in hand; only a waiting scope turns to"
+        "refused: scope turn-to: solar-power is in hand; it is already in hand, carry on in it (ctx unit load garden-sensors shows it), and to turn another waiting scope park this one first with ctx unit scope park garden-sensors solar-power"
     );
-    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
 
     let (line, code) = refused(
         &fake,
@@ -737,7 +737,7 @@ fn scope_turn_to_pinned_answers_and_refusals() {
     );
     assert_eq!(
         line,
-        "refused: scope turn-to: gone names nothing; check the scope (ctx unit load garden-sensors)"
+        "refused: scope turn-to: gone names nothing; a scope address is unit#garden-sensors/scope/<slug>, with ctx unit load garden-sensors listing the scopes that exist"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 
@@ -810,11 +810,11 @@ fn scope_park_pinned_answers_and_refusals() {
     let mut empty = Fake::new();
     empty.put("u", &unit_record("u", "Objective", "active", ""));
     let (line, code) = refused(&empty, unit_job(Job::RecordScopePark, &["u"], &[]));
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
     assert_eq!(
         line,
-        "refused: scope park: no scope is in hand; name the scope to park (ctx unit load u)"
+        "refused: scope park: no scope is in hand; nothing to park, wake a waiting scope with ctx unit scope turn-to u <scope> or begin one with ctx unit scope begin u <name> --objective=\"...\" (ctx unit load u lists the scopes)"
     );
-    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
 
     empty.put("u/scope/a", &scope_record("A", "in_hand", "unit#u", ""));
     empty.put("u/scope/b", &scope_record("B", "in_hand", "unit#u", ""));
@@ -852,7 +852,7 @@ fn scope_park_pinned_answers_and_refusals() {
     );
     assert_eq!(
         line,
-        "refused: scope park: gone names nothing; check the scope (ctx unit load invoice-numbers)"
+        "refused: scope park: gone names nothing; a scope address is unit#invoice-numbers/scope/<slug>, with ctx unit load invoice-numbers listing the scopes that exist"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 }
@@ -1068,7 +1068,7 @@ fn scope_conclude_refuses_open_wait_open_part_missing_digest_and_closed() {
         "u/scope/child",
         &scope_record("Child", "waiting", "unit#u/scope/s", ""),
     );
-    let (line, _) = refused(
+    let (line, code) = refused(
         &fake,
         unit_job(
             Job::RecordScopeConclude,
@@ -1076,9 +1076,10 @@ fn scope_conclude_refuses_open_wait_open_part_missing_digest_and_closed() {
             &[("outcome", Some("Done"))],
         ),
     );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
     assert_eq!(
         line,
-        "refused: scope conclude: scope s has open parts child; conclude or drop each, or say it is part of something else (ctx unit scope update unit#u/scope/s --part=part_of --set=none --changed=\"...\")"
+        "refused: scope conclude: scope s has open parts child; conclude or drop each part first (ctx unit scope conclude unit#u/scope/child --outcome=\"...\", or ctx unit scope drop unit#u/scope/child --why=\"...\"), or change the part's own part_of with ctx unit scope update unit#u/scope/child --part=part_of --set=none --changed=\"<why>\""
     );
 
     let mut fake = Fake::new();
@@ -1097,7 +1098,7 @@ fn scope_conclude_refuses_open_wait_open_part_missing_digest_and_closed() {
     );
     assert_eq!(
         line,
-        "refused: scope conclude: unit#u/entry/gone names nothing; check the address or drop the flag (--digests)"
+        "refused: scope conclude: unit#u/entry/gone names nothing; --digests takes an old entry address of this unit, unit#u/entry/<slug>, and ctx unit load u lists the old entries (a note is not digested here; notes about the scope leave the front when it concludes, so drop --digests)"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 
@@ -1336,7 +1337,7 @@ fn scope_reopen_pinned_answers_notes_back_and_refusals() {
     );
     assert_eq!(
         line,
-        "refused: scope reopen: gone names nothing in unit garden-sensors; check the scope (ctx unit load garden-sensors)"
+        "refused: scope reopen: gone names nothing in unit garden-sensors; a scope address is unit#garden-sensors/scope/<slug>, with ctx unit load garden-sensors listing the scopes that exist"
     );
 }
 
@@ -1436,7 +1437,7 @@ fn scope_update_pinned_objective_set_and_refusals() {
     );
     assert_eq!(
         line,
-        "refused: scope update: gone names nothing in unit team-handbook; check the scope or set none (--set)"
+        "refused: scope update: gone names nothing in unit team-handbook; a scope address is unit#team-handbook/scope/<slug>, with ctx unit load team-handbook listing the scopes that exist, or set none (--set)"
     );
 
     let (line, _) = refused(
@@ -2122,11 +2123,17 @@ fn scope_conclude_digests_accept_only_this_units_existing_entry_addresses() {
         "other/entry/2026-12-19-event-1",
         "what: \"old\"\ndate: \"2026-12-19\"\nstatus: \"in_front\"\n_version: \"1\"\n",
     );
-    for addr in [
-        "unit#u/note/n1",
-        "unit#u/wait/w1",
-        "unit#u/finding/F",
-        "unit#other/entry/2026-12-19-event-1",
+    for (addr, why) in [
+        ("n1", "is not an entry address of this unit"),
+        ("unit#u/note/n1", "is not an entry address of this unit"),
+        ("unit#u/scope/s", "is not an entry address of this unit"),
+        ("unit#u/wait/w1", "is not an entry address of this unit"),
+        ("unit#u/finding/F", "is not an entry address of this unit"),
+        (
+            "unit#other/entry/2026-12-19-event-1",
+            "is not an entry address of this unit",
+        ),
+        ("unit#u/entry/gone", "names nothing"),
     ] {
         let (line, code) = refused(
             &fake,
@@ -2139,7 +2146,7 @@ fn scope_conclude_digests_accept_only_this_units_existing_entry_addresses() {
         assert_eq!(
             line,
             format!(
-                "refused: scope conclude: {addr} names nothing; check the address or drop the flag (--digests)"
+                "refused: scope conclude: {addr} {why}; --digests takes an old entry address of this unit, unit#u/entry/<slug>, and ctx unit load u lists the old entries (a note is not digested here; notes about the scope leave the front when it concludes, so drop --digests)"
             )
         );
         assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);

@@ -101,7 +101,7 @@ describe.concurrent('ctx unit note on a record drawer', () => {
     await refused(
       sb,
       ['note', 'add', 'signup-city', '--what=x', '--about=gone'],
-      'refused: note add: gone names nothing in unit signup-city; check the scope or name none (--about=none)\n',
+      'refused: note add: gone names nothing in unit signup-city; a scope address is unit#signup-city/scope/<slug>, or none (--about=none), with ctx unit load signup-city listing the scopes that exist\n',
     );
   });
 });
@@ -234,7 +234,7 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
     await refused(
       sb,
       ['wait', 'arrived', 'signup-city', 'w1', '--what=again'],
-      'refused: wait arrived: w1 is not an open wait of unit signup-city; nothing to arrive on\n',
+      'refused: wait arrived: w1 is not an open wait of unit signup-city; nothing to arrive on, read it at unit#signup-city/wait/w1 (ctx unit load signup-city lists the open waits), and to await something new open one with ctx unit wait on signup-city --on=human|<name> --for="<what>" --about=<scope>|none (a closed wait never reopens)\n',
     );
   });
 });

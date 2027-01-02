@@ -418,7 +418,7 @@ fn delegate_named_part_of_and_its_refusals() {
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: lane delegate: unit#u/scope/gone names nothing; check the scope or drop the flag (--part-of)"
+        "refused: lane delegate: unit#u/scope/gone names nothing; a scope address is unit#u/scope/<slug>, with ctx unit load u listing the scopes that exist, or drop the flag (--part-of)"
     );
     assert_eq!(code, ERR_ENTITY_NOT_FOUND);
 }
@@ -461,7 +461,7 @@ fn delegate_takes_scope_and_old_task_addresses() {
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: lane delegate: unit#u/task/gone names nothing; check the address or drop the flag (--task)"
+        "refused: lane delegate: unit#u/task/gone names nothing; a scope address is unit#u/scope/<slug>, with ctx unit load u listing the scopes that exist, or drop the flag (--task)"
     );
     assert_eq!(code, ERR_ENTITY_NOT_FOUND);
 }
@@ -536,7 +536,7 @@ fn delegate_refuses_missing_flags_bad_report_sections_refs_and_closed_unit() {
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: lane delegate: unit#u/scope/gone names nothing; check the address or drop the flag (--ref)"
+        "refused: lane delegate: unit#u/scope/gone names nothing; a scope address is unit#u/scope/<slug>, with ctx unit load u listing the scopes that exist, or drop the flag (--ref)"
     );
     assert_eq!(code, ERR_ENTITY_NOT_FOUND);
 
@@ -715,7 +715,7 @@ fn lane_record_refusals() {
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: lane record: unit#u/scope/gone names nothing; check the address or drop the flag (--ref)"
+        "refused: lane record: unit#u/scope/gone names nothing; a scope address is unit#u/scope/<slug>, with ctx unit load u listing the scopes that exist, or drop the flag (--ref)"
     );
     assert_eq!(code, ERR_ENTITY_NOT_FOUND);
 
@@ -1035,18 +1035,18 @@ fn lane_report_refusals() {
 
     let job = report_job_at(NOW, "");
     let (line, code) = refused(&f, job);
+    assert_eq!(code, ERR_INVALID_ARGUMENT);
     assert_eq!(
         line,
-        "refused: lane report: the report is empty; a report is never empty"
+        "refused: lane report: the report is empty; write it whole on stdin with ctx unit lane report u w < report.txt, one nonempty NAME :: section for each section the brief names (ctx unit get unit#u/lane/w/brief lists them)"
     );
-    assert_eq!(code, ERR_INVALID_ARGUMENT);
     let job = report_job_at(NOW, "  \n\t\n");
     let (line, code) = refused(&f, job);
+    assert_eq!(code, ERR_INVALID_ARGUMENT);
     assert_eq!(
         line,
-        "refused: lane report: the report is empty; a report is never empty"
+        "refused: lane report: the report is empty; write it whole on stdin with ctx unit lane report u w < report.txt, one nonempty NAME :: section for each section the brief names (ctx unit get unit#u/lane/w/brief lists them)"
     );
-    assert_eq!(code, ERR_INVALID_ARGUMENT);
 
     let job = report_job_at(NOW, "CHANGED :: x\nLEFT_ON_DISK :: none\n");
     let (line, code) = refused(&f, job);

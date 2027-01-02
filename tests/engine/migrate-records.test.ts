@@ -924,7 +924,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect([absent.code, absent.stdout, absent.stderr]).toEqual([
       1,
       '',
-      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; check the address\n',
+      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; a lane report section address is unit#u1/lane/lane-one/report/<SECTION>, a head the written report holds, and ctx unit get unit#u1/lane/lane-one shows the brief, journal, and the report\'s sections (ctx unit lane report u1 lane-one writes the report)\n',
     ]);
   });
 
@@ -950,7 +950,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect([absent.code, absent.stdout, absent.stderr]).toEqual([
       1,
       '',
-      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; check the address\n',
+      'refused: get: unit#u1/lane/lane-one/report/ABSENT names nothing; a lane report section address is unit#u1/lane/lane-one/report/<SECTION>, a head the written report holds, and ctx unit get unit#u1/lane/lane-one shows the brief, journal, and the report\'s sections (ctx unit lane report u1 lane-one writes the report)\n',
     ]);
   });
 

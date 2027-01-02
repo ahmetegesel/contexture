@@ -507,7 +507,7 @@ fn note_add_refusals_pin_the_lines() {
     let (line, code) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: note add: gone names nothing in unit u; check the scope or name none (--about=none)"
+        "refused: note add: gone names nothing in unit u; a scope address is unit#u/scope/<slug>, or none (--about=none), with ctx unit load u listing the scopes that exist"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
 
@@ -522,7 +522,7 @@ fn note_add_refusals_pin_the_lines() {
     let (line, _) = refused(&f, job);
     assert_eq!(
         line,
-        "refused: note add: unit#u/note/gone names nothing; check the note or drop the flag (--puts-right)"
+        "refused: note add: unit#u/note/gone names nothing; a note address is unit#u/note/<id>, with ctx unit load u listing the notes in front with their ids"
     );
 
     let job = job_of(
@@ -710,7 +710,7 @@ fn note_update_about_trace_referrers_and_text_refusal() {
         ],
     );
     let (line, _) = refused(&f, job);
-    assert_eq!(line, "refused: note update: gone names nothing in unit team-handbook; check the scope or set none (--set)");
+    assert_eq!(line, "refused: note update: gone names nothing in unit team-handbook; a scope address is unit#team-handbook/scope/<slug>, with ctx unit load team-handbook listing the scopes that exist, or set none (--set)");
 }
 
 // ---------------------------------------------------------------- wait on
@@ -805,7 +805,7 @@ fn wait_on_required_flags_and_references_refuse_pinned_lines() {
         ],
     );
     let (line, _) = refused(&f, job);
-    assert_eq!(line, "refused: wait on: gone names nothing in unit u; check the scope or name none (--about=none)");
+    assert_eq!(line, "refused: wait on: gone names nothing in unit u; a scope address is unit#u/scope/<slug>, or none (--about=none), with ctx unit load u listing the scopes that exist");
     let job = job_of(
         Job::RecordWaitOn,
         &["u"],
@@ -1025,10 +1025,11 @@ fn wait_arrived_refusals_pin_the_lines() {
         "refused: wait arrived: w9 names nothing in unit u; check the wait (ctx unit load u)"
     );
     let job = job_of(Job::RecordWaitArrived, &["u", "w2"], &[("what", Some("x"))]);
-    let (line, _) = refused(&f, job);
+    let (line, code) = refused(&f, job);
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
     assert_eq!(
         line,
-        "refused: wait arrived: w2 is not an open wait of unit u; nothing to arrive on"
+        "refused: wait arrived: w2 is not an open wait of unit u; nothing to arrive on, read it at unit#u/wait/w2 (ctx unit load u lists the open waits), and to await something new open one with ctx unit wait on u --on=human|<name> --for=\"<what>\" --about=<scope>|none (a closed wait never reopens)"
     );
 }
 
@@ -1150,8 +1151,9 @@ fn wait_let_go_and_wait_update_parts_and_closed_wait() {
             ("changed", Some("x")),
         ],
     );
-    let (line, _) = refused(&f, job);
-    assert_eq!(line, "refused: wait update: unknown part state; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong");
+    let (line, code) = refused(&f, job);
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+    assert_eq!(line, "refused: wait update: unknown part state; valid wait parts are on, for, about, what, read_at, finding, and why; every update takes --changed=\"<why>\" or --wrong=\"<why>\", with on, about, read_at, and finding taking --set alone and for, what, and why taking one form (--replace/--with, --add, or --set); ctx unit help wait update shows them");
     let job = job_of(
         Job::RecordWaitUpdate,
         &["u", "w3"],
@@ -1161,8 +1163,9 @@ fn wait_let_go_and_wait_update_parts_and_closed_wait() {
             ("changed", Some("x")),
         ],
     );
-    let (line, _) = refused(&f, job);
-    assert_eq!(line, "refused: wait update: unknown part child; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong");
+    let (line, code) = refused(&f, job);
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+    assert_eq!(line, "refused: wait update: unknown part child; valid wait parts are on, for, about, what, read_at, finding, and why; every update takes --changed=\"<why>\" or --wrong=\"<why>\", with on, about, read_at, and finding taking --set alone and for, what, and why taking one form (--replace/--with, --add, or --set); ctx unit help wait update shows them");
 
     let job = job_of(Job::RecordWaitLetGo, &["u", "w2"], &[("why", Some("x"))]);
     let (line, _) = refused(&f, job);
@@ -1330,7 +1333,7 @@ fn finding_settle_side_by_side_names_and_waiting_scope_turn() {
         ),
         (
             &[("statement", Some("S")), ("reason", Some("R")), ("in", Some("gone"))],
-            "refused: finding settle: gone names nothing in unit u; check the scope or drop the flag (--in)",
+            "refused: finding settle: gone names nothing in unit u; a scope address is unit#u/scope/<slug>, with ctx unit load u listing the scopes that exist (or drop --in)",
         ),
         (
             &[("statement", Some("S")), ("reason", Some("R")), ("digests", Some("n9"))],
