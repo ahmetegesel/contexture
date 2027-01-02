@@ -482,13 +482,13 @@ gated cost.
   fast and heavy runs. At the landing of round five the ceiling was counted again on the merged
   tree at head d827f6b8 from the fresh logged fast and heavy runs: 69 rows, 41 floor-locked
   (lowest=ceiling=measured, reason `-`), 28 headroom rows, everyday (all) product_calls
-  9345/9515, storage_calls 17759/19379, child_starts 4709/4971, release (all) product_calls
+  9345/9551, storage_calls 17759/19603, child_starts 4709/4971, release (all) product_calls
   3455/3460, storage_calls 10613/10884, child_starts 6617/6818; headroom rows: everyday engine
-  product_calls 1531/1687, everyday unit-verbs product_calls 1378/1392, everyday (all)
-  product_calls 9345/9515, everyday docs-discipline storage_calls 2905/3150, everyday engine
+  product_calls 1531/1687, everyday unit-verbs product_calls 1378/1428, everyday (all)
+  product_calls 9345/9551, everyday docs-discipline storage_calls 2905/3150, everyday engine
   storage_calls 3087/4335, everyday hooks storage_calls 493/495, everyday store-module
-  storage_calls 339/375, everyday unit-verbs storage_calls 6640/6729, everyday (all) storage_calls
-  17759/19379, everyday ast-doc-graph child_starts 151/192, everyday docs-discipline child_starts
+  storage_calls 339/375, everyday unit-verbs storage_calls 6640/6953, everyday (all) storage_calls
+  17759/19603, everyday ast-doc-graph child_starts 151/192, everyday docs-discipline child_starts
   619/649, everyday drivers child_starts 1413/1484, everyday engine child_starts 813/893,
   everyday harness child_starts 364/392, everyday integration child_starts 20/25, everyday
   store-module child_starts 23/30, everyday (all) child_starts 4709/4971, release drivers
@@ -520,7 +520,13 @@ gated cost.
   4315, child_starts 891 to 893), and in unit-verbs R-close-scratch 8 product calls and 42
   storage entries and the LEFT_ON_DISK report case 5 and 39 (product_calls 1379 to 1392,
   storage_calls 6648 to 6729); the everyday (all) rows follow the new project sums (9515, 19379
-  and 4971). At the release round's merged head aea3330d the full gate's heavy set measured
+  and 4971). At the v0.98.0 release head the logged fast run of test:prerelease measured
+  everyday (all) 9551 product calls, 19358 storage calls and 4844 child starts; the four new
+  closed-list cases in unit-verbs cost 36 product calls and 224 storage entries (two finding
+  alias JSON cases in records-aliases.test.ts and two finding-name cases in
+  records-notes-waits-findings.test.ts), raising unit-verbs product_calls 1392 to 1428 and
+  storage_calls 6729 to 6953, and the everyday (all) rows follow the new project sums (9551,
+  19603 and 4971). At the release round's merged head aea3330d the full gate's heavy set measured
   6728 child starts with release drivers at 5794, and the two breaching rows were raised on
   purpose: release drivers child_starts 5686/5829 (+35 above the measured 5794, timing variance
   in the store-move and driver-behavior cases) and release (all) child_starts 6617/6818 (its

@@ -55,7 +55,7 @@ export const defaults: Config = {
   weightWindowTokens: 0,
   charsPerToken: 3.74,
   nativeLineTokens: 0,
-  prefixBytes: 71664,
+  prefixBytes: 72084,
   handoffSteps: 24,
   handoffTries: 1,
   handoffOutputTokens: 8192,
