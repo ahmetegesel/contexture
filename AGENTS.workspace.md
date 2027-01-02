@@ -10,6 +10,9 @@
   inner-workings: a feature's inner workings are known only inside its implementation; every user or agent facing act goes through ctx; shipped agent facing text names no record storage path or module implementation path (the governance surface census and the verb output census hold it) and no private tool path (the forbid census holds it)
   history-walk: when a request touches a past task, release, plan, or decision, or when the human asks to check the index, read the finding TASK_HISTORY_INDEX in unit portable-runtime first, pick the matching detailed closer, and walk its CLOSES list to the entries; never conclude that a past fact is absent without walking it.
 
+@append @rhythms
+  workspace-default: orchestrator is this workspace's default rhythm for work requests: its auto trigger applies when a work request arrives and no more specific rhythm's trigger matches, or a work request arrives while the record already holds the settled specification and backlog; a request outside every trigger still runs the design loop (@rhythms default)
+
 @append @git
   version: MAJOR = breaking (fields removed, shapes changed); MINOR = new sections, features; PATCH = fixes, wording
   bumps: agent applies PATCH + MINOR at ship, no ask; MAJOR = human verdict alone, agent proposes only

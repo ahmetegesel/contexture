@@ -101,7 +101,7 @@ describe.concurrent('ctx unit note on a record drawer', () => {
     await refused(
       sb,
       ['note', 'add', 'signup-city', '--what=x', '--about=gone'],
-      'refused: note add: gone names nothing in unit signup-city; check the scope or name none (--about=none)\n',
+      'refused: note add: gone names nothing in unit signup-city; a scope address is unit#signup-city/scope/<slug>, or none (--about=none), with ctx unit load signup-city listing the scopes that exist\n',
     );
   });
 });
@@ -234,7 +234,7 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
     await refused(
       sb,
       ['wait', 'arrived', 'signup-city', 'w1', '--what=again'],
-      'refused: wait arrived: w1 is not an open wait of unit signup-city; nothing to arrive on\n',
+      'refused: wait arrived: w1 is not an open wait of unit signup-city; nothing to arrive on, read it at unit#signup-city/wait/w1 (ctx unit load signup-city lists the open waits), and to await something new open one with ctx unit wait on signup-city --on=human|<name> --for="<what>" --about=<scope>|none (a closed wait never reopens)\n',
     );
   });
 });
@@ -355,6 +355,288 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
       sb,
       ['finding', 'settle', 'signup-city', 'NO_REASON', '--statement=x'],
       'refused: finding settle: a finding needs its reason or the notes that carry it; give one (--reason="..." or --digests=...)\n',
+    );
+  });
+
+  it('settle, get, update, replace, withdraw, history, and refers take a finding name as given', async () => {
+    const sb = fresh('finding-name');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'settle',
+        'signup-city',
+        'my-finding',
+        '--statement=Folder names follow the rule',
+        '--reason=the contract says so',
+      ),
+    ).toBe(
+      'settled MY_FINDING: Folder names follow the rule\n' +
+        '  given as my-finding\n' +
+        '  settled in no scope, at the unit\n' +
+        '  why: the contract says so\n' +
+        'next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n',
+    );
+    const settled = readUnitRecord(sb, 'signup-city/finding/MY_FINDING');
+    expect(settled).toContain('statement: "Folder names follow the rule"\n');
+    expect(settled).toContain('status: "stands"\n');
+    expect(await ok(sb, 'get', 'unit#signup-city/finding/my_finding')).toBe(
+      'unit#signup-city/finding/MY_FINDING: Folder names follow the rule\n  status: stands\n  why: the contract says so\n  settled in: no scope\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'update',
+        'signup-city',
+        'My-Finding',
+        '--part=statement',
+        '--set=The folder rule',
+        '--changed=clearer wording',
+      ),
+    ).toBe(
+      'updated unit#signup-city/finding/MY_FINDING, part statement: changed: clearer wording\n' +
+        '  given as My-Finding\n' +
+        '  before: Folder names follow the rule\n' +
+        '  now: The folder rule\n' +
+        '  the trace keeps the whole piece as it stood\n' +
+        'next: carry on\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'replace',
+        'signup-city',
+        'the-new-rule',
+        '--replaces=my-finding',
+        '--statement=A new ruling',
+        '--reason=the ruling refined',
+      ),
+    ).toBe(
+      'settled THE_NEW_RULE, replacing MY_FINDING: A new ruling\n' +
+        '  given as the-new-rule\n' +
+        '  settled in no scope, at the unit\n' +
+        '  the replaced ones are reachable at their addresses and no longer loaded\n' +
+        'next: carry on\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city/finding/MY_FINDING')).toContain(
+      'status: "replaced"\nsuccessor: "unit#signup-city/finding/THE_NEW_RULE"\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'withdraw',
+        'signup-city',
+        'the_new_rule',
+        '--why=settled too early',
+      ),
+    ).toBe(
+      'withdrew THE_NEW_RULE: settled too early\n' +
+        '  given as the_new_rule\n' +
+        '  its address still answers, withdrawn and why\n' +
+        'next: carry on\n',
+    );
+    const history = await ok(sb, 'history', 'unit#signup-city/finding/the-new-rule');
+    expect(history).toMatch(/^history of unit#signup-city\/finding\/THE_NEW_RULE\n/);
+    expect(history).toContain('part status, withdrawn: settled too early; before: stands\n');
+    await ok(
+      sb,
+      'note',
+      'add',
+      'signup-city',
+      '--what=The ruling is grounded',
+      '--ref=unit#signup-city/finding/the-new-rule',
+    );
+    const note = readUnitRecord(sb, 'signup-city/note/n1');
+    expect(note).toContain('ref: "unit#signup-city/finding/THE_NEW_RULE"\n');
+    expect(note).not.toContain('unit#signup-city/finding/the-new-rule');
+    expect(await ok(sb, 'refers', 'unit#signup-city/finding/the_new_rule')).toBe(
+      'what refers to unit#signup-city/finding/THE_NEW_RULE:\n  unit#signup-city/finding/MY_FINDING\n  unit#signup-city/note/n1\n',
+    );
+    for (const args of [
+      ['refers', 'unit#signup-city/finding/the new rule'],
+      ['refers', 'unit#signup-city/finding/the\u00a0new rule'],
+      ['refs-to', 'unit#signup-city/finding/the new rule'],
+    ]) {
+      expect(await ok(sb, ...args)).toBe(
+        'what refers to unit#signup-city/finding/THE_NEW_RULE:\n  unit#signup-city/finding/MY_FINDING\n  unit#signup-city/note/n1\n',
+      );
+    }
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/old-name',
+      'statement: "Legacy statement"\nreason: "the legacy reason"\nstatus: "stands"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    plantUnitRecord(
+      sb,
+      'signup-city/finding/A__B',
+      'statement: "Repeated underscore"\nreason: "the repeated reason"\nstatus: "stands"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    await ok(
+      sb,
+      'note',
+      'add',
+      'signup-city',
+      '--what=References both stored finding names',
+      '--ref=unit#signup-city/finding/old-name',
+      '--ref=unit#signup-city/finding/A__B',
+    );
+    const storedRefs = readUnitRecord(sb, 'signup-city/note/n2');
+    expect(storedRefs).toContain('ref: "unit#signup-city/finding/old-name"\n');
+    expect(storedRefs).toContain('ref: "unit#signup-city/finding/A__B"\n');
+    expect(storedRefs).not.toContain('OLD_NAME');
+    expect(storedRefs).not.toContain('unit#signup-city/finding/A_B');
+    await refused(
+      sb,
+      ['finding', 'settle', 'signup-city', 'My Finding', '--statement=Another', '--reason=duplicate'],
+      'refused: finding settle: MY_FINDING already exists in unit signup-city; replace it (ctx unit finding replace) or pick another name\n',
+    );
+    await refused(
+      sb,
+      ['finding', 'settle', 'signup-city', '!!!', '--statement=x', '--reason=y'],
+      'refused: finding settle: !!! is not a finding name; give a name with at least one letter or digit\n',
+    );
+  });
+
+  it('finding bad-name refusal for a name with no letter or digit reads the new advice on every path', async () => {
+    const sb = fresh('finding-bad-name');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    await ok(
+      sb,
+      'wait',
+      'on',
+      'signup-city',
+      '--on=human',
+      '--for=the ruling',
+      '--about=none',
+    );
+    const bad = (act: string): string =>
+      `refused: ${act}: !!! is not a finding name; give a name with at least one letter or digit\n`;
+    const cases: ReadonlyArray<{ args: string[]; act: string; stderr?: string }> = [
+      {
+        args: ['finding', 'settle', 'signup-city', '!!!', '--statement=x', '--reason=y'],
+        act: 'finding settle',
+      },
+      {
+        args: [
+          'finding',
+          'replace',
+          'signup-city',
+          '!!!',
+          '--replaces=OLD_RULE',
+          '--statement=x',
+          '--reason=y',
+        ],
+        act: 'finding replace',
+      },
+      {
+        args: [
+          'finding',
+          'replace',
+          'signup-city',
+          'NEW_RULE',
+          '--replaces=!!!',
+          '--statement=x',
+          '--reason=y',
+        ],
+        act: 'finding replace',
+      },
+      {
+        args: [
+          'finding',
+          'update',
+          'signup-city',
+          '!!!',
+          '--part=statement',
+          '--set=x',
+          '--changed=y',
+        ],
+        act: 'finding update',
+      },
+      {
+        args: ['finding', 'update', 'signup-city', '!!!', '--summary=x'],
+        act: 'finding update',
+      },
+      {
+        args: [
+          'finding',
+          'update',
+          'signup-city',
+          '!!!',
+          '--summary=x',
+          '--part=statement',
+          '--set=y',
+          '--changed=z',
+        ],
+        act: 'finding update',
+        stderr:
+          'refused, nothing landed: !!! is not a finding name; give a name with at least one letter or digit\n',
+      },
+      {
+        args: ['finding', 'withdraw', 'signup-city', '!!!', '--why=x'],
+        act: 'finding withdraw',
+      },
+      {
+        args: [
+          'wait',
+          'arrived',
+          'signup-city',
+          'w1',
+          '+',
+          'finding',
+          'settle',
+          'signup-city',
+          '!!!',
+          '--statement=x',
+          '--reason=y',
+        ],
+        act: 'finding settle',
+      },
+      {
+        args: ['finding', 'add', 'signup-city', '!!!', '--summary=x'],
+        act: 'finding settle',
+      },
+      {
+        args: ['finding', 'add', 'signup-city', 'NEW_RULE', '--supersedes=!!!', '--summary=x'],
+        act: 'finding replace',
+      },
+      {
+        args: ['finding', 'supersede', 'signup-city', '!!!', 'NEW_RULE', '--summary=x'],
+        act: 'finding replace',
+      },
+      {
+        args: ['finding', 'supersede', 'signup-city', 'OLD_RULE', '!!!', '--summary=x'],
+        act: 'finding replace',
+      },
+      {
+        args: ['finding', 'drop', 'signup-city', '!!!'],
+        act: 'finding withdraw',
+      },
+      {
+        args: ['note', 'add', 'signup-city', '--what=x', '--ref=unit#signup-city/finding/!!!'],
+        act: 'note add',
+      },
+    ];
+    const readings = [];
+    for (const c of cases) {
+      const r = await unit(sb, ...c.args);
+      readings.push({
+        args: c.args.join(' '),
+        code: r.code,
+        stdout: r.stdout,
+        stderr: r.stderr,
+      });
+    }
+    expect(readings).toEqual(
+      cases.map((c) => ({
+        args: c.args.join(' '),
+        code: 1,
+        stdout: '',
+        stderr: c.stderr ?? bad(c.act),
+      })),
     );
   });
 

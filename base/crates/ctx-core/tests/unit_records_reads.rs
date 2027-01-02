@@ -445,6 +445,38 @@ fn get_prints_a_findings_details_block_whole_and_json_carries_it() {
 }
 
 #[test]
+fn get_reaches_a_finding_by_another_spelling_and_answers_the_stored_address() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/MY_FINDING",
+        &record(
+            vec![
+                line_field("statement", &["A fact"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/finding/my-finding"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "unit#u/finding/MY_FINDING: A fact\n  status: stands\n  settled in: no scope\n"
+    );
+}
+
+#[test]
 fn search_reads_a_findings_details_and_rows_are_the_finding() {
     let mut f = Fake::new();
     f.record(
@@ -791,11 +823,14 @@ fn old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_
         "unit#u/lane/l1/report/ABSENT",
         "unit#u/lane/l2/report/ABSENT",
     ] {
+        let lane = if path.contains("/l1/") { "l1" } else { "l2" };
         let (job, _) = job_of(Job::RecordGet, &[path], &[]);
         let (line, code) = refused(&f, &job);
         assert_eq!(
             line,
-            format!("refused: get: {path} names nothing; check the address")
+            format!(
+                "refused: get: {path} names nothing; a lane report section address is unit#u/lane/{lane}/report/<SECTION>, a head the written report holds, and ctx unit get unit#u/lane/{lane} shows the brief, journal, and the report's sections (ctx unit lane report u {lane} writes the report)"
+            )
         );
         assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
     }
@@ -1179,7 +1214,7 @@ fn get_refuses_an_address_that_names_nothing_with_the_pinned_line() {
     let (line, code) = refused(&f, &job);
     assert_eq!(
         line,
-        "refused: get: unit#u/note/n404 names nothing; check the address"
+        "refused: get: unit#u/note/n404 names nothing; a note address is unit#u/note/<id>, with ctx unit load u listing the notes in front with their ids"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
 }
@@ -1444,6 +1479,51 @@ fn history_refuses_names_nothing_with_the_pinned_line() {
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
 }
 
+#[test]
+fn history_reaches_a_finding_by_another_spelling_and_answers_the_stored_address() {
+    let mut f = Fake::new();
+    let current = record(
+        vec![
+            line_field("statement", &["The new statement"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        2,
+    );
+    f.record("team-handbook/finding/HOLIDAY_DAYS", &current);
+    let old = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/1",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            1,
+            "2026-12-17T14:40:00.000000Z",
+            Change::Changed,
+            Some("the new statement"),
+            Some("statement"),
+            &old,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordHistory,
+        &["unit#team-handbook/finding/holiday-days"],
+        &[],
+    );
+    assert_eq!(
+        text_answer(&f, &job),
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 UTC part statement, changed: the new statement; before: A fact\n"
+    );
+}
+
 // ---------------------------------------------------------------- refers
 
 #[test]
@@ -1573,6 +1653,116 @@ fn refers_lists_referring_addresses_refuses_nothing_and_answers_json() {
         "refused: refers: unit#nope names nothing; check the address"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+#[test]
+fn refers_reaches_a_finding_by_another_spelling_and_matches_stored_pointers_in_another_spelling() {
+    let mut f = Fake::new();
+    f.record(
+        "team-handbook",
+        &record(
+            vec![
+                line_field("objective", &["Handbook"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-10T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &record(
+            vec![
+                line_field("statement", &["Each person has 25 days"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-10T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/note/n1",
+        &record(
+            vec![
+                line_field("text", &["The calendar shows leave"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#team-handbook/finding/HOLIDAY_DAYS"]),
+            ],
+            Some("2026-12-10T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/note/n2",
+        &record(
+            vec![
+                line_field("text", &["A stored pointer in another spelling"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#team-handbook/finding/holiday-days"]),
+            ],
+            Some("2026-12-10T09:03:00.000004Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordRefers,
+        &["unit#team-handbook/finding/holiday-days"],
+        &[],
+    );
+    assert_eq!(
+        text_answer(&f, &job),
+        "what refers to unit#team-handbook/finding/HOLIDAY_DAYS:\n  unit#team-handbook/note/n1\n  unit#team-handbook/note/n2\n"
+    );
+}
+
+#[test]
+fn refers_canonicalizes_a_finding_name_before_the_address_shape_gate() {
+    let mut f = Fake::new();
+    f.record(
+        "team-handbook",
+        &record(
+            vec![
+                line_field("objective", &["Handbook"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-10T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &record(
+            vec![
+                line_field("statement", &["Each person has 25 days"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-10T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/note/n1",
+        &record(
+            vec![
+                line_field("text", &["The calendar shows leave"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#team-handbook/finding/HOLIDAY_DAYS"]),
+            ],
+            Some("2026-12-10T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    for spelling in [
+        "unit#team-handbook/finding/holiday days",
+        "unit#team-handbook/finding/holiday\u{a0}days",
+    ] {
+        let (job, _) = job_of(Job::RecordRefers, &[spelling], &[]);
+        assert_eq!(
+            text_answer(&f, &job),
+            "what refers to unit#team-handbook/finding/HOLIDAY_DAYS:\n  unit#team-handbook/note/n1\n",
+            "refers by {spelling:?}"
+        );
+    }
 }
 
 fn scope_fake() -> Fake {
@@ -2831,7 +3021,7 @@ fn get_refuses_a_lane_report_section_the_report_does_not_hold_in_text_and_json()
         let (line, code) = refused(&f, &job);
         assert_eq!(
             line,
-            "refused: get: unit#u/lane/l1/report/NO_SUCH names nothing; check the address"
+            "refused: get: unit#u/lane/l1/report/NO_SUCH names nothing; a lane report section address is unit#u/lane/l1/report/<SECTION>, a head the written report holds, and ctx unit get unit#u/lane/l1 shows the brief, journal, and the report's sections (ctx unit lane report u l1 writes the report)"
         );
         assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
     }
@@ -3125,7 +3315,7 @@ fn unwritten_lane_report_refuses_named_error_in_get_json_history_and_old_paths()
     let (line, code) = refused(&f, &job);
     assert_eq!(
         line,
-        "refused: get: unit#garden/lane/silent-lane/report/RESULT names nothing; check the address",
+        "refused: get: unit#garden/lane/silent-lane/report/RESULT names nothing; a lane report section address is unit#garden/lane/silent-lane/report/<SECTION>, a head the written report holds, and ctx unit get unit#garden/lane/silent-lane shows the brief, journal, and the report's sections (ctx unit lane report garden silent-lane writes the report)",
         "section of an unwritten report"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
@@ -3138,7 +3328,7 @@ fn unwritten_lane_report_refuses_named_error_in_get_json_history_and_old_paths()
     let (line, code) = refused(&f, &job);
     assert_eq!(
         line,
-        "refused: get: unit#garden/lane/read-datasheet/report/NO_SUCH names nothing; check the address"
+        "refused: get: unit#garden/lane/read-datasheet/report/NO_SUCH names nothing; a lane report section address is unit#garden/lane/read-datasheet/report/<SECTION>, a head the written report holds, and ctx unit get unit#garden/lane/read-datasheet shows the brief, journal, and the report's sections (ctx unit lane report garden read-datasheet writes the report)"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
     // A written report still answers its section.

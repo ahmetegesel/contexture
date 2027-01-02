@@ -197,7 +197,7 @@ describe.concurrent('ctx rhythm remove: the workspace copy out of use and the sh
     expect([missing.code, missing.stdout, missing.stderr]).toEqual([
       1,
       '',
-      "refused: rhythm remove: nosuch names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list)\n",
+      "refused: rhythm remove: nosuch names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list shows the copies), write one with ctx rhythm write nosuch < rhythm.txt, and ctx rhythm show nosuch reads any copy\n",
     ]);
   });
 });

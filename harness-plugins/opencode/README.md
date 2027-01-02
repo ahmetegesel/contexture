@@ -425,7 +425,7 @@ workspace sets 57.5 percent, so the line at a 1,000,000 window is 575,000. The
 replay is measured in bytes at build and restore and converted at
 `charsPerToken` (3.74 for this record). The room is the usable window less the
 non-replay prefix at 4 characters per token and less the reserve; the prefix is
-`prefixBytes` (56,649 by default) plus the last placed block's bytes. A reading
+`prefixBytes` (72,084 by default) plus the last placed block's bytes. A reading
 above a quarter of the room gets one advice at the next idle, re-armed below the
 quarter; a replay at half the room gets one plain warning and a double mark in
 the meter. The footer meter appends `rec <tokens>/<room>` with a ten cell bar and
@@ -458,7 +458,7 @@ reads this file for a setting.
 | `weightWindowTokens` | a named test room for the weight (0 = the model's own window) |
 | `charsPerToken` | the replay's measured density (default 3.74) |
 | `nativeLineTokens` | OpenCode's own compaction line; 0 derives OpenCode's default, 15 percent of the window and at least 16,000 tokens free |
-| `prefixBytes` | the non-replay prefix the room subtracts (default 56,649), before the block's bytes |
+| `prefixBytes` | the non-replay prefix the room subtracts (default 72,084), before the block's bytes |
 | `handoffSteps` | model steps allowed between the order and the handoff tool (default 24) |
 | `handoffTries` | idle retries of the order before the native fallback |
 | `handoffOutputTokens` | the handoff request's output bound |

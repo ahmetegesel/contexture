@@ -165,7 +165,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
                 unit_text::begin_bad_part_of(addr),
             );
         };
-        if let Err(d) = check_address_ref(
+        let canon = match check_address_ref(
             data,
             addr,
             function,
@@ -173,9 +173,10 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
             b"--part-of",
             unit_text::NEXT_PART_OF_FLAG,
         ) {
-            return d;
-        }
-        part_of_addr = Some(addr.to_vec());
+            Ok(c) => c,
+            Err(d) => return d,
+        };
+        part_of_addr = Some(canon);
         master_scope = Some((master, scope));
     }
     let stamp = match resolve_stamp(job, data, function, act) {
@@ -873,7 +874,7 @@ fn unit_part_actions(
                     None => return Err(missing()),
                 }
             };
-            check_address_ref(
+            let stored = check_address_ref(
                 data,
                 &resolved,
                 function,
@@ -882,7 +883,7 @@ fn unit_part_actions(
                 unit_text::NEXT_SET_SCOPE,
             )?;
             Ok((
-                vec![Action::Set(b"part_of".to_vec(), resolved)],
+                vec![Action::Set(b"part_of".to_vec(), stored)],
                 refs_unchanged,
             ))
         }
@@ -919,7 +920,7 @@ fn unit_part_actions(
                             unit_text::update_ref_units_ring(unit),
                         ));
                     }
-                    check_address_ref(
+                    let canon = check_address_ref(
                         data,
                         &one,
                         function,
@@ -927,7 +928,7 @@ fn unit_part_actions(
                         b"--set",
                         unit_text::NEXT_SET_UNIT,
                     )?;
-                    full.push(one);
+                    full.push(canon);
                 }
             }
             let mut actions = vec![Action::Unset(b"ref_units".to_vec())];

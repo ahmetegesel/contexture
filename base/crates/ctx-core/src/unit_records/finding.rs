@@ -14,11 +14,12 @@ use crate::unit_records::update::{
     apply_text_form, granular_of, parse_update, refs_value, UpdateForm,
 };
 use crate::unit_records::{
-    builtin_refs, check_address_ref, display_list, display_scopes, entry_address, finding_address,
-    hook_scope_in_hand, in_hand, load_prefix, need_decl, need_unit_ctx, need_value, note_address,
-    parsed, plan_fields, plan_granular, record_answer, record_name, record_unit_op, referrers,
-    referrers_ensure, refuse_text, resolve_one_scope, scope_address, scope_label,
-    scope_part_of_missing, scopes_from_data, split_csv, InHand, PlanBase, ScopeRec,
+    builtin_refs, check_address_ref, display_list, display_scopes, entry_address,
+    existing_finding_name, existing_finding_name_quiet, finding_address, hook_scope_in_hand,
+    in_hand, load_prefix, need_decl, need_unit_ctx, need_value, note_address, parsed, plan_fields,
+    plan_granular, record_answer, record_name, record_unit_op, referrers, referrers_ensure,
+    refuse_text, resolve_one_scope, scope_address, scope_label, scope_part_of_missing,
+    scopes_from_data, split_csv, InHand, PlanBase, ScopeRec,
 };
 use crate::wire::unit_text;
 
@@ -34,11 +35,32 @@ fn done(plans: Vec<RecordPlan>, hooks: Vec<HookTell>) -> Decision {
     })
 }
 
-fn finding_name_ok(name: &[u8]) -> bool {
-    !name.is_empty()
-        && name
-            .iter()
-            .all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+/// The stored name of a finding from any given spelling: plain ASCII letters are upper-cased,
+/// every maximal run of bytes that are neither ASCII letters nor ASCII digits becomes one
+/// underscore, leading and trailing underscores are dropped, and `None` when nothing remains.
+pub fn stored_finding_name(given: &[u8]) -> Option<Vec<u8>> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut separator = false;
+    for &c in given {
+        if c.is_ascii_alphanumeric() {
+            if separator && !out.is_empty() {
+                out.push(b'_');
+            }
+            separator = false;
+            out.push(c.to_ascii_uppercase());
+        } else {
+            separator = true;
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+fn given_when_differs<'a>(stored: &[u8], given: &'a [u8]) -> Option<&'a [u8]> {
+    (given != stored).then_some(given)
 }
 
 fn raw_digests(job: &RecordJob) -> Vec<Vec<u8>> {
@@ -516,13 +538,13 @@ fn settle_decide_impl(
         Ok(u) => u,
         Err(d) => return d,
     };
-    let name = job.operand(1).unwrap_or(b"").to_vec();
-    let replaced = if replace {
+    let given = job.operand(1).unwrap_or(b"").to_vec();
+    let raw_replaced = if replace {
         raw_replaces(job)
     } else {
         Vec::new()
     };
-    if replace && replaced.is_empty() {
+    if replace && raw_replaced.is_empty() {
         return refuse_text(
             function,
             ERR_INVALID_ARGUMENT,
@@ -533,13 +555,13 @@ fn settle_decide_impl(
         Ok(c) => c,
         Err(d) => return d,
     };
-    if !finding_name_ok(&name) {
+    let Some(name) = stored_finding_name(&given) else {
         return refuse_text(
             function,
             ERR_INVALID_ARGUMENT,
-            unit_text::finding_bad_name(act, &name),
+            unit_text::finding_bad_name(act, &given),
         );
-    }
+    };
     let key = record_name(&[&unit, b"finding", &name]);
     match need_value(data, &key, function) {
         Err(d) => return d,
@@ -600,20 +622,28 @@ fn settle_decide_impl(
             Ok(v) => v,
             Err(d) => return d,
         };
+    let mut replaced: Vec<Vec<u8>> = Vec::new();
     if replace {
-        for old in &replaced {
-            let okey = record_name(&[&unit, b"finding", old]);
-            match need_value(data, &okey, function) {
-                Err(d) => return d,
+        for old in &raw_replaced {
+            let stored = match existing_finding_name(data, &unit, old, function) {
+                Ok(Some(s)) => s,
                 Ok(None) => {
+                    let Some(stored) = stored_finding_name(old) else {
+                        return refuse_text(
+                            function,
+                            ERR_INVALID_ARGUMENT,
+                            unit_text::finding_bad_name(act, old),
+                        );
+                    };
                     return refuse_text(
                         function,
                         ERR_ENTITY_NOT_FOUND,
-                        unit_text::finding_replace_missing_name(old, &unit),
-                    )
+                        unit_text::finding_replace_missing_name(&stored, &unit),
+                    );
                 }
-                Ok(Some(_)) => {}
-            }
+                Err(d) => return d,
+            };
+            replaced.push(stored);
         }
     }
     let mut refs = Vec::new();
@@ -621,10 +651,12 @@ fn settle_decide_impl(
         if raw.is_empty() {
             continue;
         }
-        if let Err(d) = check_address_ref(data, raw, function, act, b"--ref", unit_text::NEXT_REF) {
-            return d;
-        }
-        refs.push(raw.to_vec());
+        let canon = match check_address_ref(data, raw, function, act, b"--ref", unit_text::NEXT_REF)
+        {
+            Ok(c) => c,
+            Err(d) => return d,
+        };
+        refs.push(canon);
     }
     let stamp = match resolve_stamp(job, data, function, act) {
         Ok(s) => s,
@@ -717,7 +749,8 @@ pub fn answer_finding_settle(
         unit_text::ACT_FINDING_SETTLE,
     )
     .ok()?;
-    let name = job.operand(1)?.to_vec();
+    let given = job.operand(1)?.to_vec();
+    let name = stored_finding_name(&given)?;
     let gate = crate::unit_records::scope::stamp_gate(
         job,
         data,
@@ -725,7 +758,17 @@ pub fn answer_finding_settle(
         unit_text::ACT_FINDING_SETTLE,
     )
     .ok()?;
-    let out = build_settle_answer(job, data, plan, &unit, &name, false, None, gate.as_deref())?;
+    let out = build_settle_answer(
+        job,
+        data,
+        plan,
+        &unit,
+        &name,
+        &given,
+        false,
+        None,
+        gate.as_deref(),
+    )?;
     let _ = Function::RecordFindingSettle;
     Some(record_answer(
         Function::RecordFindingSettle,
@@ -742,6 +785,7 @@ pub(crate) fn build_settle_answer(
     _plan: &Plan,
     unit: &[u8],
     name: &[u8],
+    given: &[u8],
     replace: bool,
     replaced_override: Option<&[Vec<u8>]>,
     gate: Option<&[u8]>,
@@ -811,12 +855,20 @@ pub(crate) fn build_settle_answer(
     if replace {
         let replaced: Vec<Vec<u8>> = match replaced_override {
             Some(r) => r.to_vec(),
-            None => raw_replaces(job),
+            None => raw_replaces(job)
+                .iter()
+                .map(|old| {
+                    existing_finding_name_quiet(data, unit, old)
+                        .or_else(|| stored_finding_name(old))
+                        .unwrap_or_else(|| old.clone())
+                })
+                .collect(),
         };
         Some(unit_text::finding_replace_answer(
             name,
             &replaced,
             &statement,
+            given_when_differs(name, given),
             settled_name.as_deref(),
             filled,
             turned,
@@ -826,6 +878,7 @@ pub(crate) fn build_settle_answer(
         Some(unit_text::finding_settle_answer(
             name,
             &statement,
+            given_when_differs(name, given),
             settled_name.as_deref(),
             filled,
             turned,
@@ -887,7 +940,8 @@ pub fn answer_finding_replace(
         unit_text::ACT_FINDING_REPLACE,
     )
     .ok()?;
-    let name = job.operand(1)?.to_vec();
+    let given = job.operand(1)?.to_vec();
+    let name = stored_finding_name(&given)?;
     let gate = crate::unit_records::scope::stamp_gate(
         job,
         data,
@@ -895,7 +949,17 @@ pub fn answer_finding_replace(
         unit_text::ACT_FINDING_REPLACE,
     )
     .ok()?;
-    let out = build_settle_answer(job, data, plan, &unit, &name, true, None, gate.as_deref())?;
+    let out = build_settle_answer(
+        job,
+        data,
+        plan,
+        &unit,
+        &name,
+        &given,
+        true,
+        None,
+        gate.as_deref(),
+    )?;
     Some(record_answer(
         Function::RecordFindingReplace,
         out,
@@ -930,14 +994,14 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
             );
         }
     };
-    let name = job.operand(1).unwrap_or(b"").to_vec();
-    if !finding_name_ok(&name) {
+    let given = job.operand(1).unwrap_or(b"").to_vec();
+    let Some(name) = stored_finding_name(&given) else {
         return refuse_text(
             function,
             ERR_INVALID_ARGUMENT,
-            unit_text::finding_bad_name(act, &name),
+            unit_text::finding_bad_name(act, &given),
         );
-    }
+    };
     let ctx = match need_unit_ctx(data, &unit, function, act) {
         Ok(c) => c,
         Err(d) => return d,
@@ -1094,7 +1158,8 @@ pub fn answer_finding_withdraw(
         unit_text::ACT_FINDING_WITHDRAW,
     )
     .ok()?;
-    let name = job.operand(1)?.to_vec();
+    let given = job.operand(1)?.to_vec();
+    let name = stored_finding_name(&given)?;
     let why: &[u8] = job
         .flag(b"why")
         .filter(|v| !v.is_empty())
@@ -1140,7 +1205,13 @@ pub fn answer_finding_withdraw(
         unit_text::ACT_FINDING_WITHDRAW,
     )
     .ok()?;
-    let out = unit_text::finding_withdraw_answer(&name, why, &come_back, gate.as_deref());
+    let out = unit_text::finding_withdraw_answer(
+        &name,
+        why,
+        &come_back,
+        given_when_differs(&name, &given),
+        gate.as_deref(),
+    );
     Some(record_answer(
         Function::RecordFindingWithdraw,
         out,
@@ -1196,14 +1267,14 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let name = job.operand(1).unwrap_or(b"").to_vec();
-    if !finding_name_ok(&name) {
+    let given = job.operand(1).unwrap_or(b"").to_vec();
+    let Some(name) = stored_finding_name(&given) else {
         return refuse_text(
             function,
             ERR_INVALID_ARGUMENT,
-            unit_text::finding_bad_name(act, &name),
+            unit_text::finding_bad_name(act, &given),
         );
-    }
+    };
     let ctx = match need_unit_ctx(data, &unit, function, act) {
         Ok(c) => c,
         Err(d) => return d,
@@ -1256,24 +1327,24 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
             .flag(b"summary")
             .filter(|v| !v.is_empty())
             .map(<[u8]>::to_vec);
-        let refs_flag = job.flag_values(b"ref");
-        let refs: Vec<Vec<u8>> = refs_flag
-            .iter()
-            .filter(|v| !v.is_empty())
-            .map(|v| v.to_vec())
-            .collect();
+        let mut refs: Vec<Vec<u8>> = Vec::new();
+        for r in job.flag_values(b"ref") {
+            if r.is_empty() {
+                continue;
+            }
+            let canon =
+                match check_address_ref(data, r, function, act, b"--ref", unit_text::NEXT_REF) {
+                    Ok(c) => c,
+                    Err(d) => return d,
+                };
+            refs.push(canon);
+        }
         if summary.is_none() && refs.is_empty() {
             return refuse_text(
                 function,
                 ERR_INVALID_ARGUMENT,
                 unit_text::update_no_part(act),
             );
-        }
-        for r in &refs {
-            if let Err(d) = check_address_ref(data, r, function, act, b"--ref", unit_text::NEXT_REF)
-            {
-                return d;
-            }
         }
         if let Err(d) = referrers_ensure(data, function, act) {
             return d;
@@ -1690,14 +1761,14 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
         Ok(u) => u,
         Err(d) => return d,
     };
-    let name = base.operand(1).unwrap_or(b"").to_vec();
-    if !finding_name_ok(&name) {
+    let given = base.operand(1).unwrap_or(b"").to_vec();
+    let Some(name) = stored_finding_name(&given) else {
         return refuse_text(
             function,
             ERR_INVALID_ARGUMENT,
-            unit_text::finding_bad_name(act, &name),
+            unit_text::finding_bad_name(act, &given),
         );
-    }
+    };
     let ctx = match need_unit_ctx(data, &unit, function, act) {
         Ok(c) => c,
         Err(d) => return d,
@@ -2019,7 +2090,8 @@ pub fn answer_finding_update_join(
     let function = Function::RecordFindingUpdate;
     let act: &[u8] = unit_text::ACT_FINDING_UPDATE;
     let unit = record_unit_op(base, function, act).ok()?;
-    let name = base.operand(1)?.to_vec();
+    let given = base.operand(1)?.to_vec();
+    let name = stored_finding_name(&given)?;
     let key = record_name(&[&unit, b"finding", &name]);
     let old_bytes = value_of(data, &key)?;
     let old_rec = crate::store_text::parse(&old_bytes).ok()?;
@@ -2031,6 +2103,7 @@ pub fn answer_finding_update_join(
     let declared = need_decl(data, b"unit", &[b"unit", b"finding"], function, act).ok()?;
     let address = finding_address(&unit, &name);
     let refs = referrers(data, &address);
+    let shown_given = given_when_differs(&name, &given);
     let unchanged = plan.put(&crate::contract::Key::new(key.clone())).is_none();
     let mut out = Vec::new();
     for a in &j.acts {
@@ -2052,13 +2125,27 @@ pub fn answer_finding_update_join(
             ),
         };
         let answer = if unchanged {
-            unit_text::update_answer_unchanged(
-                &address, spec.part, &before, &after, &refs, false, None,
+            unit_text::finding_update_answer_unchanged(
+                &address,
+                spec.part,
+                &before,
+                &after,
+                &refs,
+                None,
+                shown_given,
             )
         } else if spec.reason.not_said() {
-            unit_text::update_answer_not_said(&address, spec.part, &before, &after, &refs, None)
+            unit_text::finding_update_answer_not_said(
+                &address,
+                spec.part,
+                &before,
+                &after,
+                &refs,
+                None,
+                shown_given,
+            )
         } else {
-            unit_text::update_answer(
+            unit_text::finding_update_answer(
                 &address,
                 spec.part,
                 spec.reason.wrong(),
@@ -2068,6 +2155,7 @@ pub fn answer_finding_update_join(
                 &refs,
                 None,
                 None,
+                shown_given,
             )
         };
         out.extend_from_slice(&answer);
@@ -2097,7 +2185,8 @@ pub fn answer_finding_update(
     let function = Function::RecordFindingUpdate;
     let act: &[u8] = unit_text::ACT_FINDING_UPDATE;
     let unit = record_unit_op(job, function, act).ok()?;
-    let name = job.operand(1)?.to_vec();
+    let given = job.operand(1)?.to_vec();
+    let name = stored_finding_name(&given)?;
     let key = record_name(&[&unit, b"finding", &name]);
     let old_bytes = value_of(data, &key)?;
     let old_rec = crate::store_text::parse(&old_bytes).ok()?;
@@ -2109,6 +2198,7 @@ pub fn answer_finding_update(
     let declared = need_decl(data, b"unit", &[b"unit", b"finding"], function, act).ok()?;
     let address = finding_address(&unit, &name);
     let refs = referrers(data, &address);
+    let shown_given = given_when_differs(&name, &given);
     let gate =
         crate::unit_records::scope::stamp_gate(job, data, Function::RecordFindingUpdate, act)
             .ok()?;
@@ -2134,23 +2224,24 @@ pub fn answer_finding_update(
             )
         };
         let out = if unchanged {
-            unit_text::update_answer_unchanged(
+            unit_text::finding_update_answer_unchanged(
                 &address,
                 part,
                 &before,
                 &after,
                 &refs,
-                false,
                 gate.as_deref(),
+                shown_given,
             )
         } else {
-            unit_text::update_answer_not_said(
+            unit_text::finding_update_answer_not_said(
                 &address,
                 part,
                 &before,
                 &after,
                 &refs,
                 gate.as_deref(),
+                shown_given,
             )
         };
         return Some(record_answer(function, out, Vec::new()));
@@ -2172,26 +2263,27 @@ pub fn answer_finding_update(
         ),
     };
     let out = if unchanged {
-        unit_text::update_answer_unchanged(
+        unit_text::finding_update_answer_unchanged(
             &address,
             spec.part,
             &before,
             &after,
             &refs,
-            false,
             gate.as_deref(),
+            shown_given,
         )
     } else if spec.reason.not_said() {
-        unit_text::update_answer_not_said(
+        unit_text::finding_update_answer_not_said(
             &address,
             spec.part,
             &before,
             &after,
             &refs,
             gate.as_deref(),
+            shown_given,
         )
     } else {
-        unit_text::update_answer(
+        unit_text::finding_update_answer(
             &address,
             spec.part,
             spec.reason.wrong(),
@@ -2201,6 +2293,7 @@ pub fn answer_finding_update(
             &refs,
             None,
             gate.as_deref(),
+            shown_given,
         )
     };
     Some(record_answer(function, out, Vec::new()))

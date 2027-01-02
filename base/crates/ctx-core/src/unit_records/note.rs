@@ -135,7 +135,7 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_ENTITY_NOT_FOUND,
-                    unit_text::note_add_puts_right_missing(raw),
+                    unit_text::note_add_puts_right_missing(raw, &unit),
                 )
             }
             Err(d) => return d,
@@ -147,7 +147,7 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
             return refuse_text(
                 function,
                 ERR_ENTITY_NOT_FOUND,
-                unit_text::note_add_puts_right_missing(raw),
+                unit_text::note_add_puts_right_missing(raw, &unit),
             );
         };
         let rec = match parsed(&bytes, function, act) {
@@ -166,10 +166,11 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
         if r.is_empty() {
             continue;
         }
-        if let Err(d) = check_address_ref(data, r, function, act, b"--ref", unit_text::NEXT_REF) {
-            return d;
-        }
-        refs.push(r.to_vec());
+        let canon = match check_address_ref(data, r, function, act, b"--ref", unit_text::NEXT_REF) {
+            Ok(c) => c,
+            Err(d) => return d,
+        };
+        refs.push(canon);
     }
     let stamp = match resolve_stamp(job, data, function, act) {
         Ok(s) => s,
