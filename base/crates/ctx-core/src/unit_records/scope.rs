@@ -421,10 +421,11 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
     }
     let mut refs = Vec::new();
     for r in job.flag_values(b"ref") {
-        if let Err(d) = check_address_ref(data, r, function, act, b"--ref", unit_text::NEXT_REF) {
-            return d;
-        }
-        refs.push(r.to_vec());
+        let canon = match check_address_ref(data, r, function, act, b"--ref", unit_text::NEXT_REF) {
+            Ok(c) => c,
+            Err(d) => return d,
+        };
+        refs.push(canon);
     }
     let stamp = match resolve_stamp(job, data, function, act) {
         Ok(s) => s,
@@ -2306,7 +2307,7 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
             .map(<[u8]>::to_vec);
         let mut refs: Vec<Vec<u8>> = Vec::new();
         for r in begin_job.flag_values(b"ref") {
-            if let Err(d) = check_address_ref(
+            let canon = match check_address_ref(
                 data,
                 r,
                 Function::RecordScopeBegin,
@@ -2314,9 +2315,10 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
                 b"--ref",
                 unit_text::NEXT_REF,
             ) {
-                return d;
-            }
-            refs.push(r.to_vec());
+                Ok(c) => c,
+                Err(d) => return d,
+            };
+            refs.push(canon);
         }
         let mut actions = vec![
             Action::Set(b"title".to_vec(), scope.clone()),

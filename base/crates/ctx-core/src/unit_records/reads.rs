@@ -13,9 +13,9 @@ use crate::store_rule::search::ExactMatcher;
 use crate::store_text::{self, Decl, Field, Record, Shape, ERR_SCHEMA_VIOLATION};
 use crate::text::{jbool, jstr};
 use crate::unit_records::{
-    load_prefix, load_unit, need_decl, need_prefix, need_value, parse_brief, parse_plan,
-    parse_report, parse_stamp, parsed, record_answer, record_name, refuse_text, scope_label,
-    BriefLine, KeyedRecord, ScopeRec,
+    canonical_ref_form, finding_name_candidates, load_prefix, load_unit, need_decl, need_prefix,
+    need_value, parse_brief, parse_plan, parse_report, parse_stamp, parsed, record_answer,
+    record_name, refuse_text, scope_label, stored_finding_name, BriefLine, KeyedRecord, ScopeRec,
 };
 use crate::wire::load_text as lt;
 use crate::wire::reads_text as rt;
@@ -155,6 +155,72 @@ fn brief_section_key(raw: &[u8]) -> Option<&'static [u8]> {
     }
 }
 
+/// The unit and raw finding segment of an address shaped `[unit#]<unit>/finding/<segment>`.
+fn finding_raw_segment(raw: &[u8]) -> Option<(Vec<u8>, &[u8])> {
+    let path = match raw.strip_prefix(b"unit#") {
+        Some(rest) if !rest.is_empty() => rest,
+        Some(_) => return None,
+        None => {
+            if raw.contains(&b'#') {
+                return None;
+            }
+            raw
+        }
+    };
+    let segs: Vec<&[u8]> = path.split(|&c| c == b'/').collect();
+    match segs.as_slice() {
+        [unit, b"finding", name] if !unit.is_empty() && !name.is_empty() => {
+            Some(((*unit).to_vec(), *name))
+        }
+        _ => None,
+    }
+}
+
+/// Resolve an address whose raw spelling holds a finding segment through the one resolution
+/// order: the exact stored key when that record exists, else the stored form the one rule turns
+/// it into, else the storage renaming rule's spelling when that record exists. The last answers
+/// existing stored legacy spellings while new spellings resolve to the stored form.
+fn resolve_finding_target(
+    data: &Data,
+    raw: &[u8],
+    function: Function,
+) -> Result<Option<Target>, Decision> {
+    let Some((unit, seg)) = finding_raw_segment(raw) else {
+        return Ok(None);
+    };
+    for cand in finding_name_candidates(&unit, seg) {
+        let key = record_name(&[&unit, b"finding", &cand]);
+        if read_raw_record(data, &key, function)?.is_some() {
+            let address = record_address(&key);
+            return Ok(Some(Target {
+                raw: raw.to_vec(),
+                address,
+                unit,
+                key,
+                kind: TargetKind::Finding,
+                lane: None,
+                id: cand,
+                section: None,
+            }));
+        }
+    }
+    let Some(stored) = stored_finding_name(seg) else {
+        return Ok(None);
+    };
+    let key = record_name(&[&unit, b"finding", &stored]);
+    let address = record_address(&key);
+    Ok(Some(Target {
+        raw: raw.to_vec(),
+        address,
+        unit,
+        key,
+        kind: TargetKind::Finding,
+        lane: None,
+        id: stored,
+        section: None,
+    }))
+}
+
 fn parse_target(raw: &[u8]) -> Option<Target> {
     if raw.is_empty() {
         return None;
@@ -206,6 +272,12 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
             if rest.starts_with(b"opaque-") {
                 segs[4] = rest.to_vec();
             }
+        }
+    }
+    // A finding's segment is taken as given and resolved into its stored name.
+    if segs.len() == 3 && segs.get(1).map(Vec::as_slice) == Some(b"finding") {
+        if let Some(name) = segs.get_mut(2) {
+            *name = stored_finding_name(name)?;
         }
     }
     // The one renaming rule applies to every asked name, lane journal slugs among them: an old
@@ -1180,7 +1252,11 @@ fn build_get(job: &RecordJob, data: &Data) -> Result<GetBuilt, Decision> {
     }
     let mut items = Vec::new();
     for raw in &job.operands {
-        let Some(target) = parse_target(raw) else {
+        let target = match resolve_finding_target(data, raw, GET)? {
+            Some(t) => Some(t),
+            None => parse_target(raw),
+        };
+        let Some(target) = target else {
             if let Some(key) = old_document_address(raw) {
                 if need_value(data, &key, GET)?.is_some() {
                     return Err(refuse(
@@ -1565,7 +1641,11 @@ fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision>
             rt::history_other_owner(raw, owner),
         ));
     }
-    let Some(target) = parse_target(raw) else {
+    let target = match resolve_finding_target(data, raw, HISTORY)? {
+        Some(t) => Some(t),
+        None => parse_target(raw),
+    };
+    let Some(target) = target else {
         if let Some(key) = old_document_address(raw) {
             if need_value(data, &key, HISTORY)?.is_some() {
                 return Err(refuse(
@@ -2108,7 +2188,9 @@ fn want_ref(r: &[u8], target: &[u8]) -> bool {
     if target.starts_with(b"file#") && r.starts_with(&[target, b"#"].concat()) {
         return true;
     }
-    r == target || r.starts_with(&[target, b"/"].concat())
+    r == target
+        || r.starts_with(&[target, b"/"].concat())
+        || canonical_ref_form(r) == canonical_ref_form(target)
 }
 
 fn key_container_id(unit: &[u8], key: &[u8]) -> (&'static [u8], Vec<u8>) {
@@ -2177,20 +2259,42 @@ struct RefersBuilt {
 
 fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
     let raw = job.operand(0).unwrap_or(b"");
-    let Some(full) = crate::unit_records::parse_address(raw) else {
-        return Err(refuse(
-            REFERS,
-            ERR_ENTITY_NOT_FOUND,
-            rt::refers_names_nothing(raw),
-        ));
-    };
     let all = job.has_flag(b"all");
     let json = job.json || job.has_flag(b"json");
+    // A finding address resolves through the one order before the address shape gate so every
+    // spelling that turns into an existing stored name, blanks among them, refers.
+    let finding_first = if raw.starts_with(b"unit#") {
+        resolve_finding_target(data, raw, REFERS)?
+    } else {
+        None
+    };
+    let owner: Vec<u8>;
+    let target: Option<Target>;
+    let mut canonical = raw.to_vec();
+    if let Some(t) = finding_first {
+        owner = b"unit".to_vec();
+        target = Some(t);
+    } else {
+        let Some(full) = crate::unit_records::parse_address(raw) else {
+            return Err(refuse(
+                REFERS,
+                ERR_ENTITY_NOT_FOUND,
+                rt::refers_names_nothing(raw),
+            ));
+        };
+        owner = full.owner;
+        target = if owner == b"unit" {
+            match resolve_finding_target(data, raw, REFERS)? {
+                Some(t) => Some(t),
+                None => parse_target(raw),
+            }
+        } else {
+            None
+        };
+    }
     // The target must name something; a unit target answers under its canonical address while
     // matching stored references written in either the old or the canonical spelling.
-    let mut canonical = raw.to_vec();
-    if full.owner == b"unit" {
-        let target = parse_target(raw);
+    if owner == b"unit" {
         let Some(target) = target else {
             if let Some(key) = old_document_address(raw) {
                 if need_value(data, &key, REFERS)?.is_some() {
@@ -2256,7 +2360,7 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
         .strip_prefix(b"unit#")
         .unwrap_or(&canonical)
         .to_vec();
-    let is_unit_target = full.owner == b"unit" && !canonical_path.contains(&b'/');
+    let is_unit_target = owner == b"unit" && !canonical_path.contains(&b'/');
     let mut text_addresses: Vec<Vec<u8>> = Vec::new();
     let mut unit_referrers: Vec<Vec<u8>> = Vec::new();
     let mut rows: Vec<rt::RefRow> = Vec::new();
@@ -2334,7 +2438,7 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
         }
     }
     if rows.is_empty() && unit_referrers.is_empty() {
-        let closed_unit = if !all && full.owner == b"unit" {
+        let closed_unit = if !all && owner == b"unit" {
             let unit_part = canonical_path
                 .split(|&c| c == b'/')
                 .next()

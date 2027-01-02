@@ -300,10 +300,11 @@ fn record_update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Ou
             flags: new_flags,
         });
     }
-    let key = cat(&[&unit, b"/finding/", &name]);
+    let stored = ctx_core::unit_records::stored_finding_name(&name).unwrap_or_else(|| name.clone());
+    let key = cat(&[&unit, b"/finding/", &stored]);
     let render = || {
         let rec = alias::read_record(inputs, &key).unwrap_or_default();
-        alias::finding_answer_json(&unit, &name, &rec)
+        alias::finding_answer_json(&unit, &stored, &name, &rec)
     };
     if acts.len() >= 2 {
         let mut base_flags: Vec<ctx_core::job::RecordFlag> = Vec::new();
@@ -461,9 +462,6 @@ fn alias_add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output
         line(b"finding add: error: missing finding name", sink);
         return 1;
     }
-    if let Some(rc) = valid_name(&name, sink) {
-        return rc;
-    }
     if f.summary.is_empty() {
         line(
             b"finding add: error: missing required --summary parameter",
@@ -497,10 +495,12 @@ fn alias_add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output
         ))
     };
     if f.json {
-        let key = cat(&[unit, b"/finding/", &name]);
+        let stored =
+            ctx_core::unit_records::stored_finding_name(&name).unwrap_or_else(|| name.clone());
+        let key = cat(&[unit, b"/finding/", &stored]);
         let render = || {
             let rec = alias::read_record(inputs, &key).unwrap_or_default();
-            alias::finding_answer_json(unit, &name, &rec)
+            alias::finding_answer_json(unit, &stored, &name, &rec)
         };
         alias::run_json(inputs, &job, render, sink)
     } else {
@@ -562,10 +562,13 @@ fn alias_supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut 
         false,
     ));
     if f.json {
-        let key = cat(&[unit, b"/finding/", new_name]);
+        let stored_new = ctx_core::unit_records::stored_finding_name(new_name)
+            .unwrap_or_else(|| new_name.clone());
+        let stored_old = resolved_finding_name(inputs, unit, old_name);
+        let key = cat(&[unit, b"/finding/", &stored_new]);
         let render = || {
             let rec = alias::read_record(inputs, &key).unwrap_or_default();
-            alias::finding_supersede_json(unit, old_name, new_name, &rec)
+            alias::finding_supersede_json(unit, &stored_old, &stored_new, new_name, &rec)
         };
         alias::run_json(inputs, &job, render, sink)
     } else {
@@ -606,7 +609,9 @@ fn alias_drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         false,
     ));
     if f.json {
-        let json_body = alias::finding_drop_json(unit, name);
+        let stored =
+            ctx_core::unit_records::stored_finding_name(name).unwrap_or_else(|| name.clone());
+        let json_body = alias::finding_drop_json(unit, &stored, name);
         alias::run_json(inputs, &job, || json_body, sink)
     } else {
         alias::run(inputs, &job, sink)
@@ -724,6 +729,18 @@ fn alias_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
     };
     out(&body, sink);
     0
+}
+
+/// The stored finding name resolved from the stored keys: the exact spelling when its record
+/// exists, then the rule's stored form, then the storage renaming rule's spelling, else the rule.
+fn resolved_finding_name(inputs: &crate::inputs::Inputs, unit: &[u8], given: &[u8]) -> Vec<u8> {
+    for name in ctx_core::unit_records::finding_name_candidates(unit, given) {
+        let key = cat(&[unit, b"/finding/", name.as_slice()]);
+        if alias::record_exists(inputs, &key) {
+            return name;
+        }
+    }
+    ctx_core::unit_records::stored_finding_name(given).unwrap_or_else(|| given.to_vec())
 }
 
 /// The uppercase NAME a new finding takes.

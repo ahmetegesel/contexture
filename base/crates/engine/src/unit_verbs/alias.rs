@@ -114,6 +114,12 @@ pub fn read_record(
     ctx_core::store_text::parse(&bytes).ok()
 }
 
+/// Whether one unit record exists at its key.
+pub fn record_exists(inputs: &crate::inputs::Inputs, key: &[u8]) -> bool {
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    store.record_get(key).ok().flatten().is_some()
+}
+
 fn jstr_or_null(v: &[u8]) -> Vec<u8> {
     if v.is_empty() {
         b"null".to_vec()
@@ -249,7 +255,7 @@ pub fn task_drop_json(
 }
 
 /// Today's finding object JSON built from a finding record.
-pub fn finding_object(rec: &ctx_core::store_text::Record, name: &[u8]) -> Vec<u8> {
+pub fn finding_object(rec: &ctx_core::store_text::Record, name: &[u8], given: &[u8]) -> Vec<u8> {
     let successor = rec.value(b"successor");
     let stands = rec.value(b"status") == b"stands";
     let mut out = b"{\"name\":".to_vec();
@@ -264,7 +270,12 @@ pub fn finding_object(rec: &ctx_core::store_text::Record, name: &[u8]) -> Vec<u8
     out.extend_from_slice(&jstr_or_null(&successor));
     out.extend_from_slice(b",\"active\":");
     out.extend_from_slice(ctx_core::text::jbool(stands));
-    out.extend_from_slice(b",\"next\":null}");
+    out.extend_from_slice(b",\"next\":null");
+    if given != name {
+        out.extend_from_slice(b",\"given_as\":");
+        out.extend_from_slice(&ctx_core::text::jstr(given));
+    }
+    out.push(b'}');
     out
 }
 
@@ -272,12 +283,13 @@ pub fn finding_object(rec: &ctx_core::store_text::Record, name: &[u8]) -> Vec<u8
 pub fn finding_answer_json(
     unit: &[u8],
     name: &[u8],
+    given: &[u8],
     rec: &ctx_core::store_text::Record,
 ) -> Vec<u8> {
     let mut out = b"{\"unit\":".to_vec();
     out.extend_from_slice(&ctx_core::text::jstr(unit));
     out.extend_from_slice(b",\"finding\":");
-    out.extend_from_slice(&finding_object(rec, name));
+    out.extend_from_slice(&finding_object(rec, name, given));
     out.push(b'}');
     out.push(b'\n');
     out
@@ -288,6 +300,7 @@ pub fn finding_supersede_json(
     unit: &[u8],
     old_name: &[u8],
     new_name: &[u8],
+    new_given: &[u8],
     rec: &ctx_core::store_text::Record,
 ) -> Vec<u8> {
     let mut out = b"{\"unit\":".to_vec();
@@ -295,18 +308,22 @@ pub fn finding_supersede_json(
     out.extend_from_slice(b",\"superseded\":");
     out.extend_from_slice(&ctx_core::text::jstr(old_name));
     out.extend_from_slice(b",\"finding\":");
-    out.extend_from_slice(&finding_object(rec, new_name));
+    out.extend_from_slice(&finding_object(rec, new_name, new_given));
     out.push(b'}');
     out.push(b'\n');
     out
 }
 
 /// Today's finding drop answer JSON: unit and the dropped finding's name.
-pub fn finding_drop_json(unit: &[u8], name: &[u8]) -> Vec<u8> {
+pub fn finding_drop_json(unit: &[u8], name: &[u8], given: &[u8]) -> Vec<u8> {
     let mut out = b"{\"unit\":".to_vec();
     out.extend_from_slice(&ctx_core::text::jstr(unit));
     out.extend_from_slice(b",\"name\":");
     out.extend_from_slice(&ctx_core::text::jstr(name));
+    if given != name {
+        out.extend_from_slice(b",\"given_as\":");
+        out.extend_from_slice(&ctx_core::text::jstr(given));
+    }
     out.push(b'}');
     out.push(b'\n');
     out
